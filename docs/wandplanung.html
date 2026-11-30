@@ -57,7 +57,9 @@
   .pill.ok{background:#e3f5ea;color:var(--sb-ok)} .pill.no{background:#fbe6dd;color:var(--sb-warn)}
   .op{border:1px solid var(--sb-line);border-radius:8px;padding:8px 10px;margin:8px 0;background:#fbfcfd}
   .op .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px} .op .head b{font-size:12.5px}
-  .op .ilpos{display:flex;align-items:center;gap:6px} .op .ilpos label{flex:1 1 auto;min-width:0}
+  /* Verzahnung: „⇄“ sitzt zwischen Bezeichnung und Eingabefeld; der Freiraum liegt dahinter,
+     damit das Eingabefeld rechtsbuendig mit Breite/Startlage fluchtet. */
+  .op label .ilsp{margin-right:auto}
   /* Wandansicht (Issue #100): eigener hoehenbegrenzter Zeichenbereich mit lokalem Zoom.
      Vorher liess `svg{width:100%;height:auto}` die Ansicht mit dem viewBox-Seitenverhaeltnis
      ungebremst in den Seitenfluss wachsen (2,6-m-Wand => rund 1000 px hoch). Begrenzt wird
@@ -1448,7 +1450,11 @@ function renderSteps(){ const c=$('stepsList'); c.innerHTML=''; if(!stepsArr.len
 function addStep(){ const {L}=dims(); const Bm=L/1000; stepsArr.push({x0:+(Bm/2).toFixed(3), x1:+Bm.toFixed(3), h:1.00}); renderSteps(); run(); }
 
 // ---------- Verzahnungs-UI (Mauerwerksanschluss) ----------
-const ilab=(name,f,i,val,step,obj,unit='Raster')=>`<label><span>${escP(name)}</span><input type="number" data-if="${f}" data-ii="${i}" value="${val}" step="${step}" min="0" aria-label="${escP(obj?obj+', '+name+' in Rastereinheiten':name+' in Rastereinheiten')}"><small>${unit}</small></label>`;
+// `zwischen`: Bedienelement zwischen Bezeichnung und Eingabefeld (z. B. „⇄“). Dann zeigt das
+// label per `for` ausdruecklich auf das Eingabefeld — sonst wuerde es den Button davor als sein
+// Steuerelement nehmen und ein Klick auf die Bezeichnung spiegelte die Verzahnung.
+const ilab=(name,f,i,val,step,obj,unit='Raster',zwischen='')=>{ const id=zwischen?`il-${f}-${i}`:'';
+  return `<label${id?` for="${id}"`:''}><span>${escP(name)}</span>${zwischen}<input ${id?`id="${id}" `:''}type="number" data-if="${f}" data-ii="${i}" value="${val}" step="${step}" min="0" aria-label="${escP(obj?obj+', '+name+' in Rastereinheiten':name+' in Rastereinheiten')}"><small>${unit}</small></label>`; };
 function renderInterlocks(){ const c=$('interlockList'); c.innerHTML='';
   if(!interlocksArr.length) c.innerHTML='<div style="color:var(--sb-muted);font-size:12.5px">Keine Verzahnung.</div>';
   interlocksArr.forEach((il,i)=>{ const d=document.createElement('div'); d.className='op';
@@ -1457,7 +1463,7 @@ function renderInterlocks(){ const c=$('interlockList'); c.innerHTML='';
     const bs=axB(`${bez}, Startlage`,'In welcher Lage die Aussparung beginnt; darüber wechselt sie Lage für Lage.');
     const bsp=axB(axAktion('ans andere Wandende spiegeln',bez),`Setzt die Position von ${bez} einmalig auf die gespiegelte Stelle am anderen Wandende — wie von Hand eingetippt. Breite und Startlage bleiben; ein zweiter Klick stellt die alte Position wieder her.`);
     d.innerHTML=`<div class="head"><b>${escP(bez)}</b><button class="mini" data-ilrm="${i}" ${br.attrs}>entfernen</button>${br.html}</div>`
-      +`<div class="ilpos">${ilab('Position (Raster)','g0',i,il.g0,1,bez)}<button class="mini" data-ilsp="${i}" ${bsp.attrs}>⇄ anderes Ende</button>${bsp.html}</div>`
+      +ilab('Position (Raster)','g0',i,il.g0,1,bez,'Raster',`<button type="button" class="mini ilsp" data-ilsp="${i}" ${bsp.attrs}>⇄</button>${bsp.html}`)
       +ilab('Breite (Raster)','breite',i,il.breite,1,bez)
       +`<label><span>Startlage</span><select data-isp="${i}" ${bs.attrs}><option value="0"${il.start_parity===0?' selected':''}>unterste Lage ausgespart</option><option value="1"${il.start_parity===1?' selected':''}>zweite Lage ausgespart</option></select>${bs.html}</label>`;
     c.appendChild(d); });
@@ -1468,7 +1474,7 @@ function renderInterlocks(){ const c=$('interlockList'); c.innerHTML='';
     run(); }));
   c.querySelectorAll('select[data-isp]').forEach(sel=>sel.addEventListener('change',e=>{
     interlocksArr[+e.target.dataset.isp].start_parity=+e.target.value; run(); }));
-  c.querySelectorAll('button[data-ilsp]').forEach(b=>b.addEventListener('click',e=>spiegelInterlock(+e.currentTarget.dataset.ilsp)));
+  c.querySelectorAll('button[data-ilsp]').forEach(b=>b.addEventListener('click',e=>{ e.preventDefault(); spiegelInterlock(+e.currentTarget.dataset.ilsp); }));
   c.querySelectorAll('button[data-ilrm]').forEach(b=>b.addEventListener('click',e=>{ interlocksArr.splice(+e.target.dataset.ilrm,1); renderInterlocks(); run(); }));
 }
 // Spiegelt eine Verzahnung ans andere Wandende: g0' = N − g0 − Breite (N wie in buildInterlocks).
@@ -2612,7 +2618,7 @@ const AX_TEXTE = {
   'addInterlock': ['Verzahnung hinzufügen',
     'Legt einen Verzahnungsbereich an: ein Wandabschnitt mit lagenweise ausgesparten '
     + 'Steinen für den Anschluss einer Querwand. Neue Bereiche beginnen an Position 0; '
-    + '„⇄ anderes Ende“ setzt die Position auf die gespiegelte Stelle am anderen Wandende.'],
+    + '„⇄“ neben der Position setzt sie auf die gespiegelte Stelle am anderen Wandende.'],
   'sideVorne': ['Funktion der Vorderseite',
     'Wofür die Vorderseite dieser Wand gebaut wird. Der Wandaufbau in Modul 2 rechnet damit.'],
   'sideHinten': ['Funktion der Rückseite',

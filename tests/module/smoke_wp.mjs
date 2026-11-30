@@ -4131,9 +4131,16 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     const N=WP.RESULT.wandelement.length_mm/GRID;
     const zeile=()=>document.getElementById('interlockList')._kinder.map(k=>k.innerHTML||'').join('');
     WP.renderInterlocks();
-    ok('[Spiegeln] jede Verzahnung hat den Button „⇄ anderes Ende“ mit Namen und Beschreibung',
-      /<button class="mini" data-ilsp="0"[^>]*aria-label="Verzahnung 1 ans andere Wandende spiegeln"[^>]*>⇄ anderes Ende<\/button>/.test(zeile())
-      && /aria-describedby="ax-b-\d+"[^>]*>⇄ anderes Ende/.test(zeile()));
+    // Felix 30.11.2026 (Nacharbeit): Beschriftung nur „⇄“; Name/Beschreibung bleiben über axB.
+    ok('[Spiegeln] jede Verzahnung hat den Button „⇄“ (nur Icon) mit Namen und Beschreibung',
+      /<button type="button" class="mini ilsp" data-ilsp="0"[^>]*aria-label="Verzahnung 1 ans andere Wandende spiegeln"[^>]*>⇄<\/button>/.test(zeile())
+      && /aria-describedby="ax-b-\d+" data-ax-tip="ax-b-\d+"[^>]*>⇄<\/button>/.test(zeile())
+      && !/anderes Ende<\/button>/.test(zeile()));
+    // Platzierung: in EINER Zeile Bezeichnung → Button → Eingabefeld; das label zeigt per `for`
+    // auf das Eingabefeld, damit ein Klick auf die Bezeichnung nicht den Button auslöst.
+    const pos=zeile().match(/<label for="il-g0-0"><span>Position \(Raster\)<\/span><button [^>]*data-ilsp="0"[^>]*>⇄<\/button><span class="ax-sr"[^>]*>[^<]*<\/span><input id="il-g0-0" type="number" data-if="g0" data-ii="0"/);
+    ok('[Spiegeln] Reihenfolge im DOM: Bezeichnung → ⇄ → Eingabefeld, label for= Eingabefeld', !!pos);
+    ok('[Spiegeln] Breite-Feld unverändert ohne Button/for', /<label><span>Breite \(Raster\)<\/span><input type="number" data-if="breite" data-ii="0"/.test(zeile()));
     WP.interlocks[0].start_parity=1;
     WP.spiegelInterlock(0);
     ok('[Spiegeln] Position 0 → bündig am Wandende (N − Breite)',

@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261130-03",
+    datum: "2026-11-30",
+    typ: "feature",
+    issue: 82,
+    titel: "Modul 1: Verzahnung spiegeln – kompakter Button „⇄“ direkt zwischen „Position (Raster)“ und dem Eingabefeld",
+    testbitte: "Modul 1: „+ Verzahnung“ – in der Zeile „Position (Raster)“ steht „⇄“ vor dem Eingabefeld; die Felder Position, "
+      + "Breite und Startlage fluchten rechts. „⇄“ spiegelt wie bisher, Klick auf die Bezeichnung setzt nur den Cursor ins Feld",
+  },
+  {
     id: "chg-20261130-02",
     datum: "2026-11-30",
     typ: "feature",
