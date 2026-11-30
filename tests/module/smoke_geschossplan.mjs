@@ -7582,6 +7582,129 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   }
 }
 
+// --- An Wand ausrichten (Felix Bauroth, 30.11.2026, Todoist „Globales Raster") ---
+// Bestehende Waende, die nachtraeglich eine Verzahnung brauchen, sollen OHNE Hilfs-
+// bemassung (und ohne „0“-Masse) ins 125-mm-Raster einer anderen Wand rutschen:
+// Wand auswaehlen → Werkzeug „Ausrichten“ (A) → Bezugswand anklicken.
+{
+  const prjR = store.fuegeProjektHinzu('#Raster-Pruefprojekt', { geschoss: 'EGR', hoehe_mm: 2600 });
+  const gsR = MAPPE.alleGeschosse(prjR)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsR);
+  await warte();
+  const legeAnR = (name, interlocks, lage) => {
+    const id = store.speichere(name, buildWall(name, 2000, 2600, [], null, null, [], interlocks));
+    store.verorteWand(id, gsR, { name, lage });
+    return id;
+  };
+  // A laeuft in x (Felder 0…15, Verzahnung Feld 4); B kreuzt in y, 40 mm neben Feld 4,
+  // und ist in x per Ursprungsmass bestimmt — so, wie Felix sie bisher „ins Raster bemasst".
+  const idA = legeAnR('Raster A', [{ g0: 4, g1: 5, start_parity: 0 }],
+    { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 16 });
+  const idB = legeAnR('Raster B', [{ g0: 8, g1: 9, start_parity: 1 }],
+    { start_mm: { x: 602.5, y: -1000 }, richtung: 'y', laenge_grid: 16 });
+  store.aendereMappe(m => MAPPE.setzeBemassung(m, gsR,
+    { id: 'bmR', achse: 'x', von: null, bis: { wand: idB, bezug: 'min' }, mass_mm: 540 }));
+  await warte();
+  GP.werkzeug('auswahl'); GP.zeigeAlles(); GP.render();
+  const lageR = (id) => MAPPE.findeWand(store.holeMappe(), id).wand.lage;
+  // Die Namen vergibt die Mappe (Wand_<Geschoss>-n) — gelesen wird, was dort steht.
+  const nameR = (id) => MAPPE.findeWand(store.holeMappe(), id).wand.name;
+  const masseR = () => MAPPE.alleGeschosse(store.holeMappe()).find(e => e.geschoss.id === gsR).geschoss.bemassungen;
+  ok('Ausrichten: Pruefaufbau — 40 mm neben dem Rasterfeld ist es eine Kollision, B ist in x bestimmt',
+    GP.loesen().kollisionen.length === 1 && GP.loesen().verzahnungen.length === 0
+    && GP.loesen().bestimmt[idB].x);
+
+  ok('Ausrichten: Werkzeugknopf mit Namen und Erklaerung (Tooltip) wie die uebrigen Werkzeuge',
+    /id="wz-ausrichten" data-wz="ausrichten"/.test(html)
+    && gp('ax', 'wz-ausrichten').name === 'An Wand ausrichten'
+    && /125-mm-Raster/.test(gp('ax', 'wz-ausrichten').beschreibung)
+    && /Taste A/.test(gp('ax', 'wz-ausrichten').beschreibung));
+
+  // Ohne Auswahl wird das Werkzeug nicht eingeschaltet — benannt statt still.
+  GP.listeKlick(idB); GP.listeKlick(idB, { ctrlKey: true });
+  GP.taste('a');
+  ok('Ausrichten: ohne ausgewaehlte Wand bleibt es beim Auswahlwerkzeug, mit klarer Meldung',
+    GP.zustand.werkzeug === 'auswahl' && /erst die Wand/.test($('gp-msg').textContent));
+
+  // Escape bricht ab — nichts geschrieben.
+  GP.listeKlick(idB);
+  const vorEsc = localStorage.getItem('sembla:projekte');
+  GP.taste('a');
+  const hinweisR = $('wz-hinweis').innerHTML;
+  GP.taste('Escape');
+  ok('Ausrichten: Taste A schaltet ein (Hinweis nennt die Wand), Escape bricht ohne Schreiben ab',
+    /Bezugswand/.test(hinweisR) && hinweisR.includes(`„${nameR(idB)}“ rutscht`)
+    && GP.zustand.werkzeug === 'auswahl' && /abgebrochen/.test($('gp-msg').textContent)
+    && localStorage.getItem('sembla:projekte') === vorEsc);
+
+  // Der echte Weg: B ausgewaehlt, Knopf, A auf der Buehne anklicken.
+  const undoVor = GP.undoStand.undo;
+  const zahlMasse = masseR().length;
+  $('wz-ausrichten').dispatch('click');
+  const anR = GP.zustand.werkzeug === 'ausrichten' && $('wz-ausrichten').getAttribute('aria-pressed') === 'true';
+  GP.tippe({ x: 1500, y: 62.5 });
+  await warte(); GP.render();
+  ok('Ausrichten: Knopf schaltet das Werkzeug ein (aria-pressed)', anR);
+  ok('Ausrichten: B rutscht ins Raster von A (−40 mm), Laenge und Richtung bleiben, A bleibt stehen',
+    lageR(idB).start_mm.x === 562.5 && lageR(idB).start_mm.y === -1000
+    && lageR(idB).richtung === 'y' && lageR(idB).laenge_grid === 16
+    && lageR(idA).start_mm.x === 0 && lageR(idA).start_mm.y === 62.5);
+  ok('Ausrichten: das haltende Mass wird nachgefuehrt — keine neue Bemassung, kein Widerspruch',
+    masseR().length === zahlMasse && masseR().find(b => b.id === 'bmR').mass_mm === 500
+    && GP.loesen().widersprueche.length === 0 && GP.loesen().positionen[idB].x === 562.5);
+  ok('Ausrichten: danach greift die Verzahnung — zulaessig statt Kollision, auch in der Meldung',
+    GP.loesen().kollisionen.length === 0 && GP.loesen().verzahnungen.length === 1
+    && $('gp-msg').textContent.includes(`An „${nameR(idA)}“ ausgerichtet: „${nameR(idB)}“ um -40 / 0 mm verschoben.`)
+    && /„bmR“ 540 → 500 mm/.test($('gp-msg').textContent)
+    && /zulässige Verzahnung/.test($('gp-msg').textContent));
+  ok('Ausrichten: EIN Rueckgaengig-Schritt, Werkzeug faellt auf Auswahl zurueck, B bleibt ausgewaehlt',
+    GP.undoStand.undo === undoVor + 1 && GP.zustand.werkzeug === 'auswahl'
+    && GP.zustand.auswahl.join() === idB);
+
+  GP.undo(); await warte();
+  ok('Ausrichten: Strg+Z nimmt Lage UND Masswert zusammen zurueck',
+    lageR(idB).start_mm.x === 602.5 && masseR().find(b => b.id === 'bmR').mass_mm === 540
+    && GP.loesen().kollisionen.length === 1);
+  GP.redo(); await warte();
+  ok('Ausrichten: Wiederholen stellt beides wieder her',
+    lageR(idB).start_mm.x === 562.5 && masseR().find(b => b.id === 'bmR').mass_mm === 500);
+
+  // Liegt schon im Raster: benannt, nichts geschrieben, kein Schritt.
+  const undoSchon = GP.undoStand.undo, vorSchon = localStorage.getItem('sembla:projekte');
+  GP.listeKlick(idB); GP.taste('a'); GP.listeKlick(idA);
+  ok('Ausrichten: liegt schon im Raster ⇒ Meldung statt stiller Nichtaktion, nichts geschrieben (auch per Liste)',
+    /liegt bereits im Raster/.test($('gp-msg').textContent)
+    && GP.undoStand.undo === undoSchon && localStorage.getItem('sembla:projekte') === vorSchon);
+
+  // Die auszurichtende Wand selbst als Bezug: benannt, das Werkzeug bleibt an.
+  GP.listeKlick(idB); GP.taste('a'); GP.tippe({ x: 562.5, y: 800 });
+  ok('Ausrichten: Klick auf die auszurichtende Wand selbst wird benannt, das Werkzeug bleibt',
+    GP.zustand.werkzeug === 'ausrichten' && /BEZUGSWAND/.test($('gp-msg').textContent));
+  GP.taste('Escape');
+
+  // Ein Mass kaeme negativ heraus: die Achse bleibt stehen, das Mass wird benannt.
+  const prjR2 = store.fuegeProjektHinzu('#Raster-Pruefprojekt-2', { geschoss: 'EGR2', hoehe_mm: 2600 });
+  const gsR2 = MAPPE.alleGeschosse(prjR2)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsR2);
+  await warte();
+  const idA2 = store.speichere('Raster A2', buildWall('Raster A2', 2000, 2600, [], null, null, [], []));
+  store.verorteWand(idA2, gsR2, { name: 'Raster A2', lage: { start_mm: { x: -30, y: 62.5 }, richtung: 'x', laenge_grid: 16 } });
+  const idB2 = store.speichere('Raster B2', buildWall('Raster B2', 2000, 2600, [], null, null, [], []));
+  store.verorteWand(idB2, gsR2, { name: 'Raster B2', lage: { start_mm: { x: 82.5, y: 500 }, richtung: 'y', laenge_grid: 8 } });
+  store.aendereMappe(m => MAPPE.setzeBemassung(m, gsR2,
+    { id: 'bmR2', achse: 'x', von: null, bis: { wand: idB2, bezug: 'min' }, mass_mm: 20 }));
+  await warte(); GP.render();
+  const vorR2 = localStorage.getItem('sembla:projekte'), undoR2 = GP.undoStand.undo;
+  GP.listeKlick(idB2); GP.taste('a'); GP.listeKlick(idA2);
+  await warte();
+  ok('Ausrichten: Mass kaeme negativ heraus ⇒ nichts verschoben, Mass und Grund benannt',
+    /Nichts verschoben/.test($('gp-msg').textContent)
+    && /in x nicht ins Raster/.test($('gp-msg').textContent)
+    && /„bmR2“ käme auf -30 mm/.test($('gp-msg').textContent)
+    && $('gp-msg').className === 'msg err'
+    && localStorage.getItem('sembla:projekte') === vorR2 && GP.undoStand.undo === undoR2);
+}
+
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? '  ok  ' : 'FAIL  ') + n); if (!c) fail++; }
 console.log(`\n${checks.length - fail}/${checks.length} ok`);

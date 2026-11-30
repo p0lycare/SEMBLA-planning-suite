@@ -919,5 +919,140 @@ t("[K-11] krummes Laengenmass faellt in der Validierung auf",
     && A3.lage.start_mm.x === 0 && B3.lage.laenge_grid === 16);
 }
 
+
+// --- An Wand ausrichten: ins 125-mm-Raster einer Bezugswand (Felix, 30.11.2026) ---
+{
+  const V = (g0, g1, sp) => [{ g0, g1, start_parity: sp }];
+  const pos = (erg, id) => erg.positionen[id];
+  const lage = (r, id) => r.waende.find((x) => x.id === id).lage;
+  const mass = (r, id) => r.bemassungen.find((x) => x.id === id).mass_mm;
+
+  t("Raster: rasterVersatz nimmt je Achse den kleinsten Versatz (hoechstens 62,5 mm)", (() => {
+    const A = { x_min: 0, y_min: 0 };
+    const v1 = K.rasterVersatz(A, { x_min: 1040, y_min: 967.5 });
+    const v2 = K.rasterVersatz(A, { x_min: 62.5, y_min: -40 });
+    const v3 = K.rasterVersatz({ x_min: 10, y_min: 0.5 }, { x_min: 135, y_min: 125.5 });
+    return v1.x === -40 && v1.y === 32.5 && v2.x === -62.5 && v2.y === 40
+      && v3.x === 0 && v3.y === 0 && !Object.is(v3.x, -0);
+  })());
+
+  t("Raster: parallele freie Wand rutscht in die Rasterflucht der Bezugswand, Laenge/Richtung bleiben", (() => {
+    const A = w("A", 10, 62.5, "x", 16);
+    const B = { id: "B", lage: { start_mm: { x: 1040, y: 1030 }, richtung: "x", orientierung: "-x", laenge_grid: 8 } };
+    const r = K.richteAmRasterAus([A, B], [], ["B"], "A");
+    const l = lage(r, "B");
+    return r.fehler === null && l.start_mm.x === 1010 && l.start_mm.y === 1062.5
+      && l.richtung === "x" && l.orientierung === "-x" && l.laenge_grid === 8
+      && r.bewegt.join() === "B" && r.nachgefuehrt.length === 0
+      && r.ergebnisse[0].status === "ok" && r.ergebnisse[0].versatz.x === -30
+      && JSON.stringify(lage(r, "A")) === JSON.stringify(A.lage) && B.lage.start_mm.x === 1040;
+  })());
+
+  // A laeuft in x (Felder 0…15, Verzahnung Feld 4), B kreuzt in y — 40 mm neben Feld 4.
+  const A9 = w("A", 0, 62.5, "x", 16);
+  const B9 = w("B", 602.5, -1000, "y", 16);
+  const verz9 = { A: V(4, 5, 0), B: V(8, 9, 1) };
+  t("Raster: rechtwinklig 40 mm daneben ist eine Kollision (Ausgangslage)",
+    K.kollisionen([A9, B9], undefined, verz9).length === 1
+    && K.kollisionen([A9, B9], undefined, verz9)[0].verzahnung_passt_nicht[0].grund === "ausser_raster");
+  t("Raster: nach dem Ausrichten greift die Verzahnung — zulaessig statt Kollision ([K-13]/[G-10])", (() => {
+    const r = K.richteAmRasterAus([A9, B9], [], ["B"], "A");
+    return lage(r, "B").start_mm.x === 562.5 && lage(r, "B").start_mm.y === -1000
+      && K.kollisionen(r.waende, undefined, verz9).length === 0
+      && K.verzahnungsstellen(r.waende, undefined, verz9).length === 1;
+  })());
+
+  t("Raster: bemasste Wand — die an ihr haengenden Masse werden nachgefuehrt, die Bezugswand bleibt", (() => {
+    const D = w("D", 3000, 62.5, "x", 8);
+    const C = w("C", 1000, -2000, "y", 4);
+    const masse = [
+      b("a0", "x", null, p("A", "min"), 0),            // A fest am Ursprung
+      b("d0", "x", null, p("D", "min"), 3000),         // D fest am Ursprung
+      b("ab", "x", p("A", "min"), p("B", "min"), 540), // B haengt an A (B ist Ziel)
+      b("bd", "x", p("B", "max"), p("D", "min"), 2335),// B haengt an D (B ist Start)
+      b("bc", "x", p("B", "max"), p("C", "mitte"), 335), // C haengt nur an B → wandert mit
+    ];
+    const vor = K.loese([A9, B9, C, D], masse);
+    const r = K.richteAmRasterAus([A9, B9, C, D], masse, ["B"], "A");
+    const e = K.loese(r.waende, r.bemassungen);
+    return vor.bestimmt.B.x && vor.widersprueche.length === 0
+      && e.widersprueche.length === 0 && e.fehler.length === 0
+      && pos(e, "B").x === 562.5 && pos(e, "A").x === 0 && pos(e, "D").x === 3000
+      && pos(e, "C").x === pos(vor, "C").x - 40
+      && mass(r, "ab") === 500 && mass(r, "bd") === 2375 && mass(r, "bc") === 335
+      && mass(r, "a0") === 0 && r.bemassungen.length === masse.length
+      && r.nachgefuehrt.map((m) => `${m.id}:${m.alt_mm}>${m.neu_mm}`).sort().join() === "ab:540>500,bd:2335>2375"
+      && r.bewegt.join() === "B,C"
+      && K.kollisionen(r.waende, e.positionen, verz9).length === 0;
+  })());
+
+  t("Raster: freie Gruppe mit der Bezugswand — Mass nachgefuehrt, A bleibt stehen", (() => {
+    const masse = [b("ab", "x", p("A", "max"), p("B", "min"), 40)];
+    const B = w("B", 2102.5, 1000, "y", 8);
+    const r = K.richteAmRasterAus([A9, B], masse, ["B"], "A");
+    const e = K.loese(r.waende, r.bemassungen);
+    return pos(e, "A").x === 0 && pos(e, "B").x === 2062.5 && mass(r, "ab") === 0
+      && r.bewegt.join() === "B";
+  })());
+
+  t("Raster: kaeme ein Mass negativ heraus, bleibt die Achse stehen und das Mass wird benannt", (() => {
+    const D = w("D", 362.5, 3000, "y", 4);
+    const masse = [b("d0", "x", null, p("D", "min"), 300), b("db", "x", p("D", "max"), p("B", "min"), 10)];
+    const B = w("B", 497.5, -990, "y", 16);
+    const vor = K.loese([A9, B, D], masse);
+    const r = K.richteAmRasterAus([A9, B, D], masse, ["B"], "A");
+    const e = K.loese(r.waende, r.bemassungen);
+    const erg = r.ergebnisse[0], g = erg.gesperrt;
+    return pos(vor, "B").x === 497.5 && erg.status === "ok"
+      && g.length === 1 && g[0].achse === "x" && g[0].versatz_mm === -60
+      && g[0].masse.length === 1 && g[0].masse[0].id === "db" && g[0].masse[0].neu_mm === -50
+      && g[0].masse[0].fehler.some((f) => /negativ/.test(f))
+      && pos(e, "B").x === 497.5 && pos(e, "B").y === -1000 && mass(r, "db") === 10
+      && erg.versatz.x === 0 && erg.versatz.y === -10 && r.nachgefuehrt.length === 0;
+  })());
+
+  t("Raster: in keiner Achse moeglich ⇒ Status „gesperrt“, nichts geaendert", (() => {
+    const D = w("D", 362.5, 3000, "y", 4);
+    const masse = [b("d0", "x", null, p("D", "min"), 300), b("db", "x", p("D", "max"), p("B", "min"), 10)];
+    const B = w("B", 497.5, -1000, "y", 16);
+    const r = K.richteAmRasterAus([A9, B, D], masse, ["B"], "A");
+    return r.ergebnisse[0].status === "gesperrt" && r.bewegt.length === 0
+      && JSON.stringify(r.waende) === JSON.stringify([A9, B, D])
+      && JSON.stringify(r.bemassungen) === JSON.stringify(masse);
+  })());
+
+  t("Raster: liegt schon im Raster ⇒ Status „schon“; Bezugswand selbst und unverortete Wand benannt", (() => {
+    const B = w("B", 562.5, -1000, "y", 16);
+    const U = { id: "U", lage: null };
+    const r = K.richteAmRasterAus([A9, B, U], [], ["B", "A", "U"], "A");
+    return r.ergebnisse.map((x) => x.status).join() === "schon,bezug,unverortet"
+      && r.bewegt.length === 0 && r.fehler === null
+      && K.richteAmRasterAus([A9, U], [], ["A"], "U").fehler !== null;
+  })());
+
+  t("Raster: mehrere Waende — die zweite haengt an der ersten; beide liegen danach im Raster", (() => {
+    const B1 = w("B1", 602.5, -1000, "y", 16);
+    const B2 = w("B2", 1310, -900, "y", 4);
+    const masse = [b("b12", "x", p("B1", "mitte"), p("B2", "mitte"), 707)];
+    const r = K.richteAmRasterAus([A9, B1, B2], masse, ["B1", "B2"], "A");
+    const e = K.loese(r.waende, r.bemassungen);
+    const rest = (v) => ((v % 125) + 125) % 125;
+    const r1 = K.wandRechteck(lage(r, "B1"), pos(e, "B1")), r2 = K.wandRechteck(lage(r, "B2"), pos(e, "B2"));
+    return rest(r1.x_min) === 0 && rest(r1.y_min) === 0 && rest(r2.x_min) === 0 && rest(r2.y_min) === 0
+      && pos(e, "B1").x === 562.5 && e.widersprueche.length === 0
+      && r.ergebnisse.every((x) => x.status === "ok")
+      // B1 zog B2 erst mit (−40), dann rutscht B2 selbst ins Raster — das Mass dazwischen folgt.
+      && mass(r, "b12") === pos(e, "B2").x - pos(e, "B1").x;
+  })());
+
+  t("Raster: deterministisch und ohne Wirkung auf die Eingabelisten", (() => {
+    const masse = [b("ab", "x", p("A", "min"), p("B", "min"), 540)];
+    const ein = JSON.stringify([A9, B9, masse]);
+    const r1 = JSON.stringify(K.richteAmRasterAus([A9, B9], masse, ["B"], "A"));
+    const r2 = JSON.stringify(K.richteAmRasterAus([A9, B9], masse, ["B"], "A"));
+    return r1 === r2 && JSON.stringify([A9, B9, masse]) === ein;
+  })());
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

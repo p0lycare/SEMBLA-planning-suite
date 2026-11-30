@@ -1334,6 +1334,187 @@ export function verschiebe(waende, bemassungen, wandId, versatz, ursprung) {
   return { waende: neu, gesperrt, bewegt, meldungen };
 }
 
+// --- An Wand ausrichten: ins 125-mm-Raster einer Bezugswand (Felix, 30.11.2026) ---
+
+/**
+ * Der kleinste Versatz, der das Rechteck `r` ins 125-mm-Raster des Bezugsrechtecks
+ * `bezug` legt — je Achse hoechstens 62,5 mm.
+ *
+ * Das Raster einer Wand sind ihre Steinraster-Linien: laengs alle 125 mm ab der
+ * Stirnkante am Min-Ende, quer ab den Laengskanten (Wandbreite = 125 mm). In BEIDEN
+ * Achsen liegen die Linien damit auf `bezug.min + k·125`. Weil jede Wand 125 mm breit
+ * und ein Vielfaches von 125 mm lang ist, liegen nach dem Versatz ALLE Kanten von `r`
+ * auf diesen Linien — die Wand fuellt ganze Rasterfelder der Bezugswand. Bei genau
+ * 62,5 mm Abstand zu beiden Nachbarlinien gilt deterministisch die kleinere Koordinate.
+ * Positionen sind Vielfache von 0,5 mm, also ist auch der Versatz eines ([L-1]).
+ * @param {{x_min:number,y_min:number}} bezug @param {{x_min:number,y_min:number}} r
+ * @returns {{x:number,y:number}}
+ */
+export function rasterVersatz(bezug, r) {
+  const d = (a) => {
+    const rest = (((r[a + "_min"] - bezug[a + "_min"]) % GRID_MM) + GRID_MM) % GRID_MM;
+    const v = rest <= GRID_MM / 2 ? -rest : GRID_MM - rest;
+    return v === 0 ? 0 : v;                                          // keine −0
+  };
+  return { x: d("x"), y: d("y") };
+}
+
+/**
+ * Wirksame Positionsmasse einer Achse als Kantenliste des Bemassungsgraphen — dieselben
+ * Filter wie in `loese` (gueltig, kein Laengenmass, beide Enden verortet). Widersprueche
+ * gehoeren dazu: sie verbinden dieselben Waende, und ein mitgefuehrter Wert laesst ihren
+ * Widerspruch genau so gross, wie er war.
+ */
+function _massKanten(liste, lagen, ids, achse) {
+  const out = [];
+  for (const b of liste) {
+    if (b.achse !== achse || bemassungFehler(b, lagen).length) continue;
+    if (istLaengenmass(b, lagen)) continue;                          // Laenge, nicht Lage ([K-11])
+    const von = b.von ? b.von.wand : URSPRUNG;
+    const bis = /** @type {any} */ (b.bis).wand;
+    if ((b.von && !ids.includes(von)) || !ids.includes(bis) || von === bis) continue;
+    out.push({ b, von, bis });
+  }
+  return out;
+}
+
+/**
+ * Waende ins 125-mm-Raster einer Bezugswand legen („An Wand ausrichten“, Felix
+ * Bauroth 30.11.2026): bestehende Waende, die nachtraeglich eine Verzahnung brauchen,
+ * sollen ohne Hilfsbemassung (und ohne „0“-Masse) ins Raster einer anderen Wand
+ * rutschen. Laenge, Richtung und Orientierung bleiben; nur die Lage aendert sich, und
+ * zwar je Achse um den kleinsten Versatz (`rasterVersatz`, hoechstens 62,5 mm).
+ *
+ * Wer mitwandert — je Achse auf dem Bemassungsgraphen (Knoten: Waende und Ursprung):
+ *  - FEST stehen der Ursprung, die Bezugswand und bereits ausgerichtete Waende dieses
+ *    Aufrufs, samt allem, was OHNE die Wand mit ihnen per Mass verbunden ist.
+ *  - Es wandert die Wand und alles, was nur ueber sie bemasst ist (beim Ziehen wanderte
+ *    es ebenso mit). Bei einer freien Wand ohne Kette zu Ursprung oder Bezugswand ist das
+ *    genau die starre Gruppe von `verschiebe()`; es wird dann kein Mass angefasst.
+ *  - Haengt die Wand per Mass an etwas Festem, wird GENAU dieses Mass (es haengt
+ *    unmittelbar an der Wand) um den Versatz nachgefuehrt, statt einen Widerspruch zu
+ *    erzeugen. Es entsteht nie eine neue Bemassung. Kaeme ein Wert negativ ([K-3]) oder
+ *    krumm ([K-12]) heraus, bleibt die Achse unangetastet und der Grund wird benannt —
+ *    nichts wird gerundet, gedreht oder geloescht.
+ *
+ * Mehrere Waende werden der Reihe nach ausgerichtet; jede danach steht fest, damit die
+ * naechste sie nicht wieder aus dem Raster schiebt. Liefert NEUE Listen.
+ *
+ * @param {Wandeintrag[]} waende @param {any[]} bemassungen
+ * @param {string[]} wandIds auszurichtende Waende @param {string} bezugId Bezugswand
+ * @param {any} [ursprung] Lage des Geschossursprungs ([K-4], #76)
+ * @returns {{waende:Wandeintrag[], bemassungen:any[], bewegt:string[],
+ *   nachgefuehrt:{id:string, achse:'x'|'y', alt_mm:number, neu_mm:number}[],
+ *   ergebnisse:{wand:string, status:'ok'|'gesperrt'|'schon'|'bezug'|'unverortet', versatz:{x:number,y:number},
+ *     gesperrt:{achse:'x'|'y', versatz_mm:number, masse:{id:string, neu_mm:number, fehler:string[]}[]}[]}[],
+ *   fehler:string|null}}
+ */
+export function richteAmRasterAus(waende, bemassungen, wandIds, bezugId, ursprung) {
+  let ws = Array.isArray(waende) ? waende.slice() : [];
+  let bs = Array.isArray(bemassungen) ? bemassungen.slice() : [];
+  const leer = { waende: ws, bemassungen: bs, bewegt: [], nachgefuehrt: [], ergebnisse: [] };
+  const bezug = String(bezugId ?? "");
+  const lageVon = (id) => { const w = ws.find((x) => x && String(x.id) === id); return w ? w.lage : null; };
+  if (!bezug || !lageVon(bezug) || lageFehler(lageVon(bezug)).length) {
+    return { ...leer, fehler: "Die Bezugswand ist nicht (gültig) verortet — ihr Raster ist unbekannt." };
+  }
+  const fest = new Set([URSPRUNG, bezug]);
+  const bewegt = new Set();
+  /** @type {Map<string,{id:string, achse:'x'|'y', alt_mm:number, neu_mm:number}>} */
+  const nachgefuehrt = new Map();
+  const ergebnisse = [];
+
+  for (const id of [...new Set((wandIds || []).map(String))]) {
+    const versatz = { x: 0, y: 0 };
+    if (id === bezug) { ergebnisse.push({ wand: id, status: "bezug", versatz, gesperrt: [] }); continue; }
+    const erg = loese(ws, bs, ursprung);
+    if (!erg.ids.includes(id)) { ergebnisse.push({ wand: id, status: "unverortet", versatz, gesperrt: [] }); continue; }
+    const rA = /** @type {any} */ (wandRechteck(lageVon(bezug), erg.positionen[bezug]));
+    const rB = /** @type {any} */ (wandRechteck(lageVon(id), erg.positionen[id]));
+    const soll = rasterVersatz(rA, rB);
+    if (!soll.x && !soll.y) {
+      fest.add(id);
+      ergebnisse.push({ wand: id, status: "schon", versatz, gesperrt: [] });
+      continue;
+    }
+    const lagen = new Map(ws.map((w) => [String(w.id), w.lage ?? null]));
+    const liste = bs.map(normBemassung);
+    /** @type {Map<string, number>} Kennung → neuer Wert (dieser Wand) */
+    const neueWerte = new Map();
+    /** @type {Record<'x'|'y', Set<string>>} */
+    const mit = { x: new Set(), y: new Set() };
+    const gesperrt = [];
+
+    for (const a of ACHSEN) {
+      const d = soll[a];
+      if (!d) continue;
+      const kanten = _massKanten(liste, lagen, erg.ids, a);
+      /** @type {Map<string,string[]>} */
+      const nb = new Map();
+      const kante = (p, q) => { if (!nb.has(p)) nb.set(p, []); /** @type {string[]} */ (nb.get(p)).push(q); };
+      for (const k of kanten) { kante(k.von, k.bis); kante(k.bis, k.von); }
+      // FEST: alles, was ohne die Wand an Ursprung, Bezugswand oder schon Ausgerichtetem haengt.
+      const steht = new Set();
+      const stapel = [...fest].filter((n) => n !== id);
+      for (const n of stapel) steht.add(n);
+      while (stapel.length) {
+        const n = /** @type {string} */ (stapel.pop());
+        for (const m of nb.get(n) || []) if (m !== id && !steht.has(m)) { steht.add(m); stapel.push(m); }
+      }
+      // MIT: die Wand und alles, was von ihr aus erreichbar ist, ohne fest zu stehen.
+      const wandert = new Set([id]);
+      const st2 = [id];
+      while (st2.length) {
+        const n = /** @type {string} */ (st2.pop());
+        for (const m of nb.get(n) || []) if (!steht.has(m) && !wandert.has(m)) { wandert.add(m); st2.push(m); }
+      }
+      // Nachzufuehren: genau die Masse zwischen Wand und Festem (sie haengen an der Wand).
+      const masse = [];
+      for (const k of kanten) {
+        const vonFest = steht.has(k.von), bisFest = steht.has(k.bis);
+        if (vonFest === bisFest) continue;
+        const neu = /** @type {number} */ (k.b.mass_mm) + (bisFest ? -d : d);
+        masse.push({ id: k.b.id, neu_mm: neu, fehler: bemassungFehler({ ...k.b, mass_mm: neu }, lagen) });
+      }
+      const schlecht = masse.filter((m) => m.fehler.length);
+      if (schlecht.length) { gesperrt.push({ achse: a, versatz_mm: d, masse: schlecht }); continue; }
+      for (const m of masse) neueWerte.set(m.id, m.neu_mm);
+      for (const n of wandert) if (n !== URSPRUNG) mit[a].add(n);
+      versatz[a] = d;
+    }
+
+    if (versatz.x || versatz.y) {
+      ws = ws.map((w) => {
+        const wid = w && w.id != null ? String(w.id) : "";
+        if (!mit.x.has(wid) && !mit.y.has(wid)) return w;
+        const l = /** @type {any} */ (normLage(w.lage));
+        const basis = erg.positionen[wid] || l.start_mm;
+        bewegt.add(wid);
+        return { ...w, lage: { ...l, start_mm: {
+          x: basis.x + (mit.x.has(wid) ? versatz.x : 0),
+          y: basis.y + (mit.y.has(wid) ? versatz.y : 0) } } };
+      });
+      bs = bs.map((b) => {
+        const n = normBemassung(b);
+        if (!neueWerte.has(n.id)) return b;
+        const neu = /** @type {number} */ (neueWerte.get(n.id));
+        const vorher = nachgefuehrt.get(n.id);
+        nachgefuehrt.set(n.id, { id: n.id, achse: /** @type {any} */ (n.achse),
+          alt_mm: vorher ? vorher.alt_mm : /** @type {number} */ (n.mass_mm), neu_mm: neu });
+        return { ...b, mass_mm: neu };
+      });
+    }
+    // Ausgerichtet (auch nur in einer Achse) steht die Wand fuer die naechsten fest.
+    fest.add(id);
+    ergebnisse.push({ wand: id, status: versatz.x || versatz.y ? "ok" : "gesperrt", versatz, gesperrt });
+  }
+  return {
+    waende: ws, bemassungen: bs, bewegt: [...bewegt].sort(),
+    nachgefuehrt: [...nachgefuehrt.values()].filter((m) => m.alt_mm !== m.neu_mm),
+    ergebnisse, fehler: null,
+  };
+}
+
 // --- Bequemer Gesamtdurchlauf ---------------------------------------------
 
 /**

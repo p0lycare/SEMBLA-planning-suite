@@ -819,3 +819,38 @@ kanonischen Lagemodell; **kein** Schema-/Formatversionsbump, keine neue Regel-ID
   unveränderter Wandspeicher, Übergabe desselben Stands an die echte Lageplan-Ableitung samt
   Export-Bytes), `test-lageplan.mjs` (identische Kanten in Ableitung, Blatt und Export,
   Legende, unverortete Wand ohne Seite, gemeldeter Widerspruch).
+
+## 17. An Wand ausrichten — ins Raster einer Bezugswand (Felix Bauroth, 2026-11-30)
+
+Anlass (Todoist „Globales Raster"): bestehende Wände, die nachträglich eine Verzahnung brauchen,
+ließen sich nur über Hilfsbemaßungen ins Raster einer anderen Wand bringen — umständlich, und
+danach stand überall ein kaum lesbares „0"-Maß. Gebaut ist bewusst **kein** globales Achsraster,
+sondern eine schlanke Snap-Funktion.
+
+- **Bedienung.** Wand (oder mehrere) auswählen → Werkzeug **„⊞ Ausrichten"** (Taste **A**) →
+  Bezugswand auf der Bühne oder in der Wandliste anklicken. **Escape** bricht ab. Ohne Auswahl
+  schaltet das Werkzeug nicht ein und sagt warum. Danach fällt es auf „Auswahl" zurück, die
+  Auswahl bleibt.
+- **Raster der Bezugswand A** = ihre Steinraster-Linien: längs alle 125 mm ab der Stirnkante am
+  Min-Ende, quer ab den Längskanten — in beiden Achsen also `A.min + k·125`. Die Wand B rutscht je
+  Achse um den **kleinsten** Versatz (höchstens 62,5 mm; bei Gleichstand zur kleineren
+  Koordinate) und füllt danach ganze Rasterfelder von A. Eine rechtwinklig überlappende Wand kann
+  damit eine zulässige Verzahnung ([K-13]/[G-10]) bilden; parallele Wände liegen in derselben
+  Rasterflucht. Länge, Richtung und Orientierung bleiben.
+- **Bemaßungen.** Es entsteht **nie** eine neue Bemaßung. Je Achse auf dem Bemaßungsgraphen:
+  fest stehen Ursprung, Bezugswand und schon ausgerichtete Wände samt allem, was ohne B mit ihnen
+  verbunden ist; mit B wandert, was nur über B bemaßt ist (bei einer freien Wand genau die starre
+  Gruppe von `verschiebe()`). Die Maße zwischen B und dem Festen — sie hängen unmittelbar an B —
+  werden um den Versatz **nachgeführt**. Käme ein Wert negativ ([K-3]) oder krumm ([K-12]) heraus,
+  bleibt diese Achse stehen und das Maß wird benannt; nichts wird gerundet, gedreht oder gelöscht.
+- **Kern und Schreiben.** `rasterVersatz()` und `richteAmRasterAus()` in `sembla-constraints.js`
+  (rein, liefert neue Listen); der Editor schreibt Lagen der bewegten Wände und die nachgeführten
+  Werte in **einem** `aendereMappe` = **ein** Undo-Schritt ([K-10]). Die Meldung nennt Versatz,
+  mitgewanderte Wände, nachgeführte Maße, Kollisionen und Verzahnungen.
+- **Bestehende „0"-Maße** bleiben gültige Maße (Abstand 0 ist zulässig, [K-3]) und stören die
+  Funktion nicht: hält ein 0-Maß B bündig an A, liegt B in dieser Achse schon im Raster. Wer sie
+  loswerden will, löscht sie (Maß anklicken, Entf) — automatisch entfernt wird nichts.
+- **Tests.** `test-constraints.mjs` (Versatzregel, parallel, rechtwinklig mit Verzahnung statt
+  Kollision, nachgeführte Maße und mitwandernde Wand, freie Gruppe mit A, negativ → Achse
+  gesperrt, schon im Raster, mehrere Wände, Determinismus); `smoke_geschossplan.mjs` (echter Weg
+  über Knopf/Taste und Klick, Escape, ohne Auswahl, Undo/Redo, keine neue Bemaßung, Meldungen).
