@@ -1752,6 +1752,9 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
       { "v-x": [{ g0: 3, g1: 5, start_parity: 0 }],
         "v-y": [{ g0: 3, g1: 5, start_parity: 1 }] }],
   ];
+  // Seit 30.11.2026 tragen Waende mit Verzahnungsbereich ihr Startlagen-Kuerzel (L1/L2) auch
+  // ohne zulaessige Verzahnung — verglichen wird deshalb das Blatt OHNE diese Kuerzelgruppen.
+  const ohneKz = (h) => h.replace(/<g class="lpstartlage[^"]*"[^>]*>[\s\S]*?<\/g>/g, "");
   for (const [was, il] of faelle) {
     const d = LP.lageplanDaten({ mappe: mV, geschossId: gsV, elemente: elVerz(il) });
     // [A-32]/[N-7] Seit R03 Teil 4 ist die GLEICHE Startlage mit ueberlagerten Bodenblechen ein
@@ -1766,12 +1769,12 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
         ? d.stand === "fehlerhaft" && d.fehler.length === 1
           && d.fehler[0].text.includes(NX) && d.fehler[0].text.includes(NY)
           && LP.verbundHtml(d).includes("Bodenbleche überlagern sich")
-          && LP.blattHtml(d).html.replace(LP.verbundHtml(d), "")
+          && ohneKz(LP.blattHtml(d).html.replace(LP.verbundHtml(d), ""))
             === LP.blattHtml(dOhne).html.replace(">nicht vollständig<", ">fehlerhaft<")
         : d.stand === "nicht_vollstaendig"
           && d.meldungen.some((x) => x.art === "kollision" && x.text.includes(NX)
             && x.text.includes(NY))
-          && LP.blattHtml(d).html === LP.blattHtml(dOhne).html));
+          && ohneKz(LP.blattHtml(d).html) === LP.blattHtml(dOhne).html));
   }
   // Eine GEWOEHNLICHE Ueberlagerung — zwei parallele Waende uebereinander — bleibt
   // Kollision, auch wenn beide Waende Verzahnungsbereiche fuehren.
@@ -1802,7 +1805,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
         && nurEine.vollstaendig === false
         && nurEine.waende.find((w) => w.id === "v-y").verwaist === true
         && JSON.stringify(nurEine.kollisionen) === JSON.stringify(ohneEl.kollisionen)
-        && LP.blattHtml(nurEine).html === LP.blattHtml(ohneEl).html;
+        && ohneKz(LP.blattHtml(nurEine).html) === LP.blattHtml(ohneEl).html;
     })());
 
   // --- Muss-not: ein Geschoss OHNE Verzahnungsbereiche bleibt bitgleich ---
@@ -2087,6 +2090,135 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     /@media print\{[\s\S]*?transform:none/.test(modul));
   t("#89 der Bildschirmfaktor vergroessert nie (Math.min(1, …))",
     /Math\.min\(1,\s*verf\s*\/\s*\(innen\.w\s*\*\s*PX_JE_MM\)\)/.test(modul));
+}
+
+// --- Startlage der Verzahnung (L1/L2) im Lageplan (Felix Bauroth 30.11.2026) ----------------
+// Nachgebaute Ecke und nachgebauter T-Stoss (keine Kundendaten). Je Wand und Bereich ein Kuerzel
+// neben dem Feld, ausserhalb der Wandflaeche; rot bei gleicher Startlage (Kollision bleibt);
+// gezeichnet nur mit der Option `masse`; Vorschau, Druck-HTML und SVG-Datei gleich.
+{
+  const bau = (waende) => {
+    let m = MAPPE.leereMappe("Startlage", { gebaeude: "Haus", geschoss: "EG", hoehe_mm: 2600 });
+    const gs = m.gebaeude[0].geschosse[0].id;
+    for (const w of waende) m = MAPPE.setzeWand(m, gs, w);
+    return { m, gs };
+  };
+  const el = (id, laenge, il) => ({ id, name: id, wandelement: { height_mm: 2600,
+    wandtyp: "mit_wind", length_mm: laenge, ...(il ? { interlocks: il } : {}) } });
+  const gruppen = (svg) => [...svg.matchAll(
+    /<g class="lpstartlage( kollision)?" data-wand="([^"]*)" data-raster="([^"]*)">([\s\S]*?)<\/g>/g)]
+    .map((mm) => ({ rot: !!mm[1], wand: mm[2], raster: mm[3], inhalt: mm[4], roh: mm[0],
+      text: (/<text[^>]*>([^<]*)<\/text>/.exec(mm[4]) || [])[1],
+      x: Number((/ x="([-\d.]+)"/.exec(mm[4]) || [])[1]),
+      y: Number((/ y="([-\d.]+)"/.exec(mm[4]) || [])[1]),
+      anker: (/text-anchor="(\w+)"/.exec(mm[4]) || [])[1] }));
+
+  // Ecke: x-Wand x[0…2000] y[1000…1125], y-Wand x[0…125] y[1000…2000], gemeinsames Feld 0/0.
+  const ecke = bau([
+    { id: "e-x", name: "X", lage: { start_mm: { x: 0, y: 1062.5 }, richtung: "x", laenge_grid: 16 } },
+    { id: "e-y", name: "Y", lage: { start_mm: { x: 62.5, y: 1000 }, richtung: "y", laenge_grid: 8 } }]);
+  const eckDaten = (px, py) => LP.lageplanDaten({ mappe: ecke.m, geschossId: ecke.gs, elemente: [
+    el("e-x", 2000, [{ g0: 0, g1: 1, start_parity: px }]),
+    el("e-y", 1000, [{ g0: 0, g1: 1, start_parity: py }])] });
+
+  const dOk = eckDaten(0, 1);
+  const zOk = LP.lageplanSvg(dOk);
+  const gOk = gruppen(zOk.svg);
+  const kx = gOk.find((g) => g.wand === "e-x"), ky = gOk.find((g) => g.wand === "e-y");
+  t("Startlage: Ecke L2/L1 ist zulaessige Verzahnung, je Wand genau ein Kuerzel",
+    dOk.kollisionen.length === 0 && dOk.verzahnungen.length === 1
+    && gOk.length === 2 && !!kx && !!ky);
+  t("Startlage: start_parity 0 → „L2“, start_parity 1 → „L1“",
+    kx.text === "L2" && ky.text === "L1"
+    && dOk.startlagen.find((k) => k.wand === "e-x").kuerzel === "L2"
+    && dOk.startlagen.find((k) => k.wand === "e-y").kuerzel === "L1");
+  t("Startlage: zulaessig ⇒ Kuerzel in der Verzahnungsfarbe, nicht rot",
+    !kx.rot && !ky.rot && kx.inhalt.includes(`fill="${LP.VERZAHNUNG.farbe}"`)
+    && !gOk.some((g) => g.inhalt.includes(CON.FARBEN.fehler)));
+  {
+    // Papierlage: x-Wand-Kuerzel ueber der Wand (der Partner liegt darunter), RECHTS vom Feld;
+    // y-Wand-Kuerzel links der Wand (der Partner liegt rechts), UNTER dem Feld.
+    const rx = dOk.waende.find((w) => w.id === "e-x").rechteck;
+    const ry = dOk.waende.find((w) => w.id === "e-y").rechteck;
+    const k = 1 / zOk.masstab;
+    const Xp = (v) => 10 + (v - LP.ausdehnung(dOk).x_min) * k;
+    const Yp = (v) => 10 + (v - LP.ausdehnung(dOk).y_min) * k;
+    t("Startlage: Ecke — Kuerzel der x-Wand neben dem Feld auf ihrer Seite, ausserhalb der Wand",
+      kx.anker === "start" && kx.x > Xp(rx.x_min + 125) && kx.y < Yp(rx.y_min));
+    t("Startlage: Ecke — Kuerzel der y-Wand neben dem Feld auf ihrer Seite, ausserhalb der Wand",
+      ky.anker === "end" && ky.x < Xp(ry.x_min) && ky.y > Yp(ry.y_min + 125));
+  }
+  t("Startlage: der Tooltip nennt Wand, Raster und Bedeutung",
+    kx.inhalt.includes(MAPPE.findeWand(ecke.m, "e-x").wand.name)
+    && /Raster 0–1/.test(kx.inhalt) && /beginnt in Lage 2/.test(kx.inhalt)
+    && /beginnt in Lage 1/.test(ky.inhalt));
+
+  const dRot = eckDaten(0, 0);
+  const gRot = gruppen(LP.lageplanSvg(dRot).svg);
+  t("Startlage: Ecke L2/L2 bleibt Kollision ([K-13]/[A-32]) — Bewertung unveraendert",
+    dRot.kollisionen.length === 1 && dRot.verzahnungen.length === 0 && dRot.stand === "fehlerhaft");
+  t("Startlage: gleiche Startlage ⇒ BEIDE Kuerzel rot, beide „L2“",
+    gRot.length === 2 && gRot.every((g) => g.rot && g.text === "L2"
+      && g.inhalt.includes(`fill="${CON.FARBEN.fehler}"`))
+    && gRot.every((g) => /gleiche Startlage wie/.test(g.inhalt)));
+  t("Startlage: L1/L1 ebenso rot",
+    gruppen(LP.lageplanSvg(eckDaten(1, 1)).svg).filter((g) => g.rot && g.text === "L1").length === 2);
+
+  // T-Stoss: durchlaufende x-Wand (Bereich mitten), anschliessende y-Wand von unten.
+  const tst = bau([
+    { id: "t-x", name: "X", lage: { start_mm: { x: 0, y: 1062.5 }, richtung: "x", laenge_grid: 16 } },
+    { id: "t-y", name: "Y", lage: { start_mm: { x: 1062.5, y: 1000 }, richtung: "y", laenge_grid: 8 } }]);
+  const dT = LP.lageplanDaten({ mappe: tst.m, geschossId: tst.gs, elemente: [
+    el("t-x", 2000, [{ g0: 8, g1: 9, start_parity: 0 }]),
+    el("t-y", 1000, [{ g0: 0, g1: 1, start_parity: 1 }])] });
+  const gT = gruppen(LP.lageplanSvg(dT).svg);
+  const tx = gT.find((g) => g.wand === "t-x"), ty = gT.find((g) => g.wand === "t-y");
+  t("Startlage: T-Stoss zulaessig, zwei Kuerzel (durchlaufend L2, anschliessend L1)",
+    dT.kollisionen.length === 0 && dT.verzahnungen.length === 1 && gT.length === 2
+    && tx.text === "L2" && ty.text === "L1" && !tx.rot && !ty.rot);
+  t("Startlage: T-Stoss — die durchlaufende Wand traegt ihr Kuerzel mittig am Feld, "
+    + "auf der der Partnerwand abgewandten Seite",
+    (() => { const k = dT.startlagen.find((x) => x.wand === "t-x");
+      return k.laengs === 0 && k.quer === -1 && k.anker.x === 1062.5 && k.anker.y === 1000
+        && tx.anker === "middle"; })());
+
+  // Bereich ohne Partnerwand bekommt sein Kuerzel ebenfalls.
+  const allein = LP.lageplanDaten({ mappe: tst.m, geschossId: tst.gs, elemente: [
+    el("t-x", 2000, [{ g0: 15, g1: 16, start_parity: 1 }]), el("t-y", 1000, null)] });
+  const gA = gruppen(LP.lageplanSvg(allein).svg);
+  t("Startlage: Bereich ohne Partnerwand traegt sein Kuerzel (Feld am Max-Ende, Text zur Wand hin)",
+    gA.length === 1 && gA[0].wand === "t-x" && gA[0].text === "L1" && !gA[0].rot
+    && gA[0].anker === "end" && allein.startlagen[0].laengs === -1);
+
+  // Schalter: wie eine Bemassung.
+  t("Startlage: ohne Option „Bemaßungen“ (masse:false) kein Kuerzel — Vorschau, Druck, SVG",
+    gruppen(LP.lageplanSvg(dOk, { masse: false }).svg).length === 0
+    && !/lpstartlage/.test(LP.blattHtml(dOk, { masse: false }).html)
+    && !/lpstartlage/.test(LP.lageplanDokument(dOk, { masse: false }))
+    && !/lpstartlage/.test(LP.lageplanSvgDatei(dOk, { masse: false })));
+  t("Startlage: mit Bemaßungen tragen Vorschau, Druck-HTML und SVG-Datei dieselben Kuerzel",
+    (() => {
+      const ref = JSON.stringify(gOk.map((g) => g.roh));
+      return JSON.stringify(gruppen(LP.blattHtml(dOk).html).map((g) => g.roh)) === ref
+        && JSON.stringify(gruppen(LP.lageplanDokument(dOk)).map((g) => g.roh)) === ref
+        && JSON.stringify(gruppen(LP.lageplanSvgDatei(dOk)).map((g) => g.roh)) === ref;
+    })());
+  t("Startlage: Kuerzel aendern weder Massstab, Ausdehnung noch Nummernblasen",
+    (() => {
+      const ohne = LP.lageplanSvg(dOk, { masse: false });
+      const mit = LP.lageplanSvg(dOk);
+      const dOhneBer = LP.lageplanDaten({ mappe: ecke.m, geschossId: ecke.gs,
+        elemente: [el("e-x", 2000, null), el("e-y", 1000, null)] });
+      return mit.masstab === ohne.masstab
+        && JSON.stringify(mit.rand) === JSON.stringify(LP.lageplanSvg(dRot).rand)
+        && markerVon(mit.svg).map((g) => `${g.kreis.x}/${g.kreis.y}`).join()
+          === markerVon(LP.lageplanSvg(dOhneBer).svg).map((g) => `${g.kreis.x}/${g.kreis.y}`).join()
+        && JSON.stringify(LP.ausdehnung(dOk)) === JSON.stringify(LP.ausdehnung(dOhneBer))
+        && mit.masstab === LP.lageplanSvg(dOhneBer).masstab;
+    })());
+  t("Startlage: nichts davon steht in Mappe oder Wandeintrag (fluechtig)",
+    !JSON.stringify(ecke.m).includes("start_parity") && !JSON.stringify(ecke.m).includes("startlage")
+    && dOk.waende.every((w) => !("startlagen" in w) && !("kuerzel" in w)));
 }
 
 console.log(`\ntest-lageplan: ${pass} ok, ${fail} fehlgeschlagen`);

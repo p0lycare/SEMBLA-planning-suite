@@ -7428,6 +7428,160 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     !/columns_grid\s*[:=](?!=)/.test(html.replace(/const cg = \(we\.prestress && we\.prestress\.columns_grid\)/, '')));
 }
 
+// --- Startlage der Verzahnung (L1/L2) im Geschossplan (Felix Bauroth 30.11.2026) -----------
+// Realer Pfad: Waende mit Verzahnungsbereich (so, wie Modul 1 sie schreibt) werden mit dem
+// echten Wandwerkzeug zu einer Ecke bzw. einem T-Stoss verortet (nachgebaut, keine Kundendaten).
+// Geprueft wird die echte Zeichenflaeche: Kuerzel je Wand, Lage ausserhalb der Wand neben dem
+// Feld, rot bei gleicher Startlage, Schalter „Bemaßungen“ samt Werkzeug Maß, kein Schreibweg.
+{
+  const prjSL = store.fuegeProjektHinzu('Startlage-Pruefprojekt', { geschoss: 'EGSL', hoehe_mm: 2600 });
+  const gsSL = MAPPE.alleGeschosse(prjSL)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsSL);
+  await warte();
+  $('gp-fang').checked = true; $('gp-fang').dispatch('change');
+  $('gp-masse').checked = true; $('gp-masse').dispatch('change');
+  GP.zeigeAlles();
+
+  const legeAnSL = (name, interlocks) => {
+    const id = store.speichere(name, buildWall(name, 2000, 2600, [], null, null, [], interlocks));
+    store.verorteWand(id, gsSL, { name, lage: null });
+    return id;
+  };
+  const setzeSL = (id, interlocks) => {
+    const el = store.holeElement(id);
+    store.speichere(el.name, buildWall(el.name, el.wandelement.length_mm, el.wandelement.height_mm,
+      [], null, null, [], interlocks), id);
+  };
+  const verorteSL = async (id, von, nach) => {
+    $('gp-ziel').value = id; $('gp-ziel').dispatch('change');
+    GP.werkzeug('wand');
+    GP.zeichne(von, nach);
+    await warte();
+  };
+  const gruppeSL = (id) => (GP.svg.split('<g class="wand')
+    .find(x => x.includes(`data-wand="${id}"`)) || '');
+  /** Die Kuerzel EINER Wand aus dem echten SVG. */
+  const kzSL = (id) => [...gruppeSL(id).matchAll(
+    /<text class="verzahn-kz( kollision)?" x="([-\d.]+)" y="([-\d.]+)" font-size="[^"]*" font-weight="700" text-anchor="(\w+)" fill="([^"]*)">(L[12])<title>([^<]*)<\/title><\/text>/g)]
+    .map(mm => ({ rot: !!mm[1], x: +mm[2], y: +mm[3], anker: mm[4], fill: mm[5], text: mm[6], titel: mm[7] }));
+  const rechteckSL = (id) => CON.wandRechteck(MAPPE.findeWand(store.holeMappe(), id).wand.lage,
+    GP.loesen().positionen[id]);
+
+  // Ecke: A in x (Rechteck 0/0 … 2000/125), B in y (0/0 … 125/1000), gemeinsames Feld 0/0.
+  const idA = legeAnSL('Ecke A', [{ g0: 0, g1: 1, start_parity: 0 }]);
+  const idB = legeAnSL('Ecke B', [{ g0: 0, g1: 1, start_parity: 1 }]);
+  await warte();
+  await verorteSL(idA, { x: 0, y: 62.5 }, { x: 2000, y: 62.5 });
+  await verorteSL(idB, { x: 62.5, y: 0 }, { x: 62.5, y: 1000 });
+  GP.werkzeug('auswahl');
+  GP.render();
+  const rA = rechteckSL(idA), rB = rechteckSL(idB);
+  ok('Startlage Pruefaufbau: Ecke L2/L1 ist eine zulaessige Verzahnung',
+    rA.x_min === 0 && rA.y_min === 0 && rB.x_min === 0 && rB.y_max === 1000
+    && GP.loesen().kollisionen.length === 0 && GP.loesen().verzahnungen.length === 1);
+  {
+    const a = kzSL(idA), b = kzSL(idB);
+    ok('Startlage: an der Ecke je Wand genau ein Kuerzel — start_parity 0 → L2, 1 → L1',
+      a.length === 1 && b.length === 1 && a[0].text === 'L2' && b[0].text === 'L1');
+    ok('Startlage: zulaessig ⇒ nicht rot',
+      !a[0].rot && !b[0].rot && a[0].fill !== CON.FARBEN.fehler && b[0].fill !== CON.FARBEN.fehler);
+    ok('Startlage: Kuerzel von A neben dem Feld auf A\'s Seite (rechts vom Feld), ausserhalb (ueber) der Wand',
+      a[0].anker === 'start' && a[0].x > rA.x_min + CON.GRID_MM && a[0].y < rA.y_min);
+    ok('Startlage: Kuerzel von B neben dem Feld auf B\'s Seite (unter dem Feld), ausserhalb (links) der Wand',
+      b[0].anker === 'end' && b[0].x < rB.x_min && b[0].y > rB.y_min + CON.GRID_MM);
+    ok('Startlage: der Tooltip nennt Wand, Raster und Bedeutung',
+      /Raster 0–1/.test(a[0].titel) && /beginnt in Lage 2/.test(a[0].titel)
+      && /beginnt in Lage 1/.test(b[0].titel));
+    ok('Startlage: das Kuerzel steht IN der Verzahnungsgruppe, ohne eigenes data-wand',
+      /<g class="verzahnung">[^]*?class="verzahn-kz"[^]*?<\/g>/.test(gruppeSL(idA))
+      && (GP.svg.match(new RegExp(`data-wand="${idA}"`, 'g')) || []).length === 1);
+  }
+
+  // Gleiche Startlage: Kollision bleibt, beide Kuerzel rot.
+  setzeSL(idB, [{ g0: 0, g1: 1, start_parity: 0 }]);
+  await warte(); GP.render();
+  {
+    const a = kzSL(idA), b = kzSL(idB);
+    ok('Startlage: Ecke L2/L2 bleibt Kollision ([K-13]/[A-32])',
+      GP.loesen().kollisionen.length === 1 && GP.loesen().verzahnungen.length === 0
+      && /Kollision\(en\)/.test($('gp-status').innerHTML));
+    ok('Startlage: gleiche Startlage ⇒ BEIDE Kuerzel rot und als Kollision benannt',
+      a.length === 1 && b.length === 1 && a[0].rot && b[0].rot
+      && a[0].fill === CON.FARBEN.fehler && b[0].fill === CON.FARBEN.fehler
+      && a[0].text === 'L2' && b[0].text === 'L2'
+      && /gleiche Startlage wie/.test(a[0].titel) && /gleiche Startlage wie/.test(b[0].titel));
+  }
+  setzeSL(idB, [{ g0: 0, g1: 1, start_parity: 1 }]);
+  await warte(); GP.render();
+  ok('Startlage: zurueckgestellt ist es wieder zulaessig und nicht rot',
+    GP.loesen().kollisionen.length === 0 && kzSL(idA).length === 1 && !kzSL(idA)[0].rot
+    && !kzSL(idB)[0].rot);
+
+  // Schalter: wie eine Bemassung.
+  {
+    const mitSvg = GP.svg;
+    $('gp-masse').checked = false; $('gp-masse').dispatch('change');
+    ok('Startlage: „Bemaßungen“ aus ⇒ keine Kuerzel, die Verzahnungsflaechen bleiben',
+      !/verzahn-kz/.test(GP.svg) && (GP.svg.match(/class="verzahnflaeche"/g) || []).length === 2);
+    ok('Startlage: ohne Kuerzel ist die Verzahnungsgruppe die bisherige (nur Flaeche)',
+      /<g class="verzahnung"><rect class="verzahnflaeche"[^>]*><title>[^<]*<\/title><\/rect><\/g>/
+        .test(gruppeSL(idA)));
+    GP.werkzeug('bemassen');
+    ok('Startlage: das Werkzeug Maß blendet mit den Bemaßungen auch die Kuerzel ein',
+      GP.zustand.masseAn === true && kzSL(idA).length === 1 && kzSL(idB).length === 1);
+    GP.werkzeug('auswahl');
+    ok('Startlage: … und wieder dasselbe Bild wie vorher',
+      GP.svg === mitSvg);
+  }
+
+  // Bereich ohne Partnerwand und T-Stoss.
+  const idT = legeAnSL('T durchlaufend', [{ g0: 8, g1: 9, start_parity: 0 }]);
+  const idS = legeAnSL('T Stich', [{ g0: 0, g1: 1, start_parity: 1 }]);
+  const idF = legeAnSL('Frei mit Bereich', [{ g0: 15, g1: 16, start_parity: 1 }]);
+  await warte();
+  await verorteSL(idT, { x: 0, y: 3062.5 }, { x: 2000, y: 3062.5 });
+  await verorteSL(idS, { x: 1062.5, y: 3000 }, { x: 1062.5, y: 4000 });
+  await verorteSL(idF, { x: 0, y: 6062.5 }, { x: 2000, y: 6062.5 });
+  GP.werkzeug('auswahl');
+  GP.render();
+  {
+    const t = kzSL(idT), st = kzSL(idS), f = kzSL(idF);
+    const rT = rechteckSL(idT), rS = rechteckSL(idS), rF = rechteckSL(idF);
+    ok('Startlage Pruefaufbau: T-Stoss zulaessig verzahnt, freie Wand ohne Partner',
+      GP.loesen().kollisionen.length === 0 && GP.loesen().verzahnungen.length === 2
+      && rT.y_min === 3000 && rS.x_min === 1000 && rS.y_min === 3000);
+    ok('Startlage: T-Stoss — zwei Kuerzel, durchlaufend L2, Stich L1, nicht rot',
+      t.length === 1 && st.length === 1 && t[0].text === 'L2' && st[0].text === 'L1'
+      && !t[0].rot && !st[0].rot);
+    ok('Startlage: T-Stoss — durchlaufende Wand mittig am Feld, der Stichwand abgewandt (oben)',
+      t[0].anker === 'middle' && t[0].x === 1062.5 && t[0].y < rT.y_min);
+    ok('Startlage: T-Stoss — Stichwand neben ihrem Schenkel unter dem Feld, ausserhalb der Wand',
+      st[0].y > rS.y_min + CON.GRID_MM && (st[0].x < rS.x_min || st[0].x > rS.x_max));
+    ok('Startlage: auch ein Bereich ohne Partnerwand traegt sein Kuerzel (Max-Ende, zur Wand hin)',
+      f.length === 1 && f[0].text === 'L1' && !f[0].rot && f[0].anker === 'end'
+      && f[0].x < rF.x_max - CON.GRID_MM && f[0].y < rF.y_min);
+  }
+
+  // Must-not: fluechtig, kein Schreibweg, keine Auswertung der Paritaet im Editor.
+  {
+    const vorM = localStorage.getItem('sembla:projekte');
+    const vorE = localStorage.getItem('sembla:elemente');
+    const vorU = GP.undoStand.undo;
+    const vorL = JSON.stringify(GP.loesen());
+    $('gp-masse').checked = false; $('gp-masse').dispatch('change');
+    $('gp-masse').checked = true; $('gp-masse').dispatch('change');
+    GP.render();
+    ok('Startlage (must-not) die Kuerzel schreiben nichts, buchen nichts und aendern den Loeser nicht',
+      localStorage.getItem('sembla:projekte') === vorM
+      && localStorage.getItem('sembla:elemente') === vorE
+      && GP.undoStand.undo === vorU && JSON.stringify(GP.loesen()) === vorL
+      // gesucht sind Felder, nicht der Projektname („kuerzel“ ist das Geschosskuerzel der Mappe)
+      && !/"(?:startlagen?|start_parity|gleich_mit)"\s*:/i.test(vorM));
+    ok('Startlage (must-not) die Zuordnung L1/L2 liegt im Kern-Baustein, nicht im Editor',
+      /CON\.startlagenKuerzel\(/.test(html) && !/start_parity\s*(?:===|!==|==|<|>)/.test(html));
+  }
+}
+
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? '  ok  ' : 'FAIL  ') + n); if (!c) fail++; }
 console.log(`\n${checks.length - fail}/${checks.length} ok`);

@@ -1028,6 +1028,135 @@ export function bodenblechFehlerText(f, namen) {
         + "Startlage wechseln ([A-32]/[K-13]).");
 }
 
+// --- Startlage der Verzahnung je Wand (Kuerzel L1/L2, Felix Bauroth 30.11.2026) -----------
+
+/**
+ * Kuerzel der Startlage eines Verzahnungsbereichs — reine Darstellung, die EINE Zuordnung fuer
+ * Geschossplan und Lageplan (Modul 9). `start_parity` 1: die zweite Lage ist ausgespart, die Wand
+ * stellt im Feld den Stein der untersten Lage ⇒ „L1“. `start_parity` 0: die unterste Lage ist
+ * ausgespart, die Wand beginnt im Feld erst in Lage 2 ⇒ „L2“ (Bedeutung wie im Kern und in
+ * Modul 1, [G-10]/[A-32]).
+ */
+export const STARTLAGE = Object.freeze({
+  1: Object.freeze({ kuerzel: "L1",
+    text: "Verzahnung beginnt in Lage 1 (zweite Lage ausgespart, die Wand stellt den Stein der untersten Lage)" }),
+  0: Object.freeze({ kuerzel: "L2",
+    text: "Verzahnung beginnt in Lage 2 (unterste Lage ausgespart)" }),
+});
+
+/**
+ * Die Startlagen-Kuerzel ALLER verorteten Waende eines Geschosses: je Wand und je darstellbarem
+ * Verzahnungsbereich ein Eintrag — auch fuer einen Bereich ohne Partnerwand. Reine Darstellung:
+ * gelesen werden Lage, geloeste Positionen, die Verzahnungstabelle und die Kollisionen von
+ * `pruefeGeschoss`; gerechnet, bewertet oder gespeichert wird nichts ([K-13.1]).
+ *
+ * `kollision` ist wahr, wenn der Bereich an einer Kollision mit GLEICHER Startlage beider Bereiche
+ * beteiligt ist (dieselbe Stelle, die `pruefeGeschoss` als Kollision ausweist, weil Bedingung 4
+ * der Verzahnung fehlt) — dann werden die Kuerzel beider Waende rot; `gleich_mit` nennt die
+ * Partnerwand.
+ *
+ * Lage des Kuerzels (Welt-mm): `anker` ist ein Punkt auf der Laengskante der Wand, ausserhalb
+ * der Wandflaeche anzuschreiben. `laengs` sagt, wohin der Text entlang der Wand laeuft: +1/−1
+ * zum Wandkoerper hin (Bereich am Min-/Max-Ende, das Kuerzel steht neben dem Feld auf der Seite
+ * der eigenen Wand — an einer Ecke damit eindeutig neben dem eigenen Schenkel), 0 = mittig am
+ * Feld (Bereich mitten in der Wand, durchlaufende Wand eines T-Stosses). `quer` ist die Seite
+ * der Laengskante (−1 = kleinere Koordinate, oben bzw. links): die der Partnerwand ABGEWANDTE
+ * Seite; ohne eindeutige Partnerseite oben bzw. links.
+ *
+ * @param {any[]} waende Waende des Geschosses (`id`, `lage`)
+ * @param {Record<string,{x:number,y:number}>|null|undefined} positionen geloeste Positionen
+ * @param {Map<string,any>|Record<string,any>|null|undefined} tabelle Verzahnungsbereiche je Wand
+ * @param {any[]} [kollisionen] `kollisionen` aus `pruefeGeschoss`
+ * @returns {Array<{wand:string, g0:number, g1:number, start_parity:number, kuerzel:string,
+ *   text:string, kollision:boolean, gleich_mit:string|null, richtung:'x'|'y',
+ *   anker:{x:number,y:number}, laengs:-1|0|1, quer:-1|1}>}
+ */
+export function startlagenKuerzel(waende, positionen, tabelle, kollisionen) {
+  const eintraege = [];
+  for (const w of (Array.isArray(waende) ? waende : [])) {
+    const id = w && w.id != null ? String(w.id) : "";
+    if (!id || w.lage == null) continue;
+    const r = wandRechteck(w.lage, positionen ? positionen[id] : undefined);
+    if (r) eintraege.push({ id, r, lage: normLage(w.lage) });
+  }
+  const nachId = new Map(eintraege.map((e) => [e.id, e]));
+  const schluessel = (id, b) => `${id}|${b.g0}|${b.g1}`;
+  /** Bereich → Partnerwand bei gleicher Startlage (Kollision). */
+  const gleich = new Map();
+  for (const k of (Array.isArray(kollisionen) ? kollisionen : [])) {
+    const A = nachId.get(String(k && k.a)), B = nachId.get(String(k && k.b));
+    if (!A || !B) continue;
+    const ux = Math.min(A.r.x_max, B.r.x_max) - Math.max(A.r.x_min, B.r.x_min);
+    const uy = Math.min(A.r.y_max, B.r.y_max) - Math.max(A.r.y_min, B.r.y_min);
+    const o = _verzahnungsOrt(A, B, ux, uy, tabelle);
+    if (!o || o.sa.bereich.start_parity !== o.sb.bereich.start_parity) continue;
+    gleich.set(schluessel(A.id, o.sa.bereich), B.id);
+    gleich.set(schluessel(B.id, o.sb.bereich), A.id);
+  }
+  const out = [];
+  for (const E of eintraege) {
+    const n = Number(E.lage.laenge_grid);
+    const bereiche = _verzahnungVon(tabelle, E.id).filter((b) => b.g0 >= 0 && b.g1 <= n);
+    if (!bereiche.length) continue;
+    const ax = E.lage.richtung === "x";
+    const a0 = ax ? E.r.x_min : E.r.y_min;
+    const q0 = ax ? E.r.y_min : E.r.x_min, q1 = ax ? E.r.y_max : E.r.x_max;
+    const qm = (q0 + q1) / 2;
+    for (const b of bereiche) {
+      const amMin = b.g0 === 0, amMax = b.g1 === n;
+      /** @type {-1|0|1} */
+      const laengs = amMin && !amMax ? 1 : amMax && !amMin ? -1 : 0;
+      const s = a0 + GRID_MM * (laengs === 1 ? b.g1 : laengs === -1 ? b.g0 : (b.g0 + b.g1) / 2);
+      // Partnerseite: Waende, deren Flaeche das Feld ueberdeckt — die Seite ihres Koerpers.
+      const f0 = a0 + b.g0 * GRID_MM, f1 = a0 + b.g1 * GRID_MM;
+      let plus = 0, minus = 0;
+      for (const P of eintraege) {
+        if (P === E) continue;
+        const pa0 = ax ? P.r.x_min : P.r.y_min, pa1 = ax ? P.r.x_max : P.r.y_max;
+        const pq0 = ax ? P.r.y_min : P.r.x_min, pq1 = ax ? P.r.y_max : P.r.x_max;
+        if (Math.min(pa1, f1) - Math.max(pa0, f0) <= 0 || Math.min(pq1, q1) - Math.max(pq0, q0) <= 0) continue;
+        const c = (pq0 + pq1) / 2 - qm;
+        if (c > 1e-6) plus++; else if (c < -1e-6) minus++;
+      }
+      /** @type {-1|1} */
+      const quer = plus > 0 && minus === 0 ? -1 : minus > 0 && plus === 0 ? 1 : -1;
+      const q = quer < 0 ? q0 : q1;
+      const st = STARTLAGE[b.start_parity];
+      const partner = gleich.get(schluessel(E.id, b));
+      out.push({ wand: E.id, g0: b.g0, g1: b.g1, start_parity: b.start_parity,
+        kuerzel: st.kuerzel, text: st.text, kollision: partner != null, gleich_mit: partner ?? null,
+        richtung: /** @type {'x'|'y'} */ (E.lage.richtung),
+        anker: ax ? { x: s, y: q } : { x: q, y: s }, laengs, quer });
+    }
+  }
+  return out;
+}
+
+/**
+ * Textlage eines Startlagen-Kuerzels in ZEICHENKOORDINATEN — gemeinsam fuer Geschossplan
+ * (Schirm, Welt-mm) und Lageplan (Papier-mm). `ax`/`ay` ist der schon umgerechnete `anker`,
+ * `abstand` der Abstand von Wandkante und Feldgrenze, `schrift` die Schriftgroesse, beides in
+ * denselben Zeichenkoordinaten. Der Text steht waagerecht und vollstaendig ausserhalb der
+ * Wandflaeche.
+ * @param {{richtung:'x'|'y', laengs:number, quer:number}} k
+ * @returns {{x:number, y:number, anker:'start'|'middle'|'end'}}
+ */
+export function startlageTextLage(k, ax, ay, abstand, schrift) {
+  const ober = schrift * 0.72;                   // Grundlinie → Oberkante der Grossbuchstaben
+  if (k.richtung === "x") {
+    return {
+      x: ax + k.laengs * abstand,
+      y: k.quer < 0 ? ay - abstand : ay + abstand + ober,
+      anker: k.laengs > 0 ? "start" : k.laengs < 0 ? "end" : "middle",
+    };
+  }
+  return {
+    x: ax + k.quer * abstand,
+    y: k.laengs > 0 ? ay + abstand + ober : k.laengs < 0 ? ay - abstand : ay + ober / 2,
+    anker: k.quer < 0 ? "end" : "start",
+  };
+}
+
 // --- Kollisionen ([K-13]) -------------------------------------------------
 
 /**

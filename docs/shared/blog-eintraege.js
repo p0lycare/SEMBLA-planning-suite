@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261130-02",
+    datum: "2026-11-30",
+    typ: "feature",
+    issue: 82,
+    titel: "Geschossplan und Lageplan: an jedem Verzahnungsbereich steht die Startlage der Wand (L1/L2), rot bei gleicher Startlage",
+    testbitte: "Geschossplan: Ecke aus zwei Wänden mit Verzahnung – neben dem Feld steht je Wand „L1“ bzw. „L2“; gleiche "
+      + "Startlage ⇒ Kollision und beide Kürzel rot; „Bemaßungen“ aus ⇒ Kürzel weg. Lageplan mit/ohne Bemaßungen und im Druck ebenso",
+  },
+  {
     id: "chg-20261130-01",
     datum: "2026-11-30",
     typ: "feature",

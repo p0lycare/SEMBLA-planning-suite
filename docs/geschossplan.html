@@ -372,6 +372,9 @@
                festgelegt; hier wird sie nur angezeigt, damit die zweite Wand
                daran ausgerichtet werden kann. -->
           <span title="Verzahnungsbereich der Wand — an dieser Rasterstelle greift eine rechtwinklig anschließende Wand in den Steinverband ([G-10]). Festgelegt wird er in Modul 1 (Wandplanung); hier wird er nur angezeigt."><i class="verzahnung"></i><b>Verzahnungsbereich</b>&nbsp;— Fläche gitterschraffiert mit gestrichelter Umrandung</span>
+          <!-- Startlage der Verzahnung (Felix Bauroth 30.11.2026): Kürzel je Wand neben dem
+               Feld, wie eine Bemaßung mit „Bemaßungen“ ein- und ausgeblendet. -->
+          <span title="Startlage der Verzahnung je Wand, neben dem Verzahnungsfeld auf der Seite der Wand: L1 = die Wand stellt im Feld den Stein der untersten Lage (zweite Lage ausgespart), L2 = unterste Lage ausgespart, die Wand beginnt dort in Lage 2. Rot: beide Wände beginnen in derselben Lage — Kollision ([K-13]/[A-32]). Ein- und ausgeblendet mit „Bemaßungen“."><b style="color:#8a5a00">L1</b>/<b style="color:#8a5a00">L2</b>&nbsp;Startlage der Verzahnung (rot: gleiche Startlage)</span>
         </div>
       </div>
 
@@ -1684,8 +1687,43 @@ function verzahnungenVon(verz, id, lage){
   return CON.verzahnungsBereiche(roh).filter(b => b.g0 >= 0 && b.g1 <= n);
 }
 
+/**
+ * Startlagen-Kuerzel „L1“/„L2“ der Verzahnungsbereiche (Felix Bauroth 30.11.2026) — reine
+ * Darstellung. Abgeleitet wird es EINMAL je Bild in `sembla-constraints.js`
+ * (`CON.startlagenKuerzel`, dieselbe Zuordnung wie im Lageplan); hier wird es nur gezeichnet.
+ * Behandelt wird es wie eine Bemaßung: es hängt am Schalter „Bemaßungen“ (`GP.masseAn`, samt
+ * dessen Sonderfällen), ohne ihn entsteht kein Knoten. Gleiche Startlage beider Bereiche bleibt
+ * die Kollision des Kerns ([K-13]/[A-32]); die beiden Kürzel werden dann zusätzlich rot.
+ * @returns {Map<string, any[]>} Wandkennung → Kürzel ihrer Bereiche
+ */
+function startlagenMap(erg, koll, verz){
+  const m = new Map();
+  if (!GP.masseAn) return m;
+  for (const k of CON.startlagenKuerzel(waende(), erg.positionen, verz, koll)) {
+    if (!m.has(k.wand)) m.set(k.wand, []);
+    m.get(k.wand).push(k);
+  }
+  return m;
+}
+
+/** Schriftgröße und Abstand (Schirmpixel) des Startlagen-Kürzels. */
+const STARTLAGE_FS_PX = 10;
+const STARTLAGE_ABSTAND_PX = 4;
+
+/** Das Startlagen-Kürzel EINES Bereichs als `<text>` (ohne eigenes `data-wand`). */
+function startlageSvg(k, name){
+  const t = CON.startlageTextLage(k, k.anker.x, k.anker.y, STARTLAGE_ABSTAND_PX * V.mm,
+    STARTLAGE_FS_PX * V.mm);
+  const farbe = k.kollision ? CON.FARBEN.fehler : VERZAHNUNG.farbe;
+  return `<text class="verzahn-kz${k.kollision ? ' kollision' : ''}" x="${r2(t.x)}" y="${r2(t.y)}"`
+    + ` font-size="${r2(STARTLAGE_FS_PX * V.mm)}" font-weight="700" text-anchor="${t.anker}"`
+    + ` fill="${farbe}">${k.kuerzel}<title>${esc(name)}, Raster ${k.g0}–${k.g1}: ${esc(k.text)}`
+    + (k.kollision ? ` — gleiche Startlage wie „${esc(namenRoh(k.gleich_mit))}“: Kollision ([K-13]/[A-32])` : '')
+    + '</title></text>';
+}
+
 /** Eine Wand als Rechteck samt Mittellinie ([K-2]) und Zustandsfarbe ([K-8]). */
-function wandSvg(w, erg, koll, els, verz){
+function wandSvg(w, erg, koll, els, verz, startlagen){
   const pos = position(w.id, erg);
   const rect = CON.wandRechteck(w.lage, pos);
   if (!rect) return '';
@@ -1782,7 +1820,11 @@ function wandSvg(w, erg, koll, els, verz){
       + ` stroke-dasharray="${r2(strich(5))} ${r2(strich(3))}">`
       + `<title>${VERZAHNUNG.name} Raster ${bz.g0}–${bz.g1} — Wandfläche `
       + `${VERZAHNUNG.merkmal}. Hier greift eine rechtwinklig anschließende Wand in den `
-      + 'Steinverband ([G-10]); festgelegt wird der Bereich in Modul 1.</title></rect></g>');
+      + 'Steinverband ([G-10]); festgelegt wird der Bereich in Modul 1.</title></rect>'
+      // Startlagen-Kürzel neben dem Feld, außerhalb der Wandfläche — nur mit Bemaßungen.
+      + ((startlagen && startlagen.get(w.id)) || [])
+        .filter(k => k.g0 === bz.g0 && k.g1 === bz.g1).map(k => startlageSvg(k, w.name || w.id)).join('')
+      + '</g>');
   }
   if (istAusgewaehlt(w.id) && GP.aktiv !== w.id) {
     // AUSGEWÄHLT, aber nicht aktiv: nur ein Rahmen. Ausgewählt sein können mehrere
@@ -3767,7 +3809,9 @@ function render(){
   if (waende().some(w => verzahnungenVon(verzMap, w.id, CON.normLage(w.lage)).length)) {
     teile.push(verzahnungDefs());
   }
-  for (const w of waende()) teile.push(wandSvg(w, erg, koll, els, verzMap));
+  // Startlagen-Kürzel der Verzahnungsbereiche: wie Bemaßungen nur bei „Bemaßungen“ an.
+  const startlagen = startlagenMap(erg, koll, verzMap);
+  for (const w of waende()) teile.push(wandSvg(w, erg, koll, els, verzMap, startlagen));
   // Ausgeblendete Bemaßungen werden nicht gezeichnet — die Staffelung (`i`) bleibt
   // dieselbe, damit sie beim Einblenden bit-genau wieder dort stehen (#53).
   if (GP.masseAn) bemLayout(erg).forEach(g => teile.push(bemassungSvg(g, erg)));

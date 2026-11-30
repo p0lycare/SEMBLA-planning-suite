@@ -255,6 +255,22 @@ unterste Lage aussparen und behält ihr Blech) — `durchlaufend_lage1_belegt` b
 **einzelnen** Wand in Modul 1. Kein Schalter, keine
 Migration, kein Schema-/Formatsprung; Wände ohne solche Verzahnung bleiben bit-gleich.
 
+**Startlage der Verzahnung im Plan (L1/L2, Felix Bauroth 30.11.2026).** Geschossplan und Lageplan
+(Vorschau, Druck, SVG-Datei) schreiben an **jeden** darstellbaren Verzahnungsbereich je Wand ein Kürzel
+— „L1" = `start_parity 1` (zweite Lage ausgespart, die Wand stellt den Stein der untersten Lage),
+„L2" = `start_parity 0` (unterste Lage ausgespart) —, auch ohne Partnerwand. Es steht neben dem Feld
+auf der Seite der eigenen Wand, außerhalb der Wandfläche (Bereich am Wandende: Text läuft zum
+Wandkörper; Bereich mitten in der Wand: mittig, der Partnerwand abgewandt). Bei **gleicher Startlage**
+bleibt die Stelle Kollision ([K-13]/[A-32]), beide Kürzel werden zusätzlich rot. Behandelt wie eine
+Bemaßung: im Geschossplan nur bei `GP.masseAn` (Schalter „Bemaßungen", Werkzeug Maß blendet ein), im
+Lageplan nur bei Option `masse`. **Eine** Ableitung `startlagenKuerzel`/`startlageTextLage` in
+`sembla-constraints.js` (liest Lage, Positionen, Verzahnungstabelle und `kollisionen` aus
+`pruefeGeschoss`), Lageplan führt sie als `daten.startlagen`; der Editor wertet `start_parity` selbst
+nie aus. Reine Darstellung: nichts gespeichert, Kern/Löser/Bewertung unverändert, nach der
+Wandschleife gezeichnet (kein Hindernis für Nummernblasen, kein Einfluss auf Maßstab/Ausdehnung);
+Planungen ohne Verzahnung zeichnen bit-gleich. Tests: Block „Startlage" in `smoke_geschossplan.mjs`
+und `test-lageplan.mjs`.
+
 **Geteilter Spannpunkt an der Verzahnung ([A-33], Fachentscheid Felix Bauroth 04.11.2026).** Eine
 Spannachse im Verzahnungsfeld (in beiden Wänden dieselbe Feldmitte) ist **eine** Achse durch beide
 Wände und wird **genau einmal** geführt — von der Wand, die dort das **Bodenblech stellt** ([A-32],

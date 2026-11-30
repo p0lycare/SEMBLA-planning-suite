@@ -3529,11 +3529,12 @@ ok("die Blasenrand-Testbitte benennt Ort, Vollstaendigkeit, alle drei Ausgaben u
 // #82 hat DREI Eintraege, weil es drei getrennte Nutzerergebnisse waren: Festlegen in
 // Modul 1, Darstellung auf der Wandzeichnung und Roundtrip ueber Export/Import/Duplizieren.
 // Dazu kam am 10.11.2026 ein vierter: die Startbreite einer neuen Verzahnung (1 statt 3 Raster),
-// und am 30.11.2026 ein fuenfter: „⇄ anderes Ende“ spiegelt eine Verzahnung ans andere Wandende.
+// und am 30.11.2026 ein fuenfter: „⇄ anderes Ende“ spiegelt eine Verzahnung ans andere Wandende,
+// sowie ein sechster: die Startlage (L1/L2) je Wand an jedem Verzahnungsbereich in Geschoss- und Lageplan.
 const neu82 = EINTRAEGE.filter(e => e.issue === 82);
-ok("genau fuenf Eintraege fuer Issue 82 — Spiegeln, Startbreite, Festlegen in Modul 1, Darstellung im Blatt und Roundtrip",
-  neu82.length === 5
-  && neu82.map(e => e.id).join(",") === "chg-20261130-01,chg-20261110-01,chg-20260816-10,chg-20260816-07,chg-20260816-04");
+ok("genau sechs Eintraege fuer Issue 82 — Startlage, Spiegeln, Startbreite, Festlegen in Modul 1, Darstellung im Blatt und Roundtrip",
+  neu82.length === 6
+  && neu82.map(e => e.id).join(",") === "chg-20261130-02,chg-20261130-01,chg-20261110-01,chg-20260816-10,chg-20260816-07,chg-20260816-04");
 ok("die Verzahnung auf der Wandzeichnung (Issue 82) folgt direkt danach",
   NEU[3]?.id === "chg-20260816-07" && NEU[3]?.issue === 82
   && NEU[3]?.typ === "feature" && NEU[3]?.datum === "2026-08-16");

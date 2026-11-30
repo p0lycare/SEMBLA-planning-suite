@@ -68,6 +68,8 @@ import {
   passtNichtText,
   // R03 Teil 4: ueberlagerte Bodenbleche als benannter Fehler — derselbe Wortlaut wie im Geschossplan.
   bodenblechFehler, bodenblechFehlerText,
+  // Startlage der Verzahnung (L1/L2, 30.11.2026): dieselbe Ableitung wie im Geschossplan.
+  startlagenKuerzel, startlageTextLage,
 } from "./sembla-constraints.js";
 import { massKontext, massGeometrie, massTextLayout, massAnker, massPfad } from "./sembla-massbild.js";
 import { findeGeschoss, kopfdaten as mappeKopfdaten, laengenAbgleich } from "./sembla-projektmappe.js";
@@ -246,6 +248,10 @@ export const VERZAHNUNG = Object.freeze({
 /** Schriftgroesse (Papier-mm) und Abstand des Verzahnungs-Kurztexts vom Feld. */
 const VERZ_FS_MM = 1.8;
 const VERZ_ABSTAND_MM = 1.4;
+
+/** Schriftgroesse und Abstand (Papier-mm) des Startlagen-Kuerzels L1/L2 von Wandkante und Feld. */
+const STARTLAGE_FS_MM = 1.8;
+const STARTLAGE_ABSTAND_MM = 0.6;
 
 // ------------------------------------------------------------------- Helfer
 
@@ -577,6 +583,11 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
     };
   });
   for (const v of verzahnungen) hinweise.push({ art: "verzahnung", text: v.text });
+  // Startlage der Verzahnung je Wand und Bereich (L1/L2, Felix Bauroth 30.11.2026): reine
+  // Darstellung aus derselben Kernrechnung — auch fuer Bereiche ohne Partnerwand; rot bei
+  // gleicher Startlage (Kollision). Gezeichnet wird sie wie eine Bemassung (Option `masse`).
+  const startlagen = startlagenKuerzel(waendeRoh, erg.positionen, verzahnungsTabelle, koll)
+    .map((k) => ({ ...k, name: name(k.wand), name_gleich: k.gleich_mit ? name(k.gleich_mit) : null }));
   // [A-32]/[N-7] Ueberlagerte Bodenbleche an einer Verzahnung sind ein FEHLER, kein
   // unvollstaendiger Stand (Fachentscheid Felix Bauroth, 09.11.2026, R03 Teil 4): T-Stoss mit
   // belegter unterster Lage der durchlaufenden Wand ODER gleiche Startlage beider Bereiche.
@@ -656,6 +667,8 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
     kollisionen: koll,
     /** Die vom Kern als zulaessig ausgewiesenen Verzahnungsstellen (#83), benannt. */
     verzahnungen,
+    /** Startlagen-Kuerzel L1/L2 je Wand und Verzahnungsbereich (Darstellung, wie Masse). */
+    startlagen,
     /** [A-32]/[A-33] Bodenblech- und Spannpunktbefunde an Verzahnungen — eigener Blattkasten. */
     verbund,
     /** [N-7] Benannte Fehler (ueberlagerte Bodenbleche, R03 Teil 4) — Vorrang vor offenen Punkten. */
@@ -1187,6 +1200,26 @@ export function lageplanSvg(daten, opts) {
       + `<text class="lpverzahnung-kz" x="${_n(tx)}" y="${_n(vy - VERZ_ABSTAND_MM)}"`
       + ` font-size="${VERZ_FS_MM}" text-anchor="middle" fill="${VERZAHNUNG.farbe}">`
       + `${_esc(v.kurztext)}</text></g>`);
+  }
+
+  // ---- Startlage der Verzahnung (L1/L2, Felix Bauroth 30.11.2026) --------
+  //
+  // Je Wand und Verzahnungsbereich ein Kuerzel neben dem Feld auf der Seite der eigenen Wand,
+  // ausserhalb der Wandflaeche (Lage aus `startlagenKuerzel`/`startlageTextLage`, dieselbe wie
+  // im Geschossplan). Behandelt wie eine Bemassung: nur mit Option `masse`. Wie die
+  // Verzahnungskennzeichnung NACH der Wandschleife — kein Hindernis fuer die Nummernblasen,
+  // ohne Einfluss auf Ausdehnung und Massstab. Ohne Verzahnungsbereich entsteht nichts.
+  if (o.masse) {
+    for (const k of (daten.startlagen || [])) {
+      const t = startlageTextLage(k, X(k.anker.x), Y(k.anker.y), STARTLAGE_ABSTAND_MM, STARTLAGE_FS_MM);
+      const farbe = k.kollision ? FARBE.fehler : VERZAHNUNG.farbe;
+      teile.push(`<g class="lpstartlage${k.kollision ? " kollision" : ""}" data-wand="${_esc(k.wand)}"`
+        + ` data-raster="${k.g0}-${k.g1}"><title>${_esc(k.name)}, Raster ${k.g0}–${k.g1}: `
+        + `${_esc(k.text)}${k.kollision ? ` — gleiche Startlage wie „${_esc(k.name_gleich)}“: `
+          + "Kollision ([K-13]/[A-32])" : ""}</title>`
+        + `<text x="${_n(t.x)}" y="${_n(t.y)}" font-size="${STARTLAGE_FS_MM}" font-weight="700"`
+        + ` text-anchor="${t.anker}" fill="${farbe}">${k.kuerzel}</text></g>`);
+    }
   }
 
   const inner = teile.join("");
