@@ -4123,6 +4123,38 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   WP.applyWand(wil);
   ok('[#82] Roundtrip: Verzahnung bleibt nach applyWand erhalten',
     WP.interlocks.length===1 && WP.interlocks[0].g0===0 && WP.interlocks[0].breite===3);
+
+  // Todoist 6j63pgP6G3mVCvF5 (Felix, 30.11.2026): „⇄ anderes Ende“ spiegelt eine Verzahnung
+  // ans andere Wandende, g0' = N − g0 − Breite. Reine Bedienhilfe: setzt die Position einmalig
+  // wie von Hand eingetippt, Breite/Startlage bleiben, das Wand-JSON-Format bleibt gleich.
+  {
+    const N=WP.RESULT.wandelement.length_mm/GRID;
+    const zeile=()=>document.getElementById('interlockList')._kinder.map(k=>k.innerHTML||'').join('');
+    WP.renderInterlocks();
+    ok('[Spiegeln] jede Verzahnung hat den Button „⇄ anderes Ende“ mit Namen und Beschreibung',
+      /<button class="mini" data-ilsp="0"[^>]*aria-label="Verzahnung 1 ans andere Wandende spiegeln"[^>]*>⇄ anderes Ende<\/button>/.test(zeile())
+      && /aria-describedby="ax-b-\d+"[^>]*>⇄ anderes Ende/.test(zeile()));
+    WP.interlocks[0].start_parity=1;
+    WP.spiegelInterlock(0);
+    ok('[Spiegeln] Position 0 → bündig am Wandende (N − Breite)',
+      N===16 && WP.interlocks[0].g0===N-3 && WP.vorgaben().interlocks[0].g1===N);
+    ok('[Spiegeln] Breite und Startlage bleiben unverändert',
+      WP.interlocks[0].breite===3 && WP.interlocks[0].start_parity===1);
+    const ws=store.aktivesWandelement().interlocks;
+    ok('[Spiegeln] gespeichert wird nur die Position — Format {g0,g1,start_parity}, kein Ende-Anker',
+      ws.length===1 && ws[0].g0===N-3 && ws[0].g1===N && ws[0].start_parity===1
+      && Object.keys(ws[0]).sort().join()==='g0,g1,start_parity');
+    ok('[Spiegeln] das Eingabefeld zeigt die neue Position', new RegExp(`data-if="g0" data-ii="0" value="${N-3}"`).test(zeile()));
+    WP.spiegelInterlock(0);
+    ok('[Spiegeln] zweimal klicken = Ausgangszustand', WP.interlocks[0].g0===0 && WP.interlocks[0].breite===3);
+    WP.interlocks[0].g0=5; WP.interlocks[0].breite=2; WP.spiegelInterlock(0);
+    ok('[Spiegeln] Verzahnung in der Mitte springt auf die gespiegelte Stelle', WP.interlocks[0].g0===N-5-2);
+    WP.interlocks[0].g0=0; WP.interlocks[0].breite=N+4; WP.spiegelInterlock(0);
+    ok('[Spiegeln] Breite > N: Position auf 0 begrenzt', WP.interlocks[0].g0===0);
+    WP.addInterlock();
+    ok('[Spiegeln] neue Verzahnung weiter an Position 0', WP.interlocks[1].g0===0 && WP.interlocks[1].breite===1);
+    WP.interlocks.length=0; WP.interlocks.push({ g0:0, breite:3, start_parity:0 }); WP.renderInterlocks(); WP.run();
+  }
   store.setzeAktiv(idA); globalThis.window.__wpInit();
 }
 

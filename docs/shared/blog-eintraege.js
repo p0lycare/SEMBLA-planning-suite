@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261130-01",
+    datum: "2026-11-30",
+    typ: "feature",
+    issue: 82,
+    titel: "Modul 1: „⇄ anderes Ende“ neben der Position spiegelt eine Verzahnung ans andere Wandende",
+    testbitte: "Modul 1: „+ Verzahnung“, dann „⇄ anderes Ende“: der Bereich liegt bündig am Wandende, Breite und Startlage "
+      + "bleiben; nochmals klicken – wieder an Position 0",
+  },
+  {
     id: "chg-20261125-01",
     datum: "2026-11-25",
     typ: "fix",

@@ -57,6 +57,7 @@
   .pill.ok{background:#e3f5ea;color:var(--sb-ok)} .pill.no{background:#fbe6dd;color:var(--sb-warn)}
   .op{border:1px solid var(--sb-line);border-radius:8px;padding:8px 10px;margin:8px 0;background:#fbfcfd}
   .op .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px} .op .head b{font-size:12.5px}
+  .op .ilpos{display:flex;align-items:center;gap:6px} .op .ilpos label{flex:1 1 auto;min-width:0}
   /* Wandansicht (Issue #100): eigener hoehenbegrenzter Zeichenbereich mit lokalem Zoom.
      Vorher liess `svg{width:100%;height:auto}` die Ansicht mit dem viewBox-Seitenverhaeltnis
      ungebremst in den Seitenfluss wachsen (2,6-m-Wand => rund 1000 px hoch). Begrenzt wird
@@ -1454,8 +1455,9 @@ function renderInterlocks(){ const c=$('interlockList'); c.innerHTML='';
     const bez=`Verzahnung ${i+1}`;
     const br=axB(axAktion('entfernen',bez),`Entfernt ${bez} aus dieser Wand. Die übrigen Verzahnungsbereiche bleiben unverändert.`);
     const bs=axB(`${bez}, Startlage`,'In welcher Lage die Aussparung beginnt; darüber wechselt sie Lage für Lage.');
+    const bsp=axB(axAktion('ans andere Wandende spiegeln',bez),`Setzt die Position von ${bez} einmalig auf die gespiegelte Stelle am anderen Wandende — wie von Hand eingetippt. Breite und Startlage bleiben; ein zweiter Klick stellt die alte Position wieder her.`);
     d.innerHTML=`<div class="head"><b>${escP(bez)}</b><button class="mini" data-ilrm="${i}" ${br.attrs}>entfernen</button>${br.html}</div>`
-      +ilab('Position (Raster)','g0',i,il.g0,1,bez)
+      +`<div class="ilpos">${ilab('Position (Raster)','g0',i,il.g0,1,bez)}<button class="mini" data-ilsp="${i}" ${bsp.attrs}>⇄ anderes Ende</button>${bsp.html}</div>`
       +ilab('Breite (Raster)','breite',i,il.breite,1,bez)
       +`<label><span>Startlage</span><select data-isp="${i}" ${bs.attrs}><option value="0"${il.start_parity===0?' selected':''}>unterste Lage ausgespart</option><option value="1"${il.start_parity===1?' selected':''}>zweite Lage ausgespart</option></select>${bs.html}</label>`;
     c.appendChild(d); });
@@ -1466,8 +1468,15 @@ function renderInterlocks(){ const c=$('interlockList'); c.innerHTML='';
     run(); }));
   c.querySelectorAll('select[data-isp]').forEach(sel=>sel.addEventListener('change',e=>{
     interlocksArr[+e.target.dataset.isp].start_parity=+e.target.value; run(); }));
+  c.querySelectorAll('button[data-ilsp]').forEach(b=>b.addEventListener('click',e=>spiegelInterlock(+e.currentTarget.dataset.ilsp)));
   c.querySelectorAll('button[data-ilrm]').forEach(b=>b.addEventListener('click',e=>{ interlocksArr.splice(+e.target.dataset.ilrm,1); renderInterlocks(); run(); }));
 }
+// Spiegelt eine Verzahnung ans andere Wandende: g0' = N − g0 − Breite (N wie in buildInterlocks).
+// Reine Bedienhilfe — setzt die Position einmalig wie von Hand eingetippt; nichts wird als
+// „am Ende verankert" gespeichert, Breite und Startlage bleiben. Zweimal = Ausgangszustand.
+function spiegelInterlock(i){ const il=interlocksArr[i]; if(!il) return; const {N}=dims();
+  const g0=Math.max(0,Math.round(il.g0)), br=Math.max(1,Math.round(il.breite));
+  il.g0=Math.max(0,N-g0-br); renderInterlocks(); run(); }
 function addInterlock(){ const {N}=dims(); interlocksArr.push({g0:0, breite:1, start_parity:0}); renderInterlocks(); run(); }
 function buildInterlocks(N){
   // Wandelement-Format: [{g0, g1, start_parity}] — g0 inklusive, g1 exklusiv
@@ -2602,7 +2611,8 @@ const AX_TEXTE = {
     'Legt eine Stufe der Staffelung an: Längsbereich von–bis und die dort reduzierte Höhe.'],
   'addInterlock': ['Verzahnung hinzufügen',
     'Legt einen Verzahnungsbereich an: ein Wandabschnitt mit lagenweise ausgesparten '
-    + 'Steinen für den Anschluss einer Querwand.'],
+    + 'Steinen für den Anschluss einer Querwand. Neue Bereiche beginnen an Position 0; '
+    + '„⇄ anderes Ende“ setzt die Position auf die gespiegelte Stelle am anderen Wandende.'],
   'sideVorne': ['Funktion der Vorderseite',
     'Wofür die Vorderseite dieser Wand gebaut wird. Der Wandaufbau in Modul 2 rechnet damit.'],
   'sideHinten': ['Funktion der Rückseite',
@@ -2833,7 +2843,7 @@ window.__wp={ run, get RESULT(){return RESULT;}, addOpening, addStep, applyWand,
   get einlegeblechBreite(){return einlegeblechBreiteMm();},
   get senkkopfSw(){return senkkopfSwMm();}, get senkkopfD(){return senkkopfDMm();},
   get einbauMeldungen(){return einbauMeldungen();},
-  addInterlock, get interlocks(){return interlocksArr;}, renderInterlocks,
+  addInterlock, spiegelInterlock, get interlocks(){return interlocksArr;}, renderInterlocks,
   markiereGeprueft, hebePruefungAuf, get pruefvermerke(){return aktPruefvermerke;},
   setzeZoom, zoomSchritt, zoomEinpassen, applyZoom, get zoomPct(){return zoomPct;},
   ansichtSc, einpassFaktor, ANSICHT_LAGE_PX, get LASTDRAW(){return LASTDRAW;},
