@@ -217,6 +217,12 @@
   /* [V-9] Kennzeichnung „Spannachsen manuell" — gleiche Kennfarbe wie der Hinweis in Modul 1. */
   .gp-zeile .det.man{display:inline-block;margin-top:2px;padding:0 6px;border-radius:9px;
                      background:#fff1d6;color:#8a5a00;border:1px solid #e0b25c;font-weight:600}
+  /* [G-20] Kennzeichnung „Durchbrüche (n)" — gleiche Form wie „Spannachsen manuell"; rot,
+     solange ein Durchbruch-Hinweis in Modul 1 nicht als geprüft markiert ist. */
+  .gp-zeile .det.db{display:inline-block;margin-top:2px;margin-right:4px;padding:0 6px;border-radius:9px;
+                    background:#eef2f7;color:#33415c;border:1px solid #b8c2d0;font-weight:600}
+  .gp-zeile .det.db.offen{background:#fde8e8;color:#b02020;border-color:#d92b2b}
+  .gp-zeile.db-offen{border-color:#d92b2b}
   /* Umschaltaktion „Alle auswaehlen“/„Auswahl aufheben“ (#125): sie steht OBERHALB
      der Zeilen und gehoert damit sichtbar zur Liste, deren Menge sie trifft. */
   .gp-liste-alle{display:flex;align-items:center;gap:7px;margin:0 0 7px}
@@ -371,7 +377,7 @@
           <span><i style="background:#7fb6e6"></i>frei</span>
           <span><i style="background:#1a1a1a"></i>bestimmt</span>
           <span><i style="background:#1f9d4d"></i>aktiv</span>
-          <span><i style="background:#d92b2b"></i>Fehler</span>
+          <span title="Rot: Widerspruch der Bemaßung, Kollision — oder ein Durchbruch der Wand verletzt einen Grenzwert [G-20] (Randabstand, Abstand untereinander, Breite, Höhe) und ist in Modul 1 noch nicht als geprüft markiert."><i style="background:#d92b2b"></i>Fehler</span>
           <!-- Brandschutzklassifikation (#79): reine Planungskennzeichnung. Beide
                Klassen werden mit ihrem Darstellungsmerkmal in WORTEN benannt —
                die Unterscheidung darf nicht an der Farbe hängen. Gewählt wird sie
@@ -657,6 +663,8 @@ const r2 = v => Math.round(Number(v) * 100) / 100;
 // ENG/Opening sind der Auslegungspfad, den auch Modul 1 benutzt — er wird für die
 // Neurechnung nach einer Längenänderung gebraucht (#56, s. „Länge der Wand“).
 let store, MAPPE, CON, PLAN, MB, WA, ENG, Opening;
+// [G-20] Durchbruch-Grenzwerte samt Prüfvermerken ([P-25]) — dieselbe Regel wie Modul 1, nur gelesen.
+let PH;
 // #111: Verwendungsrollen, Gruppen und Katalogzugriff kommen AUSSCHLIESSLICH aus
 // `sembla-katalog.js` — der Editor hat keine eigene Rollen-, Auswahl- oder Preislogik.
 let KAT;
@@ -985,6 +993,21 @@ function manuelleAchsen(el){
   const cg = el && el.wandelement && el.wandelement.prestress
     && el.wandelement.prestress.columns_grid;
   return Array.isArray(cg) && cg.length ? cg.length : 0;
+}
+
+/**
+ * Durchbrüche einer Wand und ihr Prüfstand nach [G-20] (Felix Bauroth 01.12.2026) — gelesen
+ * allein aus dem WANDELEMENT über dieselbe Regel wie Modul 1 (`sembla-durchbruch.js` via
+ * `PH.durchbruchHinweise`), samt der in Modul 1 gesetzten Prüfvermerke ([P-25]).
+ * `n` = Zahl ALLER Durchbrüche (unabhängig von Verstößen), `offen` = mindestens ein Verstoß,
+ * der noch nicht als geprüft markiert ist ⇒ die Wand steht auf „fehler“ (rot).
+ * @returns {{n:number, offen:boolean}}
+ */
+function durchbruchStatus(el){
+  const we = el && el.wandelement;
+  if (!we || !PH) return { n: 0, offen: false };
+  const n = PH.durchbrueche(we).length;
+  return { n, offen: n > 0 && PH.durchbruchHinweise(we).some(h => !h.vermerk) };
 }
 
 /**
@@ -1932,7 +1955,10 @@ function wandSvg(w, erg, koll, els, verz, startlagen, durch){
   const pos = position(w.id, erg);
   const rect = CON.wandRechteck(w.lage, pos);
   if (!rect) return '';
-  const zustand = CON.zustand(w.id, erg, { aktiv: GP.aktiv, kollisionen: koll });
+  // [G-20] Offener Durchbruch-Prüfhinweis ⇒ rot wie ein Fehler (Felix 01.12.2026).
+  const dbOffen = durchbruchStatus(els && els.get(w.id)).offen;
+  const zustand = CON.zustand(w.id, erg,
+    { aktiv: GP.aktiv, kollisionen: koll, pruefOffen: dbOffen ? [w.id] : null });
   const farbe = CON.FARBEN[zustand];
   const l = CON.normLage(w.lage);
   const b = rect.x_max - rect.x_min, h = rect.y_max - rect.y_min;
@@ -2566,11 +2592,15 @@ function listeSync(erg, koll, els){
   const zeilen = liste.map(w => {
     const el = map.get(w.id) || null;
     const we = el && el.wandelement;
-    const zu = CON.zustand(w.id, erg, { aktiv: GP.aktiv, kollisionen: koll });
+    // [G-20] Durchbrüche: Kennzeichnung bei jeder Wand mit Durchbrüchen (Anzahl ALLER, nicht
+    // der Verstöße); rot, solange ein Durchbruch-Hinweis in Modul 1 nicht als geprüft markiert ist.
+    const db = durchbruchStatus(el);
+    const zu = CON.zustand(w.id, erg,
+      { aktiv: GP.aktiv, kollisionen: koll, pruefOffen: db.offen ? [w.id] : null });
     // AKTIV (genau eine, in Bearbeitung) und AUSGEWÄHLT (mehrere) bleiben getrennt —
     // dieselbe Unterscheidung wie in der Zeichnung, nur als Zeile.
     const klassen = 'gp-zeile' + (GP.aktiv === w.id ? ' aktiv'
-      : istAusgewaehlt(w.id) ? ' gewaehlt' : '');
+      : istAusgewaehlt(w.id) ? ' gewaehlt' : '') + (db.offen ? ' db-offen' : '');
     const det = [
       w.lage ? `${CON.laengeMm(w.lage)} mm` : 'unverortet',
       we ? `h ${we.height_mm} mm` : '–',
@@ -2588,9 +2618,13 @@ function listeSync(erg, koll, els){
     // [V-9] Manuell gesetzte Spannachsen sichtbar kennzeichnen — gelesen, nie geschrieben.
     const man = manuelleAchsen(el);
     const manText = man ? `Spannachsen manuell (${man})` : '';
+    const dbText = db.n ? `Durchbrüche (${db.n})` : '';
     const bz = AX.benennung(AX.objektAktion('auswählen', bez),
       `${det.join(' · ')}.${we ? '' : ' Verwaister Eintrag ohne Wandelement.'}`
-      + `${man ? ` ${manText} — automatische Verteilung aus.` : ''} Klick wählt aus, `
+      + `${man ? ` ${manText} — automatische Verteilung aus.` : ''}`
+      + `${db.n ? ` ${dbText}.` : ''}`
+      + `${db.offen ? ' Durchbruch-Hinweis [G-20] noch nicht als geprüft markiert — in Modul 1 prüfen.' : ''}`
+      + ' Klick wählt aus, '
       + 'Umschalt oder Strg wählt mehrere.');
     const bp = el ? AX.benennung(AX.objektAktion('planen', bez),
       'Setzt diese Wand aktiv und öffnet sie in Modul 1 (Wandplanung).') : null;
@@ -2604,6 +2638,8 @@ function listeSync(erg, koll, els){
       + `<span class="det">${esc(det.join(' · '))}</span>`
       + (we ? '' : '<span class="det warn">verwaister Eintrag ohne Wandelement ([L-4])</span>')
       + (man ? `<span class="det man" data-achsen-manuell="${man}">${esc(manText)}</span>` : '')
+      + (db.n ? `<span class="det db${db.offen ? ' offen' : ''}" data-durchbrueche="${db.n}"`
+        + `${db.offen ? ' data-durchbruch-offen="1"' : ''}>${esc(dbText)}</span>` : '')
       + '</button>' + bz.html
       + (bp ? `<button type="button" class="gp-plan" ${bp.attrs} `
         + `data-planen="${esc(w.id)}">Planen</button>${bp.html}` : '')
@@ -6758,7 +6794,7 @@ window.__gp = {
 window.__gpInit = function(){
   const S = window.SEMBLA || {};
   store = S.store; MAPPE = S.MAPPE; CON = S.CON; PLAN = S.PLAN; MB = S.MB; WA = S.WA;
-  ENG = S.ENG; Opening = S.Opening; KAT = S.KAT; AX = S.AX;
+  ENG = S.ENG; Opening = S.Opening; KAT = S.KAT; AX = S.AX; PH = S.PH;
   BLECH_STD = S.BLECH; UEBERSTAND_STD = S.ROD_OVERHANG;
   wandLagenKanten = S.wandLagenKanten;
   hoehenZerlegung = S.hoehenZerlegung;
@@ -6775,6 +6811,7 @@ window.__gpInit = function(){
   import * as store from './shared/storage.js';
   import * as MAPPE from './shared/sembla-projektmappe.js';
   import * as CON from './shared/sembla-constraints.js';
+  import * as PH from './shared/sembla-pruefhinweise.js';
   import * as PLAN from './shared/sembla-plan.js';
   import * as MB from './shared/sembla-massbild.js';
   import * as WA from './shared/sembla-wandanlage.js';
@@ -6794,7 +6831,7 @@ window.__gpInit = function(){
   // einer oberen Ausgleichslage (#136). Der Sammel-Editor liest daraus die realen
   // Ziel-Lagenoberkanten je Wand, statt „Lage × 200 mm“ nachzurechnen.
   import { Opening, BLECH, ROD_OVERHANG, wandLagenKanten, hoehenZerlegung } from './shared/sembla-core.js';
-  window.SEMBLA = { store, MAPPE, CON, PLAN, MB, WA, KAT, ENG, AX, Opening, BLECH,
+  window.SEMBLA = { store, MAPPE, CON, PLAN, MB, WA, KAT, ENG, AX, PH, Opening, BLECH,
     ROD_OVERHANG, wandLagenKanten, hoehenZerlegung };
   AX.stilEinhaengen();
   AX.tooltips();

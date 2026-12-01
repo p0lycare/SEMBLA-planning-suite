@@ -5246,5 +5246,45 @@ ok('ohne aktives Element: keine Produktauswahl möglich', (()=>{
   document.getElementById('prodRollen').dispatch('change',{target:{dataset:{prolle:'i3',pid:'stein-i3'},checked:true}});
   return store.holeProdukte(1, idExt).rollen.i3===undefined; })());
 
+// ---------------------------------------------------------------------------
+// [G-20] Durchbruch-Grenzwerte (Felix Bauroth 01.12.2026): je Verstoß ein quittierbarer
+// Prüfhinweis in der Warnliste (kein Fehler); der Vermerk steht am Wandelement und ist ohne Seite
+// lesbar (Geschossplan). Regel nur in sembla-durchbruch.js. Synthetische Wand.
+// ---------------------------------------------------------------------------
+{
+  const PH=await import("../../docs/shared/sembla-pruefhinweise.js");
+  const WARN=document.getElementById('warns'), KZ=document.getElementById('pruefKuerzel');
+  const idD=store.speichere('Wand G20', Object.assign(buildWall('Wand G20',2000,2600,[]),{wandtyp:'ohne_wind'}));
+  store.setzeAktiv(idD); globalThis.window.__wpInit();
+  const gespeichert=()=>store.holeElement(idD).wandelement;
+  ok('[G-20] Wand ohne Durchbruch: kein Durchbruch-Hinweis', !/\[G-20\]/.test(WARN.textContent));
+  // Durchbruch in Feld 1 (Raster 1–2), Lage 1: Randabstand 1 Feld < 3.
+  WP.toggleVoid(0,1);
+  const hs=PH.durchbruchHinweise(WP.RESULT.wandelement);
+  ok('[G-20] Durchbruch am Wandanfang: genau ein Verstoß (Rand)', hs.length===1 && hs[0].daten.regel==='rand');
+  ok('[G-20] Warnliste nennt Durchbruch, Position und Regel mit Maß',
+    WARN.textContent.includes('Durchbruch [G-20] Raster 1–2, Lage 1: Abstand zum Wandanfang 1 Feld (125 mm) — mindestens 3 Felder (375 mm).'));
+  const art=hs[0].art;
+  ok('[G-20] Prüfhinweis mit Knopf „geprüft“ (kein Fehler), Abdruck = Baustein',
+    WARN.innerHTML.includes('data-pruef="'+art+'" data-fp="'+hs[0].fingerabdruck+'"'));
+  ok('[G-20] Durchbruch im gespeicherten Wandelement: Geschossplan liest denselben offenen Befund',
+    PH.durchbruchHinweise(gespeichert()).length===1 && !PH.durchbruchHinweise(gespeichert())[0].vermerk);
+  // Zweiter Durchbruch in einer ANDEREN Lage, waagerecht 1 Feld daneben ⇒ zusätzlich Abstand.
+  WP.toggleVoid(4,3);
+  const hs2=PH.durchbruchHinweise(WP.RESULT.wandelement);
+  ok('[G-20] zweiter Durchbruch in anderer Lage, 1 Feld daneben ⇒ Abstand-Verstoß zusätzlich',
+    hs2.map(h=>h.daten.regel).sort().join()==='abstand,rand'
+    && /Durchbrüche \[G-20\] Raster 1–2, Lage 1 und Raster 3–4, Lage 5: waagerechter lichter Abstand 1 Feld/.test(WARN.textContent));
+  // Quittieren: genau dieser eine Hinweis.
+  KZ.value='FB';
+  WARN.dispatch('click',{target:{dataset:{pruef:art, fp:hs2.find(h=>h.art===art).fingerabdruck}}});
+  const hg=PH.durchbruchHinweise(gespeichert());
+  ok('[G-20] „geprüft“ quittiert genau diesen Hinweis, gespeichert am Wandelement',
+    hg.find(h=>h.art===art).vermerk?.kuerzel==='FB' && hg.filter(h=>!h.vermerk).length===1
+    && new RegExp('class="ph ph-geprueft" data-art="'+art.replace(/[+]/g,'\\+')+'"').test(WARN.innerHTML));
+  WP.toggleVoid(4,3); WP.toggleVoid(0,1);
+  ok('[G-20] Durchbrüche entfernt ⇒ keine Durchbruch-Hinweise mehr', !/\[G-20\]/.test(WARN.textContent));
+}
+
 let fail=0; for(const [n,c] of checks){ console.log((c?'  ok  ':'FAIL  ')+n); if(!c)fail++; }
 console.log(`\n${checks.length-fail}/${checks.length} ok`); process.exit(fail?1:0);

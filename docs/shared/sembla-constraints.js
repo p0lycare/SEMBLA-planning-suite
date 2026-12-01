@@ -95,7 +95,8 @@ export const URSPRUNG_STANDARD = Object.freeze({ x: 0, y: 0 });
  * Vorrang: fehler > aktiv > bestimmt > frei.
  */
 export const FARBEN = Object.freeze({
-  fehler: "#d92b2b",    // rot   — Widerspruch [K-6] oder Kollision [K-13]
+  fehler: "#d92b2b",    // rot   — Widerspruch [K-6], Kollision [K-13] oder (Geschossplan)
+                        //         offener Durchbruch-Prüfhinweis [G-20]
   aktiv: "#1f9d4d",     // gruen — AKTIVE Wand (genau eine, in Bearbeitung). Mehrfach
                         //         AUSGEWAEHLTE Waende sind reine Bedienung und bekommen
                         //         keine eigene Zustandsfarbe, nur einen Rahmen.
@@ -1262,13 +1263,18 @@ export function verzahnungsstellen(waende, positionen, verzahnungen) {
  * Zustand einer Wand. Vorrang: fehler > aktiv > bestimmt > frei.
  * @param {string} wandId
  * @param {{bestimmt:Record<string,{x:boolean,y:boolean}>, fehlerhafteWaende:string[]}} ergebnis
- * @param {{aktiv?:string|null, kollisionen?:{a:string,b:string}[]}} [opt]
+ * `pruefOffen` (optional): Wände mit noch nicht als geprüft markiertem Durchbruch-Prüfhinweis
+ * ([G-20]) — sie stehen ebenfalls auf „fehler". Nur der Geschossplan übergibt das; der Lageplan
+ * (Modul 9) nicht, dort bleibt „fehler" ein reiner Lagefehler.
+ * @param {{aktiv?:string|null, kollisionen?:{a:string,b:string}[], pruefOffen?:Iterable<string>}} [opt]
  * @returns {'fehler'|'aktiv'|'bestimmt'|'frei'}
  */
 export function zustand(wandId, ergebnis, opt) {
   const o = opt || {};
   const koll = (o.kollisionen || []).some((k) => k.a === wandId || k.b === wandId);
-  if (koll || (ergebnis.fehlerhafteWaende || []).includes(wandId)) return "fehler";
+  const po = o.pruefOffen;
+  const pruef = !!po && (typeof po.has === "function" ? po.has(wandId) : [...po].includes(wandId));
+  if (koll || pruef || (ergebnis.fehlerhafteWaende || []).includes(wandId)) return "fehler";
   if (o.aktiv && o.aktiv === wandId) return "aktiv";
   const b = ergebnis.bestimmt ? ergebnis.bestimmt[wandId] : null;
   return (b && b.x && b.y) ? "bestimmt" : "frei";

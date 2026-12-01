@@ -396,6 +396,24 @@ Mitgeführt in Modul 1 (`aktPruefvermerke`), `rechneWandelement()` im Geschossed
 `tests/module/test-pruefvermerk.mjs`). Das zuletzt benutzte Kürzel ist eine Bedienvorliebe
 (`store.pruefKuerzel`, `sembla:ui:pruefkuerzel`), keine Planungsdaten.
 
+**Grenzwerte für Durchbrüche ([G-20], Felix Bauroth 01.12.2026).** Regel an **einer** Stelle:
+`docs/shared/sembla-durchbruch.js` (rein; `durchbruchVerstoesse(liste, N)`, `durchbruchPruefung(w)`).
+Durchbruch = `openings`-Eintrag `art: 'durchbruch'` (umschließendes Rechteck aus `voidOpenings`);
+Türen/Fenster/Staffelungen/Verzahnungen zählen nicht. Verstoß: Randabstand g0 bzw. N − g1 < 3 Felder,
+waagerechter lichter Abstand zweier Durchbrüche < 3 Felder **in jeder Lage** (Überlappung = Verstoß),
+Breite > 6 Felder, Höhe > 2 Lagen (Grenzwert selbst zulässig). `sembla-pruefhinweise.js`
+(`durchbruchHinweise(w)`, auch in `pruefhinweise(w)`/`abdruckFuerArt`) macht daraus **je Verstoß**
+einen [P-25]-Prüfhinweis mit eigener Art `g20_durchbruch_<regel>[_seite]:<g0-g1-l0-l1>[+…]` —
+Modul 1 listet sie per `hinweis()` (quittierbar, kein `fehler`). Der **Geschossplan** liest dieselbe
+Funktion aus dem gespeicherten Wandelement (`durchbruchStatus`): Kennzeichnung „Durchbrüche (n)“
+(`.det.db`, n = alle Durchbrüche) in der Wandliste und Zustand „fehler“ (rot, Plan + Punkt/Zeile),
+solange ein Durchbruch-Hinweis **ohne passenden Vermerk** ist — über `CON.zustand(…, {pruefOffen})`.
+Der **Lageplan (Modul 9)** übergibt `pruefOffen` bewusst **nicht**: er zeigt keine Durchbrüche, sein
+„fehler“/„fehlerhaft“ ist ein Lage-/Verbundbefund des Ausgabeblatts. Da der Fingerabdruck die
+Öffnungen enthält, macht jede Änderung an Durchbrüchen/Wandgeometrie alle Vermerke der Wand wieder
+aktiv. Tests: `tests/module/test-durchbruch.mjs`, Blöcke „[G-20]“ in `smoke_wp.mjs` und
+`smoke_geschossplan.mjs`.
+
 **Projektmappen (`sembla:projekte`, Format `SEMBLA-Projektmappe` v2, Regeln [L-1]…[L-12]).**
 Projektstruktur (**Projekt → Gebäude → Geschoss → Wand**) und die **Lage** der Wände
 sind — wie der Katalog — eine **eigene Ressource**: eigener localStorage-Slot, eigene

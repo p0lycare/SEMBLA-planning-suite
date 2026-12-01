@@ -21,6 +21,10 @@
 // liefert die Hinweise samt Status allein aus dem gespeicherten Wandelement. Die Zeichnung
 // (Modul 7) und ihr PDF lesen das Feld NICHT — der Vermerk steht auf keinem Blatt.
 
+import { durchbruchPruefung, verstossArt, verstossText } from "./sembla-durchbruch.js";
+// Weitergereicht, damit Leser (Geschossplan) die Durchbrüche aus DERSELBEN Quelle zählen.
+export { durchbrueche, DURCHBRUCH_GRENZEN } from "./sembla-durchbruch.js";
+
 /** Höchstlänge des Prüferkürzels. */
 export const KUERZEL_MAX = 6;
 const KUERZEL_RE = /^[A-Za-zÄÖÜäöüß0-9][A-Za-zÄÖÜäöüß0-9.\-]*$/;
@@ -191,11 +195,29 @@ export function pruefhinweise(w) {
     const fp = fingerabdruck(a.art, daten, w);
     aus.push({ art: a.art, regel: a.regel, daten, fingerabdruck: fp, vermerk: vermerkFuer(w, a.art, fp) });
   }
-  return aus;
+  return aus.concat(durchbruchHinweise(w));
+}
+
+/**
+ * [G-20] Grenzwerte der Durchbrüche (sembla-durchbruch.js): JE VERSTOSS ein Prüfhinweis mit
+ * eigener Art (`g20_durchbruch_…:<Position>`), damit jeder einzeln quittierbar ist. Die Daten
+ * kommen nicht aus `validation`, sondern aus den `openings` des Wandelements — so liest der
+ * Geschossplan denselben Befund samt Vermerk wie Modul 1. `text` = Wortlaut der Warnliste.
+ */
+export function durchbruchHinweise(w) {
+  return durchbruchPruefung(w).verstoesse.map(daten => {
+    const art = verstossArt(daten);
+    const fp = fingerabdruck(art, daten, w);
+    return { art, regel: "G-20", daten, text: verstossText(daten), fingerabdruck: fp, vermerk: vermerkFuer(w, art, fp) };
+  });
 }
 
 /** Fingerabdruck für eine bekannte Art aus dem Wandelement (null, wenn kein Befund). */
 export function abdruckFuerArt(w, art) {
+  if (typeof art === "string" && art.startsWith("g20_durchbruch_")) {
+    const h = durchbruchHinweise(w).find(x => x.art === art);
+    return h ? h.fingerabdruck : null;
+  }
   const a = ART_NACH_KENNUNG.get(art); if (!a) return null;
   const daten = a.daten((w && w.validation) || {});
   return daten.length ? fingerabdruck(art, daten, w) : null;

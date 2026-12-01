@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261201-04",
+    datum: "2026-12-01",
+    typ: "feature",
+    issue: 1,
+    titel: "Durchbrüche: Grenzwerte geprüft (Rand, Abstand, Breite, Höhe) – Hinweis in Modul 1, rote Wand im Geschossplan",
+    testbitte: "Modul 1: Durchbruch in Feld 1–2 ⇒ Hinweis „Abstand zum Wandanfang 1 Feld … mindestens 3 Felder“ mit Knopf „geprüft“; "
+      + "Geschossplan: „Durchbrüche (n)“ in der Wandliste, Wand rot bis alle Durchbruch-Hinweise als geprüft markiert sind",
+  },
+  {
     id: "chg-20261201-03",
     datum: "2026-12-01",
     typ: "feature",

@@ -870,6 +870,10 @@ function run(){
     +' Stein(e) von keiner Achse durchgangen [V-2] — z. B. '+ug.slice(0,3).map(x=>'Lage '+(x.lage+1)
       +' ab Raster '+x.start_grid+' ('+x.typ+')').join(', ')
     +(ugManuell?'. Achse ergänzen oder „Zurück zu Auto".':'. Bitte melden — die automatische Verteilung muss jeden Stein halten.'));
+  // [G-20] Grenzwerte der Durchbrüche (Felix Bauroth 01.12.2026): je Verstoß ein quittierbarer
+  // Prüfhinweis, kein Fehler. Die Regel lebt allein in sembla-durchbruch.js — derselbe Befund,
+  // den der Geschossplan liest (Kennzeichnung „Durchbrüche (n)“, rote Wand bei offenem Hinweis).
+  if(PH&&PH.durchbruchHinweise) for(const h of PH.durchbruchHinweise(w)) hinweis(h.art,h.text);
   renderPruefhinweise($('warns'), warns, w);
   renderAchsHinweis(w);
   // [A-33] Geteilte Spannpunkte: frisch aus Geschoss + Partnerwand, nie gespeichert.

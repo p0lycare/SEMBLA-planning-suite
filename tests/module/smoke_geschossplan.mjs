@@ -145,6 +145,7 @@ function fakeIndexedDB(){
 const store = await import("../../docs/shared/storage.js");
 const MAPPE = await import("../../docs/shared/sembla-projektmappe.js");
 const CON = await import("../../docs/shared/sembla-constraints.js");
+const PH = await import("../../docs/shared/sembla-pruefhinweise.js");
 const PLAN = await import("../../docs/shared/sembla-plan.js");
 // Die Massgeometrie ist seit Issue #54 ein gemeinsamer, DOM-freier Baustein: derselbe,
 // aus dem der Lageplan (Modul 9) seine Masse zeichnet ([N-5]). Der Editor rechnet sie
@@ -181,7 +182,7 @@ const html = readFileSync(new URL("../../docs/geschossplan.html", import.meta.ur
 // Die Quelltext-Pruefungen "genau EIN Ableitungsweg" lesen deshalb DIESE Datei.
 const waSrc = readFileSync(new URL("../../docs/shared/sembla-wandanlage.js", import.meta.url), "utf8");
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];   // das klassische Skript
-globalThis.window.SEMBLA = { store, MAPPE, CON, PLAN, MB, WA, KAT, ENG, AX, Opening, BLECH,
+globalThis.window.SEMBLA = { store, MAPPE, CON, PLAN, MB, WA, KAT, ENG, AX, PH, Opening, BLECH,
   ROD_OVERHANG, wandLagenKanten, hoehenZerlegung };
 // Die Hintergrundbereiche stehen im Markup als `data-ax-hintergrund`; das Double liest
 // kein HTML und bekommt sie deshalb hier — die Liste wird unten gegen das Markup geprueft.
@@ -8053,6 +8054,57 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && /Kein Plan hinterlegt/.test(gp('ax', 'gp-plan-an').beschreibung));
   if (!$('gp-planblatt').hidden) $('gp-plan-zu').dispatch('click');
   GP.werkzeug('auswahl');
+}
+
+// --- Durchbruch-Grenzwerte [G-20] im Geschossplan (Felix Bauroth 01.12.2026, Todoist
+// „Warnungen bei Durchbrüchen") ----------------------------------------------------------------
+// Wandliste: „Durchbrüche (n)“ bei JEDER Wand mit Durchbrüchen (Anzahl aller, nicht der
+// Verstöße). Rot (Plan und Liste, Zustand „fehler“), solange ein Durchbruch-Hinweis nicht als
+// geprüft markiert ist — gelesen aus dem Wandelement über dieselbe Regel wie Modul 1.
+{
+  const prjG = store.fuegeProjektHinzu('G20-Pruefprojekt', { geschoss: 'EG20', hoehe_mm: 2800 });
+  const gsG = MAPPE.alleGeschosse(prjG)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsG);
+  await warte();
+  // A: Durchbruch am Wandanfang (Raster 1–3) ⇒ Verstoß; dazu ein regelkonformer.
+  const weA = buildWall('G20 A', 2000, 2800,
+    [new Opening(1, 3, 0, 1, 'durchbruch'), new Opening(8, 10, 4, 6, 'durchbruch')]);
+  const idA = store.speichere('G20 A', weA);
+  store.verorteWand(idA, gsG, { name: 'G20 A', lage: { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 16 } });
+  // B: zwei regelkonforme Durchbrüche (Rand 3, Abstand 3, Breite 6, Höhe 2) ⇒ nicht rot.
+  const idB = store.speichere('G20 B', buildWall('G20 B', 2000, 2800,
+    [new Opening(3, 9, 0, 2, 'durchbruch'), new Opening(12, 13, 5, 7, 'durchbruch')]));
+  store.verorteWand(idB, gsG, { name: 'G20 B', lage: { start_mm: { x: 0, y: 2062.5 }, richtung: 'x', laenge_grid: 16 } });
+  // C: nur Tür nah am Rand — Türen zählen nicht ⇒ keine Kennzeichnung.
+  const idC = store.speichere('G20 C', buildWall('G20 C', 2000, 2800, [new Opening(0, 2, 0, 10, 'tuer')]));
+  store.verorteWand(idC, gsG, { name: 'G20 C', lage: { start_mm: { x: 0, y: 4062.5 }, richtung: 'x', laenge_grid: 16 } });
+  await warte();
+  GP.werkzeug('auswahl'); GP.zeigeAlles(); GP.render();
+
+  const zeile = id => ((liste().split('<div class="gp-eintrag">').find(z => z.includes(`data-wand="${id}"`))) || '');
+  const gruppe = id => (GP.svg.split('<g class="wand').find(x => x.includes(`data-wand="${id}"`)) || '');
+  const rot = CON.FARBEN.fehler;
+  ok('[G-20] Liste: Wand mit Verstoß trägt „Durchbrüche (2)“ (Anzahl ALLER Durchbrüche), offen markiert',
+    /<span class="det db offen" data-durchbrueche="2" data-durchbruch-offen="1">Durchbrüche \(2\)<\/span>/.test(zeile(idA)));
+  ok('[G-20] Liste: Punkt und Zeile der Wand mit Verstoß rot',
+    zeile(idA).includes(`<span class="pkt" style="background:${rot}">`) && /class="gp-zeile[^"]* db-offen"/.test(zeile(idA)));
+  ok('[G-20] Plan: Wand mit Verstoß im Zustand „fehler“ (gleiches Rot)',
+    gruppe(idA).startsWith(' z-fehler"') && gruppe(idA).includes(`fill="${rot}"`));
+  ok('[G-20] Regelkonforme Durchbrüche: „Durchbrüche (2)“ ohne Rot',
+    /<span class="det db" data-durchbrueche="2">Durchbrüche \(2\)<\/span>/.test(zeile(idB))
+    && !zeile(idB).includes(`background:${rot}`) && !gruppe(idB).startsWith(' z-fehler"'));
+  ok('[G-20] Nur Tür: keine Durchbruch-Kennzeichnung, nicht rot',
+    !/data-durchbrueche/.test(zeile(idC)) && !gruppe(idC).startsWith(' z-fehler"'));
+  ok('[G-20] Keine Anzahl der Verstöße angezeigt', !/Verst/.test(liste()));
+
+  // In Modul 1 quittiert (Vermerk am Wandelement) ⇒ nicht mehr rot, Kennzeichnung bleibt.
+  const hA = PH.durchbruchHinweise(store.holeElement(idA).wandelement);
+  const vm = hA.reduce((l, h) => PH.setzeVermerk(l, { art: h.art, fingerabdruck: h.fingerabdruck, kuerzel: 'FB', datum: '2026-12-01' }), []);
+  store.speichere('G20 A', { ...store.holeElement(idA).wandelement, pruefvermerke: vm }, idA);
+  await warte(); GP.render();
+  ok('[G-20] alle Hinweise als geprüft markiert ⇒ Wand nicht mehr rot, „Durchbrüche (2)“ bleibt',
+    hA.length === 1 && !gruppe(idA).startsWith(' z-fehler"') && !zeile(idA).includes(`background:${rot}`)
+    && /<span class="det db" data-durchbrueche="2">Durchbrüche \(2\)<\/span>/.test(zeile(idA)));
 }
 
 let fail = 0;
