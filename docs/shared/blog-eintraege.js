@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261201-03",
+    datum: "2026-12-01",
+    typ: "feature",
+    issue: 53,
+    titel: "Geschossplan: Häkchen „Plan“ in der Ansichtsleiste blendet das hinterlegte Planbild vorübergehend aus",
+    testbitte: "Geschossplan mit Plan: „Plan“ aus ⇒ Bild weg, Wände/Raster bleiben; Kalibrieren, „Plan verschieben“, Maßstab/"
+      + "Versatz oder neues Bild blenden ihn mit Meldung wieder ein; Neuladen oder Geschosswechsel ⇒ wieder da; ohne Plan ausgegraut",
+  },
+  {
     id: "chg-20261201-02",
     datum: "2026-12-01",
     typ: "fix",

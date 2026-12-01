@@ -7232,7 +7232,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
         'gp-plan-entfernen', 'gp-kal-start', 'gp-kal-mm', 'gp-kal-go', 'gp-kal-abbruch',
         'gp-mmjepx', 'gp-vx', 'gp-vy', 'gp-plan-schieben', 'gp-plan-lock', 'gp-inline']
       .every(i => axIds.includes(i)));
-  const HAEKCHEN145 = ['gp-fang', 'gp-raster', 'gp-masse', 'gp-plan-lock'];
+  const HAEKCHEN145 = ['gp-fang', 'gp-raster', 'gp-masse', 'gp-plan-an', 'gp-plan-lock'];
   ok('#144 jedes davon hat am Element wirklich Name und verknuepfte Beschreibung — '
     + 'Haekchen bekommen ihren Namen von ihrer sichtbaren Beschriftung',
     axIds.every(i => {
@@ -7928,6 +7928,131 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && weAG().openings.filter(o => o.art === 'durchbruch').map(o => [o.g0, o.g1, o.l0, o.l1].join()).join('|')
        === '2,4,12,13|8,10,11,13');
   globalThis.confirm = confirmEchtAG;
+}
+
+// --- Plan temporaer ausblenden (Felix Bauroth 01.12.2026, Todoist „Plan temporär ausblenden") ---
+// Haekchen „Plan" in der Ansichtsleiste: reine Ansicht wie Raster/Bemassungen, nicht gespeichert.
+// Ohne Plan gesperrt; Kalibrieren, Verschieben, Massstab/Versatz und ein neues Bild blenden ihn
+// wieder ein (mit Meldung); nach einem Geschosswechsel ist er wieder da. „Alles zeigen" bezieht
+// einen ausgeblendeten Plan NICHT ein. Das Raster ueber einem unkalibrierten Plan bleibt aus.
+{
+  const prjP = store.fuegeProjektHinzu('Planschalter-Pruefprojekt', { geschoss: 'EGP', hoehe_mm: 2600 });
+  const gsP = MAPPE.alleGeschosse(prjP)[0].geschoss.id;
+  const gebP = MAPPE.findeGeschoss(store.holeMappe(), gsP).gebaeude.id;
+  let gsAnders;
+  store.aendereMappe(m => { const r = MAPPE.fuegeGeschossHinzu(m, gebP, 'OGP', 2600); gsAnders = r.id; return r.mappe; });
+  store.setzeAktivesGeschoss(gsP);
+  await warte();
+  GP.werkzeug('auswahl');
+  const versteckt = () => { $('gp-plan-an').checked = false; $('gp-plan-an').dispatch('change'); };
+  const planBild = () => /class="planbild/.test(GP.svg);
+
+  ok('Plan-Schalter: Haekchen „Plan" steht in der unteren Ansichtsleiste, Start EIN',
+    ansichtLeiste.includes('id="gp-plan-an"') && ansichtLeiste.includes('id="gp-plan-an-lab"')
+    && /id="gp-plan-an" checked/.test(ansichtLeiste) && GP.zustand.planAn === true);
+  ok('Plan-Schalter: ohne hinterlegten Plan gesperrt und sagt warum',
+    $('gp-plan-an').disabled === true && gp('ax', 'gp-plan-an').gesperrt === true
+    && /Kein Plan hinterlegt/.test(gp('ax', 'gp-plan-an').beschreibung));
+
+  await $('gp-plan-import').dispatch('change', {
+    target: { files: [dateiDouble('egp.png', 'image/png', 4321, 1600, 1200)], value: '' } });
+  await warte();
+  store.setzeGeschossPlanAnsicht(gsP, { mm_je_pixel: 10 });
+  await warte();
+  GP.werkzeug('wand');
+  GP.zeichne({ x: 0, y: 0 }, { x: 1000, y: 0 });
+  await warte();
+  GP.werkzeug('auswahl');
+  ok('Plan-Schalter: mit Plan frei, Planbild und Raster gezeichnet',
+    $('gp-plan-an').disabled === false && planBild() && /class="rasterfein"/.test(GP.svg)
+    && !/gerade gesperrt|Kein Plan/.test(gp('ax', 'gp-plan-an').beschreibung));
+
+  const vorM = localStorage.getItem('sembla:projekte');
+  const vorU = GP.undoStand.undo;
+  const vorL = JSON.stringify(GP.loesen());
+  const vorPlan = JSON.stringify(planVon());
+  GP.zeigeAlles();
+  const mmMitPlan = GP.blick.mm;
+  versteckt();
+  ok('Plan-Schalter: aus ⇒ kein Planbild mehr, das (kalibrierte) Raster bleibt',
+    GP.zustand.planAn === false && !planBild() && /class="rasterfein"/.test(GP.svg)
+    && /ausgeblendet/.test($('gp-msg').textContent));
+  ok('Plan-Schalter (must-not) nichts gespeichert: Mappe, Planangaben, Undo und Loeser unveraendert',
+    localStorage.getItem('sembla:projekte') === vorM && JSON.stringify(planVon()) === vorPlan
+    && GP.undoStand.undo === vorU && JSON.stringify(GP.loesen()) === vorL
+    && !/planAn/.test(localStorage.getItem('sembla:projekte')));
+  GP.zeigeAlles();
+  ok('Plan-Schalter: „Alles zeigen" bezieht den ausgeblendeten Plan nicht ein (nur die Wand)',
+    GP.blick.mm < mmMitPlan);
+  $('gp-plan-an').checked = true; $('gp-plan-an').dispatch('change');
+  ok('Plan-Schalter: wieder ein ⇒ Planbild wieder da', GP.zustand.planAn === true && planBild()
+    && /eingeblendet/.test($('gp-msg').textContent));
+
+  // Wer am Plan arbeitet, sieht ihn: jede Planbearbeitung blendet ein und sagt es.
+  versteckt();
+  $('gp-kal-start').dispatch('click');
+  ok('Plan-Schalter: Kalibrieren blendet den Plan ein und meldet es',
+    GP.zustand.kal.an === true && GP.zustand.planAn === true && planBild()
+    && /wieder eingeblendet/.test($('gp-msg').textContent) && /Kalibrieren/.test($('gp-msg').textContent));
+  ok('Plan-Schalter: waehrend der Punktwahl gesperrt — mit Grund in der Beschreibung',
+    $('gp-plan-an').disabled === true && /gerade gesperrt/.test(gp('ax', 'gp-plan-an').beschreibung));
+  GP.taste('Escape');
+  ok('Plan-Schalter: nach dem Kalibrieren wieder frei', $('gp-plan-an').disabled === false);
+
+  versteckt();
+  $('gp-plan-schieben').dispatch('click');
+  ok('Plan-Schalter: „Plan verschieben" blendet den Plan ein, meldet es und sperrt den Schalter',
+    GP.zustand.werkzeug === 'plan' && GP.zustand.planAn === true && planBild()
+    && /wieder eingeblendet/.test($('gp-msg').textContent) && $('gp-plan-an').disabled === true);
+  GP.werkzeug('auswahl');
+
+  versteckt();
+  $('gp-vx').value = '250'; $('gp-vy').value = '0';
+  $('gp-versatz-uebernehmen').dispatch('click');
+  await warte();
+  ok('Plan-Schalter: Versatz setzen blendet den Plan ein und meldet es',
+    planVon().versatz_x_mm === 250 && GP.zustand.planAn === true && planBild()
+    && /wieder eingeblendet/.test($('gp-msg').textContent) && /Versatz gesetzt/.test($('gp-msg').textContent));
+
+  versteckt();
+  $('gp-mmjepx').value = '8';
+  $('gp-mass-uebernehmen').dispatch('click');
+  await warte();
+  ok('Plan-Schalter: Massstab setzen blendet den Plan ein und meldet es',
+    planVon().mm_je_pixel === 8 && GP.zustand.planAn === true && planBild()
+    && /wieder eingeblendet/.test($('gp-msg').textContent));
+
+  versteckt();
+  await $('gp-plan-import').dispatch('change', {
+    target: { files: [dateiDouble('egp2.png', 'image/png', 4321, 800, 600)], value: '' } });
+  await warte();
+  ok('Plan-Schalter: ein neues Bild blendet den Plan ein und meldet es',
+    planVon().datei === 'egp2.png' && GP.zustand.planAn === true && planBild()
+    && /wieder eingeblendet/.test($('gp-msg').textContent) && /hinterlegt/.test($('gp-msg').textContent));
+
+  // Unkalibriert und ausgeblendet: das Raster bleibt trotzdem aus (unveraendertes Verhalten).
+  versteckt();
+  ok('Plan-Schalter: ueber einem ausgeblendeten, unkalibrierten Plan bleibt das Raster aus',
+    !planBild() && !/class="rasterfein"/.test(GP.svg) && !/class="rasterhaupt"/.test(GP.svg));
+
+  // Geschosswechsel: der Plan ist wieder eingeblendet.
+  store.setzeAktivesGeschoss(gsAnders);
+  await warte(); await warte();
+  store.setzeAktivesGeschoss(gsP);
+  await warte(); await warte();
+  ok('Plan-Schalter: nach einem Geschosswechsel ist der Plan wieder eingeblendet',
+    GP.zustand.planAn === true && $('gp-plan-an').checked === true && planBild());
+
+  // Entfernen: ohne Plan wieder gesperrt (und auf EIN).
+  versteckt();
+  confirmAntwort = true;
+  await $('gp-plan-entfernen').dispatch('click');
+  await warte();
+  ok('Plan-Schalter: nach dem Entfernen gesperrt und auf EIN',
+    planVon() === null && $('gp-plan-an').disabled === true && $('gp-plan-an').checked === true
+    && /Kein Plan hinterlegt/.test(gp('ax', 'gp-plan-an').beschreibung));
+  if (!$('gp-planblatt').hidden) $('gp-plan-zu').dispatch('click');
+  GP.werkzeug('auswahl');
 }
 
 let fail = 0;

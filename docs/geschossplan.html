@@ -63,6 +63,7 @@
   .field input.s{width:78px}
   .field.voll,.field.voll select,.field.voll input{width:100%}
   .chk{display:flex;align-items:center;gap:6px;font-size:12.5px;margin:0}
+  .chk:has(input:disabled){opacity:.5}
   /* Sammel-Editor (#75/#111): sichtbar erst ab zwei ausgewählten Wänden. In der
      Werkzeugleiste steht seit #111 GENAU EINE Schaltfläche — alle Felder liegen im
      Popup `#gp-sammelblatt`, weil neun Merkmale und die Produktauswahl von Modul 1
@@ -356,6 +357,10 @@
           <input type="checkbox" id="gp-raster" checked><span>Raster</span></label>
         <label class="chk" id="gp-masse-lab">
           <input type="checkbox" id="gp-masse" checked><span>Bemaßungen</span></label>
+        <!-- Planbild ein/aus (Felix Bauroth 01.12.2026): wie Raster und Bemaßungen reine
+             Ansicht, nicht gespeichert; ohne hinterlegten Plan gesperrt. -->
+        <label class="chk" id="gp-plan-an-lab">
+          <input type="checkbox" id="gp-plan-an" checked><span>Plan</span></label>
         <div class="grp">
           <button class="btn-s" id="gp-plan-knopf" aria-expanded="false"
             aria-controls="gp-planblatt">Plan…</button>
@@ -676,6 +681,11 @@ let AX;
 // Sichtbarkeitszustands angemeldet — s. `dialogStand()`.
 let planDialog = null, sammelDialog = null;
 
+/** Beschreibung des Plan-Häkchens; ohne Plan wird sie in `axPlanBeschreiben()` ersetzt. */
+const PLAN_AN_TEXT = 'Blendet das hinterlegte Planbild ein oder aus. Reine Ansicht: nichts wird '
+  + 'gespeichert, Maßstab, Versatz und Wandlagen bleiben unberührt. Kalibrieren, Plan verschieben '
+  + 'und ein neues Bild blenden ihn wieder ein.';
+
 /**
  * Name und Beschreibung JEDES festen Bedienelements der Seite (#144/#145).
  *
@@ -755,6 +765,7 @@ const AX_TEXTE = {
   'gp-raster': ['Raster',
     'Blendet das 125-mm-Raster ein oder aus. Reine Ansicht — über einem unkalibrierten Plan '
     + 'bleibt es ohnehin aus.'],
+  'gp-plan-an': ['Plan', PLAN_AN_TEXT],
   'gp-plan-knopf': ['Planverwaltung',
     'Öffnet das Blatt für den Geschossplan: hochladen, ersetzen, entfernen, kalibrieren, '
     + 'Maßstab, Versatz und Plan verschieben.'],
@@ -819,6 +830,11 @@ const GP = {
   // sie bewusst NICHT gespeichert.
   rasterAn: true,             // 125-mm-Raster zeichnen
   masseAn: true,              // Bemaßungen zeichnen (und treffbar halten)
+  // Planbild zeichnen (Felix Bauroth 01.12.2026). Nach Neuladen und bei jedem
+  // Geschosswechsel wieder EIN; Kalibrieren, Plan verschieben und ein neues Bild
+  // blenden es von selbst ein (`planEinblenden`) — man arbeitet nie an einem
+  // unsichtbaren Plan.
+  planAn: true,
   planBlatt: false,           // Planverwaltung (Blatt von unten) geöffnet
   planLock: true,             // gesperrt = Ziehen bewegt den Plan nicht (§4.4)
   ziel: '',                   // '' = neue Wand anlegen, sonst Kennung einer unverorteten Wand
@@ -1295,7 +1311,8 @@ function zeigeAlles(){
     const r = CON.wandRechteck(w.lage, position(w.id, erg));
     if (r) dazu(r.x_min, r.y_min, r.x_max, r.y_max);
   }
-  const rahmen = planRahmen();
+  // Ein ausgeblendeter Plan zählt nicht mit: „Alles zeigen“ zeigt, was zu sehen ist.
+  const rahmen = GP.planAn ? planRahmen() : null;
   if (rahmen) dazu(rahmen.x, rahmen.y, rahmen.x + rahmen.breite, rahmen.y + rahmen.hoehe);
   const f = flaeche();
   if (!Number.isFinite(min.x)) {
@@ -1396,6 +1413,7 @@ function planSvgTeil(){
   if (!p) return '';
   const rahmen = planRahmen();
   if (!rahmen || !GP.bildUrl) return '';
+  if (!GP.planAn) return '';                      // reiner Ansichtsschalter — Rahmen und Raster bleiben
   // Der vorläufige Stand ist als solcher gekennzeichnet und blasser — er ist
   // Hintergrund zum Hineinklicken, keine maßstäbliche Aussage (#52, [L-9]).
   return `<image class="planbild${rahmen.vorlaeufig ? ' vorlaeufig' : ''}" href="${esc(GP.bildUrl)}"`
@@ -4265,6 +4283,11 @@ function kopfSync(){
   $('gp-masse').disabled = massPflicht;
   // Der GRUND der Sperre gehört in die Beschreibung, nicht in den Namen (#144).
   axMasseBeschreiben();
+  // Plan ein/aus: ohne Planbild gibt es nichts zu schalten, beim Kalibrieren und
+  // Verschieben muss er sichtbar bleiben — dann gesperrt, mit Grund in der Beschreibung.
+  $('gp-plan-an').checked = GP.planAn;
+  $('gp-plan-an').disabled = !!planAnSperre();
+  axPlanBeschreiben();
 
   sammelSync();
   bemKopfSync();
@@ -5790,7 +5813,7 @@ function versatzUebernehmen(){
   if (gs.plan.versatz_x_mm === x && gs.plan.versatz_y_mm === y) { render(); return; }
   try { store.setzeGeschossPlanAnsicht(gs.id, { versatz_x_mm: x, versatz_y_mm: y }); }
   catch (e) { zeige('Nicht übernommen: ' + fehlerText(e), false); render(); return; }
-  zeige(`Versatz gesetzt: X ${Math.round(x)} mm / Y ${Math.round(y)} mm. Verschoben wurde der Plan, `
+  zeige(planEinblenden() + `Versatz gesetzt: X ${Math.round(x)} mm / Y ${Math.round(y)} mm. Verschoben wurde der Plan, `
     + 'keine Wandlage ([L-1]).', true);
 }
 
@@ -5805,6 +5828,18 @@ function versatzUebernehmen(){
 // deshalb nichts am Ergebnis. Geschrieben wird ausschließlich `mm_je_pixel` über
 // denselben Weg wie die Zahleneingabe — kein zweiter Datenpfad ([L-9]).
 
+/**
+ * Wer am Plan arbeitet, muss ihn sehen: Kalibrieren, Plan verschieben und ein neues
+ * Bild blenden einen ausgeblendeten Plan wieder ein — wie das Werkzeug Maß die
+ * Bemaßungen. Liefert den Satz für die Meldezeile (leer, wenn er schon sichtbar war),
+ * damit die Meldung des Vorgangs selbst nicht verloren geht.
+ */
+function planEinblenden(){
+  if (GP.planAn) return '';
+  GP.planAn = true;
+  return 'Plan wieder eingeblendet. ';
+}
+
 function kalStart(){
   const p = plan();
   if (!p) { zeige('Kein Plan hinterlegt.', false); return; }
@@ -5812,7 +5847,7 @@ function kalStart(){
   GP.kal.an = true;
   GP.kal.punkte = [];
   $('gp-kal-mm').value = '';
-  zeige('Kalibrieren: zwei Punkte im Plan anklicken. Zoom und Verschieben bleiben nutzbar.', true);
+  zeige(planEinblenden() + 'Kalibrieren: zwei Punkte im Plan anklicken. Zoom und Verschieben bleiben nutzbar.', true);
   render();
 }
 
@@ -5851,6 +5886,24 @@ function kalKlickWelt(welt){
   } else {
     GP.kal.punkte.push(p);
   }
+  render();
+}
+
+/**
+ * Maßstab per Zahleneingabe — gleichwertig zur Kalibrierlinie ([L-9]). Benannt (nicht als
+ * Pfeilfunktion gebunden), damit ein zweites `binde()` ihn nicht doppelt anmeldet.
+ */
+function massstabUebernehmen(){
+  const gs = geschoss();
+  if (!gs || !gs.plan) { zeige('Kein Plan hinterlegt.', false); return; }
+  let v;
+  try { v = zahlAus('gp-mmjepx', 'Der Maßstab'); }
+  catch (e) { zeige('Nicht übernommen: ' + fehlerText(e), false); return; }
+  if (v != null && !(v > 0)) { zeige('Nicht übernommen: der Maßstab muss größer als 0 sein (mm je Bildpixel).', false); return; }
+  try { store.setzeGeschossPlanAnsicht(gs.id, { mm_je_pixel: v }); }
+  catch (e) { zeige('Nicht übernommen: ' + fehlerText(e), false); return; }
+  zeige(planEinblenden() + (v == null ? 'Maßstab aufgehoben — der Plan liegt jetzt nicht mehr unter der Zeichnung ([L-9]).'
+    : `Maßstab gesetzt: ${PLAN.massstabText(v)}. Wandlagen unverändert ([L-1]).`), true);
   render();
 }
 
@@ -6065,11 +6118,19 @@ async function planHochladen(datei){
   } catch (e) { zeige('Plan nicht hinterlegt: ' + fehlerText(e), false); render(); return false; }
   // Eine Messung gehörte zum alten Bild und wird verworfen, nicht weitergeschleppt.
   GP.kal.an = false; GP.kal.punkte = [];
+  const eingeblendet = planEinblenden();
   await auffrischen(true);
-  zeige(`Plan „${datei.name}“ hinterlegt. Maßstab und Versatz sind zurückgesetzt — bitte `
+  zeige(eingeblendet + `Plan „${datei.name}“ hinterlegt. Maßstab und Versatz sind zurückgesetzt — bitte `
     + 'ausdrücklich kalibrieren ([L-9]); bis dahin liegt er nur vorläufig unter der Zeichnung und '
     + 'das 125-mm-Raster bleibt aus. Die Lagen bereits verorteter Wände sind unverändert ([L-1]).', true);
   return true;
+}
+
+/** Dateiwahl im Planblatt — benannt, damit ein zweites `binde()` sie nicht doppelt anmeldet. */
+async function planDateiGewaehlt(ev){
+  const datei = ev && ev.target && ev.target.files ? ev.target.files[0] : null;
+  try { await planHochladen(datei); }
+  finally { if (ev && ev.target) ev.target.value = ''; }
 }
 
 /** Plan entfernen — Bild und Beschreibung, aber keine Wand und keine Lage ([L-1]). */
@@ -6083,6 +6144,7 @@ async function planEntfernen(){
   try { store.setzeGeschossPlan(gs.id, null); }
   catch (e) { zeige('Nicht entfernt: ' + fehlerText(e), false); return false; }
   GP.kal.an = false; GP.kal.punkte = [];
+  GP.planAn = true;                               // ohne Plan steht das (gesperrte) Häkchen auf EIN
   if (GP.werkzeug === 'plan') werkzeug('auswahl');
   await auffrischen(true);
   zeige('Plan entfernt. Die Wandlagen dieses Geschosses sind unverändert ([L-1]).', true);
@@ -6096,7 +6158,8 @@ async function bildLaden(gsId, erzwingen){
   if (!erzwingen && GP.bildFuer === gsId) return;
   // Ein anderes Geschoss heißt ein anderer Plan: eine laufende Messung gehörte
   // zum alten Bild und wird verworfen, nicht weitergeschleppt (#52).
-  if (GP.bildFuer !== gsId) { GP.kal.an = false; GP.kal.punkte = []; }
+  // Auch „Plan ausgeblendet“ gehört zum alten Geschoss: der neue Plan erscheint (Felix, 01.12.2026).
+  if (GP.bildFuer !== gsId) { GP.kal.an = false; GP.kal.punkte = []; GP.planAn = true; }
   GP.bildFuer = gsId;
   if (GP.bildUrl) { try { URL.revokeObjectURL(GP.bildUrl); } catch { /* egal */ } GP.bildUrl = null; }
   GP.bild = null;
@@ -6138,6 +6201,10 @@ function werkzeug(name){
     zeige('Bemaßungen wurden eingeblendet — im Werkzeug Maß (D) sind sie immer '
       + 'sichtbar. Reine Ansicht; an den Maßen selbst ändert das nichts.', true);
   }
+  // Dasselbe für „Plan verschieben“: man schiebt nie einen unsichtbaren Plan.
+  if (name === 'plan' && !GP.planAn) {
+    zeige(planEinblenden() + 'Beim Verschieben ist der Plan immer sichtbar. Reine Ansicht.', true);
+  }
   GP.zeichnen = null;
   GP.groesse = null;
   GP.wandZyklus = null;                         // ein Werkzeugwechsel beendet das Weiterschalten (#88)
@@ -6167,7 +6234,8 @@ function werkzeug(name){
 function axBenennen(){
   if (!AX) return;
   const HAEKCHEN = { 'gp-fang': 'gp-fang-lab', 'gp-raster': 'gp-raster-lab',
-                     'gp-masse': 'gp-masse-lab', 'gp-plan-lock': 'gp-plan-lock-lab' };
+                     'gp-masse': 'gp-masse-lab', 'gp-plan-an': 'gp-plan-an-lab',
+                     'gp-plan-lock': 'gp-plan-lock-lab' };
   for (const id of Object.keys(AX_TEXTE)) {
     const el = $(id);
     if (!el) continue;
@@ -6198,6 +6266,33 @@ function axMasseBeschreiben(){
     : 'Blendet die Bemaßungen ein oder aus. Reine Ansicht: Werte, Löser und Wandlagen '
       + 'bleiben unberührt.');
   AX.tippZiel($('gp-masse-lab'), bid);
+}
+
+/**
+ * Warum das Plan-Häkchen gerade gesperrt ist ('' = frei): ohne Plan bzw. ohne Bild in
+ * diesem Browser gibt es nichts zu schalten; beim Kalibrieren und Plan verschieben
+ * bleibt der Plan sichtbar (wie die Bemaßungen im Werkzeug Maß).
+ */
+function planAnSperre(){
+  if (!plan()) return 'ohne';
+  if (!GP.bildUrl) return 'bild';
+  if (GP.kal.an || GP.werkzeug === 'plan') return 'arbeit';
+  return '';
+}
+
+/** Beschreibung des Plan-Häkchens — gesperrt sagt sie den Grund. */
+function axPlanBeschreiben(){
+  if (!AX) return;
+  const grund = planAnSperre();
+  const bid = AX.beschreibe($('gp-plan-an'), grund === 'ohne'
+    ? 'Kein Plan hinterlegt — es gibt nichts ein- oder auszublenden. Hochgeladen wird über „Plan…“.'
+    : grund === 'bild'
+      ? 'Das Planbild liegt nicht in diesem Browser — es gibt nichts ein- oder auszublenden.'
+      : grund === 'arbeit'
+        ? 'Beim Kalibrieren und beim Verschieben bleibt der Plan sichtbar — sonst arbeitete man '
+          + 'an einem unsichtbaren Plan. Der Schalter ist deshalb gerade gesperrt.'
+        : PLAN_AN_TEXT);
+  AX.tippZiel($('gp-plan-an-lab'), bid);
 }
 
 /**
@@ -6325,6 +6420,13 @@ function binde(){
         + 'davon unberührt ([L-1]).', true);
     render();
   });
+  $('gp-plan-an').addEventListener('change', () => {
+    GP.planAn = !!$('gp-plan-an').checked;
+    zeige(GP.planAn ? 'Plan eingeblendet.'
+      : 'Plan ausgeblendet — reine Ansicht; Maßstab, Versatz und Wandlagen bleiben unberührt. '
+        + 'Kalibrieren, Plan verschieben oder ein neues Bild blenden ihn wieder ein.', true);
+    render();
+  });
   $('gp-masse').addEventListener('change', () => {
     GP.masseAn = !!$('gp-masse').checked;
     if (!GP.masseAn) { GP.bemAktiv = null; inlineSchliesse(); }
@@ -6421,19 +6523,7 @@ function binde(){
     render();
   });
 
-  $('gp-mass-uebernehmen').addEventListener('click', () => {
-    const gs = geschoss();
-    if (!gs || !gs.plan) { zeige('Kein Plan hinterlegt.', false); return; }
-    let v;
-    try { v = zahlAus('gp-mmjepx', 'Der Maßstab'); }
-    catch (e) { zeige('Nicht übernommen: ' + fehlerText(e), false); return; }
-    if (v != null && !(v > 0)) { zeige('Nicht übernommen: der Maßstab muss größer als 0 sein (mm je Bildpixel).', false); return; }
-    try { store.setzeGeschossPlanAnsicht(gs.id, { mm_je_pixel: v }); }
-    catch (e) { zeige('Nicht übernommen: ' + fehlerText(e), false); return; }
-    zeige(v == null ? 'Maßstab aufgehoben — der Plan liegt jetzt nicht mehr unter der Zeichnung ([L-9]).'
-      : `Maßstab gesetzt: ${PLAN.massstabText(v)}. Wandlagen unverändert ([L-1]).`, true);
-    render();
-  });
+  $('gp-mass-uebernehmen').addEventListener('click', massstabUebernehmen);
   $('gp-versatz-uebernehmen').addEventListener('click', versatzUebernehmen);
   $('gp-versatz-null').addEventListener('click', () => {
     $('gp-vx').value = '0'; $('gp-vy').value = '0';
@@ -6443,11 +6533,7 @@ function binde(){
   $('gp-plan-knopf').addEventListener('click', () => planBlattZeigen(!GP.planBlatt));
   $('gp-plan-zu').addEventListener('click', () => planBlattZeigen(false));
   $('gp-plan-schieben').addEventListener('click', planSchieben);
-  $('gp-plan-import').addEventListener('change', async (ev) => {
-    const datei = ev && ev.target && ev.target.files ? ev.target.files[0] : null;
-    try { await planHochladen(datei); }
-    finally { if (ev && ev.target) ev.target.value = ''; }
-  });
+  $('gp-plan-import').addEventListener('change', planDateiGewaehlt);
   $('gp-plan-entfernen').addEventListener('click', () => { planEntfernen().catch(() => {}); });
   $('gp-kal-start').addEventListener('click', kalStart);
   $('gp-kal-reset').addEventListener('click', () => {
