@@ -137,6 +137,11 @@
         rgba(255,255,255,.92) 0 1px,transparent 1px 4px),
         repeating-linear-gradient(90deg,
         rgba(255,255,255,.92) 0 1px,transparent 1px 4px)}
+  /* Durchbruch (Felix Bauroth 01.12.2026): weißes Feld mit dunkler Umrandung und
+     Diagonalkreuz — wie in der Zeichnung, auch schwarz-weiß eindeutig. */
+  .legende i.durchbruch{background:#fff;border:1px solid #1a1a1a;border-radius:0;
+      background-image:linear-gradient(45deg,transparent 46%,#1a1a1a 46% 54%,transparent 54%),
+        linear-gradient(-45deg,transparent 46%,#1a1a1a 46% 54%,transparent 54%)}
 
   /* Gemeinsame Grundform der schwebenden Bereiche (#53). */
   .gp-leiste{position:absolute;background:rgba(255,255,255,.95);border:1px solid var(--sb-line);
@@ -376,6 +381,9 @@
           <!-- Startlage der Verzahnung (Felix Bauroth 30.11.2026): Kürzel je Wand neben dem
                Feld, wie eine Bemaßung mit „Bemaßungen“ ein- und ausgeblendet. -->
           <span title="Startlage der Verzahnung je Wand, neben dem Verzahnungsfeld auf der Seite der Wand: L1 = die Wand stellt im Feld den Stein der untersten Lage (zweite Lage ausgespart), L2 = unterste Lage ausgespart, die Wand beginnt dort in Lage 2. Rot: beide Wände beginnen in derselben Lage — Kollision ([K-13]/[A-32]). Ein- und ausgeblendet mit „Bemaßungen“."><b style="color:#8a5a00">L1</b>/<b style="color:#8a5a00">L2</b>&nbsp;Startlage der Verzahnung (rot: gleiche Startlage)</span>
+          <!-- Durchbruch (Felix Bauroth 01.12.2026): reine Anzeige aus dem Wandelement; das
+               Rechteck immer, Beschriftung und Maßkette mit „Bemaßungen“. -->
+          <span title="Durchbruch der Wand (in Modul 1 festgelegt, hier nur angezeigt): Rechteck über die Wanddicke. Mit „Bemaßungen“ zusätzlich „Breite × Höhe / UK“ in mm — UK ab Unterkante SEMBLA-Wand (Ebene, auf der SEMBLA steht, ohne Toleranzausgleich) inkl. Schraubenkopf und Spannblech — und eine Maßkette Wandanfang – Durchbruchkanten – Wandende. Türen und Fenster werden hier nicht dargestellt."><i class="durchbruch"></i><b>Durchbruch</b>&nbsp;— weißes Feld mit Kreuz, „B × H / UK“ mit Bemaßungen</span>
         </div>
       </div>
 
@@ -1732,8 +1740,168 @@ function startlageSvg(k, name){
     + '</title></text>';
 }
 
+// ---------------------------------------------------------------------------
+//  Durchbrüche im Grundriss (Felix Bauroth 01.12.2026, Todoist „Durchbruch im
+//  Geschossplan anzeigen") — REINE ANZEIGE
+// ---------------------------------------------------------------------------
+/**
+ * Unterkante eines Durchbruchs (Fachfestlegung Felix Bauroth 01.12.2026): gemessen ab
+ * Unterkante SEMBLA-Wand = tiefster Punkt OHNE Toleranzausgleich für Bodenunebenheiten,
+ * Nullpunkt ist die Ebene, auf der SEMBLA steht (z. B. Estrich). Darunter liegen das
+ * Spannblech (Bodenblech) und der Kopf der Sechskantschraube (Fuß); die Lagen beginnen auf
+ * der Oberkante Bodenblech ([A-19]), Lage 0 unten, je 200 mm. Die Ausgleichslage liegt OBEN
+ * ([G-14]) und verschiebt die Unterkante nicht.
+ *
+ *   UK = Schraubenkopf + Spannblech + l0 · 200 mm   (Standard: 8 + 10 + l0 · 200)
+ *
+ * - `blech_dicke_mm`: RÜCKFALL. Maßgebend ist die Bodenblechdicke der Wand aus dem
+ *   Bauteilkatalog (`wandelement.prestress.blech_dicke_mm`, [A-1], Standardkatalog 10 mm);
+ *   nur wenn die Wand keine trägt, gilt dieser Wert (Quelle: Felix Bauroth 01.12.2026).
+ * - `schraubenkopf_mm`: Kopfhöhe der Sechskantschraube Fuß, Quelle: Felix Bauroth 01.12.2026.
+ *   ⚠ Bewusst NICHT `SPANN_MM.kopf_h_mm` (sembla-montage.js, 7 mm = Normmaß DIN 933 M10 für
+ *   die maßstäbliche Zeichnung) — die beiden Werte weichen voneinander ab; Felix' Beispiel
+ *   (13 Lagen → UK 2618) setzt 8 mm voraus. Offener Abgleich, s. Commit/Task.
+ */
+const DURCHBRUCH_UK = Object.freeze({ blech_dicke_mm: 10, schraubenkopf_mm: 8 });
+/** Lagenhöhe der Öffnungsrasterung (Modul 1: l in 200-mm-Lagen, = `COURSE` des Kerns). */
+const DURCHBRUCH_LAGE_MM = 200;
+
+/**
+ * Die darstellbaren Durchbrüche EINER Wand aus ihrem Wandelement — nur `art: 'durchbruch'`
+ * (Türen und Fenster bleiben unberücksichtigt) und nur, was ganz in die gezeichnete
+ * Rasterlänge passt (wie `verzahnungenVon`). Gelesen wird nur; festgelegt werden Durchbrüche
+ * ausschließlich in Modul 1 (Zellgruppe → ein Durchbruch, `voidOpenings`). Nichts davon ist
+ * Bezug für Verortung, Löser oder Bemaßung.
+ * @returns {{g0:number,g1:number,l0:number,l1:number,b_mm:number,h_mm:number,uk_mm:number,
+ *            blech_mm:number,blech_katalog:boolean}[]}
+ */
+function durchbruecheVon(el, lage){
+  const we = el && el.wandelement;
+  const n = lage ? Number(lage.laenge_grid) : 0;
+  if (!we || !Array.isArray(we.openings) || !(n > 0)) return [];
+  const bd = we.prestress && Number(we.prestress.blech_dicke_mm);
+  const katalog = Number.isFinite(bd) && bd > 0;
+  const blech = katalog ? bd : DURCHBRUCH_UK.blech_dicke_mm;
+  return we.openings
+    .filter(o => o && o.art === 'durchbruch'
+      && [o.g0, o.g1, o.l0, o.l1].every(Number.isInteger)
+      && o.g0 >= 0 && o.g1 > o.g0 && o.g1 <= n && o.l0 >= 0 && o.l1 > o.l0)
+    .map(o => ({ g0: o.g0, g1: o.g1, l0: o.l0, l1: o.l1,
+      b_mm: (o.g1 - o.g0) * CON.GRID_MM,
+      h_mm: (o.l1 - o.l0) * DURCHBRUCH_LAGE_MM,
+      uk_mm: DURCHBRUCH_UK.schraubenkopf_mm + blech + o.l0 * DURCHBRUCH_LAGE_MM,
+      blech_mm: blech, blech_katalog: katalog }))
+    .sort((a, b) => a.g0 - b.g0 || a.g1 - b.g1);
+}
+
+/** Beschriftung eines Durchbruchs: „B × H / UK …“ in mm. */
+function durchbruchText(d){ return `${d.b_mm} × ${d.h_mm} / UK ${d.uk_mm}`; }
+
+/** Tooltip eines Durchbruchs (Rechteck und Beschriftung). */
+function durchbruchTitel(d, name){
+  return `Durchbruch in „${name}“, Raster ${d.g0}–${d.g1}, Lage ${d.l0}–${d.l1}: `
+    + `${d.b_mm} × ${d.h_mm} mm, UK ${d.uk_mm} mm ab Unterkante SEMBLA-Wand (Schraubenkopf `
+    + `${DURCHBRUCH_UK.schraubenkopf_mm} mm + Spannblech ${d.blech_mm} mm`
+    + `${d.blech_katalog ? ' laut Katalog' : ''} + ${d.l0} Lagen × ${DURCHBRUCH_LAGE_MM} mm). `
+    + 'Festgelegt in Modul 1; hier nur angezeigt.';
+}
+
+/** Schriftgrößen und Abstände (Schirmpixel) von Beschriftung und Maßkette. */
+const DURCHBRUCH_FS_PX = 10;
+const DURCHBRUCH_TEXT_ABSTAND_PX = 18;      // jenseits der V/R-Kennbuchstaben (#84)
+const DURCHBRUCH_FARBE = '#1a1a1a';
+
+/**
+ * Längsabschnitt [a, b] (Welt-mm ab dem Min-Ende) eines Rasterbereichs — dieselbe
+ * Verankerung wie die Verzahnungsbereiche: lokaler Nullpunkt ist das Min-Ende der Wand.
+ */
+function durchbruchLaengs(rect, laengs, d){
+  const a0 = laengs ? rect.x_min : rect.y_min;
+  return [a0 + d.g0 * CON.GRID_MM, a0 + d.g1 * CON.GRID_MM];
+}
+
+/**
+ * Das markierte Rechteck eines Durchbruchs über die volle Wanddicke: weiß mit dunkler
+ * Umrandung und Diagonalkreuz — auch schwarz-weiß eindeutig. Immer sichtbar (unabhängig
+ * von „Bemaßungen“), ohne eigenes `data-wand`, nicht treffbar als Bemaßung.
+ */
+function durchbruchRechteckSvg(rect, laengs, d, name){
+  const [a, b] = durchbruchLaengs(rect, laengs, d);
+  const x1 = laengs ? a : rect.x_min, x2 = laengs ? b : rect.x_max;
+  const y1 = laengs ? rect.y_min : a, y2 = laengs ? rect.y_max : b;
+  const sw = r2(strich(1.4));
+  return `<g class="durchbruch" data-durchbruch="${d.g0}-${d.g1}-${d.l0}-${d.l1}">`
+    + `<rect class="durchbruchflaeche" x="${r2(x1)}" y="${r2(y1)}" width="${r2(x2 - x1)}"`
+    + ` height="${r2(y2 - y1)}" fill="#fff" fill-opacity=".92" stroke="${DURCHBRUCH_FARBE}"`
+    + ` stroke-width="${sw}"><title>${esc(durchbruchTitel(d, name))}</title></rect>`
+    + `<path d="M${r2(x1)} ${r2(y1)}L${r2(x2)} ${r2(y2)}M${r2(x2)} ${r2(y1)}L${r2(x1)} ${r2(y2)}"`
+    + ` fill="none" stroke="${DURCHBRUCH_FARBE}" stroke-width="${r2(strich(1))}"/></g>`;
+}
+
+/**
+ * Beschriftung und Maßkette der Durchbrüche EINER Wand — nur bei „Bemaßungen“
+ * (`GP.masseAn`, wie die Startlagen-Kürzel). Reine Anzeige: keine Bemaßung der Mappe, kein
+ * Eintrag in `bemassungen()`/`bemLayout()`, kein Bezug für den Löser, nicht treffbar.
+ *
+ * - Beschriftung „B × H / UK …“ auf der +Quer-Seite (unter bzw. rechts der Wand), mittig am
+ *   Durchbruch; überlappen sich zwei Texte längs, rückt der spätere eine Zeile nach außen.
+ * - Maßkette auf der GEGENÜBERLIEGENDEN Seite (über bzw. links der Wand) im Abstand
+ *   `MB.MASS_ABSTAND_MM`: Wandanfang → Anfangs- und Endkante aller Durchbrüche (sortiert) →
+ *   Wandende, je Abschnitt eine Maßzahl. Pfad und Textanker aus `sembla-massbild.js`
+ *   (`massPfad`/`massAnker`) — dieselbe Machart wie die Bemaßungen.
+ */
+function durchbruchMasseSvg(w, erg, liste){
+  const rect = CON.wandRechteck(w.lage, position(w.id, erg));
+  if (!rect || !liste.length) return '';
+  const laengs = CON.normLage(w.lage).richtung === 'x';
+  const achse = laengs ? 'x' : 'y';
+  const name = w.name || w.id;
+  const teile = [`<g class="durchbruch-masse" data-durchbruch-wand="${esc(w.id)}" pointer-events="none">`];
+  // Beschriftung (+Quer-Seite).
+  const fs = DURCHBRUCH_FS_PX * V.mm;
+  const kante = laengs ? rect.y_max : rect.x_max;
+  const belegt = [];                                   // [von, bis, zeile] längs
+  for (const d of liste) {
+    const [a, b] = durchbruchLaengs(rect, laengs, d);
+    const mitte = (a + b) / 2;
+    const text = durchbruchText(d);
+    const halb = text.length * 0.3 * fs;               // grob: 0,6 × Schriftgröße je Zeichen
+    let zeile = 0;
+    while (belegt.some(([v, bis, z]) => z === zeile && mitte - halb < bis && mitte + halb > v)) zeile++;
+    belegt.push([mitte - halb, mitte + halb, zeile]);
+    const quer = kante + DURCHBRUCH_TEXT_ABSTAND_PX * V.mm + 0.8 * fs + zeile * 1.3 * fs;
+    const tx = laengs ? mitte : quer, ty = laengs ? quer : mitte;
+    const dreh = laengs ? '' : ` transform="rotate(-90 ${r2(tx)} ${r2(ty)})"`;
+    teile.push(`<text class="durchbruch-text" x="${r2(tx)}" y="${r2(ty)}" font-size="${r2(fs)}"`
+      + ` text-anchor="middle" fill="${DURCHBRUCH_FARBE}"${dreh}>${esc(text)}`
+      + `<title>${esc(durchbruchTitel(d, name))}</title></text>`);
+  }
+  // Maßkette (−Quer-Seite).
+  const a0 = laengs ? rect.x_min : rect.y_min, a1 = laengs ? rect.x_max : rect.y_max;
+  const punkte = [...new Set([a0, a1, ...liste.flatMap(d => durchbruchLaengs(rect, laengs, d))])]
+    .sort((p, q) => p - q);
+  const q1 = laengs ? rect.y_min : rect.x_min;
+  const q = q1 - MB.MASS_ABSTAND_MM;
+  const kette = [`<g class="durchbruch-kette">`];
+  for (let i = 0; i + 1 < punkte.length; i++) {
+    const g = { achse, v1: punkte[i], v2: punkte[i + 1], q1, q2: q1, q,
+      mass: Math.round(punkte[i + 1] - punkte[i]), versatz: { x: 0, y: 0 } };
+    const t = MB.massAnker(g, 10 * V.mm).anker;
+    const dreh = laengs ? '' : ` transform="rotate(-90 ${r2(t.x)} ${r2(t.y)})"`;
+    kette.push(`<path d="${MB.massPfad(g, -5 * V.mm, r2)}" fill="none" stroke="${DURCHBRUCH_FARBE}"`
+      + ` stroke-width="${r2(strich(1.1))}"/>`
+      + `<text class="durchbruch-kettenmass" x="${r2(t.x)}" y="${r2(t.y - 5 * V.mm)}"`
+      + ` font-size="${r2(11 * V.mm)}" text-anchor="middle" fill="${DURCHBRUCH_FARBE}"${dreh}>`
+      + `${g.mass}</text>`);
+  }
+  kette.push(`<title>Maßkette der Durchbrüche in „${esc(name)}“ — Wandanfang, Kanten der `
+    + 'Durchbrüche, Wandende (mm). Reine Anzeige, keine Bemaßung.</title></g>');
+  teile.push(kette.join(''), '</g>');
+  return teile.join('');
+}
+
 /** Eine Wand als Rechteck samt Mittellinie ([K-2]) und Zustandsfarbe ([K-8]). */
-function wandSvg(w, erg, koll, els, verz, startlagen){
+function wandSvg(w, erg, koll, els, verz, startlagen, durch){
   const pos = position(w.id, erg);
   const rect = CON.wandRechteck(w.lage, pos);
   if (!rect) return '';
@@ -1835,6 +2003,12 @@ function wandSvg(w, erg, koll, els, verz, startlagen){
       + ((startlagen && startlagen.get(w.id)) || [])
         .filter(k => k.g0 === bz.g0 && k.g1 === bz.g1).map(k => startlageSvg(k, w.name || w.id)).join('')
       + '</g>');
+  }
+  // Durchbrüche (Felix Bauroth 01.12.2026): NACH den Verzahnungsbereichen, unter
+  // Auswahlrahmen und Griffen; immer sichtbar. Wie Brand- und Verzahnungsgruppe ohne
+  // eigenes `data-wand`. Beschriftung und Maßkette zeichnet `durchbruchMasseSvg`.
+  for (const d of ((durch && durch.get(w.id)) || [])) {
+    teile.push(durchbruchRechteckSvg(rect, laengsWand, d, w.name || w.id));
   }
   if (istAusgewaehlt(w.id) && GP.aktiv !== w.id) {
     // AUSGEWÄHLT, aber nicht aktiv: nur ein Rahmen. Ausgewählt sein können mehrere
@@ -3827,7 +4001,18 @@ function render(){
   }
   // Startlagen-Kürzel der Verzahnungsbereiche: wie Bemaßungen nur bei „Bemaßungen“ an.
   const startlagen = startlagenMap(erg, koll, verzMap);
-  for (const w of waende()) teile.push(wandSvg(w, erg, koll, els, verzMap, startlagen));
+  // Durchbrüche je Wand (nur gelesen, Felix Bauroth 01.12.2026): das Rechteck immer,
+  // Beschriftung und Maßkette wie Bemaßungen nur bei „Bemaßungen“ — als eigene Ebene
+  // nach den Wänden, aber NICHT in `bemLayout()` (keine Bemaßung, nicht treffbar).
+  const durch = new Map();
+  for (const w of waende()) {
+    const liste = durchbruecheVon(els.get(w.id), CON.normLage(w.lage));
+    if (liste.length) durch.set(w.id, liste);
+  }
+  for (const w of waende()) teile.push(wandSvg(w, erg, koll, els, verzMap, startlagen, durch));
+  if (GP.masseAn) for (const w of waende()) {
+    if (durch.has(w.id)) teile.push(durchbruchMasseSvg(w, erg, durch.get(w.id)));
+  }
   // Ausgeblendete Bemaßungen werden nicht gezeichnet — die Staffelung (`i`) bleibt
   // dieselbe, damit sie beim Einblenden bit-genau wieder dort stehen (#53).
   if (GP.masseAn) bemLayout(erg).forEach(g => teile.push(bemassungSvg(g, erg)));

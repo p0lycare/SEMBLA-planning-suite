@@ -7705,6 +7705,164 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && localStorage.getItem('sembla:projekte') === vorR2 && GP.undoStand.undo === undoR2);
 }
 
+// --- Durchbrueche im Geschossplan (Felix Bauroth 01.12.2026, Todoist „Durchbruch im Geschossplan
+// anzeigen") ---------------------------------------------------------------------------------
+// Reine Anzeige der `openings` mit art 'durchbruch' aus dem Wandelement (so, wie Modul 1 sie
+// schreibt; nachgebaut, keine Kundendaten): Rechteck ueber die Wanddicke immer, Beschriftung
+// „B × H / UK …“ (UK = Schraubenkopf 8 + Spannblech 10 + l0·200) und Masskette nur bei
+// „Bemaßungen“. Tuer/Fenster erzeugen nichts; Loeser und Bemassungen bleiben unberuehrt.
+{
+  const prjD = store.fuegeProjektHinzu('Durchbruch-Pruefprojekt', { geschoss: 'EGD', hoehe_mm: 2800 });
+  const gsD = MAPPE.alleGeschosse(prjD)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsD);
+  await warte();
+  $('gp-masse').checked = true; $('gp-masse').dispatch('change');
+  const opsX = () => [
+    new Opening(2, 5, 3, 5, 'durchbruch'),     // 375 × 400, UK 8 + 10 + 600 = 618
+    new Opening(9, 11, 13, 14, 'durchbruch'),  // Felix' Beispiel: ueber 13 Lagen → UK 2618
+    new Opening(6, 8, 5, 9, 'fenster'),
+    new Opening(12, 14, 0, 10, 'tuer'),
+  ];
+  const idX = store.speichere('Durchbruch X', buildWall('Durchbruch X', 2000, 2800, opsX()));
+  store.verorteWand(idX, gsD, { name: 'Durchbruch X',
+    lage: { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 16 } });
+  // y-Wand mit Bodenblechdicke aus dem Katalog (15 mm): sie geht statt des Rueckfalls ein.
+  const idY = store.speichere('Durchbruch Y', buildWall('Durchbruch Y', 1500, 2800,
+    [new Opening(4, 6, 0, 2, 'durchbruch')], null, { blech_dicke_mm: 15 }));
+  store.verorteWand(idY, gsD, { name: 'Durchbruch Y',
+    lage: { start_mm: { x: 3062.5, y: 0 }, richtung: 'y', laenge_grid: 12 } });
+  // Nur Tuer und Fenster: keine Durchbruchdarstellung.
+  const idT = store.speichere('Nur Tuer', buildWall('Nur Tuer', 1500, 2800,
+    [new Opening(2, 4, 0, 10, 'tuer'), new Opening(6, 8, 4, 8, 'fenster')]));
+  store.verorteWand(idT, gsD, { name: 'Nur Tuer',
+    lage: { start_mm: { x: 0, y: 3062.5 }, richtung: 'x', laenge_grid: 12 } });
+  store.aendereMappe(m => MAPPE.setzeBemassung(m, gsD,
+    { id: 'bmD', achse: 'x', von: null, bis: { wand: idY, bezug: 'min' }, mass_mm: 3000 }));
+  await warte();
+  GP.werkzeug('auswahl'); GP.zeigeAlles(); GP.render();
+
+  const gruppeD = (id) => (GP.svg.split('<g class="wand').find(x => x.includes(`data-wand="${id}"`)) || '');
+  const rechtD = (id) => [...gruppeD(id).matchAll(
+    /<rect class="durchbruchflaeche" x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"[^>]*><title>([^<]*)<\/title>/g)]
+    .map(m => ({ x: +m[1], y: +m[2], b: +m[3], h: +m[4], titel: m[5] }));
+  const masseD = (id) => {
+    const m = GP.svg.match(new RegExp(`<g class="durchbruch-masse" data-durchbruch-wand="${id}"[^]*?</g></g>`));
+    return m ? m[0] : '';
+  };
+  const texteD = (id) => [...masseD(id).matchAll(
+    /<text class="durchbruch-text" x="([-\d.]+)" y="([-\d.]+)"[^>]*>([^<]*)<title>/g)]
+    .map(m => ({ x: +m[1], y: +m[2], text: m[3] }));
+  const ketteD = (id) => [...masseD(id).matchAll(
+    /<text class="durchbruch-kettenmass" x="([-\d.]+)" y="([-\d.]+)"[^>]*>(\d+)<\/text>/g)]
+    .map(m => ({ x: +m[1], y: +m[2], mass: +m[3] }));
+  const rX = CON.wandRechteck(MAPPE.findeWand(store.holeMappe(), idX).wand.lage, GP.loesen().positionen[idX]);
+  const rY = CON.wandRechteck(MAPPE.findeWand(store.holeMappe(), idY).wand.lage, GP.loesen().positionen[idY]);
+  ok('Durchbruch Pruefaufbau: x-Wand 0…2000 × 0…125, y-Wand 3000…3125 × 0…1500',
+    rX.x_min === 0 && rX.x_max === 2000 && rX.y_min === 0 && rY.x_min === 3000 && rY.y_max === 1500);
+
+  {
+    const rx = rechtD(idX), ry = rechtD(idY);
+    ok('Durchbruch: je Durchbruch genau ein Rechteck ueber die volle Wanddicke ab dem Wandanfang (g·125)',
+      rx.length === 2
+      && rx[0].x === 250 && rx[0].b === 375 && rx[0].y === 0 && rx[0].h === 125
+      && rx[1].x === 1125 && rx[1].b === 250 && rx[1].y === 0 && rx[1].h === 125
+      && ry.length === 1 && ry[0].x === 3000 && ry[0].b === 125 && ry[0].y === 500 && ry[0].h === 250);
+    ok('Durchbruch: Rechteck schwarz-weiss erkennbar (weiss, dunkle Umrandung, Diagonalkreuz)',
+      /<g class="durchbruch" data-durchbruch="2-5-3-5"><rect class="durchbruchflaeche"[^>]*fill="#fff"[^>]*stroke="#1a1a1a"[^]*?<path d="M250 0L625 125M625 0L250 125"/
+        .test(gruppeD(idX)));
+    ok('Durchbruch: Rechteck IN der Wandgruppe, ohne eigenes data-wand',
+      (GP.svg.match(new RegExp(`data-wand="${idX}"`, 'g')) || []).length === 1);
+    ok('Durchbruch: Tooltip nennt Raster, Lagen, Masse und die UK-Zusammensetzung',
+      /Raster 9–11, Lage 13–14: 250 × 200 mm, UK 2618 mm/.test(rx[1].titel)
+      && /Schraubenkopf 8 mm \+ Spannblech 10 mm \+ 13 Lagen × 200 mm/.test(rx[1].titel));
+
+    const tx = texteD(idX), ty = texteD(idY);
+    ok('Durchbruch: Beschriftung „B × H / UK …“ in mm — UK = 18 + l0·200 (l0 = 3 → 618, l0 = 13 → 2618)',
+      tx.length === 2 && tx[0].text === '375 × 400 / UK 618' && tx[1].text === '250 × 200 / UK 2618');
+    ok('Durchbruch: Bodenblechdicke aus dem Katalog der Wand geht statt des Rueckfalls ein (8 + 15 + 0)',
+      ty.length === 1 && ty[0].text === '250 × 400 / UK 23'
+      && /Spannblech 15 mm laut Katalog/.test(rechtD(idY)[0].titel));
+    ok('Durchbruch: Beschriftung mittig am Durchbruch auf einer Wandseite, ausserhalb der Wand',
+      tx[0].x === 437.5 && tx[0].y > rX.y_max && tx[1].x === 1250 && tx[1].y > rX.y_max
+      && ty[0].y === 625 && ty[0].x > rY.x_max);
+
+    const kx = ketteD(idX), ky = ketteD(idY);
+    ok('Durchbruch: Masskette Wandanfang → Kanten aller Durchbrueche → Wandende (x-Wand)',
+      kx.map(k => k.mass).join(',') === '250,375,500,250,625'
+      && kx.map(k => k.x).join(',') === '125,437.5,875,1250,1687.5');
+    ok('Durchbruch: Massketten-Abschnitte summieren sich zur Wandlaenge',
+      kx.reduce((s, k) => s + k.mass, 0) === 2000 && ky.reduce((s, k) => s + k.mass, 0) === 1500);
+    ok('Durchbruch: Masskette auf der Gegenseite der Beschriftung (x-Wand oben, y-Wand links)',
+      kx.every(k => k.y < rX.y_min) && ky.map(k => k.mass).join(',') === '500,250,750'
+      && ky.every(k => k.x < rY.x_min));
+    ok('Durchbruch: Massdarstellung aus sembla-massbild.js, Ebene nicht treffbar',
+      /class="durchbruch-masse"[^>]*pointer-events="none"/.test(GP.svg)
+      && /durchbruchMasseSvg[^]*?MB\.massPfad\(g, -5 \* V\.mm, r2\)/.test(html));
+
+    ok('Durchbruch: Tuer und Fenster erzeugen nichts',
+      rechtD(idT).length === 0 && masseD(idT) === ''
+      && !/data-durchbruch="(6-8|12-14)/.test(GP.svg)
+      && (GP.svg.match(/class="durchbruchflaeche"/g) || []).length === 3);
+    ok('Durchbruch: Legende fuehrt den Eintrag „Durchbruch“',
+      /<i class="durchbruch"><\/i><b>Durchbruch<\/b>/.test(html));
+  }
+
+  // Schalter „Bemaßungen“: Beschriftung und Kette weg, Rechteck bleibt.
+  {
+    const mitSvg = GP.svg;
+    $('gp-masse').checked = false; $('gp-masse').dispatch('change');
+    ok('Durchbruch: „Bemaßungen“ aus ⇒ keine Beschriftung, keine Masskette',
+      !/durchbruch-masse|durchbruch-text|durchbruch-kette/.test(GP.svg));
+    ok('Durchbruch: „Bemaßungen“ aus ⇒ die Rechtecke bleiben',
+      rechtD(idX).length === 2 && rechtD(idY).length === 1);
+    GP.werkzeug('bemassen');
+    ok('Durchbruch: das Werkzeug Maß blendet Beschriftung und Kette mit ein',
+      GP.zustand.masseAn === true && texteD(idX).length === 2 && ketteD(idX).length === 5);
+    GP.werkzeug('auswahl');
+    ok('Durchbruch: … und wieder dasselbe Bild wie vorher', GP.svg === mitSvg);
+  }
+
+  // Must-not: Loeser, Bemassungen, Treffer, Speicher, Undo unberuehrt.
+  {
+    const vorM = localStorage.getItem('sembla:projekte');
+    const vorE = localStorage.getItem('sembla:elemente');
+    const vorU = GP.undoStand.undo;
+    const mitL = JSON.stringify(GP.loesen());
+    const mitB = JSON.stringify(GP.bemLayout());
+    const bemSvg = () => (GP.svg.match(/<g class="bemassung[^]*?<\/text><\/g>/g) || []).join('');
+    const mitBS = bemSvg();
+    const k0 = ketteD(idX)[0];
+    ok('Durchbruch (must-not) Massketten-Zahl und Beschriftung sind keine Bemassung (nicht treffbar)',
+      GP.bemTreffer({ x: k0.x, y: k0.y - 60 }) === null
+      && GP.bemTreffer({ x: texteD(idX)[0].x, y: texteD(idX)[0].y - 40 }) === null
+      && GP.bemassungen().length === 1);
+    // Die Durchbruchkante bei x = 250 ist kein Bezug: dort gibt es nichts zu fangen.
+    const bzD = GP.bezugTreffer({ x: 250, y: 62.5 }, 'x');
+    ok('Durchbruch (must-not) keine Bezugskante an den Durchbruchkanten',
+      bzD === null || bzD.wert !== 250);
+    // Dieselben Waende ohne Durchbrueche: Loeser und Bemassungen bit-gleich.
+    const ohne = (id) => {
+      const el = store.holeElement(id);
+      const ops = el.wandelement.openings.filter(o => o.art !== 'durchbruch')
+        .map(o => new Opening(o.g0, o.g1, o.l0, o.l1, o.art));
+      store.speichere(el.name, buildWall(el.name, el.wandelement.length_mm, el.wandelement.height_mm, ops,
+        null, el.wandelement.prestress), id);
+    };
+    GP.render();
+    ok('Durchbruch (must-not) Anzeige und Umschalten schreiben nichts und buchen keinen Schritt',
+      localStorage.getItem('sembla:projekte') === vorM && localStorage.getItem('sembla:elemente') === vorE
+      && GP.undoStand.undo === vorU);
+    ohne(idX); ohne(idY);
+    await warte(); GP.render();
+    ok('Durchbruch (must-not) ohne Durchbrueche: keine Darstellung mehr',
+      !/durchbruch/.test(GP.svg));
+    ok('Durchbruch (must-not) Loeserergebnis mit und ohne Durchbrueche gleich',
+      JSON.stringify(GP.loesen()) === mitL);
+    ok('Durchbruch (must-not) Bemassungslayout und gezeichnete Bemassungen mit und ohne Durchbrueche gleich',
+      JSON.stringify(GP.bemLayout()) === mitB && bemSvg() === mitBS && mitBS.length > 0);
+  }
+}
+
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? '  ok  ' : 'FAIL  ') + n); if (!c) fail++; }
 console.log(`\n${checks.length - fail}/${checks.length} ok`);

@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261201-01",
+    datum: "2026-12-01",
+    typ: "feature",
+    issue: 1,
+    titel: "Geschossplan: Durchbrüche der Wände als Rechteck im Grundriss, mit „B × H / UK“ und Maßkette",
+    testbitte: "Wand mit Durchbruch in Modul 1, dann Geschossplan: weißes Feld mit Kreuz an der Stelle; mit „Bemaßungen“ "
+      + "„375 × 400 / UK 618“ daneben und Maßkette Wandanfang–Kanten–Wandende; „Bemaßungen“ aus ⇒ nur das Feld",
+  },
+  {
     id: "chg-20261130-03",
     datum: "2026-11-30",
     typ: "feature",
