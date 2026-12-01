@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261201-02",
+    datum: "2026-12-01",
+    typ: "fix",
+    issue: 1,
+    titel: "Modul 1: Durchbrüche lassen sich auch in der Ausgleichslage platzieren – allein oder zusammen mit Lagen darunter",
+    testbitte: "Wand 2570 mm mit Ausgleichslage: im Durchbruch-Modus Zellen der obersten Reihe anklicken – Durchbruch bleibt, auch nach "
+      + "Speichern/Laden; Geschossplan zeigt „B × 170 / UK …“. Türen/Fenster unverändert",
+  },
+  {
     id: "chg-20261201-01",
     datum: "2026-12-01",
     typ: "feature",

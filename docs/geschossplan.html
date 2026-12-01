@@ -664,6 +664,9 @@ let BLECH_STD, UEBERSTAND_STD;
 // NICHT nach: „Lage × 200 mm“ wäre genau der Drift, den #136 (obere Ausgleichslage) und
 // [P-6] ausschließen.
 let wandLagenKanten;
+// Höhenzerlegung des Rechenkerns: wie viele Lagen (inkl. Ausgleichslage) eine Zielhöhe ergibt —
+// Durchbrüche dürfen in der Ausgleichslage liegen (Felix 01.12.), Türen/Fenster nicht.
+let hoehenZerlegung;
 // #144/#145 Der EINE Accessibility-Baustein der Suite: Namen, Beschreibungen, Tooltips
 // und Dialogsemantik. Er ist rein DOM-nah — kein Speicherzugriff, keine Fachlogik, kein
 // gespeichertes Feld; der Editor baut davon nichts nach.
@@ -1763,7 +1766,8 @@ function startlageSvg(k, name){
  *   (13 Lagen → UK 2618) setzt 8 mm voraus. Offener Abgleich, s. Commit/Task.
  */
 const DURCHBRUCH_UK = Object.freeze({ blech_dicke_mm: 10, schraubenkopf_mm: 8 });
-/** Lagenhöhe der Öffnungsrasterung (Modul 1: l in 200-mm-Lagen, = `COURSE` des Kerns). */
+/** Lagenhöhe der Öffnungsrasterung (Modul 1: l in 200-mm-Lagen, = `COURSE` des Kerns) —
+ *  nur Rückfall, wenn die kanonischen Lagenkanten nicht vorliegen. */
 const DURCHBRUCH_LAGE_MM = 200;
 
 /**
@@ -1782,14 +1786,19 @@ function durchbruecheVon(el, lage){
   const bd = we.prestress && Number(we.prestress.blech_dicke_mm);
   const katalog = Number.isFinite(bd) && bd > 0;
   const blech = katalog ? bd : DURCHBRUCH_UK.blech_dicke_mm;
+  // Höhe und UK aus den REALEN Lagenkanten der Wand (`wandLagenKanten`) — ein Durchbruch in der
+  // Ausgleichslage ist so hoch wie deren Resthöhe, nicht 200 mm (Felix 01.12.).
+  const K = wandLagenKanten ? wandLagenKanten(we) : [];
+  const uk = l => (K[l] ? K[l].unterkante_mm : l * DURCHBRUCH_LAGE_MM);
+  const ok = l => (l > 0 && K[l - 1] ? K[l - 1].oberkante_mm : l * DURCHBRUCH_LAGE_MM);
   return we.openings
     .filter(o => o && o.art === 'durchbruch'
       && [o.g0, o.g1, o.l0, o.l1].every(Number.isInteger)
       && o.g0 >= 0 && o.g1 > o.g0 && o.g1 <= n && o.l0 >= 0 && o.l1 > o.l0)
     .map(o => ({ g0: o.g0, g1: o.g1, l0: o.l0, l1: o.l1,
       b_mm: (o.g1 - o.g0) * CON.GRID_MM,
-      h_mm: (o.l1 - o.l0) * DURCHBRUCH_LAGE_MM,
-      uk_mm: DURCHBRUCH_UK.schraubenkopf_mm + blech + o.l0 * DURCHBRUCH_LAGE_MM,
+      h_mm: ok(o.l1) - uk(o.l0),
+      uk_mm: DURCHBRUCH_UK.schraubenkopf_mm + blech + uk(o.l0),
       blech_mm: blech, blech_katalog: katalog }))
     .sort((a, b) => a.g0 - b.g0 || a.g1 - b.g1);
 }
@@ -4870,13 +4879,20 @@ function hoehenHindernisse(we, hoeheMm, ausgleichAktiv){
         + `wird nichts.`);
     return gruende;                            // ohne gültiges Lagenraster erübrigt sich alles Weitere
   }
-  // Öffnungen und Staffelungen rechnen im 200-mm-Raster: maßgebend sind die REGULÄREN Lagen.
-  // In die Ausgleichslage reicht keine Öffnung hinein.
+  // Türen, Fenster und Staffelungen rechnen im 200-mm-Raster: maßgebend sind die REGULÄREN
+  // Lagen, in die Ausgleichslage reicht keine Tür und kein Fenster hinein. DURCHBRÜCHE behandeln
+  // die Ausgleichslage wie eine reguläre Lage (Felix 01.12.) — für sie zählt die Lagenzahl der
+  // Höhenzerlegung des Rechenkerns inklusive Ausgleichslage.
   const L = Math.floor(hoeheMm / 200);
+  let Lv = L;
+  try { if (hoehenZerlegung) Lv = hoehenZerlegung(hoeheMm, ag).lagen; } catch (e) { Lv = L; }
+  const K = wandLagenKanten ? wandLagenKanten(we) : [];
+  const okMm = l => (l > 0 && K[l - 1] ? K[l - 1].oberkante_mm : l * 200);
   const arten = { tuer: 'Tür', fenster: 'Fenster', durchbruch: 'Durchbruch' };
   for (const op of (we.openings || [])) {
-    if (op.l1 > L) gruende.push(`${arten[op.art] || 'Öffnung'} reicht bis Lage ${op.l1} `
-      + `(${op.l1 * 200} mm) und läge über der neuen Höhe.`);
+    if (op.l1 > (op.art === 'durchbruch' ? Lv : L))
+      gruende.push(`${arten[op.art] || 'Öffnung'} reicht bis Lage ${op.l1} `
+      + `(${okMm(op.l1)} mm) und läge über der neuen Höhe.`);
   }
   for (const s of (we.steps || [])) {
     if (s.height_mm > hoeheMm) gruende.push(`Staffelstufe mit ${s.height_mm} mm läge über der neuen Höhe.`);
@@ -6659,6 +6675,7 @@ window.__gpInit = function(){
   ENG = S.ENG; Opening = S.Opening; KAT = S.KAT; AX = S.AX;
   BLECH_STD = S.BLECH; UEBERSTAND_STD = S.ROD_OVERHANG;
   wandLagenKanten = S.wandLagenKanten;
+  hoehenZerlegung = S.hoehenZerlegung;
   sammelPruefungen();
   binde();
   store.abonniere(() => { auffrischen().catch(() => {}); });
@@ -6690,9 +6707,9 @@ window.__gpInit = function(){
   // #139 `wandLagenKanten` liefert die kanonischen Lagenkanten einer Wand — einschließlich
   // einer oberen Ausgleichslage (#136). Der Sammel-Editor liest daraus die realen
   // Ziel-Lagenoberkanten je Wand, statt „Lage × 200 mm“ nachzurechnen.
-  import { Opening, BLECH, ROD_OVERHANG, wandLagenKanten } from './shared/sembla-core.js';
+  import { Opening, BLECH, ROD_OVERHANG, wandLagenKanten, hoehenZerlegung } from './shared/sembla-core.js';
   window.SEMBLA = { store, MAPPE, CON, PLAN, MB, WA, KAT, ENG, AX, Opening, BLECH,
-    ROD_OVERHANG, wandLagenKanten };
+    ROD_OVERHANG, wandLagenKanten, hoehenZerlegung };
   AX.stilEinhaengen();
   AX.tooltips();
   // Diese Seite gehört fachlich zu Modul 0 (Projektplaner) und ist kein eigenes Modul.

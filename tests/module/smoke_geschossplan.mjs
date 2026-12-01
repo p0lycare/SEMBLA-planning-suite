@@ -156,7 +156,7 @@ const MB = await import("../../docs/shared/sembla-massbild.js");
 // Ausgleichslage, #136) — der Sammel-Editor liest daraus seine Ziel-Lagen, statt „Lage x 200 mm"
 // nachzurechnen. `wirksameZwischenpunkte` ist die eine Ableitung, an der der Test prueft, dass
 // das Wandelement wirklich NEU GERECHNET wurde.
-const { buildWall, Opening, BLECH, ROD_OVERHANG, wandLagenKanten, wirksameZwischenpunkte }
+const { buildWall, Opening, BLECH, ROD_OVERHANG, wandLagenKanten, wirksameZwischenpunkte, hoehenZerlegung }
   = await import("../../docs/shared/sembla-core.js");
 // Der Auslegungspfad von Modul 1 (#56): eine Laengenaenderung im Editor rechnet das
 // vorhandene Wandelement damit NEU — derselbe Baustein, kein zweiter Rechenkern.
@@ -182,7 +182,7 @@ const html = readFileSync(new URL("../../docs/geschossplan.html", import.meta.ur
 const waSrc = readFileSync(new URL("../../docs/shared/sembla-wandanlage.js", import.meta.url), "utf8");
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];   // das klassische Skript
 globalThis.window.SEMBLA = { store, MAPPE, CON, PLAN, MB, WA, KAT, ENG, AX, Opening, BLECH,
-  ROD_OVERHANG, wandLagenKanten };
+  ROD_OVERHANG, wandLagenKanten, hoehenZerlegung };
 // Die Hintergrundbereiche stehen im Markup als `data-ax-hintergrund`; das Double liest
 // kein HTML und bekommt sie deshalb hier — die Liste wird unten gegen das Markup geprueft.
 for (const id of ['gp-buehne', 'gp-oben', 'gp-liste', 'gp-ansicht', 'gp-msg', 'gp-status']) {
@@ -7861,6 +7861,73 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     ok('Durchbruch (must-not) Bemassungslayout und gezeichnete Bemassungen mit und ohne Durchbrueche gleich',
       JSON.stringify(GP.bemLayout()) === mitB && bemSvg() === mitBS && mitBS.length > 0);
   }
+}
+
+// --- Durchbrüche in der AUSGLEICHSLAGE (Todoist 6j6JPP9qxC8m4CH5, Felix 01.12.2026) -----------
+// Die Ausgleichslage wird für Durchbrüche wie eine reguläre Lage behandelt. Im Geschossplan
+// heißt das: „B × H / UK“ nimmt die REALEN Lagenkanten der Wand (`wandLagenKanten`) — ein
+// Durchbruch nur in der 170-mm-Ausgleichslage ist 170 mm hoch, nicht 200 mm; und der
+// Sammel-Editor weist eine Höhe, die die Ausgleichslage behält, nicht wegen eines solchen
+// Durchbruchs ab. Türen und Fenster bleiben auf die regulären Lagen begrenzt (unverändert).
+{
+  const prjAG = store.fuegeProjektHinzu('Durchbruch-AG-Pruefprojekt', { geschoss: 'EGAG', hoehe_mm: 2800 });
+  const gsAG = MAPPE.alleGeschosse(prjAG)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsAG);
+  await warte();
+  $('gp-masse').checked = true; $('gp-masse').dispatch('change');
+  // 2570 mm = 12 × 200 + Ausgleichslage 170 (Lage-Index 12, 2400 … 2570).
+  const idAG = store.speichere('Durchbruch AG', buildWall('Durchbruch AG', 2000, 2570,
+    [new Opening(2, 4, 12, 13, 'durchbruch'),      // nur Ausgleichslage: 250 × 170 / UK 2418
+     new Opening(8, 10, 11, 13, 'durchbruch')],    // Lage 12 + Ausgleichslage: 250 × 370 / UK 2218
+    null, null, [], null, true));
+  store.verorteWand(idAG, gsAG, { name: 'Durchbruch AG',
+    lage: { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 16 } });
+  // Zweite Wand ohne Öffnungen — der Sammel-Editor braucht mindestens zwei.
+  const idAG2 = store.speichere('Ohne Durchbruch AG', buildWall('Ohne Durchbruch AG', 2000, 2570,
+    [], null, null, [], null, true));
+  store.verorteWand(idAG2, gsAG, { name: 'Ohne Durchbruch AG',
+    lage: { start_mm: { x: 0, y: 2062.5 }, richtung: 'x', laenge_grid: 16 } });
+  await warte();
+  GP.werkzeug('auswahl'); GP.zeigeAlles(); GP.render();
+  const weAG = () => store.holeElement(idAG).wandelement;
+  ok('Durchbruch AG: Vorbedingung — Wand mit Ausgleichslage 170 mm, beide Durchbrüche gerechnet',
+    weAG().lagen === 13 && weAG().courses[12].ausgleich === true && weAG().courses[12].hoehe_mm === 170
+    && weAG().openings.filter(o => o.art === 'durchbruch').length === 2);
+  const masseAG = (GP.svg.match(new RegExp(`<g class="durchbruch-masse" data-durchbruch-wand="${idAG}"[^]*?</g></g>`)) || [''])[0];
+  const texteAG = [...masseAG.matchAll(/<text class="durchbruch-text"[^>]*>([^<]*)<title>/g)].map(m => m[1]);
+  ok('Durchbruch AG: „B × H / UK“ mit realer Resthöhe — 250 × 170 / UK 2418 und 250 × 370 / UK 2218',
+    texteAG.length === 2 && texteAG[0] === '250 × 170 / UK 2418' && texteAG[1] === '250 × 370 / UK 2218');
+
+  // Sammel-Editor: dieselbe Höhe mit Ausgleichslage ist zulässig, 2400 mm (ohne Ausgleichslage)
+  // wird mit dem Durchbruch benannt abgewiesen — nichts geschrieben.
+  GP.werkzeug('auswahl'); GP.tippe({ x: 500, y: 62.5 }); GP.tippe({ x: 500, y: 2062.5 }, { shiftKey: true });
+  $('gp-sammel-knopf').dispatch('click');
+  await warte();
+  for (const m of ['hoehe', 'ausgleich', 'wandtyp', 'brand', 'abdicht', 'vorne', 'hinten',
+                   'topconn', 'blech', 'ueber']) {
+    $('gp-sammel-' + m + '-an').checked = false; $('gp-sammel-' + m + '-an').dispatch('change');
+  }
+  const confirmEchtAG = globalThis.confirm;
+  globalThis.confirm = () => true;
+  const vorAG = localStorage.getItem('sembla:elemente');
+  $('gp-sammel-hoehe-an').checked = true; $('gp-sammel-hoehe-an').dispatch('change');
+  $('gp-sammel-hoehe').value = '2400';
+  $('gp-sammel-go').dispatch('click');
+  await warte();
+  ok('Durchbruch AG: Sammel-Höhe 2400 mm wird wegen des Durchbruchs in der Ausgleichslage benannt abgewiesen',
+    localStorage.getItem('sembla:elemente') === vorAG
+    && /Durchbruch reicht bis Lage 13 \(2570 mm\)/.test($('gp-msg').textContent)
+    && !/Durchbruch reicht bis Lage 12/.test($('gp-msg').textContent));
+  $('gp-sammel-hoehe').value = '2570';
+  $('gp-sammel-go').dispatch('click');
+  await warte();
+  ok('Durchbruch AG: Sammel-Höhe 2570 mm (Ausgleichslage bleibt) ist zulässig — Durchbrüche bleiben',
+    !/Durchbruch reicht/.test($('gp-msg').textContent) && !/mindestens zwei/.test($('gp-msg').textContent)
+    && localStorage.getItem('sembla:elemente') !== vorAG
+    && weAG().height_mm === 2570 && weAG().ausgleichslage_aktiv === true
+    && weAG().openings.filter(o => o.art === 'durchbruch').map(o => [o.g0, o.g1, o.l0, o.l1].join()).join('|')
+       === '2,4,12,13|8,10,11,13');
+  globalThis.confirm = confirmEchtAG;
 }
 
 let fail = 0;

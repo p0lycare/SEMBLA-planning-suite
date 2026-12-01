@@ -365,6 +365,8 @@ let ROLLE_RECHNUNG;
 // Rechenkern und der gemeinsame Baustein der Ausgleichsstein-Kataloghöhen aus
 // sembla-wandanlage.js — beides wird hier NIE nachgebildet ([P-6]).
 let AUSGLEICH_KONFLIKT, AUSGLEICH_HOEHEN;
+// Die Höhenzerlegung des Rechenkerns — Lagenzahl der Durchbrüche inkl. Ausgleichslage.
+let hoehenZerlegung;
 // #115 Reparaturdialog (shared/sembla-reparatur.js) — wie alles hier ueber window.SEMBLA.
 let oeffneReparatur;
 // #144/#145: der EINE Accessibility-Baustein der Suite (shared/sembla-ax.js). Modul 1 baut
@@ -509,11 +511,19 @@ function leseBrandklasse(){ return store&&store.normBrandklasse ? store.normBran
 // Millimetern, zerlegt wird sie ausschließlich im Rechenkern (`hoehenZerlegung`). Gerundet wird
 // hier nichts — eine nicht ins Raster passende Höhe ohne aktivierte Ausgleichslage ist ein
 // BENANNTER Konflikt und wird als solcher angezeigt ([P-9]). `Lg` bleibt die Zahl der REGULÄREN
-// Lagen: Öffnungen und Staffelungen rechnen unverändert im 200-mm-Raster und reichen nie in die
-// Ausgleichslage hinein.
+// Lagen: Türen, Fenster und Staffelungen rechnen unverändert im 200-mm-Raster und reichen nie in
+// die Ausgleichslage hinein. Gezeichnete DURCHBRÜCHE dagegen behandeln die Ausgleichslage wie
+// eine reguläre Lage (Felix 01.12.) — ihre Lagenzahl kommt aus `durchbruchLagen()`.
 function dims(){ let L=snap(+$('len').value*M,GRID); if(L<2*GRID)L=2*GRID; let H=+$('hgt').value||0; if(H<COURSE)H=COURSE; return {L,H,N:L/GRID,Lg:Math.floor(H/COURSE)}; }
 /** #136 Aktivierungs-Flag der Ausgleichslage aus dem Bedienelement (nur „an" aktiviert). */
 function leseAusgleich(){ return $('ausgleich').value==='an'; }
+/**
+ * Lagenzahl, in der Durchbrüche liegen dürfen — INKLUSIVE Ausgleichslage. Abgeleitet allein aus
+ * der Höhenzerlegung des Rechenkerns (dieselbe, gegen die `buildWall` die Öffnungen prüft);
+ * Modul 1 rechnet hier kein Maß selbst. Ist die Höhe ein benannter Konflikt (kein Raster, keine
+ * Ausgleichslage), bleibt es bei den regulären Lagen `Lg` — der Konflikt wird ohnehin angezeigt.
+ */
+function durchbruchLagen(H,Lg){ try{ return hoehenZerlegung(H, leseAusgleich(), COURSE).lagen; }catch(e){ return Lg; } }
 /**
  * #136 Kataloghöhen der Ausgleichssteine dieser Wand ([G-16]) — je Steintyp die realen
  * Steinhöhen der für `ausgl_i2`/`ausgl_i3` gewählten Produkte. Gebildet wird das über den
@@ -521,13 +531,13 @@ function leseAusgleich(){ return $('ausgleich').value==='an'; }
  * der Sammel-Editor benutzen — Modul 1 führt dafür keine eigene Rollen- oder Maßlogik.
  */
 function ausgleichHoehen(){ return AUSGLEICH_HOEHEN(prodEingaben(), prodKatalog()); }
-function buildOpenings(N,Lg){
+function buildOpenings(N,Lg,Lv=Lg){
   const out=[];
   const blockers=[];
   openings.forEach(o=>{ const g0=Math.max(0,Math.round(o.x*M/GRID)); const gw=Math.max(1,Math.round(o.w*M/GRID)); let g1=Math.min(N,g0+gw);
     let l0,l1; if(o.art==='fenster'){ l0=Math.max(0,Math.round(o.sill*M/COURSE)); l1=Math.min(Lg,l0+Math.max(1,Math.round(o.h*M/COURSE))); } else { l0=0; l1=Math.min(Lg,Math.max(1,Math.round(o.h*M/COURSE))); }
     if(g1>g0&&l1>l0){ try{ out.push(new Opening(g0,g1,l0,l1,o.art)); blockers.push([g0,g1,l0,l1]); }catch(e){} } });
-  return out.concat(voidOpenings(N,Lg,blockers));
+  return out.concat(voidOpenings(N,Lv,blockers));
 }
 function voidOpenings(N,Lg,blockers){
   const inBlock=(r,c)=>(blockers||[]).some(([g0,g1,l0,l1])=>c>=g0&&c<g1&&r>=l0&&r<l1);
@@ -543,7 +553,7 @@ function voidOpenings(N,Lg,blockers){
 function toggleVoid(r,c){ const k=r+','+c; if(voids.has(k))voids.delete(k); else voids.add(k); run(); }
 function vorgaben(){
   const {L,H,N,Lg}=dims();
-  const v={ name:aktName, length_mm:L, height_mm:H, openings:buildOpenings(N,Lg), sides:readSides(),
+  const v={ name:aktName, length_mm:L, height_mm:H, openings:buildOpenings(N,Lg,durchbruchLagen(H,Lg)), sides:readSides(),
     steps: stepsArr.map(s=>({x0_mm:Math.round(s.x0*1000), x1_mm:Math.round(s.x1*1000), height_mm:Math.round(s.h*1000)})),
     interlocks: buildInterlocks(N),
     load:{ qk_area:+$('qk').value, gammaQ:+$('gammaQ').value },
@@ -2861,6 +2871,7 @@ window.__wpInit=function(){
   autoAuslegung=S.autoAuslegung; nachweisPruefen=S.nachweisPruefen; store=S.store; KAT=S.KAT;
   ROLLE_RECHNUNG=S.ROLLE_RECHNUNG;
   AUSGLEICH_KONFLIKT=S.AUSGLEICH_KONFLIKT; AUSGLEICH_HOEHEN=S.ausgleichSteinHoehen;
+  hoehenZerlegung=S.hoehenZerlegung;
   oeffneReparatur=S.oeffneReparatur;
   AX=S.AX;
   PH=S.PH||null;
@@ -2910,7 +2921,9 @@ window.__wpInit=function(){
            wandLagenKanten,
            // #136 der BENANNTE Grund der abgewiesenen Höhe — Modul 1 zeigt ihn an, statt ihn
            // aus dem Meldungstext zu erraten.
-           AUSGLEICH_KONFLIKT } from './shared/sembla-core.js';
+           AUSGLEICH_KONFLIKT,
+           // Lagenzahl der Durchbrüche inkl. Ausgleichslage (Felix 01.12.).
+           hoehenZerlegung } from './shared/sembla-core.js';
   import { autoAuslegung, nachweisPruefen } from './shared/sembla-engine.js';
   import * as store from './shared/storage.js';
   import * as KAT from './shared/sembla-katalog.js';
@@ -2952,7 +2965,7 @@ window.__wpInit=function(){
   import * as PH from './shared/sembla-pruefhinweise.js';
   window.SEMBLA = { buildWall, Opening, GRID, COURSE, autoAuslegung, nachweisPruefen, store, KAT, AX, PH,
                     wandLagenKanten, lagenOberkanteMm,
-                    ROLLE_RECHNUNG, AUSGLEICH_KONFLIKT, ausgleichSteinHoehen,
+                    ROLLE_RECHNUNG, AUSGLEICH_KONFLIKT, ausgleichSteinHoehen, hoehenZerlegung,
                     oeffneReparatur,
                     STUECK_FARBE, STUECK_LABEL, stueckFarbe, stangenStuecke, bodenblechSvg,
                     stangenFarbFolge, stangenLegende,

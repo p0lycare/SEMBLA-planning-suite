@@ -102,7 +102,7 @@ const startWand=Object.assign(buildWall('Wand A',2000,2600,[]),{wandtyp:'ohne_wi
 const idA=store.speichere('Wand A', startWand); store.setzeAktiv(idA);
 globalThis.window.SEMBLA={ buildWall, Opening, GRID, COURSE, autoAuslegung, nachweisPruefen, store, KAT,
   AX, oeffneReparatur: REP.oeffneReparatur,
-  ROLLE_RECHNUNG, AUSGLEICH_KONFLIKT, ausgleichSteinHoehen,
+  ROLLE_RECHNUNG, AUSGLEICH_KONFLIKT, ausgleichSteinHoehen, hoehenZerlegung,
   STUECK_FARBE: MONT.STUECK_FARBE, STUECK_LABEL: MONT.STUECK_LABEL,
   stueckFarbe: MONT.stueckFarbe, stangenStuecke: MONT.stangenStuecke,
   // [D-4] Farbrang der Standardlaengen und Stangenlegende — dieselbe Quelle wie Modul 5/7.
@@ -5145,6 +5145,90 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   DCL();
   ok('[DB-Lage] Leeren lässt Tür/Fenster stehen', db(gesp(idTF)).length===0 && nurTF(gesp(idTF))===tfVorher);
 
+  oeffne(idA);
+}
+
+// Todoist 6j6JPP9qxC8m4CH5 (Felix 01.12.2026): bei aktivierter Ausgleichslage liessen sich in der
+// obersten Steinreihe (Ausgleichslage, nicht 200 mm hoch) keine Durchbrüche platzieren — die
+// Klickzellen reichten bis in die Ausgleichslage, `voidOpenings` filterte aber gegen die Zahl der
+// REGULÄREN Lagen und verwarf die Zelle still. Fachlich gilt: die Ausgleichslage wird für
+// Durchbrüche wie eine reguläre Lage behandelt (allein oder zusammenhängend mit Lagen darunter);
+// Türen und Fenster bleiben unverändert auf die regulären Lagen begrenzt.
+{
+  const DCL=()=>document.getElementById('durchClear').dispatch('click');
+  const gesp=id=>store.holeElement(id).wandelement;
+  const db=w=>(w.openings||[]).filter(o=>o.art==='durchbruch').map(o=>[o.g0,o.g1,o.l0,o.l1].join(','));
+  const oeffne=id=>{ WP.voids.clear(); store.setzeAktiv(id); globalThis.window.__wpInit(); };
+  const H=document.getElementById('hgt'), AG=document.getElementById('ausgleich');
+  const agSteine=w=>{ const b=BOM.semblaBom(w);
+    return b.ausgleich_i2+b.ausgleich_i3+b.ausgleich_i2_sonder+b.ausgleich_i3_sonder; };
+
+  const idAG=store.speichere('Wand DBag', Object.assign(buildWall('Wand DBag',2000,2600,[]),{wandtyp:'ohne_wind'}));
+  oeffne(idAG);
+  H.value='2570'; AG.value='an'; WP.run();
+  const W0=WP.RESULT.wandelement, AGL=W0.lagen-1, K0=wandLagenKanten(W0);
+  ok('[DB-AG] Vorbedingung: 12 reguläre Lagen + Ausgleichslage 170 mm (2400 … 2570)',
+    W0.lagen===13 && AGL===12 && W0.courses[AGL].ausgleich===true
+    && K0[AGL].unterkante_mm===2400 && K0[AGL].hoehe_mm===170);
+  const agVorher=agSteine(W0);
+
+  // Die Klickzelle der Ausgleichslage existiert im Durchbruch-Modus und deckt die reale Lage.
+  WP.setEdit(true); WP.run();
+  const zelle=document.getElementById('plan').innerHTML
+    .match(new RegExp(`<rect class="cell" data-r="${AGL}" data-c="3" [^>]*height="([-\\d.]+)"`));
+  ok('[DB-AG] Klickzelle der Ausgleichslage vorhanden, 170 mm × Maßstab hoch',
+    !!zelle && Math.abs(+zelle[1]-170*WP.LASTDRAW.sc)<1e-9);
+  WP.setEdit(false);
+
+  // (a) Durchbruch NUR in der Ausgleichslage.
+  WP.toggleVoid(AGL,3); WP.toggleVoid(AGL,4);
+  ok('[DB-AG] Durchbruch allein in der Ausgleichslage wird gerechnet und gespeichert',
+    db(WP.RESULT.wandelement).join('|')===`3,5,${AGL},${AGL+1}` && db(gesp(idAG)).join('|')===`3,5,${AGL},${AGL+1}`);
+  ok('[DB-AG] … die Wand bleibt gültig (keine Fehlermeldung)',
+    WP.RESULT.wandelement.height_mm===2570 && WP.RESULT.wandelement.lagen===13);
+  ok('[DB-AG] … in der Ausgleichslage entfallen Ausgleichssteine (Stückliste)',
+    agSteine(WP.RESULT.wandelement)<agVorher
+    && !WP.RESULT.wandelement.courses[AGL].stones.some(st=>st.x0<5*GRID && st.x1>3*GRID));
+  ok('[DB-AG] … reale Höhe des Durchbruchs = Resthöhe 170 mm (Lagenkanten), nicht 200 mm', (()=>{
+    const o=WP.RESULT.wandelement.openings.find(x=>x.art==='durchbruch'), K=wandLagenKanten(WP.RESULT.wandelement);
+    return K[o.l1-1].oberkante_mm-K[o.l0].unterkante_mm===170; })());
+
+  // (b) zusammenhängend über Ausgleichslage + die Lage darunter (eine Spalte weiter rechts).
+  WP.toggleVoid(AGL-1,6); WP.toggleVoid(AGL,6);
+  ok('[DB-AG] Durchbruch über Ausgleichslage + Lage darunter ist EIN Durchbruch',
+    db(gesp(idAG)).sort().join('|')===[`3,5,${AGL},${AGL+1}`,`6,7,${AGL-1},${AGL+1}`].sort().join('|'));
+  ok('[DB-AG] … reale Höhe 200 + 170 = 370 mm', (()=>{
+    const o=WP.RESULT.wandelement.openings.find(x=>x.art==='durchbruch'&&x.g0===6), K=wandLagenKanten(WP.RESULT.wandelement);
+    return K[o.l1-1].oberkante_mm-K[o.l0].unterkante_mm===370 && K[o.l0].unterkante_mm===2200; })());
+
+  // (c) Speichern/Laden: Wand verlassen und wieder öffnen.
+  const vorher=JSON.stringify(gesp(idAG));
+  oeffne(idAG);
+  ok('[DB-AG] Laden: Höhe, Flag und Zellen der Ausgleichslage wiederhergestellt',
+    H.value==='2570' && AG.value==='an' && WP.voids.size===4
+    && [`${AGL},3`,`${AGL},4`,`${AGL-1},6`,`${AGL},6`].every(k=>WP.voids.has(k)));
+  ok('[DB-AG] bloßes Laden schreibt nichts zurück', JSON.stringify(gesp(idAG))===vorher);
+  WP.run();
+  ok('[DB-AG] nach erneutem Speichern bleiben beide Durchbrüche erhalten',
+    db(gesp(idAG)).sort().join('|')===[`3,5,${AGL},${AGL+1}`,`6,7,${AGL-1},${AGL+1}`].sort().join('|'));
+  DCL();
+  ok('[DB-AG] „Durchbrüche leeren“ entfernt auch die in der Ausgleichslage',
+    db(gesp(idAG)).length===0 && WP.voids.size===0 && agSteine(gesp(idAG))===agVorher);
+
+  // (d) Türen und Fenster bleiben auf die REGULÄREN Lagen begrenzt (unverändert).
+  WP.addOpening('tuer'); const tuerVorh=WP.RESULT.wandelement.openings.filter(o=>o.art==='tuer');
+  ok('[DB-AG] Tür reicht unverändert nicht in die Ausgleichslage',
+    tuerVorh.length===1 && tuerVorh[0].l1<=AGL);
+  WP.applyWand(gesp(idAG)); WP.run();
+
+  // (e) Ausgleichslage deaktiviert (Rasterhöhe): unverändert — oberste reguläre Lage geht,
+  // eine Zelle jenseits der Wandhöhe wird weiterhin verworfen.
+  WP.voids.clear(); H.value='2600'; AG.value='aus'; WP.run();
+  const TOP=WP.RESULT.wandelement.lagen-1;
+  WP.toggleVoid(TOP,3); WP.toggleVoid(TOP+1,5);
+  ok('[DB-AG] ohne Ausgleichslage: oberste Lage wie bisher, nichts über der Wandhöhe',
+    TOP===12 && db(gesp(idAG)).join('|')===`3,4,${TOP},${TOP+1}`);
+  DCL();
   oeffne(idA);
 }
 
