@@ -1889,27 +1889,25 @@ function durchbruchRechteckSvg(rect, laengs, d, name){
 }
 
 /**
- * Beschriftung und Maßkette der Durchbrüche EINER Wand — nur bei „Bemaßungen“
- * (`GP.masseAn`, wie die Startlagen-Kürzel). Reine Anzeige: keine Bemaßung der Mappe, kein
- * Eintrag in `bemassungen()`/`bemLayout()`, kein Bezug für den Löser, nicht treffbar.
+ * Beschriftung der Durchbrüche EINER Wand — nur bei „Bemaßungen“ (`GP.masseAn`, wie die
+ * Startlagen-Kürzel). Reine Anzeige: keine Bemaßung der Mappe, kein Eintrag in
+ * `bemassungen()`/`bemLayout()`, kein Bezug für den Löser, nicht treffbar.
  *
- * - Beschriftung „B × H / UK …“ auf der +Quer-Seite (unter bzw. rechts der Wand), mittig am
- *   Durchbruch; überlappen sich zwei Texte längs, rückt der spätere eine Zeile nach außen.
- * - Maßkette auf der GEGENÜBERLIEGENDEN Seite (über bzw. links der Wand) im Abstand
- *   `MB.MASS_ABSTAND_MM`: Wandanfang → Anfangs- und Endkante aller Durchbrüche (sortiert) →
- *   Wandende, je Abschnitt eine Maßzahl. Pfad und Textanker aus `sembla-massbild.js`
- *   (`massPfad`/`massAnker`) — dieselbe Machart wie die Bemaßungen.
+ * - Beschriftung „B × H / UK …“ mittig am Durchbruch auf der Seite `seite` (+1 = unter bzw.
+ *   rechts der Wand, −1 = über bzw. links) — immer GEGENÜBER der automatischen Wandbemaßung
+ *   (`autoKetten`), in der die Kanten der Durchbrüche als Teilmaße stehen (Felix 01.12.:
+ *   die frühere eigene Durchbruch-Kette geht in der Wandbemaßung auf, kein Doppel).
+ *   Überlappen sich zwei Texte längs, rückt der spätere eine Zeile nach außen.
  */
-function durchbruchMasseSvg(w, erg, liste){
+function durchbruchMasseSvg(w, erg, liste, seite = 1){
   const rect = CON.wandRechteck(w.lage, position(w.id, erg));
   if (!rect || !liste.length) return '';
   const laengs = CON.normLage(w.lage).richtung === 'x';
-  const achse = laengs ? 'x' : 'y';
   const name = w.name || w.id;
   const teile = [`<g class="durchbruch-masse" data-durchbruch-wand="${esc(w.id)}" pointer-events="none">`];
-  // Beschriftung (+Quer-Seite).
   const fs = DURCHBRUCH_FS_PX * V.mm;
-  const kante = laengs ? rect.y_max : rect.x_max;
+  const plus = seite >= 0;
+  const kante = plus ? (laengs ? rect.y_max : rect.x_max) : (laengs ? rect.y_min : rect.x_min);
   const belegt = [];                                   // [von, bis, zeile] längs
   for (const d of liste) {
     const [a, b] = durchbruchLaengs(rect, laengs, d);
@@ -1919,34 +1917,154 @@ function durchbruchMasseSvg(w, erg, liste){
     let zeile = 0;
     while (belegt.some(([v, bis, z]) => z === zeile && mitte - halb < bis && mitte + halb > v)) zeile++;
     belegt.push([mitte - halb, mitte + halb, zeile]);
-    const quer = kante + DURCHBRUCH_TEXT_ABSTAND_PX * V.mm + 0.8 * fs + zeile * 1.3 * fs;
+    // Die Schrift steht über ihrer Grundlinie (x-Wand: −y, y-Wand gedreht: −x).
+    const quer = plus ? kante + DURCHBRUCH_TEXT_ABSTAND_PX * V.mm + 0.8 * fs + zeile * 1.3 * fs
+      : kante - DURCHBRUCH_TEXT_ABSTAND_PX * V.mm - zeile * 1.3 * fs;
     const tx = laengs ? mitte : quer, ty = laengs ? quer : mitte;
     const dreh = laengs ? '' : ` transform="rotate(-90 ${r2(tx)} ${r2(ty)})"`;
     teile.push(`<text class="durchbruch-text" x="${r2(tx)}" y="${r2(ty)}" font-size="${r2(fs)}"`
       + ` text-anchor="middle" fill="${DURCHBRUCH_FARBE}"${dreh}>${esc(text)}`
       + `<title>${esc(durchbruchTitel(d, name))}</title></text>`);
   }
-  // Maßkette (−Quer-Seite).
-  const a0 = laengs ? rect.x_min : rect.y_min, a1 = laengs ? rect.x_max : rect.y_max;
-  const punkte = [...new Set([a0, a1, ...liste.flatMap(d => durchbruchLaengs(rect, laengs, d))])]
-    .sort((p, q) => p - q);
-  const q1 = laengs ? rect.y_min : rect.x_min;
-  const q = q1 - MB.MASS_ABSTAND_MM;
-  const kette = [`<g class="durchbruch-kette">`];
-  for (let i = 0; i + 1 < punkte.length; i++) {
-    const g = { achse, v1: punkte[i], v2: punkte[i + 1], q1, q2: q1, q,
-      mass: Math.round(punkte[i + 1] - punkte[i]), versatz: { x: 0, y: 0 } };
-    const t = MB.massAnker(g, 10 * V.mm).anker;
-    const dreh = laengs ? '' : ` transform="rotate(-90 ${r2(t.x)} ${r2(t.y)})"`;
-    kette.push(`<path d="${MB.massPfad(g, -5 * V.mm, r2)}" fill="none" stroke="${DURCHBRUCH_FARBE}"`
-      + ` stroke-width="${r2(strich(1.1))}"/>`
-      + `<text class="durchbruch-kettenmass" x="${r2(t.x)}" y="${r2(t.y - 5 * V.mm)}"`
-      + ` font-size="${r2(11 * V.mm)}" text-anchor="middle" fill="${DURCHBRUCH_FARBE}"${dreh}>`
-      + `${g.mass}</text>`);
+  teile.push('</g>');
+  return teile.join('');
+}
+
+// ---------------------------------------------------------------------------
+//  Automatische Bemaßung aller Wände (Felix Bauroth 01.12.2026, Todoist
+//  „Automatische Bemaßung aller Wände im Geschossplan") — REINE ANZEIGE
+// ---------------------------------------------------------------------------
+/** Strichfarbe der automatischen Ketten (wie die Durchbruch-Beschriftung). */
+const AUTO_MASS_FARBE = '#1a1a1a';
+
+/** Maßzahl einer automatischen Kette: ganze mm ohne Nachkomma, sonst eine Stelle mit Komma. */
+function autoMassText(m){
+  const r = Math.round(m * 10) / 10;
+  return Number.isInteger(r) ? String(r) : r.toFixed(1).replace('.', ',');
+}
+
+/**
+ * Die automatischen Maßketten des Geschosses — eine je verorteter Wand, gerechnet bei jedem
+ * Bild aus Lage, Löserposition, Verzahnungspaaren (`erg.verzahnungen` von `pruefeGeschoss`)
+ * und den Durchbrüchen. Nichts davon wird gespeichert; es ist keine Bemaßung der Mappe
+ * (`bemassungen()`), kein Bezug für den Löser, nicht treffbar und steht in keinem Undo-Schritt.
+ *
+ * - **Freistehend** (keine gültige Verzahnung): EINE Zeile auf der −Quer-Seite (über bzw. links
+ *   der Wand): Wandanfang → Kanten der Durchbrüche → Wandende; ohne Durchbruch nur die Wandlänge.
+ * - **Cluster** (alle über gültige Verzahnungen verbundenen Wände, transitiv): je Wand eine Kette
+ *   auf der AUSSENSEITE des Clusters — der Seite, zu der keine verzahnte Wand abgeht (gehen auf
+ *   beiden Seiten welche ab oder keine, entscheidet die Lage zur Mitte des Cluster-Umrisses,
+ *   sonst wie freistehend −Quer). Zweizeilig: innen die Teilmaße (Wandende = Clusterecke →
+ *   BEIDE Oberflächen jeder verzahnten Wand → Kanten der Durchbrüche → Ende), außen das
+ *   Gesamtmaß (= Wandlänge). Gibt es nur ein Teilmaß, bleibt die Gesamtzeile allein.
+ * - Gemessen wird an Wandkanten (Enden, Oberflächen), nie an Achsen. Türen/Fenster zählen
+ *   nicht (nur `durchbruecheVon`). Es gibt nur SEMBLA-Wände der Mappe — Bestandswände
+ *   existieren im Geschossplan nicht und werden damit auch nicht bemaßt.
+ * @param {any} erg Ergebnis von `loesen()`
+ * @param {Map<string, any[]>} durch Durchbrüche je Wand (aus `render()`)
+ * @returns {{wand:string, cluster:string|null, achse:'x'|'y', seite:number,
+ *            a0:number, a1:number, face:number, punkte:number[], teile:number[], gesamt:number}[]}
+ */
+function autoKetten(erg, durch){
+  const info = new Map();
+  for (const w of waende()) {
+    const l = CON.normLage(w.lage);
+    const rect = l ? CON.wandRechteck(w.lage, position(w.id, erg)) : null;
+    if (rect) info.set(w.id, { w, l, rect, laengs: l.richtung === 'x' });
   }
-  kette.push(`<title>Maßkette der Durchbrüche in „${esc(name)}“ — Wandanfang, Kanten der `
-    + 'Durchbrüche, Wandende (mm). Reine Anzeige, keine Bemaßung.</title></g>');
-  teile.push(kette.join(''), '</g>');
+  // Cluster: Vereinigungsmengen über die GÜLTIGEN Verzahnungspaare des Kerns.
+  const eltern = new Map([...info.keys()].map(id => [id, id]));
+  const wurzel = id => { while (eltern.get(id) !== id) id = eltern.get(id); return id; };
+  const partner = new Map();
+  for (const v of ((erg && erg.verzahnungen) || [])) {
+    if (!info.has(v.a) || !info.has(v.b) || v.a === v.b) continue;
+    eltern.set(wurzel(v.a), wurzel(v.b));
+    for (const [x, y] of [[v.a, v.b], [v.b, v.a]]) {
+      if (!partner.has(x)) partner.set(x, new Set());
+      partner.get(x).add(y);
+    }
+  }
+  const umriss = new Map();                            // Cluster → Rechteck aller Wände
+  for (const [id, i] of info) {
+    if (!partner.has(id)) continue;
+    const k = wurzel(id), u = umriss.get(k), r = i.rect;
+    umriss.set(k, u ? { x_min: Math.min(u.x_min, r.x_min), x_max: Math.max(u.x_max, r.x_max),
+      y_min: Math.min(u.y_min, r.y_min), y_max: Math.max(u.y_max, r.y_max) } : { ...r });
+  }
+  const ketten = [];
+  for (const [id, i] of info) {
+    const { rect, laengs } = i;
+    const achse = laengs ? 'x' : 'y';
+    const a0 = laengs ? rect.x_min : rect.y_min, a1 = laengs ? rect.x_max : rect.y_max;
+    const qmin = laengs ? rect.y_min : rect.x_min, qmax = laengs ? rect.y_max : rect.x_max;
+    const pk = new Set([a0, a1]);
+    for (const d of ((durch && durch.get(id)) || [])) durchbruchLaengs(rect, laengs, d).forEach(p => pk.add(p));
+    const ps = partner.get(id);
+    let seite = -1;
+    if (ps) {
+      let minus = false, plus = false;
+      for (const pid of ps) {
+        const r = info.get(pid).rect;
+        const lo = laengs ? r.y_min : r.x_min, hi = laengs ? r.y_max : r.x_max;
+        if (lo < qmin) minus = true;
+        if (hi > qmax) plus = true;
+        // Beide Oberflächen der verzahnten Wand, soweit sie auf dieser Wand liegen.
+        for (const p of (laengs ? [r.x_min, r.x_max] : [r.y_min, r.y_max])) if (p >= a0 && p <= a1) pk.add(p);
+      }
+      if (minus !== plus) seite = minus ? 1 : -1;
+      else {
+        const u = umriss.get(wurzel(id));
+        const mitte = laengs ? (u.y_min + u.y_max) / 2 : (u.x_min + u.x_max) / 2;
+        const wq = (qmin + qmax) / 2;
+        seite = wq > mitte ? 1 : -1;
+      }
+    }
+    const punkte = [...pk].sort((p, q) => p - q);
+    const teile = punkte.slice(1).map((p, j) => p - punkte[j]);
+    ketten.push({ wand: id, cluster: ps ? wurzel(id) : null, achse, seite, a0, a1,
+      face: seite > 0 ? qmax : qmin, punkte, teile, gesamt: a1 - a0 });
+  }
+  return ketten;
+}
+
+/**
+ * Die automatischen Ketten als eigene, nicht treffbare Ebene (`pointer-events="none"`). Pfad und
+ * Textanker aus `sembla-massbild.js` (`massPfad`/`massAnker`) — dieselbe Machart wie die
+ * Bemaßungen. Zeile 1 im Abstand `MB.MASS_ABSTAND_MM` von der Wandkante, Zeile 2 (Gesamtmaß
+ * im Cluster) im doppelten Abstand.
+ */
+function autoMasseSvg(ketten, namen){
+  const teile = ['<g class="auto-masse" pointer-events="none">'];
+  for (const k of ketten) {
+    const name = namen(k.wand);
+    const zeilen = [];
+    if (k.cluster === null || k.teile.length > 1) {
+      zeilen.push({ klasse: 'auto-teilmass', punkte: k.punkte });
+    }
+    if (k.cluster !== null) zeilen.push({ klasse: 'auto-gesamtmass', punkte: [k.a0, k.a1] });
+    teile.push(`<g class="auto-kette" data-auto-wand="${esc(k.wand)}"`
+      + ` data-auto-art="${k.cluster === null ? 'frei' : 'cluster'}" data-auto-seite="${k.seite}">`);
+    zeilen.forEach((z, zi) => {
+      const q = k.face + k.seite * MB.MASS_ABSTAND_MM * (zi + 1);
+      for (let i = 0; i + 1 < z.punkte.length; i++) {
+        const g = { achse: k.achse, v1: z.punkte[i], v2: z.punkte[i + 1], q1: k.face, q2: k.face, q,
+          mass: z.punkte[i + 1] - z.punkte[i], versatz: { x: 0, y: 0 } };
+        const t = MB.massAnker(g, 10 * V.mm).anker;
+        const dreh = k.achse === 'x' ? '' : ` transform="rotate(-90 ${r2(t.x)} ${r2(t.y)})"`;
+        teile.push(`<path d="${MB.massPfad(g, k.seite * 5 * V.mm, r2)}" fill="none"`
+          + ` stroke="${AUTO_MASS_FARBE}" stroke-width="${r2(strich(1.1))}"/>`
+          + `<text class="${z.klasse}" x="${r2(t.x)}" y="${r2(t.y - 5 * V.mm)}"`
+          + ` font-size="${r2(11 * V.mm)}" text-anchor="middle" fill="${AUTO_MASS_FARBE}"${dreh}>`
+          + `${autoMassText(g.mass)}</text>`);
+      }
+    });
+    teile.push(`<title>Automatische Bemaßung „${esc(name)}“ — `
+      + (k.cluster === null ? 'freistehend: Wandlänge mit Kanten der Durchbrüche'
+        : 'Verzahnungscluster: Teilmaße bis zu den Oberflächen der verzahnten Wände und den '
+          + 'Durchbruchkanten, außen das Gesamtmaß')
+      + ' (mm, Wandkanten). Reine Anzeige, keine Bemaßung.</title></g>');
+  }
+  teile.push('</g>');
   return teile.join('');
 }
 
@@ -4073,8 +4191,16 @@ function render(){
     if (liste.length) durch.set(w.id, liste);
   }
   for (const w of waende()) teile.push(wandSvg(w, erg, koll, els, verzMap, startlagen, durch));
-  if (GP.masseAn) for (const w of waende()) {
-    if (durch.has(w.id)) teile.push(durchbruchMasseSvg(w, erg, durch.get(w.id)));
+  // Automatische Bemaßung aller Wände (Felix 01.12.2026): wie die Durchbruch-Beschriftung nur bei
+  // „Bemaßungen“, eigene nicht treffbare Ebene, nicht in `bemLayout()`. Die Beschriftung der
+  // Durchbrüche steht gegenüber der Kette der Wand.
+  if (GP.masseAn) {
+    const ketten = autoKetten(erg, durch);
+    teile.push(autoMasseSvg(ketten, id => namenRoh(id)));
+    const seite = new Map(ketten.map(k => [k.wand, k.seite]));
+    for (const w of waende()) {
+      if (durch.has(w.id)) teile.push(durchbruchMasseSvg(w, erg, durch.get(w.id), -(seite.get(w.id) || -1)));
+    }
   }
   // Ausgeblendete Bemaßungen werden nicht gezeichnet — die Staffelung (`i`) bleibt
   // dieselbe, damit sie beim Einblenden bit-genau wieder dort stehen (#53).
@@ -6697,6 +6823,17 @@ window.__gp = {
   bemTextTreffer: (welt) => bemTextTreffer(welt, verortung()),
   /** Die kollisionsfrei angeordneten Maßgeometrien in Mappenreihenfolge (#59). */
   bemLayout: () => bemLayout(verortung()),
+  /** Die automatischen Maßketten (reine Anzeige) — dieselbe Rechnung wie `render()`. */
+  autoKetten(){
+    const els = elementeMap();
+    const erg = loesen(els);
+    const durch = new Map();
+    for (const w of waende()) {
+      const liste = durchbruecheVon(els.get(w.id), CON.normLage(w.lage));
+      if (liste.length) durch.set(w.id, liste);
+    }
+    return autoKetten(erg, durch);
+  },
   /** Mitte des vollständigen, noch ungespeicherten Maßentwurfs. */
   bemEntwurfTextPunkt,
   /** Die Inline-Eingabe: dieselben Behandler wie Tastatur und Fokus im Browser. */

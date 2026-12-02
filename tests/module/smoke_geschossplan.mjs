@@ -7751,14 +7751,19 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     /<rect class="durchbruchflaeche" x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"[^>]*><title>([^<]*)<\/title>/g)]
     .map(m => ({ x: +m[1], y: +m[2], b: +m[3], h: +m[4], titel: m[5] }));
   const masseD = (id) => {
-    const m = GP.svg.match(new RegExp(`<g class="durchbruch-masse" data-durchbruch-wand="${id}"[^]*?</g></g>`));
+    const m = GP.svg.match(new RegExp(`<g class="durchbruch-masse" data-durchbruch-wand="${id}"[^]*?</text></g>`));
+    return m ? m[0] : '';
+  };
+  // Seit der automatischen Bemaßung (Felix 01.12.) steht die Kette in der Wandbemaßung.
+  const autoD = (id) => {
+    const m = GP.svg.match(new RegExp(`<g class="auto-kette" data-auto-wand="${id}"[^]*?</title></g>`));
     return m ? m[0] : '';
   };
   const texteD = (id) => [...masseD(id).matchAll(
     /<text class="durchbruch-text" x="([-\d.]+)" y="([-\d.]+)"[^>]*>([^<]*)<title>/g)]
     .map(m => ({ x: +m[1], y: +m[2], text: m[3] }));
-  const ketteD = (id) => [...masseD(id).matchAll(
-    /<text class="durchbruch-kettenmass" x="([-\d.]+)" y="([-\d.]+)"[^>]*>(\d+)<\/text>/g)]
+  const ketteD = (id) => [...autoD(id).matchAll(
+    /<text class="auto-teilmass" x="([-\d.]+)" y="([-\d.]+)"[^>]*>(\d+)<\/text>/g)]
     .map(m => ({ x: +m[1], y: +m[2], mass: +m[3] }));
   const rX = CON.wandRechteck(MAPPE.findeWand(store.holeMappe(), idX).wand.lage, GP.loesen().positionen[idX]);
   const rY = CON.wandRechteck(MAPPE.findeWand(store.holeMappe(), idY).wand.lage, GP.loesen().positionen[idY]);
@@ -7800,12 +7805,15 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     ok('Durchbruch: Masskette auf der Gegenseite der Beschriftung (x-Wand oben, y-Wand links)',
       kx.every(k => k.y < rX.y_min) && ky.map(k => k.mass).join(',') === '500,250,750'
       && ky.every(k => k.x < rY.x_min));
-    ok('Durchbruch: Massdarstellung aus sembla-massbild.js, Ebene nicht treffbar',
+    ok('Durchbruch: Massdarstellung aus sembla-massbild.js, Ebenen nicht treffbar',
       /class="durchbruch-masse"[^>]*pointer-events="none"/.test(GP.svg)
-      && /durchbruchMasseSvg[^]*?MB\.massPfad\(g, -5 \* V\.mm, r2\)/.test(html));
+      && /class="auto-masse" pointer-events="none"/.test(GP.svg)
+      && /autoMasseSvg[^]*?MB\.massPfad\(g, k\.seite \* 5 \* V\.mm, r2\)/.test(html));
+    ok('Durchbruch: keine eigene Durchbruch-Kette mehr (geht in der Wandbemassung auf)',
+      !/durchbruch-kette/.test(GP.svg));
 
     ok('Durchbruch: Tuer und Fenster erzeugen nichts',
-      rechtD(idT).length === 0 && masseD(idT) === ''
+      rechtD(idT).length === 0 && masseD(idT) === '' && ketteD(idT).map(k => k.mass).join() === '1500'
       && !/data-durchbruch="(6-8|12-14)/.test(GP.svg)
       && (GP.svg.match(/class="durchbruchflaeche"/g) || []).length === 3);
     ok('Durchbruch: Legende fuehrt den Eintrag „Durchbruch“',
@@ -7817,7 +7825,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     const mitSvg = GP.svg;
     $('gp-masse').checked = false; $('gp-masse').dispatch('change');
     ok('Durchbruch: „Bemaßungen“ aus ⇒ keine Beschriftung, keine Masskette',
-      !/durchbruch-masse|durchbruch-text|durchbruch-kette/.test(GP.svg));
+      !/durchbruch-masse|durchbruch-text|durchbruch-kette|auto-masse|auto-kette/.test(GP.svg));
     ok('Durchbruch: „Bemaßungen“ aus ⇒ die Rechtecke bleiben',
       rechtD(idX).length === 2 && rechtD(idY).length === 1);
     GP.werkzeug('bemassen');
@@ -7898,7 +7906,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   ok('Durchbruch AG: Vorbedingung — Wand mit Ausgleichslage 170 mm, beide Durchbrüche gerechnet',
     weAG().lagen === 13 && weAG().courses[12].ausgleich === true && weAG().courses[12].hoehe_mm === 170
     && weAG().openings.filter(o => o.art === 'durchbruch').length === 2);
-  const masseAG = (GP.svg.match(new RegExp(`<g class="durchbruch-masse" data-durchbruch-wand="${idAG}"[^]*?</g></g>`)) || [''])[0];
+  const masseAG = (GP.svg.match(new RegExp(`<g class="durchbruch-masse" data-durchbruch-wand="${idAG}"[^]*?</text></g>`)) || [''])[0];
   const texteAG = [...masseAG.matchAll(/<text class="durchbruch-text"[^>]*>([^<]*)<title>/g)].map(m => m[1]);
   ok('Durchbruch AG: „B × H / UK“ mit realer Resthöhe — 250 × 170 / UK 2418 und 250 × 370 / UK 2218',
     texteAG.length === 2 && texteAG[0] === '250 × 170 / UK 2418' && texteAG[1] === '250 × 370 / UK 2218');
@@ -8109,6 +8117,105 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   ok('[G-20] alle Hinweise als geprüft markiert ⇒ Wand nicht mehr rot, „Durchbrüche (2)“ bleibt',
     hA.length === 1 && !gruppe(idA).startsWith(' z-fehler"') && !zeile(idA).includes(`background:${rot}`)
     && /<span class="det db" data-durchbrueche="2">Durchbrüche \(2\)<\/span>/.test(zeile(idA)));
+}
+
+// --- Automatische Bemassung aller Waende (Felix Bauroth 01.12.2026, Todoist „Automatische
+// Bemaßung aller Wände im Geschossplan") -------------------------------------------------------
+// Reine Anzeige wie die Durchbruch-Beschriftung: freistehend eine Kette Wandlaenge (+ Durchbruch-
+// kanten), im Verzahnungscluster je Wand innen Teilmasse (Oberflaechen der verzahnten Waende,
+// Durchbruchkanten), aussen das Gesamtmass, auf der Aussenseite des Clusters. Nachgebaut.
+{
+  const prjAM = store.fuegeProjektHinzu('Automass-Pruefprojekt', { geschoss: 'EGAM', hoehe_mm: 2600 });
+  const gsAM = MAPPE.alleGeschosse(prjAM)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsAM);
+  await warte();
+  $('gp-masse').checked = true; $('gp-masse').dispatch('change');
+  const lege = (name, mm, ops, il, lage) => {
+    const id = store.speichere(name, buildWall(name, mm, 2600, ops, null, null, [], il));
+    store.verorteWand(id, gsAM, { name, lage });
+    return id;
+  };
+  // Freistehend, ohne Durchbruch.
+  const idF = lege('AM frei', 1500, [], [], { start_mm: { x: 0, y: -3937.5 }, richtung: 'x', laenge_grid: 12 });
+  // L-Cluster: A unten (x 0…2000, y 0…125), B geht von A nach OBEN ab (y −1375…125), Ecke links.
+  const idLA = lege('AM L-A', 2000, [], [{ g0: 0, g1: 1, start_parity: 0 }],
+    { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 16 });
+  const idLB = lege('AM L-B', 1500, [], [{ g0: 11, g1: 12, start_parity: 1 }],
+    { start_mm: { x: 62.5, y: -1375 }, richtung: 'y', laenge_grid: 12 });
+  // T-Cluster mit Durchbruch: C durchlaufend (x 0…3000, y 5000…5125, Feld 10 verzahnt, Durchbruch
+  // Raster 2–5), D steht in Feld 10 nach UNTEN ab (y 5000…6250).
+  const idTC = lege('AM T-C', 3000, [new Opening(2, 5, 3, 5, 'durchbruch'), new Opening(14, 16, 0, 10, 'tuer')],
+    [{ g0: 10, g1: 11, start_parity: 0 }], { start_mm: { x: 0, y: 5062.5 }, richtung: 'x', laenge_grid: 24 });
+  const idTD = lege('AM T-D', 1250, [], [{ g0: 0, g1: 1, start_parity: 1 }],
+    { start_mm: { x: 1312.5, y: 5000 }, richtung: 'y', laenge_grid: 10 });
+  await warte();
+  GP.werkzeug('auswahl'); GP.zeigeAlles(); GP.render();
+
+  const erg = GP.loesen();
+  ok('Automass Pruefaufbau: zwei gueltige Verzahnungen, keine Kollision',
+    (erg.verzahnungen || []).length === 2 && (erg.kollisionen || []).length === 0);
+  const K = new Map(GP.autoKetten().map(k => [k.wand, k]));
+  const kette = (id) => (GP.svg.match(new RegExp(`<g class="auto-kette" data-auto-wand="${id}"[^]*?</title></g>`)) || [''])[0];
+  const zahlen = (id, kl) => [...kette(id).matchAll(new RegExp(`<text class="${kl}" x="([-\\d.]+)" y="([-\\d.]+)"[^>]*>([\\d,]+)</text>`, 'g'))]
+    .map(m => ({ x: +m[1], y: +m[2], mass: +m[3].replace(',', '.') }));
+  const summe = (l) => l.reduce((s, k) => s + k.mass, 0);
+
+  {
+    const t = zahlen(idF, 'auto-teilmass');
+    ok('Automass freistehend: genau eine Zahl = Wandlaenge, kein Gesamtmass, ueber der Wand',
+      /data-auto-art="frei"/.test(kette(idF)) && t.length === 1 && t[0].mass === 1500
+      && zahlen(idF, 'auto-gesamtmass').length === 0 && t[0].y < -4000 && K.get(idF).seite === -1);
+  }
+  {
+    const a = K.get(idLA), b = K.get(idLB);
+    ok('Automass L-Cluster: beide Waende im selben Cluster',
+      a.cluster !== null && a.cluster === b.cluster && /data-auto-art="cluster"/.test(kette(idLA)));
+    ok('Automass L-Cluster: A Teilmasse Clusterecke → Oberflaeche B → Ende (125, 1875), gesamt 2000',
+      zahlen(idLA, 'auto-teilmass').map(k => k.mass).join() === '125,1875'
+      && zahlen(idLA, 'auto-gesamtmass').map(k => k.mass).join() === '2000');
+    ok('Automass L-Cluster: B Teilmasse 1375, 125, gesamt 1500',
+      zahlen(idLB, 'auto-teilmass').map(k => k.mass).join() === '1375,125'
+      && zahlen(idLB, 'auto-gesamtmass').map(k => k.mass).join() === '1500');
+    // B geht nach oben ab ⇒ A wird UNTEN bemasst (Aussenseite); A geht nach rechts ⇒ B links.
+    const ta = zahlen(idLA, 'auto-teilmass'), ga = zahlen(idLA, 'auto-gesamtmass');
+    const tb = zahlen(idLB, 'auto-teilmass'), gb = zahlen(idLB, 'auto-gesamtmass');
+    ok('Automass L-Cluster: Ketten auf der Aussenseite, Gesamtmass weiter aussen als die Teilmasse',
+      a.seite === 1 && ta.every(k => k.y > 125) && ga[0].y > ta[0].y
+      && b.seite === -1 && tb.every(k => k.x < 0) && gb[0].x < tb[0].x);
+  }
+  {
+    const t = zahlen(idTC, 'auto-teilmass'), g = zahlen(idTC, 'auto-gesamtmass');
+    ok('Automass T-Cluster: C Ecke → Durchbruchkanten → beide Oberflaechen D → Ende (Tuer zaehlt nicht)',
+      t.map(k => k.mass).join() === '250,375,625,125,1625' && g.map(k => k.mass).join() === '3000');
+    ok('Automass T-Cluster: Summe der Teilmasse = Gesamtmass (C und D, auch L)',
+      [idTC, idTD, idLA, idLB].every(id => summe(zahlen(id, 'auto-teilmass')) === summe(zahlen(id, 'auto-gesamtmass'))));
+    ok('Automass T-Cluster: D 125 + 1125 = 1250, links (Mitte des Clusters liegt rechts)',
+      zahlen(idTD, 'auto-teilmass').map(k => k.mass).join() === '125,1125' && K.get(idTD).seite === -1);
+    // D geht nach unten ab ⇒ C oben bemasst, die Durchbruch-Beschriftung steht gegenueber (unten).
+    const txt = [...GP.svg.matchAll(new RegExp(`<g class="durchbruch-masse" data-durchbruch-wand="${idTC}"[^]*?</text></g>`, 'g'))]
+      .flatMap(m => [...m[0].matchAll(/<text class="durchbruch-text" x="([-\d.]+)" y="([-\d.]+)"[^>]*>([^<]*)<title>/g)]);
+    ok('Automass T-Cluster: Kette oben, Beschriftung „B × H / UK“ bleibt und steht unten',
+      K.get(idTC).seite === -1 && t.every(k => k.y < 5000) && txt.length === 1
+      && txt[0][3] === '375 × 400 / UK 618' && +txt[0][2] > 5125);
+    ok('Automass: keine zweite Durchbruch-Kette', !/durchbruch-kette/.test(GP.svg));
+  }
+  // Must-not: reine Anzeige.
+  {
+    const vorM = localStorage.getItem('sembla:projekte');
+    const vorU = GP.undoStand.undo;
+    const z = zahlen(idLA, 'auto-gesamtmass')[0];
+    ok('Automass (must-not) nicht treffbar, keine Bemassung der Mappe, nichts gespeichert, kein Undo',
+      GP.bemTreffer({ x: z.x, y: z.y }) === null && GP.bemassungen().length === 0
+      && GP.bemLayout().length === 0
+      && /class="auto-masse" pointer-events="none"/.test(GP.svg)
+      && localStorage.getItem('sembla:projekte') === vorM && GP.undoStand.undo === vorU);
+    const mit = GP.svg;
+    $('gp-masse').checked = false; $('gp-masse').dispatch('change');
+    ok('Automass: Schalter „Bemaßungen“ aus ⇒ keine automatische Bemassung, keine Beschriftung',
+      !/auto-masse|auto-kette|auto-teilmass|auto-gesamtmass|durchbruch-text/.test(GP.svg));
+    $('gp-masse').checked = true; $('gp-masse').dispatch('change');
+    ok('Automass: wieder an ⇒ dasselbe Bild', GP.svg === mit);
+  }
 }
 
 let fail = 0;

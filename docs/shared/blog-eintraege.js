@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261202-01",
+    datum: "2026-12-02",
+    typ: "feature",
+    issue: 53,
+    titel: "Geschossplan: automatische Bemaßung aller Wände – Wandlänge, im Verzahnungscluster Teilmaße und Gesamtmaß außen",
+    testbitte: "„Bemaßungen“ an: freistehende Wand zeigt ihre Länge (mit Durchbruchkanten); L-/T-Ecke mit Verzahnung: außen je Wand "
+      + "Teilmaße bis zu den Oberflächen der Nachbarwand und darüber das Gesamtmaß; „Bemaßungen“ aus ⇒ alles weg",
+  },
+  {
     id: "chg-20261201-04",
     datum: "2026-12-01",
     typ: "feature",
