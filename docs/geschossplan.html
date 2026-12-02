@@ -537,6 +537,43 @@
           </select>
           <span class="sist" id="gp-sammel-abdicht-ist">–</span>
         </div>
+        <!-- Anschlussfugen je Wandende (Felix Bauroth, 12/2026): dieselben zwei Felder wie in
+             Modul 1, dazu die Schnellwahl „beide Enden“ (setzt beide Felder samt Häkchen, schreibt
+             nichts). Reine Planungsangabe (`core: false`); verzahnte Enden werden beim Übernehmen
+             übersprungen und in `#gp-sammel-fugen-hinweis` benannt, ebenso F30 ohne Brandschutzfuge. -->
+        <div class="sfeld">
+          <label class="chk" id="gp-sammel-fugelinks-lab" for="gp-sammel-fugelinks-an">
+            <input type="checkbox" id="gp-sammel-fugelinks-an"><span>Anschlussfuge linkes Ende ändern</span></label>
+          <select id="gp-sammel-fugelinks" disabled>
+            <option value="" disabled hidden>– unterschiedlich –</option>
+            <option value="keine">keine</option>
+            <option value="stoss">Stoßfuge 7,5 mm</option>
+            <option value="brandschutz">Brandschutzfuge 15 mm</option>
+          </select>
+          <span class="sist" id="gp-sammel-fugelinks-ist">–</span>
+        </div>
+        <div class="sfeld">
+          <label class="chk" id="gp-sammel-fugerechts-lab" for="gp-sammel-fugerechts-an">
+            <input type="checkbox" id="gp-sammel-fugerechts-an"><span>Anschlussfuge rechtes Ende ändern</span></label>
+          <select id="gp-sammel-fugerechts" disabled>
+            <option value="" disabled hidden>– unterschiedlich –</option>
+            <option value="keine">keine</option>
+            <option value="stoss">Stoßfuge 7,5 mm</option>
+            <option value="brandschutz">Brandschutzfuge 15 mm</option>
+          </select>
+          <span class="sist" id="gp-sammel-fugerechts-ist">–</span>
+        </div>
+        <div class="sfeld">
+          <label class="chk" for="gp-sammel-fugebeide"><span>Anschlussfuge beide Enden</span></label>
+          <select id="gp-sammel-fugebeide">
+            <option value="">– Schnellwahl –</option>
+            <option value="keine">keine</option>
+            <option value="stoss">Stoßfuge 7,5 mm</option>
+            <option value="brandschutz">Brandschutzfuge 15 mm</option>
+          </select>
+          <span class="sist">setzt linkes und rechtes Ende</span>
+        </div>
+        <div class="hint" id="gp-sammel-fugen-hinweis" role="status" style="margin-top:2px" hidden></div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-vorne-lab" for="gp-sammel-vorne-an">
             <input type="checkbox" id="gp-sammel-vorne-an"><span>Funktion der Vorderseite ändern</span></label>
@@ -766,6 +803,9 @@ const AX_TEXTE = {
     + 'alle ausgewählten Wände gemeinsam gesetzt werden.'],
   'gp-sammel-zu': ['Gemeinsam bearbeiten schließen',
     'Schließt das Blatt. Es wird nichts gespeichert. Taste Escape.'],
+  'gp-sammel-fugebeide': ['Anschlussfuge an beiden Enden',
+    'Schnellwahl: setzt linkes und rechtes Ende auf dieselbe Fuge und kreuzt beide zur Übernahme '
+    + 'an. Gespeichert wird erst mit „Übernehmen…“. Verzahnte Wandenden werden übersprungen.'],
   'gp-sammel-go': ['Für alle ausgewählten Wände übernehmen',
     'Übernimmt nach Bestätigung genau die angekreuzten Merkmale und Verwendungsstellen für '
     + 'alle ausgewählten Wände — als ein Rückgängig-Schritt.'],
@@ -2998,6 +3038,107 @@ function wirksamerAusgleich(we, aktiv){
   return a ? (a.wert === 'an') : (we.ausgleichslage_aktiv === true);
 }
 
+/** Anzeige der Anschlussfugen-Typen im Sammel-Editor (wie Modul 1). */
+const FUGE_TEXT = { keine: 'keine', stoss: 'Stoßfuge 7,5 mm', brandschutz: 'Brandschutzfuge 15 mm',
+                    verzahnt: 'verzahnt (keine Fuge)' };
+
+/**
+ * Ist-Wert einer Anschlussfuge für den Sammel-Editor: ein verzahntes Ende steht als
+ * „verzahnt“ (dort gilt keine Fuge, gesetzt wird dort nichts), sonst der normalisierte Typ.
+ * @param {any} we Wandelement @param {'links'|'rechts'} seite
+ */
+function fugeIst(we, seite){
+  return AM.verzahnteEnden(we)[seite] ? 'verzahnt' : store.normAnschlussfugen(we.anschlussfugen)[seite];
+}
+
+/**
+ * Eine Anschlussfuge am gerechneten Wandelement setzen — NUR an einem nicht verzahnten Ende
+ * (dieselbe Erkennung wie Linie und Modul 1: `AM.verzahnteEnden`). Tragen danach beide Enden
+ * „keine“, entfällt das Feld wie in Modul 1 (bit-gleich zum Altbestand).
+ * @param {any} neu Wandelement @param {'links'|'rechts'} seite @param {string} v
+ * @returns {boolean} gesetzt (false = übersprungen, Ende verzahnt)
+ */
+function setzeFuge(neu, seite, v){
+  if (AM.verzahnteEnden(neu)[seite]) return false;
+  const af = store.normAnschlussfugen(neu.anschlussfugen);
+  af[seite] = v;
+  if (af.links === 'keine' && af.rechts === 'keine') delete neu.anschlussfugen;
+  else neu.anschlussfugen = af;
+  return true;
+}
+
+/**
+ * Was die Anschlussfugen-Felder des Sammel-Editors bewirken würden — gelesen aus dem
+ * Bedienzustand (Häkchen + gültiger Wert) und dem Wandspeicher, ohne zu schreiben:
+ *  - `uebersprungen`: angekreuzte Enden, die bei einer Wand verzahnt sind;
+ *  - `f30`: Wände, die NACH der Übernahme F30 tragen und an einem nicht verzahnten Ende
+ *    keine Brandschutzfuge haben (nur ein Hinweis wie in Modul 1, keine Automatik).
+ * @param {string[]} ids
+ */
+function fugenVorschau(ids){
+  const ziel = {};
+  for (const [id, seite] of [['fugelinks', 'links'], ['fugerechts', 'rechts']]) {
+    const v = $('gp-sammel-' + id + '-an').checked ? String($('gp-sammel-' + id).value || '') : '';
+    if (store.ANSCHLUSSFUGEN.includes(v)) ziel[seite] = v;
+  }
+  const bv = $('gp-sammel-brand-an').checked ? String($('gp-sammel-brand').value || '') : '';
+  const brandZiel = store.BRANDKLASSEN.includes(bv) ? bv : null;
+  const uebersprungen = [], f30 = [];
+  for (const id of ids) {
+    const el = store.holeElement(id);
+    if (!el || !el.wandelement) continue;
+    const we = el.wandelement, vz = AM.verzahnteEnden(we);
+    const name = namenRoh(id);
+    const af = store.normAnschlussfugen(we.anschlussfugen);
+    for (const s of ['links', 'rechts']) {
+      if (!ziel[s]) continue;
+      if (vz[s]) uebersprungen.push({ id, name, seite: s });
+      else af[s] = ziel[s];
+    }
+    const brand = brandZiel || store.normBrandklasse(we.brandklasse);
+    const offen = ['links', 'rechts'].filter(s => !vz[s] && af[s] !== 'brandschutz');
+    if (brand === 'F30' && offen.length) f30.push({ id, name, enden: offen });
+  }
+  return { aktiv: !!(ziel.links || ziel.rechts), uebersprungen, f30 };
+}
+
+/** Text der übersprungenen Enden („Wand A (links), Wand B (rechts)“). */
+function fugenUebersprungenText(v){
+  return v.uebersprungen.map(u => `${u.name} (${u.seite === 'links' ? 'linkes' : 'rechtes'} Ende)`).join(', ');
+}
+/** Text der F30-Wände ohne Brandschutzfuge. */
+function fugenF30Text(v){
+  return v.f30.map(w => `${w.name} (${w.enden.map(s => s === 'links' ? 'links' : 'rechts').join(' und ')})`)
+    .join(', ');
+}
+
+/**
+ * Hinweis unter den Fugenfeldern und Schnellwahl „beide Enden“ angleichen (reine Bedienung,
+ * aus `sammelFelder`). Sichtbar, sobald ein Fugenfeld oder die Brandschutzklasse angekreuzt ist.
+ */
+function fugenHinweisSync(){
+  const box = $('gp-sammel-fugen-hinweis');
+  const l = $('gp-sammel-fugelinks'), r = $('gp-sammel-fugerechts');
+  const beideGleich = $('gp-sammel-fugelinks-an').checked && $('gp-sammel-fugerechts-an').checked
+    && l.value && l.value === r.value;
+  $('gp-sammel-fugebeide').value = beideGleich ? l.value : '';
+  if (!box) return;
+  const relevant = $('gp-sammel-fugelinks-an').checked || $('gp-sammel-fugerechts-an').checked
+    || $('gp-sammel-brand-an').checked;
+  if (!GP.sammelOffen || !relevant) { box.hidden = true; box.textContent = ''; return; }
+  const v = fugenVorschau(sammelWaende());
+  const teile = [];
+  if (v.uebersprungen.length) {
+    teile.push('Übersprungen (verzahntes Ende, dort gibt es keine Anschlussfuge): '
+      + fugenUebersprungenText(v) + '.');
+  }
+  if (v.f30.length) {
+    teile.push('⚠ F30 ohne Brandschutzfuge (15 mm) danach: ' + fugenF30Text(v) + ' — bitte prüfen.');
+  }
+  box.hidden = !teile.length;
+  box.textContent = teile.join(' ');
+}
+
 /** Auswahlfeld-Prüfung: gemischt bleibt gemischt, bis ausdrücklich gewählt wurde. */
 function wahlPruefung(werte, was){
   return (roh) => werte.includes(roh) ? { wert: roh }
@@ -3075,6 +3216,29 @@ const SAMMEL_FELDER = [
     text: v => ABDICHT_TEXT[v] || v,
     pruefe: wahlPruefung([], 'eine Abdichtung'),         // Werte s. `sammelPruefungen()`
     setze: (neu, v) => { neu.abdichtung = v; } },
+
+  // Anschlussfugen je Wandende (Felix Bauroth, 12/2026): reine Planungsangabe wie in Modul 1
+  // (`core: false`, keine Neurechnung, kein neues Feld). An einem VERZAHNTEN Ende gibt es keine
+  // Fuge — dort wird übersprungen (`setzeFuge`), Erkennung `AM.verzahnteEnden` wie die Linie.
+  { id: 'fugelinks', name: 'Anschlussfuge linkes Ende', core: false, wahl: true,
+    einheit: null,
+    hinweis: 'Anschlussfuge am linken Wandende (Wandanfang): keine, Stoßfuge 7,5 mm oder Brandschutzfuge 15 mm. '
+      + 'Reine Planungsangabe — Wandlänge, Steinaufteilung und Lage bleiben unverändert. An einem verzahnten '
+      + 'Wandende gibt es keine Fuge; dort wird übersprungen.',
+    lies: we => fugeIst(we, 'links'),
+    text: v => FUGE_TEXT[v] || v,
+    pruefe: wahlPruefung([], 'eine Anschlussfuge für das linke Ende'),   // Werte s. `sammelPruefungen()`
+    setze: (neu, v) => setzeFuge(neu, 'links', v) },
+
+  { id: 'fugerechts', name: 'Anschlussfuge rechtes Ende', core: false, wahl: true,
+    einheit: null,
+    hinweis: 'Anschlussfuge am rechten Wandende (Wandende): keine, Stoßfuge 7,5 mm oder Brandschutzfuge 15 mm. '
+      + 'Reine Planungsangabe — Wandlänge, Steinaufteilung und Lage bleiben unverändert. An einem verzahnten '
+      + 'Wandende gibt es keine Fuge; dort wird übersprungen.',
+    lies: we => fugeIst(we, 'rechts'),
+    text: v => FUGE_TEXT[v] || v,
+    pruefe: wahlPruefung([], 'eine Anschlussfuge für das rechte Ende'),
+    setze: (neu, v) => setzeFuge(neu, 'rechts', v) },
 
   { id: 'vorne', name: 'Funktion der Vorderseite', core: true, wahl: true,
     // #145 Einheit und Hinweis benennen das WERTFELD; das Häkchen daneben heißt
@@ -3163,6 +3327,8 @@ function sammelPruefungen(){
   setz('wandtyp', store.WANDTYPEN, 'eine Windsituation');
   setz('brand', store.BRANDKLASSEN, 'eine Brandschutzklasse');
   setz('abdicht', store.ABDICHTUNGEN, 'eine Abdichtung');
+  setz('fugelinks', store.ANSCHLUSSFUGEN, 'eine Anschlussfuge für das linke Ende');
+  setz('fugerechts', store.ANSCHLUSSFUGEN, 'eine Anschlussfuge für das rechte Ende');
 }
 
 /** Kennung eines Bedienfelds im Popup. */
@@ -3672,6 +3838,7 @@ function sammelFelder(){
     if (dd.dataset) dd.dataset.aus = an ? '' : '1';
     if (!an) dd.open = false;
   }
+  fugenHinweisSync();
 }
 
 /**
@@ -3730,7 +3897,8 @@ function sammelSync(){
       const w = st.werte[f.id];
       $(sammelFeldId(f) + '-an').checked = false;
       const feld = $(sammelFeldId(f));
-      feld.value = w.length === 1 ? String(w[0]) : '';
+      // Ein verzahntes Fugenende ist kein wählbarer Wert — es steht nur in der Ist-Anzeige.
+      feld.value = (w.length === 1 && w[0] !== 'verzahnt') ? String(w[0]) : '';
       if (!f.wahl) feld.placeholder = w.length === 1 ? '' : 'gemischt';
     }
   }
@@ -3932,6 +4100,14 @@ function sammelAnwenden(){
     }
     eintraege.push({ id, el, zp });
   }
+  // Anschlussfugen: verzahnte Enden werden übersprungen, F30 ohne Brandschutzfuge ist nur
+  // ein Hinweis (keine Automatik) — beides wird in Bestätigung und Meldung genannt.
+  const fv = fugenVorschau(ids);
+  const fugenTeile = [
+    ...(fv.aktiv && fv.uebersprungen.length
+      ? ['Anschlussfuge übersprungen (verzahntes Ende): ' + fugenUebersprungenText(fv)] : []),
+    ...((fv.aktiv || aktiv.some(a => a.feld.id === 'brand')) && fv.f30.length
+      ? ['⚠ F30 ohne Brandschutzfuge danach: ' + fugenF30Text(fv) + ' — bitte prüfen'] : [])];
   // 2. Ausdrückliche Bestätigung: Anzahl und GENAU die zu ändernden Merkmale und
   //    Verwendungsstellen — jede mit ihrem Zielprodukt.
   const teile = aktiv.map(({ feld, wert }) => `${feld.name} → ${feld.text(wert)}`);
@@ -3954,7 +4130,7 @@ function sammelAnwenden(){
       + `${wirk.length} Wände (${wirk.length - neuZahl} verschoben, ${neuZahl} neu angelegt)`;
   });
   if (!confirm(`${ids.length} ausgewählte Wände gemeinsam ändern?\n\n`
-    + [...teile, ...rollenTeile, ...blechTeile].join('\n') + '\n\n'
+    + [...teile, ...rollenTeile, ...blechTeile, ...fugenTeile].join('\n') + '\n\n'
     + (blechTeile.length
       ? 'Je genanntem Zwischenspannblech wird der nummerierte Punkt jeder Wand auf die reale '
         + 'Oberkante der genannten Lage DIESER Wand gesetzt; fehlt er dort, wird er neu '
@@ -4063,7 +4239,7 @@ function sammelAnwenden(){
   }
   buchen(vor, [], schnappschuesse);
   zeige(`${ids.length} Wände gemeinsam geändert: `
-    + `${[...teile, ...rollenTeile, ...blechTeile].join(' · ')}. `
+    + `${[...teile, ...rollenTeile, ...blechTeile, ...fugenTeile].join(' · ')}. `
     + (rechnen
       ? 'Jedes Wandelement wurde über den Auslegungspfad von Modul 1 neu gerechnet. ' : '')
     + 'Länge, Lage, Öffnungen und Bemaßungen sind unverändert. Rückgängig: Strg+Z.', true);
@@ -6562,6 +6738,20 @@ function binde(){
   for (const f of SAMMEL_FELDER) {
     $(sammelFeldId(f) + '-an').addEventListener('change', sammelFelder);
   }
+  // Anschlussfugen: Wertwahl und Brandschutzklasse frischen den Hinweis auf; die Schnellwahl
+  // „beide Enden“ setzt beide Felder samt Häkchen — geschrieben wird erst mit „Übernehmen…“.
+  for (const id of ['fugelinks', 'fugerechts', 'brand']) {
+    $('gp-sammel-' + id).addEventListener('change', sammelFelder);
+  }
+  $('gp-sammel-fugebeide').addEventListener('change', () => {
+    const v = String($('gp-sammel-fugebeide').value || '');
+    if (!v) return;
+    for (const id of ['fugelinks', 'fugerechts']) {
+      $('gp-sammel-' + id + '-an').checked = true;
+      $('gp-sammel-' + id).value = v;
+    }
+    sammelFelder();
+  });
   // #111 Die Rollenzeilen werden GENAU EINMAL aufgebaut und danach nur noch aufgefrischt
   // (Freigabe, Ist-Text, Produktliste) — ein Neuaufbau bei jedem `render()` nähme diese
   // Ereignisbehandler mit.

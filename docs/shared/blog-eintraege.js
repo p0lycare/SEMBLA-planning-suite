@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261202-04",
+    datum: "2026-12-02",
+    typ: "feature",
+    issue: 53,
+    titel: "Geschossplan: Anschlussfugen im Popup „Gemeinsam bearbeiten…“ für mehrere Wände setzen (linkes/rechtes/beide Enden)",
+    testbitte: "Mehrere Wände wählen, „Gemeinsam bearbeiten…“: Schnellwahl „beide Enden“ oder je Ende, Übernehmen. Verzahnte "
+      + "Enden werden übersprungen und genannt; F30 ohne Brandschutzfuge gibt einen Hinweis. Strg+Z nimmt alles zurück",
+  },
+  {
     id: "chg-20261202-03",
     datum: "2026-12-02",
     typ: "feature",

@@ -42,6 +42,11 @@ t("Fugenenden: beide Arten werden gelesen",
 t("Fugenenden: an einem eigenen Verzahnungsende gilt keine Fuge",
   JSON.stringify(AM.fugenEnden({ length_mm: 2000, anschlussfugen: { links: "stoss", rechts: "stoss" },
     interlocks: [{ g0: 15, g1: 16, start_parity: 0 }] })) === '{"links":"stoss","rechts":null}');
+t("Verzahnte Enden: Anfang (g0 = 0), Ende (g1 = N), Mitte zaehlt nicht, ohne Element nichts",
+  JSON.stringify(AM.verzahnteEnden({ length_mm: 2000, interlocks: [{ g0: 0, g1: 1 }] })) === '{"links":true,"rechts":false}'
+  && JSON.stringify(AM.verzahnteEnden({ length_mm: 2000, interlocks: [{ g0: 15, g1: 16 }] })) === '{"links":false,"rechts":true}'
+  && JSON.stringify(AM.verzahnteEnden({ length_mm: 2000, interlocks: [{ g0: 7, g1: 8 }] })) === '{"links":false,"rechts":false}'
+  && JSON.stringify(AM.verzahnteEnden(null)) === '{"links":false,"rechts":false}');
 t("Fugenenden: unbekannter Wert faellt auf „keine“",
   AM.fugenEnden({ length_mm: 2000, anschlussfugen: { links: "quatsch" } }).links === null);
 

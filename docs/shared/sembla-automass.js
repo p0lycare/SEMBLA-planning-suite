@@ -127,6 +127,21 @@ export const ANSCHLUSSFUGE = Object.freeze({
 });
 
 /**
+ * Welche Wandenden VERZAHNT sind — eigener Verzahnungsbereich am Ende (`g0 == 0` bzw.
+ * `g1 == N`). Dort läuft die Wand in die Partnerwand, eine Anschlussfuge gibt es nicht
+ * (Felix Bauroth). Die eine Erkennung für Fugenlinie (`fugenEnden`), Lageplan und den
+ * Sammel-Editor des Geschosseditors (Fugen dort überspringen); Modul 1 sperrt mit
+ * derselben Regel (`verzahnteEnden` in `wandplanung.html`).
+ * @param {any} we Wandelement
+ * @returns {{links:boolean, rechts:boolean}}
+ */
+export function verzahnteEnden(we) {
+  const N = Math.round((Number(we && we.length_mm) || 0) / GRID_MM);
+  const il = we && Array.isArray(we.interlocks) ? we.interlocks : [];
+  return { links: il.some((i) => i && i.g0 === 0), rechts: il.some((i) => i && i.g1 === N) };
+}
+
+/**
  * Welche Fugenlinie an welchem Wandende gezeichnet wird. `links` = Wandanfang = Min-Ende,
  * `rechts` = Max-Ende. An einem Ende mit EIGENEM Verzahnungsbereich gilt keine Fuge (wie
  * die Sperre in Modul 1) — dort `null`, ebenso ohne Fuge.
@@ -137,9 +152,7 @@ export function fugenEnden(we) {
   const leer = { links: null, rechts: null };
   if (!we || we.anschlussfugen == null) return leer;
   const af = normAnschlussfugen(we.anschlussfugen);
-  const N = Math.round((Number(we.length_mm) || 0) / GRID_MM);
-  const il = Array.isArray(we.interlocks) ? we.interlocks : [];
-  const verzahnt = { links: il.some((i) => i && i.g0 === 0), rechts: il.some((i) => i && i.g1 === N) };
+  const verzahnt = verzahnteEnden(we);
   /** @param {'links'|'rechts'} s */
   const typ = (s) => (!verzahnt[s] && Object.prototype.hasOwnProperty.call(ANSCHLUSSFUGE, af[s])
     ? /** @type {'stoss'|'brandschutz'} */ (af[s]) : null);

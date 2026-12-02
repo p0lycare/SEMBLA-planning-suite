@@ -8304,6 +8304,142 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   ok('Anschlussfuge: „keine“ an beiden Enden zeichnet nichts', fugen(idFX).length === 0);
 }
 
+// --- Anschlussfugen gemeinsam im Sammel-Editor (Todoist 6j6cJ9Vpcc2Qv865, Felix Bauroth) ----
+// Zwei Felder wie in Modul 1 plus Schnellwahl „beide Enden“; gemischte Werte stehen als
+// „– unterschiedlich –“ und bleiben, solange nichts gewählt ist. Verzahnte Enden werden
+// übersprungen und im Popup benannt; F30 ohne Brandschutzfuge ist nur ein Hinweis.
+{
+  const prjS = store.fuegeProjektHinzu('Fugen-Sammelprojekt', { geschoss: 'EGS', hoehe_mm: 2800 });
+  const gsS = MAPPE.alleGeschosse(prjS)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsS);
+  await warte();
+  const legeS = (name, laenge, y, il, extra) => {
+    const we = Object.assign(buildWall(name, laenge, 2600, [], null, null, [], il || []), extra || {});
+    const id = store.speichere(name, we);
+    store.verorteWand(id, gsS, { name,
+      lage: { start_mm: { x: 0, y }, richtung: 'x', laenge_grid: Math.round(laenge / 125) } });
+    return id;
+  };
+  const idSA = legeS('Sammel A', 2000, 62.5, [], { anschlussfugen: { links: 'stoss', rechts: 'keine' } });
+  const idSB = legeS('Sammel B', 1500, 2062.5, [{ g0: 11, g1: 12, start_parity: 0 }], { brandklasse: 'F30' });
+  const idSC = legeS('Sammel C', 2000, 4062.5, []);
+  const idsS = [idSA, idSB, idSC];
+  const weS = (id) => store.holeElement(id).wandelement;
+  // Der im Geschossplan sichtbare Wandname (beim Verorten vergeben).
+  const nameS = (id) => MAPPE.findeWand(store.holeMappe(), id).wand.name;
+  await warte();
+  GP.werkzeug('auswahl'); GP.zeigeAlles(); GP.render();
+  GP.tippe(mitteVon(idSA));
+  GP.tippe(mitteVon(idSB), { shiftKey: true });
+  GP.tippe(mitteVon(idSC), { shiftKey: true });
+  $('gp-sammel-knopf').dispatch('click');
+  ok('Sammel-Fugen: drei Waende ausgewaehlt, Popup offen',
+    GP.zustand.auswahl.length === 3 && GP.zustand.sammelOffen === true);
+  const blattS = (html.split('id="gp-sammelblatt"')[1] || '').split('id="gp-msg"')[0];
+  ok('Sammel-Fugen: Felder linkes/rechtes Ende (Haekchen, Feld, Ist) und Schnellwahl „beide Enden“ im Popup',
+    ['fugelinks', 'fugerechts'].every(m => blattS.includes(`id="gp-sammel-${m}-an"`)
+      && blattS.includes(`id="gp-sammel-${m}"`) && blattS.includes(`id="gp-sammel-${m}-ist"`))
+    && blattS.includes('id="gp-sammel-fugebeide"')
+    && blattS.includes('<span>Anschlussfuge linkes Ende ändern</span>')
+    && blattS.includes('<span>Anschlussfuge rechtes Ende ändern</span>')
+    && (blattS.match(/– unterschiedlich –/g) || []).length === 2);
+  ok('Sammel-Fugen: Tooltips/Namen fuer Haekchen, Wertfelder und Schnellwahl',
+    gp('ax', 'gp-sammel-fugelinks').name === 'Anschlussfuge linkes Ende'
+    && gp('ax', 'gp-sammel-fugerechts').name === 'Anschlussfuge rechtes Ende'
+    && /verzahnten/.test(gp('ax', 'gp-sammel-fugelinks-an').beschreibung)
+    && gp('ax', 'gp-sammel-fugebeide').name === 'Anschlussfuge an beiden Enden'
+    && /beide/.test(gp('ax', 'gp-sammel-fugebeide').beschreibung));
+  ok('Sammel-Fugen: unterschiedliche Werte stehen als gemischt, Feld unvorbelegt; verzahntes Ende benannt',
+    /gemischt/.test($('gp-sammel-fugelinks-ist').innerHTML)
+    && /Stoßfuge/.test($('gp-sammel-fugelinks-ist').innerHTML)
+    && $('gp-sammel-fugelinks').value === '' && $('gp-sammel-fugerechts').value === ''
+    && /verzahnt/.test($('gp-sammel-fugerechts-ist').innerHTML)
+    && $('gp-sammel-fugelinks').disabled === true && $('gp-sammel-fugerechts').disabled === true);
+
+  // „– unterschiedlich –“ bleibt unverändert, solange nichts gewählt ist.
+  {
+    const vor = localStorage.getItem('sembla:elemente');
+    const undoVor = GP.undoStand.undo;
+    $('gp-sammel-fugelinks-an').checked = true; $('gp-sammel-fugelinks-an').dispatch('change');
+    $('gp-sammel-go').dispatch('click');
+    await warte();
+    ok('Sammel-Fugen: angekreuzt, aber „unterschiedlich“ gelassen ⇒ benannt abgewiesen, nichts geaendert',
+      /Anschlussfuge/.test($('gp-msg').textContent) && /nichts ge/.test($('gp-msg').textContent)
+      && localStorage.getItem('sembla:elemente') === vor && GP.undoStand.undo === undoVor);
+    $('gp-sammel-fugelinks-an').checked = false; $('gp-sammel-fugelinks-an').dispatch('change');
+  }
+
+  // Schnellwahl „beide Enden“: setzt beide Felder samt Haekchen, schreibt nichts.
+  const confirmEchtS = globalThis.confirm;
+  let confirmTextS = null;
+  globalThis.confirm = (t) => { confirmTextS = String(t); return true; };
+  {
+    const vor = localStorage.getItem('sembla:elemente');
+    $('gp-sammel-fugebeide').value = 'brandschutz'; $('gp-sammel-fugebeide').dispatch('change');
+    ok('Sammel-Fugen: Schnellwahl setzt beide Enden samt Haekchen und schreibt nichts',
+      $('gp-sammel-fugelinks-an').checked && $('gp-sammel-fugerechts-an').checked
+      && $('gp-sammel-fugelinks').value === 'brandschutz' && $('gp-sammel-fugerechts').value === 'brandschutz'
+      && $('gp-sammel-fugelinks').disabled === false
+      && localStorage.getItem('sembla:elemente') === vor);
+    ok('Sammel-Fugen: Popup nennt das verzahnte Ende, das uebersprungen wird',
+      $('gp-sammel-fugen-hinweis').hidden === false
+      && /Übersprungen/.test($('gp-sammel-fugen-hinweis').textContent)
+      && $('gp-sammel-fugen-hinweis').textContent.includes(nameS(idSB) + ' (rechtes Ende)')
+      && !$('gp-sammel-fugen-hinweis').textContent.includes(nameS(idSA) + ' (')
+      && !$('gp-sammel-fugen-hinweis').textContent.includes(nameS(idSC) + ' (')
+      && !/F30/.test($('gp-sammel-fugen-hinweis').textContent));
+  }
+  const vorS = idsS.map(id => JSON.parse(JSON.stringify(weS(id))));
+  const undoVorS = GP.undoStand.undo;
+  $('gp-sammel-go').dispatch('click');
+  await warte();
+  ok('Sammel-Fugen: Bestaetigung nennt beide Enden und das uebersprungene verzahnte Ende',
+    /Anschlussfuge linkes Ende → Brandschutzfuge 15 mm/.test(confirmTextS)
+    && /Anschlussfuge rechtes Ende → Brandschutzfuge 15 mm/.test(confirmTextS)
+    && confirmTextS.includes('übersprungen (verzahntes Ende): ' + nameS(idSB) + ' (rechtes Ende)'));
+  ok('Sammel-Fugen: uebernommen — verzahntes Ende uebersprungen',
+    JSON.stringify(weS(idSA).anschlussfugen) === '{"links":"brandschutz","rechts":"brandschutz"}'
+    && JSON.stringify(weS(idSB).anschlussfugen) === '{"links":"brandschutz","rechts":"keine"}'
+    && JSON.stringify(weS(idSC).anschlussfugen) === '{"links":"brandschutz","rechts":"brandschutz"}');
+  ok('Sammel-Fugen: keine Neurechnung — ausser den Fugen ist jedes Wandelement bit-gleich',
+    idsS.every((id, i) => {
+      const nach = JSON.parse(JSON.stringify(weS(id)));
+      const vor = { ...vorS[i], anschlussfugen: nach.anschlussfugen };
+      return JSON.stringify(vor) === JSON.stringify(nach);
+    }));
+  ok('Sammel-Fugen: genau ein Rueckgaengig-Schritt, Meldung nennt das uebersprungene Ende',
+    GP.undoStand.undo === undoVorS + 1 && $('gp-msg').textContent.includes(nameS(idSB) + ' (rechtes Ende)'));
+  GP.render();
+  ok('Sammel-Fugen: die Fugenlinien erscheinen im Geschossplan (verzahntes Ende ohne Linie)',
+    (GP.svg.match(/data-fugentyp="brandschutz"/g) || []).length === 5);
+
+  // F30: nur ein Hinweis, keine Automatik.
+  $('gp-sammel-fugebeide').value = 'stoss'; $('gp-sammel-fugebeide').dispatch('change');
+  ok('Sammel-Fugen: F30-Wand danach ohne Brandschutzfuge ⇒ Hinweis im Popup',
+    /F30 ohne Brandschutzfuge/.test($('gp-sammel-fugen-hinweis').textContent)
+    && $('gp-sammel-fugen-hinweis').textContent.includes(nameS(idSB) + ' (links)'));
+  $('gp-sammel-go').dispatch('click');
+  await warte();
+  ok('Sammel-Fugen: F30-Hinweis auch in der Meldung, Brandschutzklasse bleibt unveraendert',
+    /F30 ohne Brandschutzfuge/.test($('gp-msg').textContent)
+    && weS(idSB).brandklasse === 'F30' && weS(idSB).anschlussfugen.links === 'stoss'
+    && store.normBrandklasse(weS(idSA).brandklasse) === 'F0');
+
+  // „keine“ an beiden Enden: Feld entfällt wie in Modul 1.
+  $('gp-sammel-fugebeide').value = 'keine'; $('gp-sammel-fugebeide').dispatch('change');
+  $('gp-sammel-go').dispatch('click');
+  await warte();
+  ok('Sammel-Fugen: „keine“ an beiden Enden ⇒ kein Feld mehr (wie Modul 1, kein neues Feld)',
+    idsS.every(id => !('anschlussfugen' in weS(id)))
+    && store.SCHEMA_VERSION === 7 && store.PROJEKT_VERSION === 2);
+  GP.undo(); GP.undo(); GP.undo();
+  await warte();
+  ok('Sammel-Fugen: Rueckgaengig stellt den Ausgangsstand her',
+    idsS.every((id, i) => JSON.stringify(weS(id)) === JSON.stringify(vorS[i])));
+  globalThis.confirm = confirmEchtS;
+  $('gp-sammel-zu').dispatch('click');
+}
+
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? '  ok  ' : 'FAIL  ') + n); if (!c) fail++; }
 console.log(`\n${checks.length - fail}/${checks.length} ok`);

@@ -195,6 +195,15 @@ verzahntes Ende keine Brandschutzfuge hat. Mitgeführt in `rechneWandelement()` 
 Stirnkante (`anschlussfugenSvg`, `class="fuge"`, Stoßfuge blau, Brandschutzfuge rot und breiter)
 + Legende. Zeichnung (Modul 7), Lageplan und Stückliste lesen das Feld nicht. Tests: Blöcke
 „Anschlussfugen“ in `smoke_storage.mjs`, `smoke_wp.mjs`, `smoke_geschossplan.mjs`.
+**Gemeinsam gesetzt** (Felix 02.12.2026) im Sammel-Popup „Gemeinsam bearbeiten…“ des Geschoss-
+editors: zwei Merkmale `fugelinks`/`fugerechts` in `SAMMEL_FELDER` (`core: false`, keine Neurechnung,
+gesetzt über `setzeFuge` nach dem Rechnen) plus Schnellwahl „beide Enden“ (`gp-sammel-fugebeide`,
+setzt beide Felder samt Häkchen, schreibt nichts). Gemischt ⇒ „– unterschiedlich –“, nie still
+vereinheitlicht. Verzahnte Enden werden übersprungen und im Popup (`#gp-sammel-fugen-hinweis`),
+in der Bestätigung und der Meldung benannt; ebenso F30 ohne Brandschutzfuge (nur Hinweis).
+Erkennung verzahnter Enden an EINER Stelle: `AM.verzahnteEnden` (`sembla-automass.js`, auch von
+`fugenEnden` benutzt; Modul 1 hat dieselbe Regel lokal). Tests: Block „Sammel-Fugen“ in
+`smoke_geschossplan.mjs`, „Verzahnte Enden“ in `test-automass.mjs`.
 
 **Verzahnungsbereiche (`wandelement.interlocks`, #82).** Mehrere rechtwinklige Einzelwände können
 konstruktiv ineinandergreifen. Die Verzahnungsbereiche werden in **Modul 1** je Wand festgelegt
