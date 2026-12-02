@@ -843,8 +843,8 @@ Textblock „B … · H …“ / „UK …“ **gegenüber** der Kette, x-Wand d
 unrotiert). `standardOptionen().autoMasse` ist **aus** (alle bisherigen Aufrufer bitgleich); Modul 9
 belegt das Häkchen `lp-automasse` **vor**, der Sammel-PDF-Export (`blaetterFuerGeschoss`) schaltet es
 **ein**. Immer sichtbar (unabhängig vom Schalter, wie im Geschossplan): **Durchbruch-Rechteck** (weiß,
-Diagonalkreuz; nur `art: 'durchbruch'`, Türen/Fenster nie) und **Fugenlinie** am Wandende (Stoßfuge
-blau 0,3 mm, Brandschutzfuge rot 0,6 mm; nicht an einem eigenen Verzahnungsende). Ketten und
+Diagonalkreuz; nur `art: 'durchbruch'`, Türen/Fenster nie) und **Fuge** am Wandende (seit dem
+Lesbarkeitsstand unten als Fläche; nicht an einem eigenen Verzahnungsende). Ketten und
 Textblöcke stehen in **Papier-mm** (Zeilen 3,2/6,4 mm, unter `PAD_MM`) — Ausdehnung und Maßstab
 bleiben unberührt; die Werte sind die des Geschossplans, nur die Platzierung ist papierfest. Sie sind
 **Hindernis** für die Nummernblasen (#59), nur wenn gezeichnet. Legende: eigener Kasten
@@ -855,6 +855,26 @@ wird gespeichert. ⚠ Offen: bei beiden Schaltern können manuelle Maße (Welt-S
 `MASS_ABSTAND_MM`) und automatische Ketten (Papierabstand) auf derselben Seite zusammenfallen.
 Tests: `tests/module/test-automass.mjs`, Block „Automatische Masse“ in `test-lageplan.mjs`,
 „Mass-Schalter“ in `smoke_lageplan.mjs`.
+
+**Lesbarkeit des Lageplan-Exports (Felix Bauroth 02.12.2026, Todoist 6j6cMpFR73Fcc55X)** — nur
+Darstellung, `pruefeGeschoss`/Verzahnungsbewertung unverändert; gilt für Vorschau, Druck, SVG und
+PDF-Blatt (alle über `lageplanSvg()`). (1) **Schrift:** Maßzahlen manuell und automatisch 1,4 mm
+(`MASSTEXT_FS_MM`, `AUTO_FS_MM` = dieselbe), Durchbruch-Text 1,2 mm (`DB_FS_MM`); Abstände mitgezogen
+(`MASSTEXT_MM` 1,1, `AUTO_ZEILE_MM` 2,6). **Ausweichen:** alle Maßzahlen und Durchbruch-Textblöcke
+werden der Reihe nach gesetzt (manuell → Teilmaße → Gesamtmaße → Durchbruchblöcke, Startlagen-Kürzel
+als feste Hindernisse); überdeckt eine eine schon gesetzte, rückt sie erst längs der Maßlinie, dann
+quer nach außen (`_ausweichen`), mit dünner Führungslinie (`lpmass-fuehrung`). Die Nummernblasen
+weichen den **tatsächlichen** Textlagen aus. Werte, Maßlinien, `massTextLayout` bleiben. (2)
+**Durchbruch magenta** (`FARBE.durchbruch` `#c2187a`): Umriss, B·H/UK-Text und das Breitenmaß in der
+Kette (`lpauto-durchbruch`). (3) **Verzahnung:** kein Kurztext mehr im Plan (`kurztext` bleibt im
+Datenstand, Namen in der Liste „Verzahnungen“). Je Cluster (`verzahnungsCluster`, transitiv) eine
+dicke grüne Mittellinie (`lpverzahnung-cluster`, 0,6 mm, verzahnte Enden enden im Mittelpunkt der
+Stelle) und je Stelle das Geschossplan-Symbol: gitterschraffiertes Feld mit gestrichelter Umrandung
+(`lpverzahnung`, Muster `lpverz-gitter`, mindestens 2,4 mm). Legende: Eintrag im Zusatzkasten, Titel
+jetzt „Maße, Fugen, Durchbrüche und Verzahnung“. (4) **Anschlussfuge** als **gefülltes Rechteck**
+(Stoß 0,8 mm, Brandschutz 1,2 mm Papier) statt Strich — unabhängig vom PDF-Viewer. ⚠ Das Kreuz
+„0/0“ des Ursprungs ist (wie bisher) kein Hindernis und kann an einer Wandecke ein Startlagen-Kürzel
+berühren. Tests: Blöcke „… 02.12.“ in `test-lageplan.mjs`.
 
 **Die Nummernblasen weichen aus, statt sich zu überdecken (#59).** Die seit #73 außenliegende Blase
 saß an **fester** Papier-mm-Stelle quer zur Wand; bei dicht benachbarten oder bemaßten Wänden lag sie

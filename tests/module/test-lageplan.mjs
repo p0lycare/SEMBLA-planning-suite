@@ -1674,9 +1674,25 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
 
   t("#83 die Zeichnung kennzeichnet die Stelle als eigene Gruppe mit beiden Kennungen",
     vg.length === 1 && vg[0].a === "v-x" && vg[0].b === "v-y");
-  t("#83 der Kurztext der Zeichnung nennt beide Wandnamen",
-    new RegExp(`<text class="lpverzahnung-kz"[^>]*>[^<]*${reEsc(NX)}[^<]*${reEsc(NY)}[^<]*</text>`)
-      .test(vg[0].inhalt));
+  // 02.12.2026 (Felix Bauroth): kein Kurztext mehr im Plan — er lag quer ueber den Massen.
+  // Die Namen stehen im Kasten „Verzahnungen“ und im <title> der Stelle.
+  t("#83 die Stelle nennt beide Wandnamen (Tooltip), ein Kurztext steht nicht mehr im Plan",
+    new RegExp(`<title>[^<]*${reEsc(NX)}[^<]*${reEsc(NY)}[^<]*</title>`).test(vg[0].inhalt)
+    && !/lpverzahnung-kz/.test(zVerz.svg) && !new RegExp(`<text[^>]*>[^<]*${reEsc(NX)}`).test(zVerz.svg));
+  t("Verzahnung 02.12.: gemeinsame gruene Mittellinie des Clusters, dicker als die Mittellinie",
+    (() => {
+      const g = /<g class="lpverzahnung-cluster" data-waende="([^"]*)">[\s\S]*?<path d="([^"]*)"[^>]*stroke="([^"]*)" stroke-width="([^"]*)"/.exec(zVerz.svg);
+      return !!g && g[1] === "v-x v-y" && g[3] === LP.VERZAHNUNG.farbe && Number(g[4]) >= 0.5
+        && (g[2].match(/M/g) || []).length === 2
+        && LP.verzahnungsCluster(dVerz).length === 1 && LP.verzahnungsCluster(dOhne).length === 0
+        && !/lpverzahnung-cluster/.test(LP.lageplanSvg(dOhne).svg);
+    })());
+  t("Verzahnung 02.12.: Symbol wie im Geschossplan — Gitterschraffur mit gestrichelter Umrandung",
+    /<pattern id="lpverz-gitter"/.test(zVerz.svg) && /fill="url\(#lpverz-gitter\)"/.test(vg[0].inhalt)
+    && /stroke-dasharray/.test(vg[0].inhalt) && !/lpverz-gitter/.test(LP.lageplanSvg(dOhne).svg));
+  t("Verzahnung 02.12.: Legende nennt die gruene Mittellinie, nur wenn es Verzahnungen gibt",
+    LP.zusatzLegende(dVerz).some((e) => e.farbe === LP.VERZAHNUNG.farbe && /Mittellinie/.test(e.text))
+    && !LP.zusatzLegende(dOhne).some((e) => e.farbe === LP.VERZAHNUNG.farbe));
   t("#83 die Kennzeichnung traegt ein Merkmal OHNE Farbe (S/W-Ausdruck)",
     (() => {
       const ohneFarbe = vg[0].roh.replace(/\s(?:fill|stroke)="#[0-9a-fA-F]{3,8}"/g, "");
@@ -2269,18 +2285,46 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   t("Schalter aus (Standard): keine Kette, kein Durchbruch-Textblock",
     LP.standardOptionen().autoMasse === false
     && !/class="lpauto"/.test(ohne.svg) && !/lpdurchbruch-text/.test(ohne.svg));
-  t("Schalter aus: Durchbruch-Rechtecke (Tuer nicht) und Fugenlinien bleiben sichtbar",
+  t("Schalter aus: Durchbruch-Rechtecke (Tuer nicht) und Fugenflaechen bleiben sichtbar",
     zaehle(ohne.svg, /<g class="lpdurchbruch" /g) === 2
     && zaehle(ohne.svg, /<g class="lpfuge" /g) === 2
     && /data-fugentyp="stoss"[^>]*><title>[^<]*Stoßfuge 7,5 mm/.test(ohne.svg)
-    && ohne.svg.includes(`stroke="${AM.ANSCHLUSSFUGE.stoss.farbe}"`)
-    && ohne.svg.includes(`stroke="${AM.ANSCHLUSSFUGE.brandschutz.farbe}"`));
+    && ohne.svg.includes(`fill="${AM.ANSCHLUSSFUGE.stoss.farbe}" stroke="none"`)
+    && ohne.svg.includes(`fill="${AM.ANSCHLUSSFUGE.brandschutz.farbe}" stroke="none"`));
+  t("Fuge 02.12.: gefuelltes Rechteck fester Papierbreite (0,8 / 1,2 mm), keine Linie",
+    (() => {
+      const r = [...ohne.svg.matchAll(/<g class="lpfuge"[^>]*data-fugentyp="(\w+)">(?:<title>[^<]*<\/title>)<rect x="[-\d.]+" y="[-\d.]+" width="([-\d.]+)" height="([-\d.]+)"/g)];
+      const breite = (typ) => { const m = r.find((x) => x[1] === typ); return m ? Math.min(Number(m[2]), Number(m[3])) : NaN; };
+      return r.length === 2 && breite("stoss") === 0.8 && breite("brandschutz") === 1.2
+        && !/<g class="lpfuge"[^>]*>(?:<title>[^<]*<\/title>)<line/.test(ohne.svg);
+    })());
+  t("Durchbruch 02.12.: Umriss in Magenta",
+    LP.FARBE.durchbruch === "#c2187a"
+    && /<g class="lpdurchbruch" [^>]*>(?:<title>[^<]*<\/title>)<rect[^>]*stroke="#c2187a"/.test(ohne.svg));
   t("Schalter ein: je verorteter Wand eine Kette, Teilmasse, Gesamtmass, Fugenmasse in Fugenfarbe",
     zaehle(mit.svg, /<g class="lpauto" /g) === 2
     && /class="lpauto-fuge" data-fuge="links" data-fugenart="stoss"[^>]*fill="#1c7ed6"[^>]*>7,5</.test(mit.svg)
     && /class="lpauto-fuge" data-fuge="rechts" data-fugenart="brandschutz"[^>]*fill="#e03131"[^>]*>15</.test(mit.svg)
     && /class="lpauto-gesamt"[^>]*>2000</.test(mit.svg)
-    && zaehle(mit.svg, /class="lpauto-teil"[^>]*>500</g) === 2);
+    && zaehle(mit.svg, /class="lpauto-teil[^"]*"[^>]*>500</g) === 2);
+  t("Schrift 02.12.: Masszahlen 1,4 mm, Durchbruch-Text 1,2 mm, Durchbruch-Breitenmass magenta",
+    /class="lpauto-gesamt"[^>]*font-size="1.4"/.test(mit.svg)
+    && /class="lpauto-fuge"[^>]*font-size="1.4"/.test(mit.svg)
+    && /lpdurchbruch-text[^>]*>(?:<title>[^<]*<\/title>)<text[^>]*font-size="1.2"[^>]*fill="#c2187a"/.test(mit.svg)
+    && /class="lpauto-teil lpauto-durchbruch"[^>]*fill="#c2187a"[^>]*>500</.test(mit.svg)
+    && zaehle(mit.svg, /lpauto-durchbruch/g) === 2);
+  t("Ausweichen 02.12.: keine zwei Masszahlen/Textbloecke ueberdecken sich",
+    (() => {
+      // Textflaechen grob aus dem SVG: Anker + Schrift; gedreht (y) quer vertauscht.
+      const f = [];
+      for (const mm of mit.svg.matchAll(/<text class="lpauto[^"]*"[^>]* x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"[^>]*?( transform="rotate)?[^>]*>([^<]*)</g)) {
+        const x = Number(mm[1]), y = Number(mm[2]), fs = Number(mm[3]), b = mm[5].length * fs * 0.5;
+        f.push(mm[4] ? { x0: x - fs, x1: x + fs * 0.25, y0: y - b / 2, y1: y + b / 2 }
+          : { x0: x - b / 2, x1: x + b / 2, y0: y - fs, y1: y + fs * 0.25 });
+      }
+      const ueber = (a, b) => !(a.x0 >= b.x1 - 1e-6 || b.x0 >= a.x1 - 1e-6 || a.y0 >= b.y1 - 1e-6 || b.y0 >= a.y1 - 1e-6);
+      return f.length >= 6 && f.every((a, i) => f.every((b, j) => j <= i || !ueber(a, b)));
+    })());
   t("Schalter ein: Textblock B · H / UK je Durchbruch",
     /lpdurchbruch-text[\s\S]*?>B 500 · H 400<[\s\S]*?>UK 618</.test(mit.svg)
     && /lpdurchbruch-text[\s\S]*?>B 250 · H 400<[\s\S]*?>UK 18</.test(mit.svg));
@@ -2308,8 +2352,8 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   t("Legende: Zusatzkasten nennt Fugen und Durchbruch; die automatische Kette nur mit Schalter",
     (() => {
       const aus = LP.blattHtml(d).html, ein = LP.blattHtml(d, { autoMasse: true }).html;
-      return /<h4>Maße, Fugen und Durchbrüche<\/h4>/.test(aus) && /Stoßfuge 7,5 mm — blaue/.test(aus)
-        && /Brandschutzfuge 15 mm — rote, breitere/.test(aus) && /Durchbruch \(weiß mit Diagonalkreuz\)/.test(aus)
+      return /<h4>Maße, Fugen, Durchbrüche und Verzahnung<\/h4>/.test(aus) && /Stoßfuge 7,5 mm — blaue Fläche/.test(aus)
+        && /Brandschutzfuge 15 mm — rote, breitere Fläche/.test(aus) && /Durchbruch \(magenta: weiß mit Diagonalkreuz\)/.test(aus)
         && !/automatische Maßkette/.test(aus) && /automatische Maßkette/.test(ein)
         && LP.zusatzLegende(d, { autoMasse: true }).length === 4
         && aus.includes(`<div class="lpbox"><h4>Darstellung</h4>${LP.legendeHtml()}</div>`);

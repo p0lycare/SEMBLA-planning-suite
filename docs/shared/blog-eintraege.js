@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261202-05",
+    datum: "2026-12-02",
+    typ: "feature",
+    issue: 54,
+    titel: "Lageplan-Export lesbarer: kleinere Maßzahlen ohne Überlappung, Durchbrüche magenta, Verzahnung grün, Fugen als Fläche",
+    testbitte: "Lageplan-PDF mit Verzahnungen, Durchbrüchen und Fugen: keine überlagerten Maßzahlen, kein grüner Verzahnungstext, "
+      + "verbundene Wände mit dicker grüner Mittellinie und Gitterfeld, Fugen als Farbbalken in jedem PDF-Viewer",
+  },
+  {
     id: "chg-20261202-04",
     datum: "2026-12-02",
     typ: "feature",

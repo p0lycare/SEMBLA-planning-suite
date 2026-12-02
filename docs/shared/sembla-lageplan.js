@@ -148,15 +148,27 @@ const RAND_X = 2 * PAD_MM, RAND_Y = 2 * PAD_MM;
  */
 const LEER_FELD_MM = 10000;
 
-/** Papier-mm, um die die Massbeschriftung ueber ihrer Masslinie steht. */
-const MASSTEXT_MM = 1.6;
+/** Papier-mm, um die die Massbeschriftung ueber ihrer Masslinie steht (02.12.2026: mit der
+ * kleineren Schrift von 1,6 auf 1,1 mm mitgezogen). */
+const MASSTEXT_MM = 1.1;
 
 /**
  * Schriftgroesse der Masszahl in Papier-mm. Sie steht als Konstante da, weil sie an
  * ZWEI Stellen gebraucht wird: in der gezeichneten Zahl und in der Huellflaeche, mit
  * der die Nummernblase ihr ausweicht (#59). Zwei Literale liefen auseinander.
+ * Felix Bauroth 02.12.2026 (Lesbarkeit Lageplan-Export): 2,0 -> 1,4 mm.
  */
-const MASSTEXT_FS_MM = 2;
+const MASSTEXT_FS_MM = 1.4;
+
+/**
+ * Ausweichen der Masszahlen untereinander (Felix Bauroth 02.12.2026), Papier-mm: Spalt zwischen
+ * zwei Beschriftungen, Hoechstzahl der Schritte laengs der Masslinie je Seite und quer dazu.
+ * Erst laengs (die Zahl bleibt auf ihrer Linie), dann quer nach aussen — wie die Nummernblasen
+ * (#59). Eine verschobene Zahl bekommt eine duenne Fuehrungslinie zu ihrer Masslinie.
+ */
+const TEXT_SPALT_MM = 0.3;
+const TEXT_LAENGS_SCHRITTE = 3;
+const TEXT_QUER_SCHRITTE = 40;
 
 /**
  * Geschaetzte Zeichenbreite als Anteil der Schriftgroesse. DOM-frei gibt es keine
@@ -199,7 +211,9 @@ export const FARBE = {
   fehler: FARBEN.fehler, frei: "#5b6673",
   mass: "#33415c", text: "#1c2430", raster: "#c9d2dc", ursprung: "#33415c",
   // Automatische Masskette und Durchbruch (02.12.2026) — dieselben Farben wie im Geschossplan.
-  auto: "#1a1a1a", durchbruch: "#1a1a1a",
+  // Durchbruch seit 02.12.2026 (Lesbarkeit Lageplan-Export) in Magenta: Umriss, Beschriftung und
+  // Breitenmass heben sich von den schwarzen Wandmassen und den blauen Fugenmassen ab.
+  auto: "#1a1a1a", durchbruch: "#c2187a",
 };
 
 /**
@@ -208,22 +222,28 @@ export const FARBE = {
  * Massstab lesbar bleiben; Zeile 2 (Gesamtmass) im doppelten Abstand. Die Summe bleibt unter
  * `PAD_MM`: Ausdehnung und Massstab bleiben deshalb unberuehrt (wie bei der Blase, #73).
  */
-const AUTO_ZEILE_MM = 3.2;
-const AUTO_FS_MM = 1.8;
-const AUTO_TEXT_MM = 0.6;
-const AUTO_TICK_MM = 0.8;
+const AUTO_ZEILE_MM = 2.6;
+const AUTO_FS_MM = MASSTEXT_FS_MM;
+const AUTO_TEXT_MM = 0.5;
+const AUTO_TICK_MM = 0.7;
 /** Laengsversatz der Zahl eines Fugenabschnitts nach aussen — 7,5 mm passen nicht dazwischen. */
-const AUTO_FUGE_RAUS_MM = 2.4;
+const AUTO_FUGE_RAUS_MM = 2;
 
-/** Fugenlinie am Wandende (Papier-mm): Abstand vor der Stirnkante, Ueberstand quer, Breiten. */
-const FUGE_ABSTAND_MM = 0.35;
+/**
+ * Anschlussfuge am Wandende (Papier-mm, 02.12.2026): GEFUELLTES Rechteck quer ueber die Wanddicke
+ * direkt vor der Stirnkante — eine Flaeche fester Papierbreite statt einer Linie, damit sie in
+ * jedem PDF-Betrachter gleich sichtbar ist (duenne Striche werden je nach Viewer verschluckt).
+ * Abstand vor der Stirnkante, Ueberstand quer, Breite je Art (Brandschutz breiter: auch ohne Farbe
+ * unterscheidbar).
+ */
+const FUGE_ABSTAND_MM = 0.1;
 const FUGE_UEBERSTAND_MM = 0.4;
-const FUGE_BREITE_MM = Object.freeze({ stoss: 0.3, brandschutz: 0.6 });
+const FUGE_BREITE_MM = Object.freeze({ stoss: 0.8, brandschutz: 1.2 });
 
 /** Textblock eines Durchbruchs (Papier-mm): Schriftgroesse, Zeilenabstand, Abstand zur Wand. */
-const DB_FS_MM = 1.6;
-const DB_ZEILE_MM = 2;
-const DB_ABSTAND_MM = 1.2;
+const DB_FS_MM = 1.2;
+const DB_ZEILE_MM = 1.5;
+const DB_ABSTAND_MM = 1;
 
 /**
  * Brandschutzklassifikation im Blatt (#79) — Darstellung, sonst nichts. Die
@@ -268,20 +288,26 @@ const SCHRAFFUR_MM = 0.9;
  * `pruefeGeschoss` — dieses Modul rechnet weder Kollisions- noch
  * Verzahnungsgeometrie nach, es ZEIGT nur, was der Kern als zulaessig ausweist.
  *
- * Getragen wird die Kennzeichnung von zwei Merkmalen OHNE Farbe: dem
- * gestrichelten Feld an der Verbindungsstelle und dem Kurztext, der BEIDE
- * Wandnamen nennt. `farbe` kommt nur additiv dazu und ist bewusst weder eine
- * Zustandsfarbe ([K-8]) noch eine der V/R- oder Brandschutzfarben.
+ * Seit 02.12.2026 (Felix Bauroth, Lesbarkeit Lageplan-Export) traegt die Kennzeichnung
+ * KEINEN Kurztext mehr im Plan (er lag quer ueber den Massen; die Wandnamen stehen in der
+ * Liste „Verzahnungen" der Seitenspalte). Stattdessen bekommen alle ueber zulaessige
+ * Verzahnungen verbundenen Waende (Cluster, transitiv) eine gemeinsame, deutlich dickere
+ * Mittellinie in `farbe`, durchgehend ueber die Verbindungsstelle, und an jeder Stelle das
+ * Verzahnungssymbol des Geschossplans: gitterschraffiertes Feld mit gestrichelter Umrandung.
+ * `farbe` ist weder eine Zustandsfarbe ([K-8]) noch eine der V/R- oder Brandschutzfarben.
  */
 export const VERZAHNUNG = Object.freeze({
   name: "zulässige Wandverzahnung",
-  merkmal: "gestricheltes Feld an der Verbindungsstelle",
+  merkmal: "durchgehende grüne Mittellinie der verbundenen Wände mit gitterschraffiertem Feld "
+    + "an der Verbindungsstelle",
   farbe: "#0f6b3c",
 });
 
-/** Schriftgroesse (Papier-mm) und Abstand des Verzahnungs-Kurztexts vom Feld. */
-const VERZ_FS_MM = 1.8;
-const VERZ_ABSTAND_MM = 1.4;
+/** Strichbreite der Cluster-Mittellinie, Mindestkante des Symbols, Gittermass (Papier-mm). */
+const VERZ_LINIE_MM = 0.6;
+const VERZ_SYMBOL_MIN_MM = 2.4;
+const VERZ_GITTER_ID = "lpverz-gitter";
+const VERZ_GITTER_MM = 0.5;
 
 /** Schriftgroesse und Abstand (Papier-mm) des Startlagen-Kuerzels L1/L2 von Wandkante und Feld. */
 const STARTLAGE_FS_MM = 1.8;
@@ -627,7 +653,7 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
     return {
       a: v.a, b: v.b, name_a: na, name_b: nb,
       ort_mm: v.ort_mm, raster: v.raster,
-      /** Kurztext der Zeichnung — er nennt BEIDE Wandnamen. */
+      /** Kurztext mit BEIDEN Wandnamen (seit 02.12.2026 nicht mehr im Plan gezeichnet). */
       kurztext: `Verzahnung: „${na}“ und „${nb}“`,
       text: `Zulässige Verzahnung: „${na}“ und „${nb}“ greifen an ihren `
         + `Verzahnungsbereichen ineinander (Rasterfeld ${v.raster.a} bzw. ${v.raster.b}, `
@@ -796,12 +822,13 @@ const _ueberdeckt = (a, b) => !(a.x_min >= b.x_max || b.x_min >= a.x_max
  * Zahl um −90° um den Anker gedreht; laengs und quer tauschen deshalb die Seiten.
  *
  * @param {any} p Massgeometrie in Papier-mm @param {string} text die dargestellte Zahl
+ * @param {number} [fs] Schriftgroesse @param {number} [hub] Abstand ueber der Linie
  */
-function masstextFlaeche(p, text) {
+function masstextFlaeche(p, text, fs = MASSTEXT_FS_MM, hub = MASSTEXT_MM) {
   const t = massAnker(p, 0).anker;
-  const b = Math.max(1, String(text).length) * MASSTEXT_FS_MM * ZEICHEN_BREITE;
+  const b = Math.max(1, String(text).length) * fs * ZEICHEN_BREITE;
   // Von der Grundlinie aus: Oberlaenge nach oben, ein Rest nach unten.
-  const oben = MASSTEXT_MM + MASSTEXT_FS_MM, unten = MASSTEXT_MM - MASSTEXT_FS_MM * 0.25;
+  const oben = hub + fs, unten = hub - fs * 0.25;
   if (p.achse === "x") return _flaeche(t.x - b / 2, t.y - oben, t.x + b / 2, t.y - unten);
   return _flaeche(t.x - oben, t.y - b / 2, t.x - unten, t.y + b / 2);
 }
@@ -864,6 +891,61 @@ function blasenRand(blasen, breite_mm, hoehe_mm) {
   return { links, oben, rechts, unten };
 }
 
+/** Flaeche um (dx, dy) verschoben. */
+const _schieb = (f, dx, dy) => ({ x_min: f.x_min + dx, x_max: f.x_max + dx,
+  y_min: f.y_min + dy, y_max: f.y_max + dy });
+
+/**
+ * Ueberdeckungsfreie Lage einer Beschriftung (Felix Bauroth 02.12.2026): Masszahlen, die sich
+ * untereinander oder mit anderen Beschriftungen ueberlagern, weichen aus — zuerst LAENGS der
+ * Masslinie (abwechselnd beide Richtungen, bis `TEXT_LAENGS_SCHRITTE` Textbreiten), dann QUER
+ * nach `seite` in Zeilenschritten. Deterministisch (feste Reihenfolge), reine Darstellung:
+ * Masswerte, Masslinien und gespeicherte Lagen bleiben unveraendert. Findet sich keine freie
+ * Lage, bleibt die Zahl an ihrem Platz (nur bei absurd dichten Plaenen denkbar).
+ *
+ * @param {{x_min:number,y_min:number,x_max:number,y_max:number}} f Flaeche an der Ausgangslage
+ * @param {'x'|'y'} achse Richtung der Masslinie @param {number} seite quer: -1 oder +1
+ * @param {Array<any>} belegt bereits belegte Flaechen
+ * @returns {{dx:number, dy:number, f:any}}
+ */
+function _ausweichen(f, achse, seite, belegt) {
+  const frei = (g) => !belegt.some((h) => _ueberdeckt(g, h));
+  if (frei(f)) return { dx: 0, dy: 0, f };
+  const lx = achse === "x";
+  const laenge = (lx ? f.x_max - f.x_min : f.y_max - f.y_min) + TEXT_SPALT_MM;
+  const dicke = (lx ? f.y_max - f.y_min : f.x_max - f.x_min) + TEXT_SPALT_MM;
+  const kand = [];
+  for (let i = 1; i <= TEXT_LAENGS_SCHRITTE; i++) kand.push([i * laenge, 0], [-i * laenge, 0]);
+  for (let j = 1; j <= TEXT_QUER_SCHRITTE; j++) {
+    kand.push([0, j * dicke * (seite < 0 ? -1 : 1)]);
+    for (let i = 1; i <= 2; i++) {
+      kand.push([i * laenge, j * dicke * (seite < 0 ? -1 : 1)], [-i * laenge, j * dicke * (seite < 0 ? -1 : 1)]);
+    }
+  }
+  for (const [l, q] of kand) {
+    const dx = lx ? l : q, dy = lx ? q : l;
+    const g = _schieb(f, dx, dy);
+    if (frei(g)) return { dx, dy, f: g };
+  }
+  return { dx: 0, dy: 0, f };
+}
+
+/**
+ * Duenne Fuehrungslinie einer ausgewichenen Masszahl zurueck zur Mitte ihrer Masslinie —
+ * damit die Zahl ihrem Mass eindeutig zugeordnet bleibt. Ohne Versatz entsteht nichts.
+ * @param {any} p Massgeometrie (Papier-mm) @param {any} lage Ergebnis von `_ausweichen`
+ * @param {string} farbe
+ */
+function _fuehrung(p, lage, farbe) {
+  if (!lage.dx && !lage.dy) return "";
+  const lm = (p.v1 + p.v2) / 2;
+  const ax = p.achse === "x" ? lm : p.q, ay = p.achse === "x" ? p.q : lm;
+  const f = lage.f;
+  const bx = Math.min(Math.max(ax, f.x_min), f.x_max), by = Math.min(Math.max(ay, f.y_min), f.y_max);
+  return `<line class="lpmass-fuehrung" x1="${_n(ax)}" y1="${_n(ay)}" x2="${_n(bx)}" y2="${_n(by)}"`
+    + ` stroke="${farbe}" stroke-width="0.08"/>`;
+}
+
 // ------------------------------------ Automatische Masse und Durchbrueche (02.12.2026)
 
 /**
@@ -884,11 +966,18 @@ function blasenRand(blasen, breite_mm, hoehe_mm) {
 function _autoPapier(daten, X, Y) {
   const abschnitte = [];
   const seiteVon = new Map();
+  const wandVon = new Map(daten.waende.map((w) => [w.id, w]));
   for (const k of (daten.autoKetten || [])) {
     seiteVon.set(k.wand, k.seite);
     const lx = k.achse === "x";
     const L = lx ? X : Y, Q = lx ? Y : X;
     const face = Q(k.face);
+    // Breitenmass eines Durchbruchs (Abschnitt genau von Kante zu Kante) — in Magenta (02.12.2026).
+    const w = wandVon.get(k.wand);
+    const dbSpannen = w && w.rechteck && w.durchbrueche
+      ? w.durchbrueche.map((d) => durchbruchLaengs(w.rechteck, w.richtung === "x", d)) : [];
+    const istDb = (v1, v2) => dbSpannen.some(([a, b]) => Math.abs(Math.min(a, b) - v1) < 0.5
+      && Math.abs(Math.max(a, b) - v2) < 0.5);
     kettenZeilen(k).forEach((z, zi) => {
       const q = face + k.seite * AUTO_ZEILE_MM * (zi + 1);
       for (const ab of z.abschnitte) {
@@ -896,7 +985,8 @@ function _autoPapier(daten, X, Y) {
         const p = { achse: k.achse, v1: L(ab.v1), v2: L(ab.v2), q1: face, q2: face, q,
           versatz: lx ? { x: raus, y: 0 } : { x: 0, y: raus } };
         abschnitte.push({ k, p, klasse: ab.fuge ? "lpauto-fuge" : z.klasse === "auto-teilmass"
-          ? "lpauto-teil" : "lpauto-gesamt", fuge: ab.fuge, text: autoMassText(ab.mass) });
+          ? "lpauto-teil" : "lpauto-gesamt", fuge: ab.fuge, text: autoMassText(ab.mass),
+          durchbruch: !ab.fuge && z.klasse === "auto-teilmass" && istDb(ab.v1, ab.v2) });
       }
     });
   }
@@ -934,10 +1024,100 @@ function _autoPapier(daten, X, Y) {
         f = _flaeche(s > 0 ? x : x - breite, y1 - DB_FS_MM, s > 0 ? x + breite : x,
           y1 + DB_ZEILE_MM + DB_FS_MM * 0.25);
       }
-      bloecke.push({ w, d, x, y1, anker, zeilen, flaeche: f });
+      bloecke.push({ w, d, x, y1, anker, zeilen, flaeche: f, achse: w.richtung, seite: s });
     }
   }
   return { abschnitte, bloecke };
+}
+
+/**
+ * Die Verzahnungscluster: Gruppen von Wand-Kennungen, die ueber zulaessige Verzahnungen
+ * (`daten.verzahnungen`, aus `pruefeGeschoss`) transitiv verbunden sind — in der Reihenfolge
+ * ihres ersten Auftretens. Reine Darstellung, nichts wird bewertet.
+ * @param {any} daten @returns {string[][]}
+ */
+export function verzahnungsCluster(daten) {
+  /** @type {Map<string,string>} */
+  const vater = new Map();
+  const wurzel = (id) => {
+    let r = id;
+    while (vater.get(r) !== r) r = /** @type {string} */ (vater.get(r));
+    vater.set(id, r);
+    return r;
+  };
+  const reihe = [];
+  for (const v of (daten.verzahnungen || [])) {
+    for (const id of [String(v.a), String(v.b)]) {
+      if (!vater.has(id)) { vater.set(id, id); reihe.push(id); }
+    }
+    const ra = wurzel(String(v.a)), rb = wurzel(String(v.b));
+    if (ra !== rb) vater.set(rb, ra);
+  }
+  /** @type {Map<string,string[]>} */
+  const gruppen = new Map();
+  for (const id of reihe) {
+    const r = wurzel(id);
+    if (!gruppen.has(r)) gruppen.set(r, []);
+    /** @type {string[]} */ (gruppen.get(r)).push(id);
+  }
+  return [...gruppen.values()];
+}
+
+/**
+ * Die Verzahnungskennzeichnung des Blattes als SVG-Teile (Papier-mm): je Cluster ein
+ * Mittellinienzug, je Stelle das Symbol. Ohne Verzahnung entsteht nichts.
+ * @param {any} daten @param {(v:number)=>number} X @param {(v:number)=>number} Y
+ * @param {(v:number)=>number} S
+ * @returns {string[]}
+ */
+function verzahnungSvg(daten, X, Y, S) {
+  const liste = daten.verzahnungen || [];
+  if (!liste.length) return [];
+  const teile = [`<defs><pattern id="${VERZ_GITTER_ID}" width="${_n(VERZ_GITTER_MM)}"`
+    + ` height="${_n(VERZ_GITTER_MM)}" patternUnits="userSpaceOnUse">`
+    + `<path d="M0 0V${_n(VERZ_GITTER_MM)}M0 0H${_n(VERZ_GITTER_MM)}" fill="none"`
+    + ` stroke="${VERZAHNUNG.farbe}" stroke-width="0.08"/></pattern></defs>`];
+  const wandVon = new Map(daten.waende.filter((w) => w.rechteck).map((w) => [String(w.id), w]));
+  const halb = BREITE_MM / 2;
+  const mitte = (v) => ({ x: v.ort_mm.x + halb, y: v.ort_mm.y + halb });
+  for (const ids of verzahnungsCluster(daten)) {
+    const d = [];
+    for (const id of ids) {
+      const w = wandVon.get(id);
+      if (!w) continue;
+      const r = w.rechteck, lx = w.richtung === "x";
+      const q = lx ? (r.y_min + r.y_max) / 2 : (r.x_min + r.x_max) / 2;
+      let l0 = lx ? r.x_min : r.y_min, l1 = lx ? r.x_max : r.y_max;
+      for (const v of liste) {
+        if (String(v.a) !== id && String(v.b) !== id) continue;
+        const c = mitte(v), cl = lx ? c.x : c.y;
+        // Verzahntes Ende: der Zug endet im Mittelpunkt der Stelle (dort trifft er die
+        // Mittellinie der Partnerwand). Eine durchlaufende Wand bleibt, wie sie ist.
+        if (Math.abs(cl - l0) <= BREITE_MM) l0 = cl;
+        if (Math.abs(l1 - cl) <= BREITE_MM) l1 = cl;
+      }
+      d.push(lx ? `M${_n(X(l0))} ${_n(Y(q))}H${_n(X(l1))}` : `M${_n(X(q))} ${_n(Y(l0))}V${_n(Y(l1))}`);
+    }
+    if (!d.length) continue;
+    teile.push(`<g class="lpverzahnung-cluster" data-waende="${_esc(ids.join(" "))}">`
+      + `<title>Verzahnungscluster: ${_esc(ids.map((id) => (wandVon.get(id) || { name: id }).name).join(", "))}`
+      + ` — über zulässige Verzahnungen verbunden ([K-13]/[G-10]).</title>`
+      + `<path d="${d.join("")}" fill="none" stroke="${VERZAHNUNG.farbe}"`
+      + ` stroke-width="${_n(VERZ_LINIE_MM)}" stroke-linecap="round" stroke-linejoin="round"/></g>`);
+  }
+  for (const v of liste) {
+    const c = mitte(v);
+    const vs = Math.max(S(BREITE_MM), VERZ_SYMBOL_MIN_MM);
+    const vx = X(c.x) - vs / 2, vy = Y(c.y) - vs / 2;
+    teile.push(`<g class="lpverzahnung" data-wand-a="${_esc(v.a)}" data-wand-b="${_esc(v.b)}">`
+      + `<title>${_esc(v.text)}</title>`
+      + `<rect class="lpverzahnung-feld" x="${_n(vx)}" y="${_n(vy)}" width="${_n(vs)}"`
+      + ` height="${_n(vs)}" fill="#ffffff"/>`
+      + `<rect x="${_n(vx)}" y="${_n(vy)}" width="${_n(vs)}" height="${_n(vs)}"`
+      + ` fill="url(#${VERZ_GITTER_ID})" stroke="${VERZAHNUNG.farbe}" stroke-width="0.3"`
+      + ` stroke-dasharray="0.6 0.4"/></g>`);
+  }
+  return teile;
 }
 
 // ------------------------------------------------------------------ Zeichnung
@@ -1119,18 +1299,50 @@ export function lageplanSvg(daten, opts) {
    * ZUERST und gehen unveraendert in die Pruefung ein.
    */
   const hindernisse = [];
-  for (const mp of massPapier) {
-    if (!mp) continue;
-    hindernisse.push(masstextFlaeche(mp.p, mp.text), ...masslinienFlaechen(mp.p));
-  }
   // Automatische Masse und Durchbruch-Textbloecke (02.12.2026): nur, wenn sie gezeichnet
-  // werden — dann sind sie Hindernis wie die manuellen Masse. Ohne `autoMasse` entsteht nichts,
-  // und die Blasen stehen bitgenau wie bisher.
+  // werden — dann sind sie Hindernis wie die manuellen Masse. Ohne `autoMasse` entsteht nichts.
   const auto = o.autoMasse ? _autoPapier(daten, X, Y) : { abschnitte: [], bloecke: [] };
-  for (const ab of auto.abschnitte) {
-    hindernisse.push(masstextFlaeche(ab.p, ab.text), ...masslinienFlaechen(ab.p));
+
+  // ---- Ueberdeckungsfreie Beschriftungen (Felix Bauroth 02.12.2026) -------
+  //
+  // Alle Masszahlen (manuell, automatisch) und die Durchbruch-Textbloecke werden in fester
+  // Reihenfolge gesetzt; eine Beschriftung, die eine schon gesetzte (oder ein Startlagen-
+  // Kuerzel) ueberdeckt, weicht aus (`_ausweichen`). Nur die Schriftlage aendert sich — Werte,
+  // Masslinien, gespeicherte Lagen und die Anordnung aus `massTextLayout` bleiben, wie sie sind.
+  const belegt = [];
+  if (o.masse) {
+    for (const k of (daten.startlagen || [])) {
+      const t = startlageTextLage(k, X(k.anker.x), Y(k.anker.y), STARTLAGE_ABSTAND_MM, STARTLAGE_FS_MM);
+      const b = String(k.kuerzel).length * STARTLAGE_FS_MM * 0.6;
+      const x0 = t.anker === "middle" ? t.x - b / 2 : t.anker === "end" ? t.x - b : t.x;
+      belegt.push(_flaeche(x0, t.y - STARTLAGE_FS_MM, x0 + b, t.y + STARTLAGE_FS_MM * 0.25));
+    }
   }
-  for (const bl of auto.bloecke) hindernisse.push(bl.flaeche);
+  /** Lage je manueller Masszahl, parallel zu `massPapier`. */
+  const massLage = massPapier.map((mp) => {
+    if (!mp) return null;
+    const lage = _ausweichen(masstextFlaeche(mp.p, mp.text), mp.p.achse, -1, belegt);
+    belegt.push(lage.f);
+    return lage;
+  });
+  // Teilmasse vor Gesamtmassen: die inneren Zahlen bleiben eher an ihrem Platz.
+  const autoReihe = [...auto.abschnitte].sort((a, b) =>
+    (a.klasse === "lpauto-gesamt" ? 1 : 0) - (b.klasse === "lpauto-gesamt" ? 1 : 0));
+  for (const ab of autoReihe) {
+    ab.lage = _ausweichen(masstextFlaeche(ab.p, ab.text, AUTO_FS_MM, AUTO_TEXT_MM),
+      ab.p.achse, ab.k.seite, belegt);
+    belegt.push(ab.lage.f);
+  }
+  for (const bl of auto.bloecke) {
+    bl.lage = _ausweichen(bl.flaeche, bl.achse, bl.seite, belegt);
+    belegt.push(bl.lage.f);
+  }
+  for (const [i, mp] of massPapier.entries()) {
+    if (!mp) continue;
+    hindernisse.push(massLage[i].f, ...masslinienFlaechen(mp.p));
+  }
+  for (const ab of auto.abschnitte) hindernisse.push(ab.lage.f, ...masslinienFlaechen(ab.p));
+  for (const bl of auto.bloecke) hindernisse.push(bl.lage.f);
   // Alle Wandflaechen VOR der Schleife: sonst waere eine erst spaeter gezeichnete
   // Wand fuer eine frueh platzierte Blase kein Hindernis, und die Ueberdeckungs-
   // freiheit haenge an der Mappenreihenfolge.
@@ -1224,25 +1436,27 @@ export function lageplanSvg(daten, opts) {
         + `<path d="M${_n(x1)} ${_n(y1)}L${_n(x2)} ${_n(y2)}M${_n(x2)} ${_n(y1)}L${_n(x1)} ${_n(y2)}"`
         + ` fill="none" stroke="${FARBE.durchbruch}" stroke-width="0.1"/></g>`);
     }
-    // Anschlussfugen je Wandende (Felix 02.12.2026): farbige Linie quer ueber die Wanddicke knapp
-    // vor der Stirnkante — Stossfuge blau, Brandschutzfuge rot und breiter (auch ohne Farbe
-    // unterscheidbar). Wie im Geschossplan immer sichtbar; das Fugenmass selbst steht als
-    // Teilmass in der automatischen Kette. An einem eigenen Verzahnungsende: keine Linie.
+    // Anschlussfugen je Wandende (Felix 02.12.2026): farbige FLAECHE fester Papierbreite quer
+    // ueber die Wanddicke direkt vor der Stirnkante — Stossfuge blau, Brandschutzfuge rot und
+    // breiter (auch ohne Farbe unterscheidbar). Gefuelltes Rechteck statt Strich, damit sie in
+    // jedem PDF-Betrachter gleich sichtbar ist. Wie im Geschossplan immer sichtbar; das
+    // Fugenmass selbst steht als Teilmass in der automatischen Kette. An einem eigenen
+    // Verzahnungsende: keine Fuge.
     for (const ende of /** @type {const} */ (["links", "rechts"])) {
       const typ = w.fugen ? w.fugen[ende] : null;
       if (!typ) continue;
       const min = ende === "links";
       const lx = w.richtung === "x";
-      const ue = FUGE_UEBERSTAND_MM;
-      const fx1 = lx ? (min ? x - FUGE_ABSTAND_MM : x + bw + FUGE_ABSTAND_MM) : x - ue;
-      const fx2 = lx ? fx1 : x + bw + ue;
-      const fy1 = lx ? y - ue : (min ? y - FUGE_ABSTAND_MM : y + bh + FUGE_ABSTAND_MM);
-      const fy2 = lx ? y + bh + ue : fy1;
+      const ue = FUGE_UEBERSTAND_MM, fb = FUGE_BREITE_MM[typ];
+      const vor = (kante, s) => (s < 0 ? kante - FUGE_ABSTAND_MM - fb : kante + FUGE_ABSTAND_MM);
+      const fx = lx ? vor(min ? x : x + bw, min ? -1 : 1) : x - ue;
+      const fy = lx ? y - ue : vor(min ? y : y + bh, min ? -1 : 1);
+      const fw = lx ? fb : bw + 2 * ue, fh = lx ? bh + 2 * ue : fb;
       teile.push(`<g class="lpfuge" data-wand="${_esc(w.id)}" data-fuge="${ende}" data-fugentyp="${typ}">`
         + `<title>${_esc(w.name)}: ${ANSCHLUSSFUGE[typ].name} am ${min ? "Wandanfang" : "Wandende"} `
         + `— Planungsangabe aus Modul 1, Wandlänge unverändert.</title>`
-        + `<line x1="${_n(fx1)}" y1="${_n(fy1)}" x2="${_n(fx2)}" y2="${_n(fy2)}"`
-        + ` stroke="${ANSCHLUSSFUGE[typ].farbe}" stroke-width="${_n(FUGE_BREITE_MM[typ])}"/></g>`);
+        + `<rect x="${_n(fx)}" y="${_n(fy)}" width="${_n(fw)}" height="${_n(fh)}"`
+        + ` fill="${ANSCHLUSSFUGE[typ].farbe}" stroke="none"/></g>`);
     }
     if (o.kennzeichnung) {
       // Aussenliegende Nummernblase mit Fuehrungslinie (#73). Die kurze laufende
@@ -1308,6 +1522,22 @@ export function lageplanSvg(daten, opts) {
     }
   }
 
+  // ---- Zulaessige Wandverzahnungen (#83; Darstellung seit 02.12.2026) ------
+  //
+  // NACH der Wandschleife und VOR den Massen: die Kennzeichnung geht weder in `hindernisse`
+  // noch in `blasen` ein (sie traegt keine Schrift), `ausdehnung()` und `waehleMasstab()` sehen
+  // sie ebenso wenig. Bewertet wurde die Stelle im Kern (`pruefeGeschoss`); hier wird nur
+  // gezeichnet.
+  //
+  // Felix Bauroth 02.12.2026: kein Kurztext mehr im Plan (er lag quer ueber den Massen; die
+  // Namen stehen in der Liste „Verzahnungen" der Seitenspalte). Stattdessen je Cluster (alle
+  // ueber zulaessige Verzahnungen verbundenen Waende, transitiv) EINE gemeinsame, dicke
+  // Mittellinie in `VERZAHNUNG.farbe` — durchgehend ueber die Verbindungsstelle: ein
+  // verzahntes Wandende endet im Mittelpunkt der Stelle, wo es die Mittellinie der Partnerwand
+  // trifft —, und an jeder Stelle das Symbol des Geschossplans (gitterschraffiertes Feld mit
+  // gestrichelter Umrandung, mindestens `VERZ_SYMBOL_MIN_MM` gross). Eine Farbe fuer alle.
+  teile.push(...verzahnungSvg(daten, X, Y, S));
+
   if (o.masse) {
     daten.massbilder.forEach((g, i) => {
       if (!g) return;
@@ -1329,12 +1559,15 @@ export function lageplanSvg(daten, opts) {
       const p = massPapier[i].p;
       const streit = streitig.has(g.id);
       const farbe = streit ? FARBE.fehler : FARBE.mass;
-      const t = massAnker(p, 0).anker;
+      const lage = massLage[i];
+      const t0 = massAnker(p, 0).anker;
+      const t = { x: t0.x + lage.dx, y: t0.y + lage.dy };
       const dreh = g.achse === "y" ? ` transform="rotate(-90 ${_n(t.x)} ${_n(t.y)})"` : "";
       teile.push(`<g class="lpmass${streit ? " streit" : ""}${doppelt.has(g.id) ? " redundant" : ""}"`
         + ` data-bemassung="${_esc(g.id)}">`
         + `<path d="${massPfad(p, 1, _n)}" fill="none" stroke="${farbe}" stroke-width="0.16"`
         + (doppelt.has(g.id) && !streit ? ` stroke-dasharray="1.4 0.8"` : "") + `/>`
+        + _fuehrung(p, lage, farbe)
         + `<text x="${_n(t.x)}" y="${_n(t.y - MASSTEXT_MM)}" font-size="${MASSTEXT_FS_MM}"`
         + ` text-anchor="middle"`
         // Reine Millimeterzahl ohne Suffix (#64) — genau wie im Editor ([N-5]);
@@ -1365,12 +1598,16 @@ export function lageplanSvg(daten, opts) {
             + "Durchbruchkanten, außen das Gesamtmaß")
         + " (mm, Wandkanten). Reine Anzeige, keine Bemaßung.</title>"];
       for (const ab of liste) {
-        const t = massAnker(ab.p, 0).anker;
+        const t0 = massAnker(ab.p, 0).anker;
+        const t = { x: t0.x + ab.lage.dx, y: t0.y + ab.lage.dy };
         const dreh = ab.p.achse === "y" ? ` transform="rotate(-90 ${_n(t.x)} ${_n(t.y)})"` : "";
-        const farbe = ab.fuge ? ANSCHLUSSFUGE[k.fugenArt[ab.fuge]].farbe : FARBE.auto;
+        const farbe = ab.fuge ? ANSCHLUSSFUGE[k.fugenArt[ab.fuge]].farbe
+          : ab.durchbruch ? FARBE.durchbruch : FARBE.auto;
         st.push(`<path d="${massPfad(ab.p, k.seite * AUTO_TICK_MM, _n)}" fill="none"`
-          + ` stroke="${FARBE.auto}" stroke-width="0.12"/>`
-          + `<text class="${ab.klasse}"${ab.fuge ? ` data-fuge="${ab.fuge}" data-fugenart="${k.fugenArt[ab.fuge]}"` : ""}`
+          + ` stroke="${ab.durchbruch ? FARBE.durchbruch : FARBE.auto}" stroke-width="0.12"/>`
+          + _fuehrung(ab.p, ab.lage, farbe)
+          + `<text class="${ab.klasse}${ab.durchbruch ? " lpauto-durchbruch" : ""}"`
+          + `${ab.fuge ? ` data-fuge="${ab.fuge}" data-fugenart="${k.fugenArt[ab.fuge]}"` : ""}`
           + ` x="${_n(t.x)}" y="${_n(t.y - AUTO_TEXT_MM)}" font-size="${AUTO_FS_MM}" text-anchor="middle"`
           + ` fill="${farbe}"${dreh}>${_esc(ab.text)}</text>`);
       }
@@ -1382,42 +1619,9 @@ export function lageplanSvg(daten, opts) {
     teile.push(`<g class="lpdurchbruch-text" data-wand="${_esc(bl.w.id)}"`
       + ` data-durchbruch="${bl.d.g0}-${bl.d.g1}-${bl.d.l0}-${bl.d.l1}">`
       + `<title>${_esc(durchbruchTitel(bl.d, bl.w.name))}</title>`
-      + bl.zeilen.map((z, i) => `<text x="${_n(bl.x)}" y="${_n(bl.y1 + i * DB_ZEILE_MM)}"`
+      + bl.zeilen.map((z, i) => `<text x="${_n(bl.x + bl.lage.dx)}" y="${_n(bl.y1 + bl.lage.dy + i * DB_ZEILE_MM)}"`
         + ` font-size="${DB_FS_MM}" text-anchor="${bl.anker}" fill="${FARBE.durchbruch}">${_esc(z)}</text>`).join("")
       + `</g>`);
-  }
-
-  // ---- Zulaessige Wandverzahnungen (#83) ---------------------------------
-  //
-  // ZULETZT, damit die Kennzeichnung nichts verdeckt bekommt — und ausdruecklich
-  // NACH der Wandschleife: sie geht damit weder in `hindernisse` noch in `blasen`
-  // ein, die Nummernblasen (#59) stehen also bit-genau, wo sie ohne sie staenden.
-  // `ausdehnung()` und `waehleMasstab()` sehen sie ebenso wenig: Blattmassstab,
-  // Wandlagen und Bemassungen bleiben unberuehrt.
-  //
-  // Bewertet wurde die Stelle im Kern (`pruefeGeschoss`); hier wird sie nur
-  // gezeichnet. Getragen wird sie von zwei Merkmalen OHNE Farbe: dem gestrichelten
-  // Feld ueber der 125 × 125 mm grossen Ueberlagerung und dem Kurztext, der BEIDE
-  // Wandnamen nennt. Weil das hier in `inner` entsteht, tragen Vorschau, Druck-HTML
-  // und die eigenstaendige SVG-Datei zwangslaeufig dieselbe Zeichenkette. Ohne
-  // Verzahnungsstelle entsteht gar nichts — das Blatt bleibt dann das bisherige.
-  for (const v of (daten.verzahnungen || [])) {
-    const vx = X(v.ort_mm.x), vy = Y(v.ort_mm.y), vs = S(BREITE_MM);
-    // Der Kurztext wird waagerecht in den Zeichenbereich geklemmt: eine Verzahnung
-    // liegt oft am Blattrand, und der Name zweier Waende ist breiter als der
-    // Zeichnungsrand. Geschaetzt wird die Breite mit demselben Faktor wie anderswo
-    // (DOM-frei gibt es keine Textmetrik); geklemmt wird deterministisch, und der
-    // ORT bleibt am gestrichelten Feld erkennbar. Der Bereich waechst dafuer NICHT.
-    const halb = Math.max(1, v.kurztext.length) * VERZ_FS_MM * ZEICHEN_BREITE / 2;
-    const tx = Math.min(Math.max(vx + vs / 2, halb), Math.max(halb, breite_mm - halb));
-    teile.push(`<g class="lpverzahnung" data-wand-a="${_esc(v.a)}" data-wand-b="${_esc(v.b)}">`
-      + `<title>${_esc(v.text)}</title>`
-      + `<rect class="lpverzahnung-feld" x="${_n(vx)}" y="${_n(vy)}" width="${_n(vs)}"`
-      + ` height="${_n(vs)}" fill="none" stroke="${VERZAHNUNG.farbe}" stroke-width="0.3"`
-      + ` stroke-dasharray="0.9 0.6"/>`
-      + `<text class="lpverzahnung-kz" x="${_n(tx)}" y="${_n(vy - VERZ_ABSTAND_MM)}"`
-      + ` font-size="${VERZ_FS_MM}" text-anchor="middle" fill="${VERZAHNUNG.farbe}">`
-      + `${_esc(v.kurztext)}</text></g>`);
   }
 
   // ---- Startlage der Verzahnung (L1/L2, Felix Bauroth 30.11.2026) --------
@@ -1605,7 +1809,7 @@ export function legendeHtml() {
 }
 
 /** Titel des Zusatzkastens der Legende (02.12.2026) — Blatt und Zeichnungs-PDF. */
-export const ZUSATZ_LEGENDE_TITEL = "Maße, Fugen und Durchbrüche";
+export const ZUSATZ_LEGENDE_TITEL = "Maße, Fugen, Durchbrüche und Verzahnung";
 
 /**
  * Die BEDINGTEN Legendeneintraege (Felix Bauroth 02.12.2026) als Datenliste — EINE Quelle fuer
@@ -1629,12 +1833,18 @@ export function zusatzLegende(daten, opts) {
   for (const typ of /** @type {const} */ (["stoss", "brandschutz"])) {
     if (!fugen.has(typ)) continue;
     aus.push({ form: "bar", farbe: ANSCHLUSSFUGE[typ].farbe, text: `Anschlussfuge: `
-      + `${ANSCHLUSSFUGE[typ].name} — ${typ === "stoss" ? "blaue" : "rote, breitere"} Linie am Wandende`
+      + `${ANSCHLUSSFUGE[typ].name} — ${typ === "stoss" ? "blaue" : "rote, breitere"} Fläche am Wandende`
       + (o.autoMasse ? `, Maß ${autoMassText(ANSCHLUSSFUGE_MM[typ])} in der Kette` : "") });
   }
   if (db) {
-    aus.push({ form: "durchbruch", farbe: FARBE.durchbruch, text: "Durchbruch (weiß mit "
-      + "Diagonalkreuz)" + (o.autoMasse ? " — B · H und UK in mm, UK ab Unterkante SEMBLA-Wand" : "") });
+    aus.push({ form: "durchbruch", farbe: FARBE.durchbruch, text: "Durchbruch (magenta: weiß mit "
+      + "Diagonalkreuz)" + (o.autoMasse ? " — Breitenmaß, B · H und UK in mm magenta, UK ab "
+      + "Unterkante SEMBLA-Wand" : "") });
+  }
+  // 02.12.2026: zulaessige Verzahnung — gemeinsame gruene Mittellinie je Cluster plus Symbol.
+  if ((daten.verzahnungen || []).length) {
+    aus.push({ form: "bar", farbe: VERZAHNUNG.farbe, text: `${VERZAHNUNG.name}: `
+      + `${VERZAHNUNG.merkmal} (Wandnamen unter „Verzahnungen")` });
   }
   return aus;
 }
