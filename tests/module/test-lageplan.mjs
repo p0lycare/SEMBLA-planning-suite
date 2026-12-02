@@ -2221,5 +2221,107 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && dOk.waende.every((w) => !("startlagen" in w) && !("kuerzel" in w)));
 }
 
+// --- Automatische Masse, Anschlussfugen, Durchbrueche (Felix Bauroth 02.12.2026) -----------
+// Nachgebaute Waende (keine Kundendaten): eine freistehende x-Wand mit Stossfuge links,
+// Brandschutzfuge rechts, einem Durchbruch und einer Tuer; eine y-Wand mit Durchbruch.
+// Die Ketten kommen aus `sembla-automass.js` — derselbe Aufruf wie im Geschossplan.
+{
+  const AM = await import("../../docs/shared/sembla-automass.js");
+  let m = MAPPE.leereMappe("Automass", { gebaeude: "Haus", geschoss: "EG", hoehe_mm: 2600 });
+  const gs = m.gebaeude[0].geschosse[0].id;
+  m = MAPPE.setzeWand(m, gs, { id: "am-f", name: "F",
+    lage: { start_mm: { x: 0, y: 1062.5 }, richtung: "x", laenge_grid: 16 } });
+  m = MAPPE.setzeWand(m, gs, { id: "am-g", name: "G",
+    lage: { start_mm: { x: 3062.5, y: 0 }, richtung: "y", laenge_grid: 12 } });
+  const ELA = [
+    { id: "am-f", name: "F", wandelement: { height_mm: 2600, wandtyp: "mit_wind", length_mm: 2000,
+      anschlussfugen: { links: "stoss", rechts: "brandschutz" }, prestress: { blech_dicke_mm: 10 },
+      openings: [{ art: "durchbruch", g0: 4, g1: 8, l0: 3, l1: 5 },
+        { art: "tuer", g0: 10, g1: 14, l0: 0, l1: 10 }] } },
+    { id: "am-g", name: "G", wandelement: { height_mm: 2600, wandtyp: "mit_wind", length_mm: 1500,
+      openings: [{ art: "durchbruch", g0: 2, g1: 4, l0: 0, l1: 2 }] } },
+  ];
+  const d = LP.lageplanDaten({ mappe: m, geschossId: gs, elemente: ELA });
+  const kF = d.autoKetten.find((k) => k.wand === "am-f"), kG = d.autoKetten.find((k) => k.wand === "am-g");
+  const wF = d.waende.find((w) => w.id === "am-f"), wG = d.waende.find((w) => w.id === "am-g");
+
+  t("Automass: dieselbe Rechnung wie im Geschossplan (AM.autoKetten mit Loeserpositionen)",
+    JSON.stringify(d.autoKetten) === JSON.stringify(AM.autoKetten({
+      waende: MAPPE.findeGeschoss(m, gs).geschoss.waende, erg: d.ergebnis,
+      durch: new Map([["am-f", wF.durchbrueche], ["am-g", wG.durchbrueche]]),
+      elemente: new Map(ELA.map((e) => [e.id, e])) })));
+  t("Automass: x-Wand — Stossfuge 7,5 | Wandanfang → Durchbruchkanten → Ende | Brandschutzfuge 15",
+    JSON.stringify(kF.teile) === JSON.stringify([7.5, 500, 500, 1000, 15])
+    && kF.gesamt === 2000 && kF.gesamtZeile === true && kF.seite === -1
+    && kF.fugenArt.links === "stoss" && kF.fugenArt.rechts === "brandschutz");
+  t("Automass: y-Wand ohne Fuge — Anfang → Durchbruchkanten → Ende, eine Zeile",
+    JSON.stringify(kG.teile) === JSON.stringify([250, 250, 1000]) && kG.gesamtZeile === false);
+  t("Durchbruch: nur art 'durchbruch' (Tuer nicht), B/H/UK aus Lagenkanten und Katalogblech",
+    wF.durchbrueche.length === 1 && wF.durchbrueche[0].b_mm === 500 && wF.durchbrueche[0].h_mm === 400
+    && wF.durchbrueche[0].uk_mm === 618 && wG.durchbrueche[0].uk_mm === 18);
+  t("Anschlussfugen: je Ende aus dem Wandelement gelesen",
+    wF.fugen.links === "stoss" && wF.fugen.rechts === "brandschutz"
+    && wG.fugen.links === null && wG.fugen.rechts === null);
+
+  const ohne = LP.lageplanSvg(d);                       // Standard: autoMasse aus
+  const mit = LP.lageplanSvg(d, { autoMasse: true });
+  const zaehle = (svg, re) => (svg.match(re) || []).length;
+  t("Schalter aus (Standard): keine Kette, kein Durchbruch-Textblock",
+    LP.standardOptionen().autoMasse === false
+    && !/class="lpauto"/.test(ohne.svg) && !/lpdurchbruch-text/.test(ohne.svg));
+  t("Schalter aus: Durchbruch-Rechtecke (Tuer nicht) und Fugenlinien bleiben sichtbar",
+    zaehle(ohne.svg, /<g class="lpdurchbruch" /g) === 2
+    && zaehle(ohne.svg, /<g class="lpfuge" /g) === 2
+    && /data-fugentyp="stoss"[^>]*><title>[^<]*Stoßfuge 7,5 mm/.test(ohne.svg)
+    && ohne.svg.includes(`stroke="${AM.ANSCHLUSSFUGE.stoss.farbe}"`)
+    && ohne.svg.includes(`stroke="${AM.ANSCHLUSSFUGE.brandschutz.farbe}"`));
+  t("Schalter ein: je verorteter Wand eine Kette, Teilmasse, Gesamtmass, Fugenmasse in Fugenfarbe",
+    zaehle(mit.svg, /<g class="lpauto" /g) === 2
+    && /class="lpauto-fuge" data-fuge="links" data-fugenart="stoss"[^>]*fill="#1c7ed6"[^>]*>7,5</.test(mit.svg)
+    && /class="lpauto-fuge" data-fuge="rechts" data-fugenart="brandschutz"[^>]*fill="#e03131"[^>]*>15</.test(mit.svg)
+    && /class="lpauto-gesamt"[^>]*>2000</.test(mit.svg)
+    && zaehle(mit.svg, /class="lpauto-teil"[^>]*>500</g) === 2);
+  t("Schalter ein: Textblock B · H / UK je Durchbruch",
+    /lpdurchbruch-text[\s\S]*?>B 500 · H 400<[\s\S]*?>UK 618</.test(mit.svg)
+    && /lpdurchbruch-text[\s\S]*?>B 250 · H 400<[\s\S]*?>UK 18</.test(mit.svg));
+  t("Schalter ein: Textblock GEGENUEBER der Kette (x-Wand: Kette oben, Text unter der Wand)",
+    (() => {
+      const wy = /data-wand="am-f"><rect x="[-\d.]+" y="([-\d.]+)" width="[-\d.]+" height="([-\d.]+)"/.exec(mit.svg);
+      const ty = /class="lpdurchbruch-text" data-wand="am-f"[^>]*><title>[^<]*<\/title><text x="[-\d.]+" y="([-\d.]+)"/.exec(mit.svg);
+      return wy && ty && Number(ty[1]) > Number(wy[1]) + Number(wy[2]);
+    })());
+  t("Schalter ein: Massstab und Ausdehnung unveraendert (Ketten in Papier-mm im Zeichnungsrand)",
+    mit.masstab === ohne.masstab && mit.breite_mm === ohne.breite_mm && mit.hoehe_mm === ohne.hoehe_mm);
+  t("Schalter ein: die Nummernblase weicht der Kette aus (sie liegt nicht mehr an Stelle 0)",
+    (() => {
+      const cy = (svg) => Number(/class="lpmarker" data-wand="am-f">[\s\S]*?<circle cx="[-\d.]+" cy="([-\d.]+)"/.exec(svg)[1]);
+      return cy(mit.svg) < cy(ohne.svg);
+    })());
+  t("Schalter ein: Vorschau, Druck-HTML und SVG-Datei tragen dieselbe Zeichnung",
+    (() => {
+      const o = { autoMasse: true };
+      const b = LP.blattHtml(d, o);
+      return b.svg === mit.svg && LP.lageplanDokument(d, o).includes(b.html)
+        && LP.lageplanSvgDatei(d, o).includes(mit.inner)
+        && LP.lageplanDateien(d, o)[1].data === LP.lageplanSvgDatei(d, o);
+    })());
+  t("Legende: Zusatzkasten nennt Fugen und Durchbruch; die automatische Kette nur mit Schalter",
+    (() => {
+      const aus = LP.blattHtml(d).html, ein = LP.blattHtml(d, { autoMasse: true }).html;
+      return /<h4>Maße, Fugen und Durchbrüche<\/h4>/.test(aus) && /Stoßfuge 7,5 mm — blaue/.test(aus)
+        && /Brandschutzfuge 15 mm — rote, breitere/.test(aus) && /Durchbruch \(weiß mit Diagonalkreuz\)/.test(aus)
+        && !/automatische Maßkette/.test(aus) && /automatische Maßkette/.test(ein)
+        && LP.zusatzLegende(d, { autoMasse: true }).length === 4
+        && aus.includes(`<div class="lpbox"><h4>Darstellung</h4>${LP.legendeHtml()}</div>`);
+    })());
+  t("Legende: ohne Fugen und Durchbrueche (und ohne Schalter) kein Zusatzkasten",
+    LP.zusatzLegende(daten).length === 0 && !/lpzusatz/.test(LP.blattHtml(daten).html));
+  t("Schalter: manuelle und automatische Masse unabhaengig (masse:false laesst die Ketten stehen)",
+    /class="lpauto"/.test(LP.lageplanSvg(d, { masse: false, autoMasse: true }).svg)
+    && LP.normOptionen({ autoMasse: 1 }).autoMasse === true && LP.normOptionen({}).autoMasse === false);
+  t("Automass: nichts davon steht in Mappe oder Wandeintrag (fluechtig)",
+    !JSON.stringify(m).includes("autoKetten") && !JSON.stringify(m).includes("anschlussfugen"));
+}
+
 console.log(`\ntest-lageplan: ${pass} ok, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);

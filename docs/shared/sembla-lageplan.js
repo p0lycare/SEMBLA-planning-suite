@@ -42,6 +42,9 @@
  *     `sembla-plan.js` aus dem GESPEICHERTEN Massstab und Versatz. Dieses Modul
  *     kennt weder Bildspeicher noch Pixel und rechnet keinen Massstab nach.
  *   * **kein IFC/BIM, keine Planerkennung, keine Mengen-/Kostenrechnung.**
+ *   * **keine eigene Rechnung der automatischen Masse** (02.12.2026): Ketten, Durchbrueche
+ *     und Anschlussfugen-Enden kommen aus `sembla-automass.js` — demselben Baustein, aus dem
+ *     der Geschossplan rechnet. Hier wird nur in Papier-mm platziert (Option `autoMasse`).
  *
  * Massstab: `waehleMasstab()` waehlt aus der Bauzeichnungsreihe den GROESSTEN
  * Massstab, bei dem das Geschoss ins nutzbare Zeichenfeld passt. Das SVG traegt
@@ -77,6 +80,12 @@ import { findeGeschoss, kopfdaten as mappeKopfdaten, laengenAbgleich } from "./s
 // F0) — kein Speicherzugriff, keine Lese- oder Schreibfunktion. Er liegt kanonisch in
 // storage.js, weil Modul 1 (Schreibweg) und der Geschosseditor dieselbe Stelle nutzen.
 import { normBrandklasse } from "./storage.js";
+// Automatische Masse, Durchbrueche und Anschlussfugen-Enden (Felix Bauroth 02.12.2026): die
+// EINE Ableitung, die auch der Geschossplan zeichnet — hier wird davon nichts nachgerechnet.
+import {
+  autoKetten, kettenZeilen, autoMassText, durchbruecheVon, durchbruchLaengs, durchbruchTitel,
+  fugenEnden, ANSCHLUSSFUGE, ANSCHLUSSFUGE_MM,
+} from "./sembla-automass.js";
 
 // ------------------------------------------------------------ Blatt & Masstab
 
@@ -189,7 +198,32 @@ export const FARBE = {
   wand: "#d7dbe0", wand_rand: "#13202e", mittellinie: "#7c838c",
   fehler: FARBEN.fehler, frei: "#5b6673",
   mass: "#33415c", text: "#1c2430", raster: "#c9d2dc", ursprung: "#33415c",
+  // Automatische Masskette und Durchbruch (02.12.2026) — dieselben Farben wie im Geschossplan.
+  auto: "#1a1a1a", durchbruch: "#1a1a1a",
 };
+
+/**
+ * Automatische Masse im Blatt (Felix Bauroth 02.12.2026), alle Werte in PAPIER-mm. Die Ketten
+ * stehen in festem Papierabstand von der Wandkante — wie die Nummernblase, damit sie in jedem
+ * Massstab lesbar bleiben; Zeile 2 (Gesamtmass) im doppelten Abstand. Die Summe bleibt unter
+ * `PAD_MM`: Ausdehnung und Massstab bleiben deshalb unberuehrt (wie bei der Blase, #73).
+ */
+const AUTO_ZEILE_MM = 3.2;
+const AUTO_FS_MM = 1.8;
+const AUTO_TEXT_MM = 0.6;
+const AUTO_TICK_MM = 0.8;
+/** Laengsversatz der Zahl eines Fugenabschnitts nach aussen — 7,5 mm passen nicht dazwischen. */
+const AUTO_FUGE_RAUS_MM = 2.4;
+
+/** Fugenlinie am Wandende (Papier-mm): Abstand vor der Stirnkante, Ueberstand quer, Breiten. */
+const FUGE_ABSTAND_MM = 0.35;
+const FUGE_UEBERSTAND_MM = 0.4;
+const FUGE_BREITE_MM = Object.freeze({ stoss: 0.3, brandschutz: 0.6 });
+
+/** Textblock eines Durchbruchs (Papier-mm): Schriftgroesse, Zeilenabstand, Abstand zur Wand. */
+const DB_FS_MM = 1.6;
+const DB_ZEILE_MM = 2;
+const DB_ABSTAND_MM = 1.2;
 
 /**
  * Brandschutzklassifikation im Blatt (#79) — Darstellung, sonst nichts. Die
@@ -282,8 +316,12 @@ const PLANINHALT = "Lageplan (Draufsicht)";
  * schreibt keinen `eingaben`-Abschnitt.
  */
 export function standardOptionen() {
-  return { format: "a3", masse: true, kennzeichnung: true, raster: false, wasserzeichen: false,
-    transparenz: TRANSPARENZ_STANDARD };
+  // `masse` = die MANUELLEN (gesetzten, treibenden) Bemassungen; `autoMasse` = die
+  // automatischen Massketten samt Fugen-Teilmass und Durchbruch-Textblock (Felix 02.12.2026).
+  // `autoMasse` steht hier AUS, damit jeder bisherige Aufrufer bitgleich bleibt; Modul 9
+  // setzt sein Haekchen sichtbar vorbelegt, der zentrale PDF-Export schaltet es ein.
+  return { format: "a3", masse: true, autoMasse: false, kennzeichnung: true, raster: false,
+    wasserzeichen: false, transparenz: TRANSPARENZ_STANDARD };
 }
 
 /**
@@ -307,6 +345,7 @@ export function normOptionen(o) {
   return {
     format: FORMATE.includes(z.format) ? z.format : s.format,
     masse: z.masse === undefined ? s.masse : !!z.masse,
+    autoMasse: z.autoMasse === undefined ? s.autoMasse : !!z.autoMasse,
     kennzeichnung: z.kennzeichnung === undefined ? s.kennzeichnung : !!z.kennzeichnung,
     raster: z.raster === undefined ? s.raster : !!z.raster,
     wasserzeichen: !!z.wasserzeichen,
@@ -489,6 +528,11 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
       // Wandelement bleibt sie `null`: eine verwaiste Wand bekommt keine erfundene
       // Klassifikation und steht in der Tabelle ohne Angabe ([L-4]/[P-9]).
       brandklasse: we ? normBrandklasse(we.brandklasse) : null,
+      // Durchbrueche (nur `art: 'durchbruch'`, Tueren/Fenster nicht) und Anschlussfugen je Ende
+      // — beide nur GELESEN aus dem Wandelement (festgelegt in Modul 1), dieselbe Ableitung
+      // wie im Geschossplan (`sembla-automass.js`). Unverortet oder verwaist: nichts.
+      durchbrueche: rechteck && el ? durchbruecheVon(el, lage) : [],
+      fugen: rechteck && we ? fugenEnden(we) : { links: null, rechts: null },
       rechteck,
       bestimmt,
       zustand: zustand(w.id, erg, { kollisionen: koll }),
@@ -525,6 +569,15 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
     }
     return eintrag;
   });
+
+  // Automatische Massketten (Felix Bauroth 02.12.2026): GENAU der Aufruf, mit dem der
+  // Geschossplan seine Ketten rechnet — Loeserpositionen, gueltige Verzahnungen, Durchbrueche
+  // und Anschlussfugen. Reine Darstellung; ob sie gezeichnet werden, entscheidet `autoMasse`.
+  /** @type {Map<string, any>} */
+  const elementeKarte = new Map();
+  for (const w of waendeRoh) if (nachId.has(w.id)) elementeKarte.set(w.id, nachId.get(w.id));
+  const durch = new Map(waende.filter((w) => w.durchbrueche.length).map((w) => [w.id, w.durchbrueche]));
+  const ketten = autoKetten({ waende: waendeRoh, erg, durch, elemente: elementeKarte });
 
   // Bemassungen: Reihenfolge und Index sind die der Mappe — die Staffelung der
   // Massdarstellung haengt daran und ist damit dieselbe wie im Editor ([N-5]).
@@ -663,6 +716,8 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
     waende,
     bemassungen: bemassungenRoh,
     massbilder,
+    /** Automatische Massketten je verorteter Wand (`sembla-automass.js`, wie im Geschossplan). */
+    autoKetten: ketten,
     ergebnis: erg,
     kollisionen: koll,
     /** Die vom Kern als zulaessig ausgewiesenen Verzahnungsstellen (#83), benannt. */
@@ -807,6 +862,82 @@ function blasenRand(blasen, breite_mm, hoehe_mm) {
     unten = Math.max(unten, f.y_max - hoehe_mm);
   }
   return { links, oben, rechts, unten };
+}
+
+// ------------------------------------ Automatische Masse und Durchbrueche (02.12.2026)
+
+/**
+ * Die automatischen Massketten und die Durchbruch-Textbloecke in PAPIER-mm — EINMAL gerechnet
+ * vor der Wandschleife, weil sie an zwei Stellen gebraucht werden: gezeichnet werden sie nach
+ * den manuellen Massen, und die Nummernblasen weichen ihnen aus (#59). Die Werte kommen
+ * unveraendert aus `daten.autoKetten` (`sembla-automass.js`, dieselbe Rechnung wie im
+ * Geschossplan); hier wird nur in Papier-mm platziert.
+ *
+ * Durchbruch-Textblock (Felix 02.12.2026): Breite, Hoehe und Unterkante (ab Unterkante
+ * SEMBLA-Wand) GEGENUEBER der Kette der Wand — x-Wand darunter bzw. darueber, y-Wand daneben,
+ * jeweils mittig am Durchbruch und unrotiert. Ueberlappen sich zwei Bloecke einer Wand, rueckt
+ * der spaetere nach aussen. Die Lage im Laengsmass steht in der Kette.
+ *
+ * @param {any} daten Ergebnis von `lageplanDaten`
+ * @param {(v:number)=>number} X @param {(v:number)=>number} Y Welt-mm -> Papier-mm
+ */
+function _autoPapier(daten, X, Y) {
+  const abschnitte = [];
+  const seiteVon = new Map();
+  for (const k of (daten.autoKetten || [])) {
+    seiteVon.set(k.wand, k.seite);
+    const lx = k.achse === "x";
+    const L = lx ? X : Y, Q = lx ? Y : X;
+    const face = Q(k.face);
+    kettenZeilen(k).forEach((z, zi) => {
+      const q = face + k.seite * AUTO_ZEILE_MM * (zi + 1);
+      for (const ab of z.abschnitte) {
+        const raus = ab.fuge ? (ab.fuge === "links" ? -1 : 1) * AUTO_FUGE_RAUS_MM : 0;
+        const p = { achse: k.achse, v1: L(ab.v1), v2: L(ab.v2), q1: face, q2: face, q,
+          versatz: lx ? { x: raus, y: 0 } : { x: 0, y: raus } };
+        abschnitte.push({ k, p, klasse: ab.fuge ? "lpauto-fuge" : z.klasse === "auto-teilmass"
+          ? "lpauto-teil" : "lpauto-gesamt", fuge: ab.fuge, text: autoMassText(ab.mass) });
+      }
+    });
+  }
+  const bloecke = [];
+  for (const w of daten.waende) {
+    if (!w.rechteck || !w.durchbrueche || !w.durchbrueche.length || !seiteVon.has(w.id)) continue;
+    const r = w.rechteck, lx = w.richtung === "x";
+    const s = -(seiteVon.get(w.id) || -1);            // gegenueber der Kette
+    const belegt = [];
+    for (const d of w.durchbrueche) {
+      const [a, b] = durchbruchLaengs(r, lx, d);
+      const zeilen = [`B ${d.b_mm} · H ${d.h_mm}`, `UK ${d.uk_mm}`];
+      const breite = Math.max(...zeilen.map((t) => t.length)) * DB_FS_MM * ZEICHEN_BREITE;
+      const hoehe = DB_ZEILE_MM + DB_FS_MM * 1.25;
+      let x, y1, anker, f;
+      if (lx) {
+        const m = (X(a) + X(b)) / 2;
+        let stufe = 0;
+        while (belegt.some(([v, bis, st]) => st === stufe && m - breite / 2 < bis && m + breite / 2 > v)) stufe++;
+        belegt.push([m - breite / 2, m + breite / 2, stufe]);
+        x = m; anker = "middle";
+        const versatz = DB_ABSTAND_MM + stufe * (hoehe + 0.4);
+        y1 = s > 0 ? Y(r.y_max) + versatz + DB_FS_MM
+          : Y(r.y_min) - versatz - DB_FS_MM * 0.25 - DB_ZEILE_MM;
+        f = _flaeche(m - breite / 2, y1 - DB_FS_MM, m + breite / 2, y1 + DB_ZEILE_MM + DB_FS_MM * 0.25);
+      } else {
+        const m = (Y(a) + Y(b)) / 2;
+        let stufe = 0;
+        while (belegt.some(([v, bis, st]) => st === stufe && m - hoehe / 2 < bis && m + hoehe / 2 > v)) stufe++;
+        belegt.push([m - hoehe / 2, m + hoehe / 2, stufe]);
+        const versatz = DB_ABSTAND_MM + stufe * (breite + 0.8);
+        anker = s > 0 ? "start" : "end";
+        x = s > 0 ? X(r.x_max) + versatz : X(r.x_min) - versatz;
+        y1 = m - hoehe / 2 + DB_FS_MM;
+        f = _flaeche(s > 0 ? x : x - breite, y1 - DB_FS_MM, s > 0 ? x + breite : x,
+          y1 + DB_ZEILE_MM + DB_FS_MM * 0.25);
+      }
+      bloecke.push({ w, d, x, y1, anker, zeilen, flaeche: f });
+    }
+  }
+  return { abschnitte, bloecke };
 }
 
 // ------------------------------------------------------------------ Zeichnung
@@ -992,6 +1123,14 @@ export function lageplanSvg(daten, opts) {
     if (!mp) continue;
     hindernisse.push(masstextFlaeche(mp.p, mp.text), ...masslinienFlaechen(mp.p));
   }
+  // Automatische Masse und Durchbruch-Textbloecke (02.12.2026): nur, wenn sie gezeichnet
+  // werden — dann sind sie Hindernis wie die manuellen Masse. Ohne `autoMasse` entsteht nichts,
+  // und die Blasen stehen bitgenau wie bisher.
+  const auto = o.autoMasse ? _autoPapier(daten, X, Y) : { abschnitte: [], bloecke: [] };
+  for (const ab of auto.abschnitte) {
+    hindernisse.push(masstextFlaeche(ab.p, ab.text), ...masslinienFlaechen(ab.p));
+  }
+  for (const bl of auto.bloecke) hindernisse.push(bl.flaeche);
   // Alle Wandflaechen VOR der Schleife: sonst waere eine erst spaeter gezeichnete
   // Wand fuer eine frueh platzierte Blase kein Hindernis, und die Ueberdeckungs-
   // freiheit haenge an der Mappenreihenfolge.
@@ -1069,6 +1208,41 @@ export function lageplanSvg(daten, opts) {
       }
       sg.push("</g>");
       teile.push(sg.join(""));
+    }
+    // Durchbrueche (Felix 02.12.2026): weisses Rechteck mit Diagonalkreuz ueber die volle
+    // Wanddicke — immer sichtbar wie im Geschossplan, auch schwarz-weiss eindeutig. Eigene
+    // Gruppe; ohne Durchbruch entsteht nichts. Tueren und Fenster werden nicht gezeichnet.
+    for (const d of (w.durchbrueche || [])) {
+      const lx = w.richtung === "x";
+      const [a, b] = durchbruchLaengs(w.rechteck, lx, d);
+      const x1 = lx ? X(a) : x, x2 = lx ? X(b) : x + bw;
+      const y1 = lx ? y : Y(a), y2 = lx ? y + bh : Y(b);
+      teile.push(`<g class="lpdurchbruch" data-wand="${_esc(w.id)}"`
+        + ` data-durchbruch="${d.g0}-${d.g1}-${d.l0}-${d.l1}"><title>${_esc(durchbruchTitel(d, w.name))}</title>`
+        + `<rect x="${_n(x1)}" y="${_n(y1)}" width="${_n(x2 - x1)}" height="${_n(y2 - y1)}"`
+        + ` fill="#ffffff" stroke="${FARBE.durchbruch}" stroke-width="0.15"/>`
+        + `<path d="M${_n(x1)} ${_n(y1)}L${_n(x2)} ${_n(y2)}M${_n(x2)} ${_n(y1)}L${_n(x1)} ${_n(y2)}"`
+        + ` fill="none" stroke="${FARBE.durchbruch}" stroke-width="0.1"/></g>`);
+    }
+    // Anschlussfugen je Wandende (Felix 02.12.2026): farbige Linie quer ueber die Wanddicke knapp
+    // vor der Stirnkante — Stossfuge blau, Brandschutzfuge rot und breiter (auch ohne Farbe
+    // unterscheidbar). Wie im Geschossplan immer sichtbar; das Fugenmass selbst steht als
+    // Teilmass in der automatischen Kette. An einem eigenen Verzahnungsende: keine Linie.
+    for (const ende of /** @type {const} */ (["links", "rechts"])) {
+      const typ = w.fugen ? w.fugen[ende] : null;
+      if (!typ) continue;
+      const min = ende === "links";
+      const lx = w.richtung === "x";
+      const ue = FUGE_UEBERSTAND_MM;
+      const fx1 = lx ? (min ? x - FUGE_ABSTAND_MM : x + bw + FUGE_ABSTAND_MM) : x - ue;
+      const fx2 = lx ? fx1 : x + bw + ue;
+      const fy1 = lx ? y - ue : (min ? y - FUGE_ABSTAND_MM : y + bh + FUGE_ABSTAND_MM);
+      const fy2 = lx ? y + bh + ue : fy1;
+      teile.push(`<g class="lpfuge" data-wand="${_esc(w.id)}" data-fuge="${ende}" data-fugentyp="${typ}">`
+        + `<title>${_esc(w.name)}: ${ANSCHLUSSFUGE[typ].name} am ${min ? "Wandanfang" : "Wandende"} `
+        + `— Planungsangabe aus Modul 1, Wandlänge unverändert.</title>`
+        + `<line x1="${_n(fx1)}" y1="${_n(fy1)}" x2="${_n(fx2)}" y2="${_n(fy2)}"`
+        + ` stroke="${ANSCHLUSSFUGE[typ].farbe}" stroke-width="${_n(FUGE_BREITE_MM[typ])}"/></g>`);
     }
     if (o.kennzeichnung) {
       // Aussenliegende Nummernblase mit Fuehrungslinie (#73). Die kurze laufende
@@ -1167,6 +1341,50 @@ export function lageplanSvg(daten, opts) {
         // die Einheit steht einmal im Schriftfeld.
         + ` fill="${farbe}"${dreh}>${_esc(String(g.mass))}${streit ? " ⚠" : ""}</text></g>`);
     });
+  }
+
+  // ---- Automatische Masse (Felix Bauroth 02.12.2026) ----------------------
+  //
+  // Nach den manuellen Massen, nur mit `autoMasse`: je Wand die Kette aus `sembla-automass.js`
+  // (dieselben Werte wie im Geschossplan) — Teilmasse innen, Gesamtmass aussen, Anschlussfugen
+  // als eigenes Teilmass mit Zahl in Fugenfarbe —, danach die Textbloecke der Durchbrueche.
+  // Gezeichnet wird, was oben schon als Hindernis gedient hat; gerechnet wird nichts neu.
+  if (auto.abschnitte.length) {
+    const gruppen = new Map();
+    for (const ab of auto.abschnitte) {
+      if (!gruppen.has(ab.k.wand)) gruppen.set(ab.k.wand, []);
+      gruppen.get(ab.k.wand).push(ab);
+    }
+    const name = (id) => { const w = daten.waende.find((x) => x.id === id); return w ? w.name : id; };
+    for (const [id, liste] of gruppen) {
+      const k = liste[0].k;
+      const st = [`<g class="lpauto" data-auto-wand="${_esc(id)}" data-auto-art="${k.cluster === null ? "frei" : "cluster"}"`
+        + ` data-auto-seite="${k.seite}"><title>Automatische Bemaßung „${_esc(name(id))}“ — `
+        + (k.cluster === null ? "freistehend: Wandlänge mit Kanten der Durchbrüche"
+          : "Verzahnungscluster: Teilmaße bis zu den Oberflächen der verzahnten Wände und den "
+            + "Durchbruchkanten, außen das Gesamtmaß")
+        + " (mm, Wandkanten). Reine Anzeige, keine Bemaßung.</title>"];
+      for (const ab of liste) {
+        const t = massAnker(ab.p, 0).anker;
+        const dreh = ab.p.achse === "y" ? ` transform="rotate(-90 ${_n(t.x)} ${_n(t.y)})"` : "";
+        const farbe = ab.fuge ? ANSCHLUSSFUGE[k.fugenArt[ab.fuge]].farbe : FARBE.auto;
+        st.push(`<path d="${massPfad(ab.p, k.seite * AUTO_TICK_MM, _n)}" fill="none"`
+          + ` stroke="${FARBE.auto}" stroke-width="0.12"/>`
+          + `<text class="${ab.klasse}"${ab.fuge ? ` data-fuge="${ab.fuge}" data-fugenart="${k.fugenArt[ab.fuge]}"` : ""}`
+          + ` x="${_n(t.x)}" y="${_n(t.y - AUTO_TEXT_MM)}" font-size="${AUTO_FS_MM}" text-anchor="middle"`
+          + ` fill="${farbe}"${dreh}>${_esc(ab.text)}</text>`);
+      }
+      st.push("</g>");
+      teile.push(st.join(""));
+    }
+  }
+  for (const bl of auto.bloecke) {
+    teile.push(`<g class="lpdurchbruch-text" data-wand="${_esc(bl.w.id)}"`
+      + ` data-durchbruch="${bl.d.g0}-${bl.d.g1}-${bl.d.l0}-${bl.d.l1}">`
+      + `<title>${_esc(durchbruchTitel(bl.d, bl.w.name))}</title>`
+      + bl.zeilen.map((z, i) => `<text x="${_n(bl.x)}" y="${_n(bl.y1 + i * DB_ZEILE_MM)}"`
+        + ` font-size="${DB_FS_MM}" text-anchor="${bl.anker}" fill="${FARBE.durchbruch}">${_esc(z)}</text>`).join("")
+      + `</g>`);
   }
 
   // ---- Zulaessige Wandverzahnungen (#83) ---------------------------------
@@ -1386,6 +1604,56 @@ export function legendeHtml() {
     + `</div>`;
 }
 
+/** Titel des Zusatzkastens der Legende (02.12.2026) — Blatt und Zeichnungs-PDF. */
+export const ZUSATZ_LEGENDE_TITEL = "Maße, Fugen und Durchbrüche";
+
+/**
+ * Die BEDINGTEN Legendeneintraege (Felix Bauroth 02.12.2026) als Datenliste — EINE Quelle fuer
+ * das Blatt (`zusatzLegendeHtml`) und das Zeichnungs-PDF (`sembla-zeichnungspdf.js`). Ein
+ * Eintrag steht nur da, wenn das Blatt ihn auch zeigt: Anschlussfugen je vorkommender Art,
+ * Durchbruch, wenn eine Wand einen traegt, und die automatische Masskette nur mit `autoMasse`.
+ * Gibt es nichts davon, ist die Liste leer und das Blatt bleibt bitgenau das bisherige.
+ * @param {any} daten @param {any} [opts]
+ * @returns {Array<{form:'bar'|'durchbruch', farbe:string, text:string}>}
+ */
+export function zusatzLegende(daten, opts) {
+  const o = normOptionen(opts);
+  const ws = (daten && daten.waende ? daten.waende : []).filter((w) => w.rechteck);
+  const fugen = new Set(ws.flatMap((w) => (w.fugen ? [w.fugen.links, w.fugen.rechts] : [])).filter(Boolean));
+  const db = ws.some((w) => w.durchbrueche && w.durchbrueche.length);
+  const aus = [];
+  if (o.autoMasse && (daten.autoKetten || []).length) {
+    aus.push({ form: "bar", farbe: FARBE.auto, text: "automatische Maßkette (Wandkanten, "
+      + "Durchbruchkanten, Anschlussfugen) — reine Anzeige, keine Bemaßung" });
+  }
+  for (const typ of /** @type {const} */ (["stoss", "brandschutz"])) {
+    if (!fugen.has(typ)) continue;
+    aus.push({ form: "bar", farbe: ANSCHLUSSFUGE[typ].farbe, text: `Anschlussfuge: `
+      + `${ANSCHLUSSFUGE[typ].name} — ${typ === "stoss" ? "blaue" : "rote, breitere"} Linie am Wandende`
+      + (o.autoMasse ? `, Maß ${autoMassText(ANSCHLUSSFUGE_MM[typ])} in der Kette` : "") });
+  }
+  if (db) {
+    aus.push({ form: "durchbruch", farbe: FARBE.durchbruch, text: "Durchbruch (weiß mit "
+      + "Diagonalkreuz)" + (o.autoMasse ? " — B · H und UK in mm, UK ab Unterkante SEMBLA-Wand" : "") });
+  }
+  return aus;
+}
+
+/**
+ * Der Zusatzkasten der Legende als HTML — nur vorhanden, wenn `zusatzLegende` etwas liefert.
+ * @param {any} daten @param {any} [opts]
+ */
+export function zusatzLegendeHtml(daten, opts) {
+  const liste = zusatzLegende(daten, opts);
+  if (!liste.length) return "";
+  const marke = (e) => (e.form === "durchbruch"
+    ? `<i class="plate lpdb-marke" style="background:#fff;outline:1px solid ${e.farbe}"></i>`
+    : `<i style="background:${e.farbe}"></i>`);
+  return `<div class="lpbox lpzusatz"><h4>${_esc(ZUSATZ_LEGENDE_TITEL)}</h4><div class="lplegende">`
+    + liste.map((e) => `<span>${marke(e)}${_esc(e.text)}</span>`).join("")
+    + `</div></div>`;
+}
+
 /**
  * Der Planhintergrund als Blattangabe (#80, [N-9]). Ist dem Geschoss gar kein Plan
  * hinterlegt, entsteht KEIN Kasten — dann gibt es nichts zu berichten, und das Blatt
@@ -1486,6 +1754,9 @@ export function blattHtml(daten, opts) {
     // Entscheid vom 03.11.2026 ersatzlos entfallen: die Blase traegt die feste
     // Wandnummer, die im Wandnamen steht — ein Schluessel ist nicht mehr noetig.
     + `<div class="lpbox"><h4>Darstellung</h4>${legendeHtml()}</div>`
+    // 02.12.2026: Anschlussfugen, Durchbrueche und automatische Masse — nur, wenn das Blatt
+    // sie zeigt; sonst bleibt es bitgenau das bisherige.
+    + zusatzLegendeHtml(daten, o)
     // #80/[N-9]: nur vorhanden, wenn dem Geschoss ein Plan hinterlegt ist — sonst
     // waere es ein Kasten ueber eine Sache, die es nicht gibt.
     + hintergrundHtml(daten, o)

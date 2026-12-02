@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261202-03",
+    datum: "2026-12-02",
+    typ: "feature",
+    issue: 54,
+    titel: "Lageplan: automatische Maße, Anschlussfugen und Durchbrüche — zwei Schalter „Manuelle Maße“ / „Automatische Maße“",
+    testbitte: "Modul 9 mit „Automatische Maße“: je Wand die Kette wie im Geschossplan (Fuge 7,5/15 als Teilmaß, "
+      + "Durchbruchkanten) und je Durchbruch „B · H“/„UK“; Fugenlinien und Durchbrüche immer. Export und Sammel-PDF gleich",
+  },
+  {
     id: "chg-20261202-02",
     datum: "2026-12-02",
     typ: "feature",

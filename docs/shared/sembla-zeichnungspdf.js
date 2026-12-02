@@ -79,6 +79,9 @@ import {
   FARBE as FARBE_LP, kopfFelder, lageplanDaten, lageplanSvg, lageplanTitel,
   MASSSTAEBE as MASSSTAEBE_LP, normOptionen as normOptionenLp, NUMMERNBLASE_TEXT,
   VERZAHNUNG as VERZAHNUNG_LP,
+  // 02.12.2026: bedingte Legendeneintraege (Anschlussfugen, Durchbruch, automatische Masse) —
+  // dieselbe Datenliste wie im Blatt.
+  zusatzLegende, ZUSATZ_LEGENDE_TITEL,
 } from "./sembla-lageplan.js";
 import { bodenblechStoesse, bodenblechTeile, STUECK_LABEL,
          // #91: Kennfarbe und Klartext der Blechstossmarke — dieselbe Quelle, aus der das
@@ -299,6 +302,14 @@ function _marke(x, basis, fs, z) {
       + `<line x1="${_n(x + w / 2)}" y1="${_n(y0)}" x2="${_n(x + w / 2)}" y2="${_n(y0 + h)}"`
       + ` stroke="${z.strich_farbe}" stroke-width="${_n(_mmPx(1.6))}"/>`,
       breite: w + fs * 0.4 };
+  }
+  // 02.12.2026: Durchbruch — weisses Feld mit dunklem Rand und Diagonalkreuz, wie im Blatt.
+  if (z.form === "durchbruch") {
+    const w = _mmPx(11), h = _mmPx(9), y0 = basis - h * 0.85, lw = _mmPx(1);
+    return { svg: `<rect x="${_n(x)}" y="${_n(y0)}" width="${_n(w)}" height="${_n(h)}" fill="#ffffff"`
+      + ` stroke="${z.marke_farbe}" stroke-width="${_n(lw)}"/>`
+      + `<path d="M${_n(x)} ${_n(y0)}L${_n(x + w)} ${_n(y0 + h)}M${_n(x + w)} ${_n(y0)}L${_n(x)} ${_n(y0 + h)}"`
+      + ` fill="none" stroke="${z.marke_farbe}" stroke-width="${_n(lw)}"/>`, breite: w + fs * 0.4 };
   }
   if (z.form === "chip") {
     const s = _mmPx(10);
@@ -757,6 +768,7 @@ export function lageplanBlattInhalt(daten, opts) {
         : " Die Transparenz steht auf 100 % — der Hintergrund ist deshalb ausgeblendet.";
     hgZeile = { art: "text", fs: FS_KLEIN, farbe: INFO_FARBE, text: hg.text + zusatz };
   }
+  const zusatz = zusatzLegende(daten, o);
   const verz = (daten.verzahnungen || []).map((v) => ({
     art: "text", fs: FS_TAB_LP,
     text: `• „${v.name_a}“ und „${v.name_b}“ — Rasterfeld ${v.raster.a} bzw. ${v.raster.b}`,
@@ -770,6 +782,9 @@ export function lageplanBlattInhalt(daten, opts) {
     + _seitenspalte(f.spalte, [
       { titel: "Darstellung", zeilen: [
         { art: "punkte", fs: FS_KLEIN, eintraege: legendeLageplan() }] },
+      // 02.12.2026: nur vorhanden, wenn das Blatt Fugen, Durchbrueche oder automatische Masse zeigt.
+      zusatz.length ? { titel: ZUSATZ_LEGENDE_TITEL, zeilen: [{ art: "punkte", fs: FS_KLEIN,
+        eintraege: zusatz.map((e) => ({ form: e.form, marke_farbe: e.farbe, text: e.text })) }] } : null,
       hgZeile ? { titel: "Planhintergrund", zeilen: [hgZeile] } : null,
       verz.length ? { titel: "Verzahnungen", zeilen: [
         { art: "text", fs: FS_KLEIN, farbe: INFO_FARBE, text: VERZAHNUNG_INFO }, ...verz,
@@ -957,7 +972,9 @@ export function blaetterFuerGeschoss(p) {
     mappe: p.mappe, geschossId: p.geschossId, elemente: p.elemente,
     hintergrund: p.hintergrund,
   });
-  const lp = lageplanBlattInhalt(daten, { format });
+  // Automatische Masse (Felix Bauroth 02.12.2026): die gesammelte Ausgabe soll Wand-, Fugen- und
+  // Durchbruchmasse enthalten — eingeschaltet wie im vorbelegten Haekchen von Modul 9.
+  const lp = lageplanBlattInhalt(daten, { format, autoMasse: true });
   seiten.push({
     art: "lageplan",
     titel: lp.titel,

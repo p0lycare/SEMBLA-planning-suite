@@ -682,6 +682,9 @@ let wandLagenKanten;
 // Höhenzerlegung des Rechenkerns: wie viele Lagen (inkl. Ausgleichslage) eine Zielhöhe ergibt —
 // Durchbrüche dürfen in der Ausgleichslage liegen (Felix 01.12.), Türen/Fenster nicht.
 let hoehenZerlegung;
+// Gemeinsame Ableitung der automatischen Maße, Durchbrüche und Anschlussfugen-Enden
+// (`sembla-automass.js`, 02.12.2026) — derselbe Baustein speist den Lageplan (Modul 9).
+let AM;
 // #144/#145 Der EINE Accessibility-Baustein der Suite: Namen, Beschreibungen, Tooltips
 // und Dialogsemantik. Er ist rein DOM-nah — kein Speicherzugriff, keine Fachlogik, kein
 // gespeichertes Feld; der Editor baut davon nichts nach.
@@ -1664,10 +1667,10 @@ const BRANDKLASSE = {
  * Ende) gilt keine Fuge — dort wird nichts gezeichnet. Kanonische Werte/Breiten:
  * `store.normAnschlussfugen`/`store.ANSCHLUSSFUGE_MM`.
  */
-const ANSCHLUSSFUGE = {
-  stoss: { name: 'Stoßfuge 7,5 mm', farbe: '#1c7ed6', breite_px: 3 },
-  brandschutz: { name: 'Brandschutzfuge 15 mm', farbe: '#e03131', breite_px: 5.5 },
-};
+// Name und Kennfarbe aus dem gemeinsamen Schlüssel (`AM.ANSCHLUSSFUGE`, auch im Lageplan);
+// gesetzt in `__gpInit`, weil `AM` erst dort gebunden ist. Hier nur die Schirmbreite.
+const FUGE_BREITE_PX = { stoss: 3, brandschutz: 5.5 };
+let ANSCHLUSSFUGE = {};
 /** Abstand der Fugenlinie von der Stirnkante und Überstand quer, in Schirmpixeln. */
 const FUGE_ABSTAND_PX = 3.5, FUGE_UEBERSTAND_PX = 3;
 
@@ -1677,15 +1680,14 @@ const FUGE_ABSTAND_PX = 3.5, FUGE_UEBERSTAND_PX = 3;
  */
 function anschlussfugenSvg(rect, laengs, we, wname){
   if (!we || we.anschlussfugen == null) return '';
-  const af = store.normAnschlussfugen(we.anschlussfugen);
-  const N = Math.round((we.length_mm || 0) / CON.GRID_MM);
-  const il = we.interlocks || [];
-  const verzahnt = { links: il.some(i => i.g0 === 0), rechts: il.some(i => i.g1 === N) };
+  // Welche Enden eine Fuge tragen (nicht an einem eigenen Verzahnungsende): gemeinsame Regel
+  // `AM.fugenEnden`, dieselbe wie im Lageplan.
+  const af = AM.fugenEnden(we);
   const ab = FUGE_ABSTAND_PX * V.mm, ue = FUGE_UEBERSTAND_PX * V.mm;
   let out = '';
   for (const seite of ['links', 'rechts']) {
-    const typ = ANSCHLUSSFUGE[af[seite]];
-    if (!typ || verzahnt[seite]) continue;
+    const typ = af[seite] ? ANSCHLUSSFUGE[af[seite]] : null;
+    if (!typ) continue;
     const min = seite === 'links';
     let x1, y1, x2, y2;
     if (laengs) {
@@ -1839,87 +1841,27 @@ function startlageSvg(k, name){
 //  Durchbrüche im Grundriss (Felix Bauroth 01.12.2026, Todoist „Durchbruch im
 //  Geschossplan anzeigen") — REINE ANZEIGE
 // ---------------------------------------------------------------------------
-/**
- * Unterkante eines Durchbruchs (Fachfestlegung Felix Bauroth 01.12.2026): gemessen ab
- * Unterkante SEMBLA-Wand = tiefster Punkt OHNE Toleranzausgleich für Bodenunebenheiten,
- * Nullpunkt ist die Ebene, auf der SEMBLA steht (z. B. Estrich). Darunter liegen das
- * Spannblech (Bodenblech) und der Kopf der Sechskantschraube (Fuß); die Lagen beginnen auf
- * der Oberkante Bodenblech ([A-19]), Lage 0 unten, je 200 mm. Die Ausgleichslage liegt OBEN
- * ([G-14]) und verschiebt die Unterkante nicht.
- *
- *   UK = Schraubenkopf + Spannblech + l0 · 200 mm   (Standard: 8 + 10 + l0 · 200)
- *
- * - `blech_dicke_mm`: RÜCKFALL. Maßgebend ist die Bodenblechdicke der Wand aus dem
- *   Bauteilkatalog (`wandelement.prestress.blech_dicke_mm`, [A-1], Standardkatalog 10 mm);
- *   nur wenn die Wand keine trägt, gilt dieser Wert (Quelle: Felix Bauroth 01.12.2026).
- * - `schraubenkopf_mm`: Kopfhöhe der Sechskantschraube Fuß, Quelle: Felix Bauroth 01.12.2026.
- *   ⚠ Bewusst NICHT `SPANN_MM.kopf_h_mm` (sembla-montage.js, 7 mm = Normmaß DIN 933 M10 für
- *   die maßstäbliche Zeichnung) — die beiden Werte weichen voneinander ab; Felix' Beispiel
- *   (13 Lagen → UK 2618) setzt 8 mm voraus. Offener Abgleich, s. Commit/Task.
+/*
+ * Unterkante (`AM.DURCHBRUCH_UK`), Ableitung der Durchbrüche, Beschriftung und Tooltip liegen
+ * seit 02.12.2026 im gemeinsamen DOM-freien Baustein `sembla-automass.js` — derselbe Code
+ * speist den Lageplan (Modul 9), es gibt keine zweite Rechnung. Hier bleiben dünne Weiterleitungen.
  */
-const DURCHBRUCH_UK = Object.freeze({ blech_dicke_mm: 10, schraubenkopf_mm: 8 });
-/** Lagenhöhe der Öffnungsrasterung (Modul 1: l in 200-mm-Lagen, = `COURSE` des Kerns) —
- *  nur Rückfall, wenn die kanonischen Lagenkanten nicht vorliegen. */
-const DURCHBRUCH_LAGE_MM = 200;
-
-/**
- * Die darstellbaren Durchbrüche EINER Wand aus ihrem Wandelement — nur `art: 'durchbruch'`
- * (Türen und Fenster bleiben unberücksichtigt) und nur, was ganz in die gezeichnete
- * Rasterlänge passt (wie `verzahnungenVon`). Gelesen wird nur; festgelegt werden Durchbrüche
- * ausschließlich in Modul 1 (Zellgruppe → ein Durchbruch, `voidOpenings`). Nichts davon ist
- * Bezug für Verortung, Löser oder Bemaßung.
- * @returns {{g0:number,g1:number,l0:number,l1:number,b_mm:number,h_mm:number,uk_mm:number,
- *            blech_mm:number,blech_katalog:boolean}[]}
- */
-function durchbruecheVon(el, lage){
-  const we = el && el.wandelement;
-  const n = lage ? Number(lage.laenge_grid) : 0;
-  if (!we || !Array.isArray(we.openings) || !(n > 0)) return [];
-  const bd = we.prestress && Number(we.prestress.blech_dicke_mm);
-  const katalog = Number.isFinite(bd) && bd > 0;
-  const blech = katalog ? bd : DURCHBRUCH_UK.blech_dicke_mm;
-  // Höhe und UK aus den REALEN Lagenkanten der Wand (`wandLagenKanten`) — ein Durchbruch in der
-  // Ausgleichslage ist so hoch wie deren Resthöhe, nicht 200 mm (Felix 01.12.).
-  const K = wandLagenKanten ? wandLagenKanten(we) : [];
-  const uk = l => (K[l] ? K[l].unterkante_mm : l * DURCHBRUCH_LAGE_MM);
-  const ok = l => (l > 0 && K[l - 1] ? K[l - 1].oberkante_mm : l * DURCHBRUCH_LAGE_MM);
-  return we.openings
-    .filter(o => o && o.art === 'durchbruch'
-      && [o.g0, o.g1, o.l0, o.l1].every(Number.isInteger)
-      && o.g0 >= 0 && o.g1 > o.g0 && o.g1 <= n && o.l0 >= 0 && o.l1 > o.l0)
-    .map(o => ({ g0: o.g0, g1: o.g1, l0: o.l0, l1: o.l1,
-      b_mm: (o.g1 - o.g0) * CON.GRID_MM,
-      h_mm: ok(o.l1) - uk(o.l0),
-      uk_mm: DURCHBRUCH_UK.schraubenkopf_mm + blech + uk(o.l0),
-      blech_mm: blech, blech_katalog: katalog }))
-    .sort((a, b) => a.g0 - b.g0 || a.g1 - b.g1);
-}
+/** Die darstellbaren Durchbrüche EINER Wand (nur `art: 'durchbruch'`), s. `AM.durchbruecheVon`. */
+function durchbruecheVon(el, lage){ return AM.durchbruecheVon(el, lage); }
 
 /** Beschriftung eines Durchbruchs: „B × H / UK …“ in mm. */
-function durchbruchText(d){ return `${d.b_mm} × ${d.h_mm} / UK ${d.uk_mm}`; }
+function durchbruchText(d){ return AM.durchbruchText(d); }
 
 /** Tooltip eines Durchbruchs (Rechteck und Beschriftung). */
-function durchbruchTitel(d, name){
-  return `Durchbruch in „${name}“, Raster ${d.g0}–${d.g1}, Lage ${d.l0}–${d.l1}: `
-    + `${d.b_mm} × ${d.h_mm} mm, UK ${d.uk_mm} mm ab Unterkante SEMBLA-Wand (Schraubenkopf `
-    + `${DURCHBRUCH_UK.schraubenkopf_mm} mm + Spannblech ${d.blech_mm} mm`
-    + `${d.blech_katalog ? ' laut Katalog' : ''} + ${d.l0} Lagen × ${DURCHBRUCH_LAGE_MM} mm). `
-    + 'Festgelegt in Modul 1; hier nur angezeigt.';
-}
+function durchbruchTitel(d, name){ return AM.durchbruchTitel(d, name); }
 
 /** Schriftgrößen und Abstände (Schirmpixel) von Beschriftung und Maßkette. */
 const DURCHBRUCH_FS_PX = 10;
 const DURCHBRUCH_TEXT_ABSTAND_PX = 18;      // jenseits der V/R-Kennbuchstaben (#84)
 const DURCHBRUCH_FARBE = '#1a1a1a';
 
-/**
- * Längsabschnitt [a, b] (Welt-mm ab dem Min-Ende) eines Rasterbereichs — dieselbe
- * Verankerung wie die Verzahnungsbereiche: lokaler Nullpunkt ist das Min-Ende der Wand.
- */
-function durchbruchLaengs(rect, laengs, d){
-  const a0 = laengs ? rect.x_min : rect.y_min;
-  return [a0 + d.g0 * CON.GRID_MM, a0 + d.g1 * CON.GRID_MM];
-}
+/** Längsabschnitt [a, b] (Welt-mm ab dem Min-Ende) eines Rasterbereichs, s. `AM.durchbruchLaengs`. */
+function durchbruchLaengs(rect, laengs, d){ return AM.durchbruchLaengs(rect, laengs, d); }
 
 /**
  * Das markierte Rechteck eines Durchbruchs über die volle Wanddicke: weiß mit dunkler
@@ -1990,121 +1932,23 @@ const AUTO_MASS_FARBE = '#1a1a1a';
 /** Längsversatz (Schirmpixel) der Zahl eines Fugenabschnitts nach außen. */
 const FUGE_TEXT_PX = 16;
 
-/** Maßzahl einer automatischen Kette: ganze mm ohne Nachkomma, sonst eine Stelle mit Komma. */
-function autoMassText(m){
-  const r = Math.round(m * 10) / 10;
-  return Number.isInteger(r) ? String(r) : r.toFixed(1).replace('.', ',');
-}
+/** Maßzahl einer automatischen Kette, s. `AM.autoMassText`. */
+function autoMassText(m){ return AM.autoMassText(m); }
 
 /**
- * Die automatischen Maßketten des Geschosses — eine je verorteter Wand, gerechnet bei jedem
- * Bild aus Lage, Löserposition, Verzahnungspaaren (`erg.verzahnungen` von `pruefeGeschoss`)
- * und den Durchbrüchen. Nichts davon wird gespeichert; es ist keine Bemaßung der Mappe
- * (`bemassungen()`), kein Bezug für den Löser, nicht treffbar und steht in keinem Undo-Schritt.
- *
- * - **Freistehend** (keine gültige Verzahnung): EINE Zeile auf der −Quer-Seite (über bzw. links
- *   der Wand): Wandanfang → Kanten der Durchbrüche → Wandende; ohne Durchbruch nur die Wandlänge.
- * - **Cluster** (alle über gültige Verzahnungen verbundenen Wände, transitiv): je Wand eine Kette
- *   auf der AUSSENSEITE des Clusters — der Seite, zu der keine verzahnte Wand abgeht (gehen auf
- *   beiden Seiten welche ab oder keine, entscheidet die Lage zur Mitte des Cluster-Umrisses,
- *   sonst wie freistehend −Quer). Zweizeilig: innen die Teilmaße (Wandende = Clusterecke →
- *   BEIDE Oberflächen jeder verzahnten Wand → Kanten der Durchbrüche → Ende), außen das
- *   Gesamtmaß (= Wandlänge). Gibt es nur ein Teilmaß, bleibt die Gesamtzeile allein.
- * - Gemessen wird an Wandkanten (Enden, Oberflächen), nie an Achsen. Türen/Fenster zählen
- *   nicht (nur `durchbruecheVon`). Es gibt nur SEMBLA-Wände der Mappe — Bestandswände
- *   existieren im Geschossplan nicht und werden damit auch nicht bemaßt.
- * - **Anschlussfugen** (Todoist „Definition von Anschlussfugen“, Feld
- *   `wandelement.anschlussfugen`, gesetzt in Modul 1, `links` = Wandanfang = Min-Ende,
- *   `rechts` = Max-Ende): die Fuge gehört zur Wand und steht als eigenes Teilmaß VOR bzw. HINTER
- *   der Wand in deren Kette (Stoßfuge 7,5 / Brandschutzfuge 15 mm, `store.ANSCHLUSSFUGE_MM`).
- *   An einem verzahnten Ende (gültige Verzahnung oder eigener Bereich am Ende) gibt es keine Fuge — dort wird sie nicht gezeichnet. Das
- *   Gesamtmaß bleibt die Wandlänge; trägt eine freistehende Wand eine Fuge UND weitere
- *   Teilmaße, kommt dafür die zweite Zeile hinzu.
+ * Die automatischen Maßketten des Geschosses — eine je verorteter Wand. Die Rechnung (frei-
+ * stehend/Cluster, Außenseite, Teilmaße bis zu den Oberflächen verzahnter Wände, Durchbruch-
+ * kanten, Anschlussfugen als eigenes Teilmaß) liegt seit 02.12.2026 in `sembla-automass.js`
+ * (`AM.autoKetten`) — derselbe Aufruf speist den Lageplan (Modul 9), damit beide dieselben
+ * Werte zeigen. Hier nur die Bindung an die Editor-Daten (Position mit Rückfall auf die
+ * gespeicherte Lage). Reine Anzeige: nicht gespeichert, keine Bemaßung der Mappe
+ * (`bemassungen()`), kein Bezug für den Löser, nicht treffbar, kein Undo-Schritt.
  * @param {any} erg Ergebnis von `loesen()`
  * @param {Map<string, any[]>} durch Durchbrüche je Wand (aus `render()`)
  * @param {Map<string, any>} [els] Wandspeicher-Karte (für die Anschlussfugen)
- * @returns {{wand:string, cluster:string|null, achse:'x'|'y', seite:number,
- *            a0:number, a1:number, face:number, punkte:number[], teile:number[], gesamt:number,
- *            fugen:{links:number, rechts:number}, gesamtZeile:boolean}[]}
  */
 function autoKetten(erg, durch, els){
-  const info = new Map();
-  for (const w of waende()) {
-    const l = CON.normLage(w.lage);
-    const rect = l ? CON.wandRechteck(w.lage, position(w.id, erg)) : null;
-    if (rect) info.set(w.id, { w, l, rect, laengs: l.richtung === 'x' });
-  }
-  // Cluster: Vereinigungsmengen über die GÜLTIGEN Verzahnungspaare des Kerns.
-  const eltern = new Map([...info.keys()].map(id => [id, id]));
-  const wurzel = id => { while (eltern.get(id) !== id) id = eltern.get(id); return id; };
-  const partner = new Map();
-  for (const v of ((erg && erg.verzahnungen) || [])) {
-    if (!info.has(v.a) || !info.has(v.b) || v.a === v.b) continue;
-    eltern.set(wurzel(v.a), wurzel(v.b));
-    for (const [x, y] of [[v.a, v.b], [v.b, v.a]]) {
-      if (!partner.has(x)) partner.set(x, new Set());
-      partner.get(x).add(y);
-    }
-  }
-  const umriss = new Map();                            // Cluster → Rechteck aller Wände
-  for (const [id, i] of info) {
-    if (!partner.has(id)) continue;
-    const k = wurzel(id), u = umriss.get(k), r = i.rect;
-    umriss.set(k, u ? { x_min: Math.min(u.x_min, r.x_min), x_max: Math.max(u.x_max, r.x_max),
-      y_min: Math.min(u.y_min, r.y_min), y_max: Math.max(u.y_max, r.y_max) } : { ...r });
-  }
-  const ketten = [];
-  for (const [id, i] of info) {
-    const { rect, laengs } = i;
-    const achse = laengs ? 'x' : 'y';
-    const a0 = laengs ? rect.x_min : rect.y_min, a1 = laengs ? rect.x_max : rect.y_max;
-    const qmin = laengs ? rect.y_min : rect.x_min, qmax = laengs ? rect.y_max : rect.x_max;
-    const pk = new Set([a0, a1]);
-    for (const d of ((durch && durch.get(id)) || [])) durchbruchLaengs(rect, laengs, d).forEach(p => pk.add(p));
-    const ps = partner.get(id);
-    let seite = -1;
-    let verzA0 = false, verzA1 = false;               // Ende liegt in einer Verzahnung
-    if (ps) {
-      let minus = false, plus = false;
-      for (const pid of ps) {
-        const r = info.get(pid).rect;
-        const lo = laengs ? r.y_min : r.x_min, hi = laengs ? r.y_max : r.x_max;
-        if (lo < qmin) minus = true;
-        if (hi > qmax) plus = true;
-        const pa = laengs ? r.x_min : r.y_min, pb = laengs ? r.x_max : r.y_max;
-        if (pa <= a0 && pb > a0) verzA0 = true;
-        if (pa < a1 && pb >= a1) verzA1 = true;
-        // Beide Oberflächen der verzahnten Wand, soweit sie auf dieser Wand liegen.
-        for (const p of (laengs ? [r.x_min, r.x_max] : [r.y_min, r.y_max])) if (p >= a0 && p <= a1) pk.add(p);
-      }
-      if (minus !== plus) seite = minus ? 1 : -1;
-      else {
-        const u = umriss.get(wurzel(id));
-        const mitte = laengs ? (u.y_min + u.y_max) / 2 : (u.x_min + u.x_max) / 2;
-        const wq = (qmin + qmax) / 2;
-        seite = wq > mitte ? 1 : -1;
-      }
-    }
-    const innen = [...pk].sort((p, q) => p - q);
-    const we = els && els.get(id) ? els.get(id).wandelement : null;
-    const af = store.normAnschlussfugen(we ? we.anschlussfugen : null);
-    // Verzahnt ist ein Ende auch dann, wenn die Wand dort selbst einen Bereich führt (dieselbe
-    // Regel wie die Fugenlinie `anschlussfugenSvg` und die Sperre in Modul 1).
-    const n = Number(i.l.laenge_grid);
-    const eigene = CON.verzahnungsBereiche(we ? we.interlocks : null);
-    if (eigene.some(bz => bz.g0 === 0)) verzA0 = true;
-    if (eigene.some(bz => bz.g1 === n)) verzA1 = true;
-    const fugen = { links: verzA0 ? 0 : (store.ANSCHLUSSFUGE_MM[af.links] || 0),
-                    rechts: verzA1 ? 0 : (store.ANSCHLUSSFUGE_MM[af.rechts] || 0) };
-    const punkte = [...(fugen.links ? [a0 - fugen.links] : []), ...innen,
-                    ...(fugen.rechts ? [a1 + fugen.rechts] : [])];
-    const teile = punkte.slice(1).map((p, j) => p - punkte[j]);
-    const gesamtZeile = ps ? true : (fugen.links || fugen.rechts) ? innen.length > 2 : false;
-    ketten.push({ wand: id, cluster: ps ? wurzel(id) : null, achse, seite, a0, a1,
-      face: seite > 0 ? qmax : qmin, punkte, teile, gesamt: a1 - a0, fugen, gesamtZeile,
-      fugenArt: { links: fugen.links ? af.links : 'keine', rechts: fugen.rechts ? af.rechts : 'keine' } });
-  }
-  return ketten;
+  return AM.autoKetten({ waende: waende(), erg, durch, elemente: els, position: id => position(id, erg) });
 }
 
 /**
@@ -2117,20 +1961,18 @@ function autoMasseSvg(ketten, namen){
   const teile = ['<g class="auto-masse" pointer-events="none">'];
   for (const k of ketten) {
     const name = namen(k.wand);
-    const zeilen = [];
-    if (!k.gesamtZeile || k.teile.length > 1) zeilen.push({ klasse: 'auto-teilmass', punkte: k.punkte });
-    if (k.gesamtZeile) zeilen.push({ klasse: 'auto-gesamtmass', punkte: [k.a0, k.a1] });
     teile.push(`<g class="auto-kette" data-auto-wand="${esc(k.wand)}"`
       + ` data-auto-art="${k.cluster === null ? 'frei' : 'cluster'}" data-auto-seite="${k.seite}">`);
-    zeilen.forEach((z, zi) => {
+    // Zeilen und Abschnitte aus dem gemeinsamen Baustein (`AM.kettenZeilen`) — dieselben wie im Lageplan.
+    AM.kettenZeilen(k).forEach((z, zi) => {
       const q = k.face + k.seite * MB.MASS_ABSTAND_MM * (zi + 1);
-      for (let i = 0; i + 1 < z.punkte.length; i++) {
+      for (const ab of z.abschnitte) {
         // Ein Fugenabschnitt (vor a0 bzw. hinter a1) trägt eigene Klasse, und seine Zahl
         // rückt längs nach außen — 7,5 mm passen nicht zwischen zwei Hilfslinien.
-        const fuge = z.punkte[i + 1] <= k.a0 ? 'links' : z.punkte[i] >= k.a1 ? 'rechts' : null;
+        const fuge = ab.fuge;
         const raus = fuge ? (fuge === 'links' ? -1 : 1) * FUGE_TEXT_PX * V.mm : 0;
-        const g = { achse: k.achse, v1: z.punkte[i], v2: z.punkte[i + 1], q1: k.face, q2: k.face, q,
-          mass: z.punkte[i + 1] - z.punkte[i],
+        const g = { achse: k.achse, v1: ab.v1, v2: ab.v2, q1: k.face, q2: k.face, q,
+          mass: ab.mass,
           versatz: k.achse === 'x' ? { x: raus, y: 0 } : { x: 0, y: raus } };
         const t = MB.massAnker(g, 10 * V.mm).anker;
         const dreh = k.achse === 'x' ? '' : ` transform="rotate(-90 ${r2(t.x)} ${r2(t.y)})"`;
@@ -7029,6 +6871,9 @@ window.__gpInit = function(){
   BLECH_STD = S.BLECH; UEBERSTAND_STD = S.ROD_OVERHANG;
   wandLagenKanten = S.wandLagenKanten;
   hoehenZerlegung = S.hoehenZerlegung;
+  AM = S.AM;
+  ANSCHLUSSFUGE = Object.fromEntries(Object.entries(AM.ANSCHLUSSFUGE)
+    .map(([k, v]) => [k, { ...v, breite_px: FUGE_BREITE_PX[k] }]));
   sammelPruefungen();
   binde();
   store.abonniere(() => { auffrischen().catch(() => {}); });
@@ -7045,6 +6890,8 @@ window.__gpInit = function(){
   import * as PH from './shared/sembla-pruefhinweise.js';
   import * as PLAN from './shared/sembla-plan.js';
   import * as MB from './shared/sembla-massbild.js';
+  // Automatische Maße, Durchbrüche, Anschlussfugen-Enden: gemeinsam mit dem Lageplan (02.12.2026).
+  import * as AM from './shared/sembla-automass.js';
   import * as WA from './shared/sembla-wandanlage.js';
   // #111 Verwendungsrollen, Gruppen, Produktoptionen und Produktnachschlag der
   // gemeinsamen Produktauswahl — der Editor rechnet davon nichts nach ([P-13]/[P-14]).
@@ -7062,7 +6909,7 @@ window.__gpInit = function(){
   // einer oberen Ausgleichslage (#136). Der Sammel-Editor liest daraus die realen
   // Ziel-Lagenoberkanten je Wand, statt „Lage × 200 mm“ nachzurechnen.
   import { Opening, BLECH, ROD_OVERHANG, wandLagenKanten, hoehenZerlegung } from './shared/sembla-core.js';
-  window.SEMBLA = { store, MAPPE, CON, PLAN, MB, WA, KAT, ENG, AX, PH, Opening, BLECH,
+  window.SEMBLA = { store, MAPPE, CON, PLAN, MB, AM, WA, KAT, ENG, AX, PH, Opening, BLECH,
     ROD_OVERHANG, wandLagenKanten, hoehenZerlegung };
   AX.stilEinhaengen();
   AX.tooltips();

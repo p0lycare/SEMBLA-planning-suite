@@ -214,7 +214,7 @@ const lpS = LP.lageplanDaten({ mappe: s, geschossId: gsS_EG, elemente: ELEMENTE_
 ok("#107 der Lageplan zeigt in Mappenfolge die festen Wandnummern — nichts wird umnummeriert",
   lpS.waende.map((w) => `${w.nr}:${w.name}`).join("|")
   === "6:Wand_EG-6|3:Wand_EG-3|4:Wand_EG-4|7:Wand_EG-7"
-  && sortEG.seiten[0].inhalt.includes(LP.lageplanSvg(lpS, LP.normOptionen({ format: "a3" })).inner));
+  && sortEG.seiten[0].inhalt.includes(LP.lageplanSvg(lpS, LP.normOptionen({ format: "a3", autoMasse: true })).inner));
 ok("#107 die gespeicherte Reihenfolge der Projektmappe bleibt unberuehrt",
   MAPPE.findeGeschoss(s, gsS_EG).geschoss.waende.map((w) => w.id).join(",")
   === "s-c,s-a,s-b,s-weg");
@@ -232,7 +232,8 @@ ok("#107 auch im Pruefgeschoss traegt der Lageplan die festen Wandnummern der Ma
 
 const lpDaten = LP.lageplanDaten({ mappe: m, geschossId: gsA_EG, elemente: ELEMENTE,
   hintergrund: HINTERGRUND });
-const lpErwartet = LP.lageplanSvg(lpDaten, LP.normOptionen({ format: "a3" }));
+// Der Sammelexport schaltet die automatischen Masse ein (Felix Bauroth 02.12.2026).
+const lpErwartet = LP.lageplanSvg(lpDaten, LP.normOptionen({ format: "a3", autoMasse: true }));
 const lpSvg = PDF.blattSvg(egA.seiten[0]);
 ok("die Lageplanzeichnung steht byteweise im Blatt ([N-1])",
   egA.seiten[0].inhalt.includes(lpErwartet.inner) && lpErwartet.inner.length > 500);

@@ -182,7 +182,9 @@ const html = readFileSync(new URL("../../docs/geschossplan.html", import.meta.ur
 // Die Quelltext-Pruefungen "genau EIN Ableitungsweg" lesen deshalb DIESE Datei.
 const waSrc = readFileSync(new URL("../../docs/shared/sembla-wandanlage.js", import.meta.url), "utf8");
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];   // das klassische Skript
-globalThis.window.SEMBLA = { store, MAPPE, CON, PLAN, MB, WA, KAT, ENG, AX, PH, Opening, BLECH,
+// Automatische Maße/Durchbrüche/Fugenenden: gemeinsamer Baustein mit dem Lageplan (02.12.2026).
+const AM = await import("../../docs/shared/sembla-automass.js");
+globalThis.window.SEMBLA = { store, MAPPE, CON, PLAN, MB, AM, WA, KAT, ENG, AX, PH, Opening, BLECH,
   ROD_OVERHANG, wandLagenKanten, hoehenZerlegung };
 // Die Hintergrundbereiche stehen im Markup als `data-ax-hintergrund`; das Double liest
 // kein HTML und bekommt sie deshalb hier — die Liste wird unten gegen das Markup geprueft.

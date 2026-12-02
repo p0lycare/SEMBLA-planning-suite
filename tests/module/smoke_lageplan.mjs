@@ -247,6 +247,40 @@ ok('Muss 9: die exportierten BYTES sind bitgenau der DOM-freie Blattpfad — kei
 ok('Muss 9: die Vorschau zeigt genau dasselbe Blatt-SVG wie der Export',
   $('lp-blatt').innerHTML.includes(lp.blatt.svg)
   && alsText[rumpf + '.html'].includes(lp.blatt.svg));
+// --- 5b) Zwei Mass-Schalter (Felix Bauroth 02.12.2026) am ECHTEN Pfad -----
+// „Manuelle Maße“ (gesetzte Bemassungen) und „Automatische Maße“ (Ketten wie im Geschossplan)
+// sind getrennt schaltbar; Vorschau und exportierte Bytes folgen demselben Optionssatz.
+ok('Mass-Schalter: Markup fuehrt beide Haken, „Automatische Maße“ vorbelegt',
+  /id="lp-masse" checked> Manuelle Maße darstellen/.test(html)
+  && /id="lp-automasse" checked> Automatische Maße darstellen/.test(html));
+{
+  $('lp-automasse').checked = true; $('lp-automasse').dispatch('change');
+  await warte();
+  const mitAuto = lp.blatt.svg;
+  ok('Mass-Schalter: „Automatische Maße“ ein ⇒ Ketten im Blatt, manuelle Maße bleiben',
+    lp.optionen.autoMasse === true && lp.optionen.masse === true
+    && mitAuto.includes('class="lpauto"') && mitAuto.includes('class="lpmass'));
+  $('lp-export').dispatch('click');
+  await warte();
+  const ein = Object.fromEntries((await ZIP.entpacke(letzterBlob.teile[0]))
+    .map(e => [e.name, new TextDecoder().decode(e.data)]));
+  const r = LP.dateiRumpf(lp.daten);
+  ok('Mass-Schalter: exportierte Bytes = DOM-freier Pfad mit denselben Optionen (inkl. Ketten)',
+    ein[r + '.html'] === LP.lageplanDokument(lp.daten, lp.optionen)
+    && ein[r + '.svg'] === LP.lageplanSvgDatei(lp.daten, lp.optionen)
+    && ein[r + '.svg'].includes('class="lpauto"') && ein[r + '.html'].includes(mitAuto));
+  $('lp-masse').checked = false; $('lp-masse').dispatch('change');
+  await warte();
+  ok('Mass-Schalter: „Manuelle Maße“ aus ⇒ nur noch automatische Ketten',
+    !lp.blatt.svg.includes('class="lpmass') && lp.blatt.svg.includes('class="lpauto"'));
+  $('lp-automasse').checked = false; $('lp-automasse').dispatch('change');
+  $('lp-masse').checked = true; $('lp-masse').dispatch('change');
+  await warte();
+  ok('Mass-Schalter: „Automatische Maße“ aus ⇒ keine Kette, Blatt wieder wie vorher',
+    !lp.blatt.svg.includes('class="lpauto"') && lp.blatt.svg === LP.blattHtml(lp.daten, lp.optionen).svg
+    && lp.blatt.svg !== mitAuto);
+}
+
 // --- 5a) [#59] minimaler Zeichnungskopf am ECHTEN Pfad --------------------
 //
 // Geprueft wird an vier Stellen: sichtbare Vorschau (`lp-blatt`), `lp.blatt.html`
