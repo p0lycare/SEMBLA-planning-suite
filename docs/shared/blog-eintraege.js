@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261202-06",
+    datum: "2026-12-02",
+    typ: "fix",
+    issue: 54,
+    titel: "Lageplan-Export nachgeschärft: halb so große Maßzahlen, schmale Fugen, Verzahnung nur als grüne Linie, keine Haarlinien",
+    testbitte: "Lageplan-PDF (Modul 9 und Modul 0) in 1:50 und 1:100 in zwei PDF-Viewern öffnen: Linien überall gleich gut sichtbar, "
+      + "Fugen schmal, kein Gitterfeld; im Geschossplan Fugen als dünne Linie",
+  },
+  {
     id: "chg-20261202-05",
     datum: "2026-12-02",
     typ: "feature",

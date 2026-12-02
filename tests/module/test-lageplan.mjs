@@ -826,7 +826,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && !/<b>V<\/b>/.test(LP.legendeHtml()) && !/<b>R<\/b>/.test(LP.legendeHtml()));
 
   // Vorschau und Export sind derselbe Pfad: exakt dieselben Kantenzeilen.
-  const kante = (z.svg.match(/<line class="lpseite lpseite-vorder"[^>]*\/>/g) || [])[0];
+  const kante = (z.svg.match(/<rect class="lpseite lpseite-vorder"[^>]*\/>/g) || [])[0];
   const doc = LP.lageplanDokument(daten, {});
   const svgDatei = LP.lageplanSvgDatei(daten, {});
   t("#84 Export-HTML und Export-SVG tragen bit-genau dieselben V/R-Kanten wie die Vorschau",
@@ -1666,38 +1666,43 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   // --- Muss: die Verbindung steht auf dem BLATT ---------------------------
   const bVerz = LP.blattHtml(dVerz);
   const zVerz = LP.lageplanSvg(dVerz);
-  /** Die Verzahnungsgruppen der Zeichnung: beide Kennungen, Inhalt und Rohtext. */
+  /** Die Verzahnungsgruppen der Zeichnung (je Cluster, Nacharbeit 02.12.2026): Kennungen,
+   * Inhalt und Rohtext. */
   const verzGruppen = (s) => [...s.matchAll(
-    /<g class="lpverzahnung" data-wand-a="([^"]*)" data-wand-b="([^"]*)">([\s\S]*?)<\/g>/g)]
-    .map((mm) => ({ a: mm[1], b: mm[2], inhalt: mm[3], roh: mm[0] }));
+    /<g class="lpverzahnung-cluster" data-waende="([^"]*)"[^>]*>([\s\S]*?)<\/g>/g)]
+    .map((mm) => ({ a: mm[1].split(" ")[0], b: mm[1].split(" ")[1], inhalt: mm[2], roh: mm[0] }));
   const vg = verzGruppen(zVerz.svg);
 
-  t("#83 die Zeichnung kennzeichnet die Stelle als eigene Gruppe mit beiden Kennungen",
+  t("#83 die Zeichnung kennzeichnet die Verbindung als eigene Gruppe mit beiden Kennungen",
     vg.length === 1 && vg[0].a === "v-x" && vg[0].b === "v-y");
   // 02.12.2026 (Felix Bauroth): kein Kurztext mehr im Plan — er lag quer ueber den Massen.
   // Die Namen stehen im Kasten „Verzahnungen“ und im <title> der Stelle.
   t("#83 die Stelle nennt beide Wandnamen (Tooltip), ein Kurztext steht nicht mehr im Plan",
     new RegExp(`<title>[^<]*${reEsc(NX)}[^<]*${reEsc(NY)}[^<]*</title>`).test(vg[0].inhalt)
     && !/lpverzahnung-kz/.test(zVerz.svg) && !new RegExp(`<text[^>]*>[^<]*${reEsc(NX)}`).test(zVerz.svg));
-  t("Verzahnung 02.12.: gemeinsame gruene Mittellinie des Clusters, dicker als die Mittellinie",
+  t("Verzahnung 02.12. (Nacharbeit): gemeinsame gruene Mittellinie als schmale, scharfe Flaechen",
     (() => {
-      const g = /<g class="lpverzahnung-cluster" data-waende="([^"]*)">[\s\S]*?<path d="([^"]*)"[^>]*stroke="([^"]*)" stroke-width="([^"]*)"/.exec(zVerz.svg);
-      return !!g && g[1] === "v-x v-y" && g[3] === LP.VERZAHNUNG.farbe && Number(g[4]) >= 0.5
-        && (g[2].match(/M/g) || []).length === 2
+      const g = verzGruppen(zVerz.svg)[0];
+      const r = g ? [...g.inhalt.matchAll(/<rect x="[-\d.]+" y="[-\d.]+" width="([-\d.]+)" height="([-\d.]+)"\/>/g)] : [];
+      return !!g && r.length === 2
+        && r.every((m) => Math.abs(Math.min(Number(m[1]), Number(m[2])) - 0.35) < 1e-9)
+        && g.roh.includes(`fill="${LP.VERZAHNUNG.farbe}" stroke="none"`)
         && LP.verzahnungsCluster(dVerz).length === 1 && LP.verzahnungsCluster(dOhne).length === 0
         && !/lpverzahnung-cluster/.test(LP.lageplanSvg(dOhne).svg);
     })());
-  t("Verzahnung 02.12.: Symbol wie im Geschossplan — Gitterschraffur mit gestrichelter Umrandung",
-    /<pattern id="lpverz-gitter"/.test(zVerz.svg) && /fill="url\(#lpverz-gitter\)"/.test(vg[0].inhalt)
-    && /stroke-dasharray/.test(vg[0].inhalt) && !/lpverz-gitter/.test(LP.lageplanSvg(dOhne).svg));
+  t("Verzahnung 02.12. (Nacharbeit): kein Gitterfeld mehr — kein Muster, keine Strichelung, keine Transparenz",
+    !/lpverz-gitter|<pattern/.test(zVerz.svg) && !/stroke-dasharray|opacity/.test(vg[0].roh)
+    && !/class="lpverzahnung"/.test(zVerz.svg));
   t("Verzahnung 02.12.: Legende nennt die gruene Mittellinie, nur wenn es Verzahnungen gibt",
     LP.zusatzLegende(dVerz).some((e) => e.farbe === LP.VERZAHNUNG.farbe && /Mittellinie/.test(e.text))
     && !LP.zusatzLegende(dOhne).some((e) => e.farbe === LP.VERZAHNUNG.farbe));
+  // Nacharbeit 02.12.2026: das Merkmal ohne Farbe ist die DURCHGEHENDE, flaechige Mittellinie —
+  // die gewoehnliche Wandmittellinie ist duenn und gestrichelt.
   t("#83 die Kennzeichnung traegt ein Merkmal OHNE Farbe (S/W-Ausdruck)",
     (() => {
       const ohneFarbe = vg[0].roh.replace(/\s(?:fill|stroke)="#[0-9a-fA-F]{3,8}"/g, "");
-      return /stroke-dasharray/.test(ohneFarbe) && ohneFarbe.includes(NX)
-        && ohneFarbe.includes(NY);
+      return /<rect /.test(ohneFarbe) && !/stroke-dasharray/.test(ohneFarbe)
+        && ohneFarbe.includes(NX) && ohneFarbe.includes(NY);
     })());
   t("#83 das Blatt fuehrt die Verbindung als eigenen Kasten mit beiden Namen",
     /<h4>Verzahnungen<\/h4>/.test(bVerz.html)
@@ -1746,7 +1751,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && LP.kopfFelder(dVerz, 100).map((f) => f.k).join("|")
        === LP.kopfFelder(dOhne, 100).map((f) => f.k).join("|"));
   t("#83 die Gruppe steht ZULETZT — sie verdeckt weder Wand noch Mass noch Blase",
-    zVerz.inner.indexOf('<g class="lpverzahnung"')
+    zVerz.inner.indexOf('<g class="lpverzahnung-cluster"')
       > Math.max(zVerz.inner.indexOf('<g class="lpwand'),
         zVerz.inner.indexOf('<g class="lpmarker"')));
   t("#83 die Stelle steht in keinem Datenstand — fluechtig, kein neues Feld",
@@ -2291,11 +2296,15 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && /data-fugentyp="stoss"[^>]*><title>[^<]*Stoßfuge 7,5 mm/.test(ohne.svg)
     && ohne.svg.includes(`fill="${AM.ANSCHLUSSFUGE.stoss.farbe}" stroke="none"`)
     && ohne.svg.includes(`fill="${AM.ANSCHLUSSFUGE.brandschutz.farbe}" stroke="none"`));
-  t("Fuge 02.12.: gefuelltes Rechteck fester Papierbreite (0,8 / 1,2 mm), keine Linie",
+  t("Fuge 02.12. (Nacharbeit): gefuelltes Rechteck 0,35 mm, beide Arten gleich breit, Laenge = Wanddicke",
     (() => {
       const r = [...ohne.svg.matchAll(/<g class="lpfuge"[^>]*data-fugentyp="(\w+)">(?:<title>[^<]*<\/title>)<rect x="[-\d.]+" y="[-\d.]+" width="([-\d.]+)" height="([-\d.]+)"/g)];
       const breite = (typ) => { const m = r.find((x) => x[1] === typ); return m ? Math.min(Number(m[2]), Number(m[3])) : NaN; };
-      return r.length === 2 && breite("stoss") === 0.8 && breite("brandschutz") === 1.2
+      const laenge = (typ) => { const m = r.find((x) => x[1] === typ); return m ? Math.max(Number(m[2]), Number(m[3])) : NaN; };
+      const dicke = LP.lageplanSvg(d).svg.match(/<g class="lpwand[^"]*" data-wand="[^"]*"><rect x="[-\d.]+" y="[-\d.]+" width="([-\d.]+)" height="([-\d.]+)"/);
+      const wd = dicke ? Math.min(Number(dicke[1]), Number(dicke[2])) : NaN;
+      return r.length === 2 && breite("stoss") === 0.35 && breite("brandschutz") === 0.35
+        && Math.abs(laenge("stoss") - wd) < 0.002 && Math.abs(laenge("brandschutz") - wd) < 0.002
         && !/<g class="lpfuge"[^>]*>(?:<title>[^<]*<\/title>)<line/.test(ohne.svg);
     })());
   t("Durchbruch 02.12.: Umriss in Magenta",
@@ -2307,12 +2316,20 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && /class="lpauto-fuge" data-fuge="rechts" data-fugenart="brandschutz"[^>]*fill="#e03131"[^>]*>15</.test(mit.svg)
     && /class="lpauto-gesamt"[^>]*>2000</.test(mit.svg)
     && zaehle(mit.svg, /class="lpauto-teil[^"]*"[^>]*>500</g) === 2);
-  t("Schrift 02.12.: Masszahlen 1,4 mm, Durchbruch-Text 1,2 mm, Durchbruch-Breitenmass magenta",
-    /class="lpauto-gesamt"[^>]*font-size="1.4"/.test(mit.svg)
-    && /class="lpauto-fuge"[^>]*font-size="1.4"/.test(mit.svg)
-    && /lpdurchbruch-text[^>]*>(?:<title>[^<]*<\/title>)<text[^>]*font-size="1.2"[^>]*fill="#c2187a"/.test(mit.svg)
+  t("Schrift 02.12. (Nacharbeit): Masszahlen 0,7 mm, Durchbruch-Text 0,6 mm, Durchbruch-Breitenmass magenta",
+    /class="lpauto-gesamt"[^>]*font-size="0.7"/.test(mit.svg)
+    && /class="lpauto-fuge"[^>]*font-size="0.7"/.test(mit.svg)
+    && !/font-size="1.4"|font-size="1.2"/.test(mit.svg)
+    && /lpdurchbruch-text[^>]*>(?:<title>[^<]*<\/title>)<text[^>]*font-size="0.6"[^>]*fill="#c2187a"/.test(mit.svg)
     && /class="lpauto-teil lpauto-durchbruch"[^>]*fill="#c2187a"[^>]*>500</.test(mit.svg)
     && zaehle(mit.svg, /lpauto-durchbruch/g) === 2);
+  t("Linien 02.12. (Nacharbeit): keine Haarlinie, kein vector-effect — jede Strichbreite >= 0,18 mm, Wandkante 0,35 mm",
+    (() => {
+      const sw = [...mit.svg.matchAll(/stroke-width="([-\d.]+)"/g)].map((m) => Number(m[1]));
+      return sw.length > 0 && sw.every((v) => v >= 0.18 - 1e-9) && !/vector-effect/.test(mit.svg)
+        && /<g class="lpwand[^"]*" data-wand="[^"]*"><rect [^>]*stroke-width="0.35"/.test(mit.svg)
+        && !/<line class="lpseite/.test(mit.svg);
+    })());
   t("Ausweichen 02.12.: keine zwei Masszahlen/Textbloecke ueberdecken sich",
     (() => {
       // Textflaechen grob aus dem SVG: Anker + Schrift; gedreht (y) quer vertauscht.
@@ -2352,8 +2369,8 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   t("Legende: Zusatzkasten nennt Fugen und Durchbruch; die automatische Kette nur mit Schalter",
     (() => {
       const aus = LP.blattHtml(d).html, ein = LP.blattHtml(d, { autoMasse: true }).html;
-      return /<h4>Maße, Fugen, Durchbrüche und Verzahnung<\/h4>/.test(aus) && /Stoßfuge 7,5 mm — blaue Fläche/.test(aus)
-        && /Brandschutzfuge 15 mm — rote, breitere Fläche/.test(aus) && /Durchbruch \(magenta: weiß mit Diagonalkreuz\)/.test(aus)
+      return /<h4>Maße, Fugen, Durchbrüche und Verzahnung<\/h4>/.test(aus) && /Stoßfuge 7,5 mm — blaue schmale Fläche/.test(aus)
+        && /Brandschutzfuge 15 mm — rote schmale Fläche/.test(aus) && /Durchbruch \(magenta: weiß mit Diagonalkreuz\)/.test(aus)
         && !/automatische Maßkette/.test(aus) && /automatische Maßkette/.test(ein)
         && LP.zusatzLegende(d, { autoMasse: true }).length === 4
         && aus.includes(`<div class="lpbox"><h4>Darstellung</h4>${LP.legendeHtml()}</div>`);

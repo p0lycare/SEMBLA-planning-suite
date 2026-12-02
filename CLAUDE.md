@@ -192,7 +192,7 @@ nur, wenn ein Ende eine Fuge trägt (sonst Feld entfernt ⇒ Wände ohne Fuge bi
 Auswahl gesperrt, im Geschossplan keine Linie. Hinweis (keine Automatik), wenn F30 und ein nicht
 verzahntes Ende keine Brandschutzfuge hat. Mitgeführt in `rechneWandelement()` und
 `wandelementAktualisiert()`. **Geschossplan**: Linie quer über die Wanddicke knapp vor der
-Stirnkante (`anschlussfugenSvg`, `class="fuge"`, Stoßfuge blau, Brandschutzfuge rot und breiter)
+Stirnkante (`anschlussfugenSvg`, `class="fuge"`, Stoßfuge blau 1,5 px, Brandschutzfuge rot 2,2 px)
 + Legende. Zeichnung (Modul 7), Lageplan und Stückliste lesen das Feld nicht. Tests: Blöcke
 „Anschlussfugen“ in `smoke_storage.mjs`, `smoke_wp.mjs`, `smoke_geschossplan.mjs`.
 **Gemeinsam gesetzt** (Felix 02.12.2026) im Sammel-Popup „Gemeinsam bearbeiten…“ des Geschoss-
@@ -875,6 +875,22 @@ jetzt „Maße, Fugen, Durchbrüche und Verzahnung“. (4) **Anschlussfuge** als
 (Stoß 0,8 mm, Brandschutz 1,2 mm Papier) statt Strich — unabhängig vom PDF-Viewer. ⚠ Das Kreuz
 „0/0“ des Ursprungs ist (wie bisher) kein Hindernis und kann an einer Wandecke ein Startlagen-Kürzel
 berühren. Tests: Blöcke „… 02.12.“ in `test-lageplan.mjs`.
+
+**Nacharbeit nach Sichtung des Live-Exports (Felix 02.12.2026, gleicher Task)** — ersetzt die Werte
+oben, Prüflogik unverändert. **Schrift** halbiert: Maßzahlen 0,7 mm, Durchbruch-Text 0,6 mm; alle
+Abstände mitgezogen (`MASSTEXT_MM` 0,55, `AUTO_ZEILE_MM` 1,3, `AUTO_TEXT_MM` 0,25, `AUTO_TICK_MM` 0,35,
+`AUTO_FUGE_RAUS_MM` 1, `DB_ZEILE_MM` 0,75, `DB_ABSTAND_MM` 0,5, `TEXT_SPALT_MM` 0,15). Textflächen
+rechnen mit `ZIFFER_BREITE` 0,62 statt 0,5 und `_ausweichen` prüft mit `TEXT_LUFT_MM` 0,2 Luft längs
+der Schrift — sonst liefen Nachbarzahlen zusammen („125625“). Nummernblasen unverändert. **Fuge:**
+0,35 mm (`FUGE_BREITE_MM`, Stoß = Brandschutz, nur Farbe unterscheidet), Länge = Wanddicke, 0,2 mm vor
+der Stirnkante. **Verzahnung:** Gitterfeld/`lpverzahnung`/`lpverz-gitter` entfallen; nur noch die
+Cluster-Mittellinie als gefüllte Rechtecke 0,35 mm (`VERZ_LINIE_MM`, kein Muster, keine Transparenz).
+**Linien:** keine Haarlinie, kein `vector-effect`; Mindestbreiten `LINIE_MM` 0,18 (Maß-, Hilfs-,
+Führungs-, Raster-, Mittel-, Durchbruchlinien), `KANTE_MM` 0,35 (Wandumriss); V/R-Kanten als gefüllte
+Rechtecke `SEITE_MM` 0,4 (`<rect class="lpseite …">`). Modul-0-Raster bleibt 300 dpi/JPEG (A3 ≈ 17 MP,
+mehr sprengt die Canvas-Grenzen mobiler Browser; 0,18 mm ≈ 2 px). **Geschossplan:** Fugen bleiben
+Linien, nur dünner (1,5 / 2,2 Schirm-px statt 3 / 5,5). ⚠ Die Startlagen-Kürzel L1/L2 (1,8 mm) sind
+jetzt deutlich größer als die Maßzahlen. Tests: Blöcke „Nacharbeit“ in `test-lageplan.mjs`.
 
 **Die Nummernblasen weichen aus, statt sich zu überdecken (#59).** Die seit #73 außenliegende Blase
 saß an **fester** Papier-mm-Stelle quer zur Wand; bei dicht benachbarten oder bemaßten Wänden lag sie

@@ -809,12 +809,13 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     /<g class="lpseiten" data-wand="([^"]*)" data-orientierung="([^"]*)">([\s\S]*?)<\/g>/g)]
     .map(m => ({ id: m[1], orientierung: m[2], inhalt: m[3], roh: m[0] }));
   const sg = seitenGruppen(lp.blatt.svg);
-  const kante = (art) => new RegExp(`^<line class="lpseite lpseite-${art}"`
-    + `[^>]*stroke="${CON.SEITEN[art].farbe}" stroke-width="0\\.4"/>$`);
+  // Nacharbeit 02.12.2026: die Kante ist eine gefuellte schmale Flaeche statt eines Strichs.
+  const kante = (art) => new RegExp(`^<rect class="lpseite lpseite-${art}"`
+    + `[^>]*fill="${CON.SEITEN[art].farbe}" stroke="none"/>$`);
   ok('[#84] jede verortete Wand traegt weiterhin beide farbigen Kantenlinien',
     sg.length === lp.daten.waende.filter(w => w.rechteck).length && sg.length > 0
     && sg.every(g => {
-      const linien = g.inhalt.match(/<line[^>]*\/>/g) || [];
+      const linien = g.inhalt.match(/<rect[^>]*\/>/g) || [];
       return linien.length === 2 && kante('vorder').test(linien[0])
         && kante('rueck').test(linien[1]);
     }));

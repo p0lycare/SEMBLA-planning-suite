@@ -385,7 +385,7 @@
           <span title="Brandschutzklassifikation der Wand — reine Planungskennzeichnung (#79), kein Nachweis und keine Freigabe. Gewählt wird sie in Modul 1 (Wandplanung)."><i class="brand-f0"></i><b>F0</b>&nbsp;ohne Brandschutzklassifikation — Wandfläche ohne Schraffur</span>
           <span title="Brandschutzklassifikation der Wand — reine Planungskennzeichnung (#79), kein Nachweis und keine Freigabe. Gewählt wird sie in Modul 1 (Wandplanung)."><i class="brand-f30"></i><b>F30</b>&nbsp;Brandschutzklassifikation F30 — Wandfläche diagonal schraffiert</span>
           <!-- Anschlussfugen je Wandende: Planungsangabe aus Modul 1, Linie am Wandende. -->
-          <span title="Anschlussfuge am Wandende — reine Planungsangabe aus Modul 1 (Wandplanung); Wandlänge, Raster und Kollisionsprüfung bleiben unverändert. An verzahnten Wandenden gilt keine Fuge."><i style="background:#1c7ed6;width:4px;border-radius:0"></i>Stoßfuge 7,5 mm&nbsp;<i style="background:#e03131;width:6px;border-radius:0"></i>Brandschutzfuge 15 mm</span>
+          <span title="Anschlussfuge am Wandende — reine Planungsangabe aus Modul 1 (Wandplanung); Wandlänge, Raster und Kollisionsprüfung bleiben unverändert. An verzahnten Wandenden gilt keine Fuge."><i style="background:#1c7ed6;width:2px;border-radius:0"></i>Stoßfuge 7,5 mm&nbsp;<i style="background:#e03131;width:3px;border-radius:0"></i>Brandschutzfuge 15 mm</span>
           <!-- Verzahnungsbereich (#90): die Stelle, an der eine rechtwinklig
                anschließende Wand in den Steinverband greift. Sie wird in Modul 1
                festgelegt; hier wird sie nur angezeigt, damit die zweite Wand
@@ -1708,11 +1708,13 @@ const BRANDKLASSE = {
  * `store.normAnschlussfugen`/`store.ANSCHLUSSFUGE_MM`.
  */
 // Name und Kennfarbe aus dem gemeinsamen Schlüssel (`AM.ANSCHLUSSFUGE`, auch im Lageplan);
-// gesetzt in `__gpInit`, weil `AM` erst dort gebunden ist. Hier nur die Schirmbreite.
-const FUGE_BREITE_PX = { stoss: 3, brandschutz: 5.5 };
+// gesetzt in `__gpInit`, weil `AM` erst dort gebunden ist. Hier nur die Schirmbreite —
+// Nacharbeit 02.12.2026 (Felix): echte, duenne Linien (vorher 3 / 5,5 px wirkten als Kloetze);
+// Brandschutz bleibt eine Spur breiter. Die Flaechendarstellung gilt nur im Lageplan-Export.
+const FUGE_BREITE_PX = { stoss: 1.5, brandschutz: 2.2 };
 let ANSCHLUSSFUGE = {};
 /** Abstand der Fugenlinie von der Stirnkante und Überstand quer, in Schirmpixeln. */
-const FUGE_ABSTAND_PX = 3.5, FUGE_UEBERSTAND_PX = 3;
+const FUGE_ABSTAND_PX = 2, FUGE_UEBERSTAND_PX = 1;
 
 /**
  * Die Fugenlinien einer Wand (`class="fuge"`, ohne eigenes `data-wand`). `links` = Wandanfang
