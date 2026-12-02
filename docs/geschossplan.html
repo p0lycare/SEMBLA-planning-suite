@@ -348,8 +348,9 @@
       <input class="gp-inline" id="gp-inline" type="text" inputmode="numeric" hidden
              aria-label="Maß in Millimetern">
 
-      <!-- Untere Ansichtsleiste (#53): ausschließlich Ansicht. Nichts davon wird
-           gespeichert — weder Zoom noch Fang noch die Ebenenschalter. -->
+      <!-- Untere Ansichtsleiste (#53): ausschließlich Ansicht. Fang, Raster, Bemaßungen
+           und Plan merkt sich der BROWSER (Felix 02.12.2026, `store.geschossAnsicht`) —
+           nie Projektmappe, Geschoss oder Export. Der Zoom wird nicht gespeichert. -->
       <div class="gp-leiste" id="gp-ansicht" data-ax-hintergrund role="group"
            aria-label="Ansicht">
         <div class="grp">
@@ -364,7 +365,7 @@
         <label class="chk" id="gp-masse-lab">
           <input type="checkbox" id="gp-masse" checked><span>Bemaßungen</span></label>
         <!-- Planbild ein/aus (Felix Bauroth 01.12.2026): wie Raster und Bemaßungen reine
-             Ansicht, nicht gespeichert; ohne hinterlegten Plan gesperrt. -->
+             Ansicht, nur im Browser gemerkt; ohne hinterlegten Plan gesperrt. -->
         <label class="chk" id="gp-plan-an-lab">
           <input type="checkbox" id="gp-plan-an" checked><span>Plan</span></label>
         <div class="grp">
@@ -875,16 +876,17 @@ const GP = {
   // Rückgängig-Schritt ([K-10]) und ändert weder Lage noch Löserergebnis.
   wandZyklus: null,           // { schluessel, ort:{x,y}, weiter } | null
   // EIN allgemeiner Schalter für alle Wände und alle drei Wandoperationen
-  // (Zeichnen, Verschieben, Größenziehen) — und beim Start AUS (#52). Er ist
-  // Bedienung und wird bewusst nicht gespeichert.
+  // (Zeichnen, Verschieben, Größenziehen) — ohne gemerkten Wert beim Start AUS (#52).
+  // Er ist Bedienung: gemerkt wird er nur im Browser (s. `ansichtLaden`).
   fang: false,                // Fang auf 125 mm (aus: 0,5 mm — [L-1])
   // Reine ANSICHTSSCHALTER (#53): sie blenden Vorhandenes ein und aus und ändern
-  // weder Datenmodell noch Geometrie noch Löserergebnis. Wie Zoom und Fang werden
-  // sie bewusst NICHT gespeichert.
+  // weder Datenmodell noch Geometrie noch Löserergebnis. Wie der Fang merkt sie sich
+  // NUR der Browser (Felix 02.12.2026, `ansichtLaden`/`ansichtMerken`) — projektübergreifend,
+  // nie in Mappe, Geschoss oder Export. Die Werte hier sind die Vorgaben ohne gemerkten Stand.
   rasterAn: true,             // 125-mm-Raster zeichnen
   masseAn: true,              // Bemaßungen zeichnen (und treffbar halten)
-  // Planbild zeichnen (Felix Bauroth 01.12.2026). Nach Neuladen und bei jedem
-  // Geschosswechsel wieder EIN; Kalibrieren, Plan verschieben und ein neues Bild
+  // Planbild zeichnen (Felix Bauroth 01.12.2026). Nach Neuladen gilt der gemerkte Wert,
+  // bei jedem Geschosswechsel wieder EIN; Kalibrieren, Plan verschieben und ein neues Bild
   // blenden es von selbst ein (`planEinblenden`) — man arbeitet nie an einem
   // unsichtbaren Plan.
   planAn: true,
@@ -6113,6 +6115,7 @@ function versatzUebernehmen(){
 function planEinblenden(){
   if (GP.planAn) return '';
   GP.planAn = true;
+  ansichtMerken();
   return 'Plan wieder eingeblendet. ';
 }
 
@@ -6435,7 +6438,11 @@ async function bildLaden(gsId, erzwingen){
   // Ein anderes Geschoss heißt ein anderer Plan: eine laufende Messung gehörte
   // zum alten Bild und wird verworfen, nicht weitergeschleppt (#52).
   // Auch „Plan ausgeblendet“ gehört zum alten Geschoss: der neue Plan erscheint (Felix, 01.12.2026).
-  if (GP.bildFuer !== gsId) { GP.kal.an = false; GP.kal.punkte = []; GP.planAn = true; }
+  // Beim ersten Laden der Seite (`bildFuer` noch unbestimmt) gilt dagegen der gemerkte Wert.
+  if (GP.bildFuer !== gsId) {
+    GP.kal.an = false; GP.kal.punkte = [];
+    if (GP.bildFuer !== undefined) GP.planAn = true;
+  }
   GP.bildFuer = gsId;
   if (GP.bildUrl) { try { URL.revokeObjectURL(GP.bildUrl); } catch { /* egal */ } GP.bildUrl = null; }
   GP.bild = null;
@@ -6474,6 +6481,7 @@ function werkzeug(name){
   // unsichtbaren Maßen zu arbeiten wäre die schlechtere Alternative.
   if (name === 'bemassen' && !GP.masseAn) {
     GP.masseAn = true;
+    ansichtMerken();
     zeige('Bemaßungen wurden eingeblendet — im Werkzeug Maß (D) sind sie immer '
       + 'sichtbar. Reine Ansicht; an den Maßen selbst ändert das nichts.', true);
   }
@@ -6688,9 +6696,10 @@ function binde(){
     listeKlick(t.getAttribute('data-wand'), ev);
   });
   // Ansichtsschalter (#53): sie blenden nur ein und aus. Kein Datenmodell, keine
-  // Geometrie, kein Löser — und ausdrücklich keine Speicherung.
+  // Geometrie, kein Löser. Jede Änderung merkt sich sofort der Browser (Felix 02.12.2026).
   $('gp-raster').addEventListener('change', () => {
     GP.rasterAn = !!$('gp-raster').checked;
+    ansichtMerken();
     zeige(GP.rasterAn ? 'Raster eingeblendet.'
       : 'Raster ausgeblendet — reine Ansicht; der Fang und die 125-mm-Bindung der Länge bleiben '
         + 'davon unberührt ([L-1]).', true);
@@ -6698,6 +6707,7 @@ function binde(){
   });
   $('gp-plan-an').addEventListener('change', () => {
     GP.planAn = !!$('gp-plan-an').checked;
+    ansichtMerken();
     zeige(GP.planAn ? 'Plan eingeblendet.'
       : 'Plan ausgeblendet — reine Ansicht; Maßstab, Versatz und Wandlagen bleiben unberührt. '
         + 'Kalibrieren, Plan verschieben oder ein neues Bild blenden ihn wieder ein.', true);
@@ -6705,6 +6715,7 @@ function binde(){
   });
   $('gp-masse').addEventListener('change', () => {
     GP.masseAn = !!$('gp-masse').checked;
+    ansichtMerken();
     if (!GP.masseAn) { GP.bemAktiv = null; inlineSchliesse(); }
     zeige(GP.masseAn ? 'Bemaßungen eingeblendet.'
       : 'Bemaßungen ausgeblendet — sie bleiben vollständig wirksam; nur gezeichnet und angeklickt '
@@ -6718,6 +6729,7 @@ function binde(){
 
   $('gp-fang').addEventListener('change', () => {
     GP.fang = !!$('gp-fang').checked;
+    ansichtMerken();
     zeige(GP.fang
       ? 'Fang auf 125 mm — für alle Wände, beim Zeichnen, Verschieben und Größenziehen.'
       : 'Fang aus — Positionen rasten auf halbe Millimeter ([L-1]); die Länge bleibt im 125-mm-Raster.',
@@ -7056,6 +7068,31 @@ window.__gp = {
   get svg(){ return $('gp-buehne').innerHTML; },
 };
 
+/**
+ * Ansichtsschalter Fang/Raster/Bemaßungen/Plan aus dem Browser übernehmen (Felix 02.12.2026).
+ * Ohne gemerkten Stand gelten die Vorgaben (Fang aus, Rest an); kaputte Werte und ein
+ * gesperrter Speicher fängt `store.geschossAnsicht` ab. Reine Bedienvorliebe — nie Mappe,
+ * Geschoss oder Export. Die Häkchen werden hier gleich mitgesetzt; Raster, Bemaßungen und
+ * Plan hält danach `render()` im Einklang, den Fang nur dieser Weg und sein Behandler.
+ */
+function ansichtLaden(){
+  let a = { fang: false, raster: true, masse: true, plan: true };
+  try { if (store && store.geschossAnsicht) a = store.geschossAnsicht(); } catch { /* Vorgaben */ }
+  GP.fang = a.fang; GP.rasterAn = a.raster; GP.masseAn = a.masse; GP.planAn = a.plan;
+  $('gp-fang').checked = GP.fang;
+  $('gp-raster').checked = GP.rasterAn;
+  $('gp-masse').checked = GP.masseAn;
+  $('gp-plan-an').checked = GP.planAn;
+}
+
+/** Aktuellen Stand der vier Ansichtsschalter sofort im Browser merken (nie Mappe/Export). */
+function ansichtMerken(){
+  try {
+    if (store && store.setzeGeschossAnsicht) store.setzeGeschossAnsicht(
+      { fang: GP.fang, raster: GP.rasterAn, masse: GP.masseAn, plan: GP.planAn });
+  } catch { /* Vorliebe ist entbehrlich */ }
+}
+
 window.__gpInit = function(){
   const S = window.SEMBLA || {};
   store = S.store; MAPPE = S.MAPPE; CON = S.CON; PLAN = S.PLAN; MB = S.MB; WA = S.WA;
@@ -7067,6 +7104,7 @@ window.__gpInit = function(){
   ANSCHLUSSFUGE = Object.fromEntries(Object.entries(AM.ANSCHLUSSFUGE)
     .map(([k, v]) => [k, { ...v, breite_px: FUGE_BREITE_PX[k] }]));
   sammelPruefungen();
+  ansichtLaden();
   binde();
   store.abonniere(() => { auffrischen().catch(() => {}); });
   zeigeAlles();

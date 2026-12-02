@@ -8440,6 +8440,63 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   $('gp-sammel-zu').dispatch('click');
 }
 
+// --- Ansichtsschalter merkt sich der Browser (Felix 02.12.2026) ------------
+// Fang, Raster, Bemaßungen und Plan: jede Änderung landet sofort unter
+// `sembla:ui:gp-ansicht`, ein Neuladen (erneutes __gpInit) übernimmt sie — und weder
+// Projektmappe noch Wandspeicher ändern sich. Plan-Sperre und Sammel-Editor bleiben außen vor.
+{
+  const K = 'sembla:ui:gp-ansicht';
+  const G = globalThis.window.__gp;
+  const gemerkt = () => JSON.parse(localStorage.getItem(K) || 'null');
+  const mappeVor = localStorage.getItem('sembla:projekte');
+  const elemVor = localStorage.getItem('sembla:elemente');
+  const lockVor = $('gp-plan-lock').checked;
+  const schalte = (id, an) => { $(id).checked = an; $(id).dispatch('change'); };
+  schalte('gp-fang', true);
+  ok('Ansicht merken: Fang wird sofort im Browser gespeichert', gemerkt()?.fang === true);
+  schalte('gp-raster', false);
+  schalte('gp-masse', false);
+  ok('Ansicht merken: Raster und Bemaßungen werden sofort gespeichert',
+    gemerkt()?.raster === false && gemerkt()?.masse === false);
+  // „Plan“ ist ohne Planbild gesperrt — gemerkt wird der Zustand trotzdem über denselben Weg.
+  schalte('gp-plan-an', false);
+  ok('Ansicht merken: Plan wird sofort gespeichert', gemerkt()?.plan === false);
+  ok('Ansicht merken: Projektmappe und Wandspeicher bleiben unberührt (kein Export-/Mappenfeld)',
+    localStorage.getItem('sembla:projekte') === mappeVor
+    && localStorage.getItem('sembla:elemente') === elemVor
+    && !/gp-ansicht|rasterAn|masseAn/.test(mappeVor || ''));
+  ok('Ansicht merken: Plan-Sperre wird nicht gemerkt und nicht verändert',
+    $('gp-plan-lock').checked === lockVor && !('lock' in gemerkt()) && !('planLock' in gemerkt()));
+
+  // Neuladen: Häkchen stehen auf den Vorgaben des Markups, der gemerkte Stand gewinnt.
+  $('gp-fang').checked = false; $('gp-raster').checked = true;
+  $('gp-masse').checked = true; $('gp-plan-an').checked = true;
+  G.zustand.fang = false; G.zustand.rasterAn = true; G.zustand.masseAn = true; G.zustand.planAn = true;
+  globalThis.window.__gpInit();
+  await warte();
+  const Z = globalThis.window.__gp.zustand;
+  ok('Ansicht merken: nach dem Neuladen gelten die gemerkten Werte (Zustand und Häkchen)',
+    Z.fang === true && Z.rasterAn === false && Z.masseAn === false && Z.planAn === false
+    && $('gp-fang').checked === true && $('gp-raster').checked === false
+    && $('gp-masse').checked === false && $('gp-plan-an').checked === false);
+
+  // Kaputter Stand ⇒ Vorgaben.
+  localStorage.setItem(K, '{kaputt');
+  globalThis.window.__gpInit();
+  await warte();
+  const Z2 = globalThis.window.__gp.zustand;
+  ok('Ansicht merken: kaputter gemerkter Stand ⇒ Vorgaben (Fang aus, Raster/Bemaßungen/Plan an)',
+    Z2.fang === false && Z2.rasterAn === true && Z2.masseAn === true && Z2.planAn === true
+    && $('gp-fang').checked === false && $('gp-raster').checked === true
+    && $('gp-masse').checked === true && $('gp-plan-an').checked === true);
+  localStorage.removeItem(K);
+  globalThis.window.__gpInit();
+  await warte();
+  const Z3 = globalThis.window.__gp.zustand;
+  ok('Ansicht merken: ohne gemerkten Stand gelten die Vorgaben',
+    Z3.fang === false && Z3.rasterAn === true && Z3.masseAn === true && Z3.planAn === true);
+}
+
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? '  ok  ' : 'FAIL  ') + n); if (!c) fail++; }
 console.log(`\n${checks.length - fail}/${checks.length} ok`);

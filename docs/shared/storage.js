@@ -91,6 +91,7 @@ const K_AKTIV_GEB = "sembla:aktiv:gebaeude";
 const K_AKTIV_GS = "sembla:aktiv:geschoss";
 const K_UI_TOOLTIPS = "sembla:ui:tooltips";  // Bedienvorliebe (Tooltips an/aus), keine Planungsdaten
 const K_UI_PRUEFKUERZEL = "sembla:ui:pruefkuerzel";  // zuletzt benutztes Prueferkuerzel ([P-25]), Bedienvorliebe
+const K_UI_GP_ANSICHT = "sembla:ui:gp-ansicht";      // Ansichtsschalter des Geschossplans (Modul 0.5), Bedienvorliebe
 
 /** Aktuelle Schema-Version des INTERNEN localStorage-Stands. Aeltere Staende
  *  werden beim Laden einmalig migriert.
@@ -2379,6 +2380,38 @@ export function setzePruefKuerzel(k) {
     if (t) localStorage.setItem(K_UI_PRUEFKUERZEL, t);
     else localStorage.removeItem(K_UI_PRUEFKUERZEL);
   } catch { /* Vorliebe ist entbehrlich */ }
+}
+
+// ---------------------------------------------------------------------------
+// Bedienvorliebe: Ansichtsschalter des Geschossplans (Modul 0.5, Felix 02.12.2026)
+// ---------------------------------------------------------------------------
+// Fang 125 mm, Raster, Bemassungen und Plan merkt sich der BROWSER — projektuebergreifend
+// gleich. KEINE Planungsdaten: nicht in Mappe, Geschoss, `eingaben` oder Export. Fehlt der
+// Schluessel, ist er kaputt oder der Speicher gesperrt, gelten die Vorgaben (Fang aus, Rest an);
+// fehlende oder falsch getypte Einzelwerte fallen einzeln auf ihre Vorgabe zurueck. Ohne
+// Benachrichtigung: die Vorliebe aendert keine Anzeige anderer Module.
+
+/** Vorgaben der Ansichtsschalter (ohne gespeicherte Werte). */
+export const GESCHOSS_ANSICHT_STANDARD = Object.freeze({ fang: false, raster: true, masse: true, plan: true });
+
+/** Gemerkte Ansichtsschalter des Geschossplans, stets vollstaendig (Vorgaben aufgefuellt). */
+export function geschossAnsicht() {
+  const erg = { ...GESCHOSS_ANSICHT_STANDARD };
+  let roh = null;
+  try { roh = JSON.parse(localStorage.getItem(K_UI_GP_ANSICHT) || "null"); } catch { roh = null; }
+  if (roh && typeof roh === "object" && !Array.isArray(roh)) {
+    for (const k of Object.keys(erg)) if (typeof roh[k] === "boolean") erg[k] = roh[k];
+  }
+  return erg;
+}
+
+/** Ansichtsschalter merken (Teilangaben werden mit dem gemerkten Stand zusammengefuehrt). */
+export function setzeGeschossAnsicht(werte) {
+  const erg = geschossAnsicht();
+  for (const k of Object.keys(erg)) if (werte && typeof werte[k] === "boolean") erg[k] = werte[k];
+  try { localStorage.setItem(K_UI_GP_ANSICHT, JSON.stringify(erg)); }
+  catch { /* Vorliebe ist entbehrlich (z. B. gesperrter Speicher) */ }
+  return erg;
 }
 
 /** @type {Set<() => void>} */

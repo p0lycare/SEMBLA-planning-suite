@@ -1547,5 +1547,44 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
              catch (e) { return /Unbekanntes Gebäude/.test(e.message); } })());
 }
 
+// Bedienvorliebe: Ansichtsschalter des Geschossplans (Modul 0.5, Felix 02.12.2026)
+{
+  const K = "sembla:ui:gp-ansicht";
+  const STD = { fang: false, raster: true, masse: true, plan: true };
+  const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  localStorage.removeItem(K);
+  t("GP-Ansicht: ohne gemerkten Stand gelten die Vorgaben (Fang aus, Rest an)",
+    gleich(store.geschossAnsicht(), STD) && gleich({ ...store.GESCHOSS_ANSICHT_STANDARD }, STD));
+  const projekteVor = localStorage.getItem("sembla:projekte");
+  const elementeVor = localStorage.getItem("sembla:elemente");
+  store.setzeGeschossAnsicht({ fang: true, raster: false, masse: false, plan: false });
+  t("GP-Ansicht: gemerkt unter eigenem Schluessel und wieder gelesen",
+    gleich(JSON.parse(localStorage.getItem(K)), { fang: true, raster: false, masse: false, plan: false })
+    && gleich(store.geschossAnsicht(), { fang: true, raster: false, masse: false, plan: false }));
+  t("GP-Ansicht: weder Projektmappen noch Wandspeicher beruehrt",
+    localStorage.getItem("sembla:projekte") === projekteVor
+    && localStorage.getItem("sembla:elemente") === elementeVor);
+  store.setzeGeschossAnsicht({ raster: true });
+  t("GP-Ansicht: Teilangabe aendert nur ihren Schalter",
+    gleich(store.geschossAnsicht(), { fang: true, raster: true, masse: false, plan: false }));
+  localStorage.setItem(K, "{kaputt");
+  t("GP-Ansicht: kaputtes JSON ⇒ Vorgaben", gleich(store.geschossAnsicht(), STD));
+  localStorage.setItem(K, JSON.stringify([true]));
+  t("GP-Ansicht: falscher Typ ⇒ Vorgaben", gleich(store.geschossAnsicht(), STD));
+  localStorage.setItem(K, JSON.stringify({ fang: "ja", raster: false, plan: 1 }));
+  t("GP-Ansicht: falsch getypte/fehlende Einzelwerte fallen einzeln auf die Vorgabe",
+    gleich(store.geschossAnsicht(), { fang: false, raster: false, masse: true, plan: true }));
+  // Gesperrter Speicher (z. B. privater Modus): Lesen und Schreiben werfen nie.
+  const echt = globalThis.localStorage;
+  globalThis.localStorage = { getItem(){ throw new Error("gesperrt"); },
+                              setItem(){ throw new Error("gesperrt"); }, removeItem(){} };
+  let wirft = false, gelesen = null;
+  try { gelesen = store.geschossAnsicht(); store.setzeGeschossAnsicht({ fang: true }); }
+  catch { wirft = true; }
+  globalThis.localStorage = echt;
+  t("GP-Ansicht: gesperrter Speicher ⇒ Vorgaben, kein Fehler", !wirft && gleich(gelesen, STD));
+  localStorage.removeItem(K);
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
