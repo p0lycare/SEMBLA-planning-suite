@@ -2438,7 +2438,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   {
     const elAb = store.holeElement(id56);
     store.speichere(elAb.name,
-      Object.assign(elAb.wandelement, { abdichtung: 'abgedichtet', brandklasse: 'F30' }), id56);
+      Object.assign(elAb.wandelement, { abdichtung: 'abgedichtet', brandklasse: 'F30',
+        anschlussfugen: { links: 'stoss', rechts: 'brandschutz' } }), id56);
   }
 
   // (b) Muss 3 — Endgriff: ein Bedienvorgang, beide Staende wandern mit.
@@ -2460,6 +2461,9 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
          .filter(p => p.key === 'dicht' || p.key === 'dicht_stk').length === 2);
   ok('#79 die Brandschutzklassifikation ueberlebt die Laengenaenderung am Endgriff',
     store.holeElement(id56).wandelement.brandklasse === 'F30');
+  ok('Anschlussfugen ueberleben die Laengenaenderung am Endgriff',
+    JSON.stringify(store.holeElement(id56).wandelement.anschlussfugen)
+      === JSON.stringify({ links: 'stoss', rechts: 'brandschutz' }));
 
   // (c) Muss 8 — Rueckgaengig/Wiederholen stellen BEIDE Staende her.
   GP.undo(); await warte();

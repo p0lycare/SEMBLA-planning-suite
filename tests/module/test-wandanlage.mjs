@@ -419,6 +419,7 @@ const roh = () => localStorage.getItem('sembla:elemente');
   const el = stand(p.id);
   const we = JSON.parse(JSON.stringify(el.wandelement));
   we.abdichtung = 'abgedichtet'; we.brandklasse = 'F30'; we.wandtyp = 'ohne_wind';
+  we.anschlussfugen = { links: 'brandschutz', rechts: 'keine' };
   we.prestress.force_kN = null;                       // keine Kraftvorgabe => Auslegung
   store.speichere(el.name, we, p.id);
   // Auswahl leerraeumen — es gibt dann keine Standardlaenge mehr.
@@ -430,6 +431,8 @@ const roh = () => localStorage.getItem('sembla:elemente');
   ok('#120/4 wandtyp, abdichtung und brandklasse stehen unveraendert im gezeichneten Stand',
     erg.wandelement.wandtyp === 'ohne_wind' && erg.wandelement.abdichtung === 'abgedichtet'
     && erg.wandelement.brandklasse === 'F30');
+  ok('Anschlussfugen stehen unveraendert im gezeichneten Stand',
+    erg.wandelement.anschlussfugen.links === 'brandschutz' && erg.wandelement.anschlussfugen.rechts === 'keine');
   ok('#120/4 ohne Auswahl gilt derselbe Altstand-Fallback wie in Modul 1 (keine [] -Aussage)',
     erg.wandelement.rod_mm === 1100);
   ok('#120/4 Geometrie, Oeffnungen, Staffelung und Verzahnung bleiben die des Elements',

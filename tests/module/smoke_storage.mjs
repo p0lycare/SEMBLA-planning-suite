@@ -252,6 +252,46 @@ t("export: Projektformat bleibt v2", store.projektObjekt(idAlt).version === 2);
   for (const x of [idBk, idF30, idF30imp, idOhne, idF0, idF0imp]) store.loesche(x);
 }
 
+// 11b) Anschlussfugen je Wandende (Planungsangabe, Felix Bauroth) ------------
+{
+  t("Anschlussfugen: Breiten 0 / 7,5 / 15 mm",
+    store.ANSCHLUSSFUGE_MM.keine === 0 && store.ANSCHLUSSFUGE_MM.stoss === 7.5
+    && store.ANSCHLUSSFUGE_MM.brandschutz === 15);
+  const n0 = store.normAnschlussfugen(undefined);
+  t("Anschlussfugen: fehlend -> beide Enden „keine“", n0.links === "keine" && n0.rechts === "keine");
+  t("Anschlussfugen: Unsinn je Ende -> „keine“, gueltige Typen bleiben", (() => {
+    const n = store.normAnschlussfugen({ links: "Stoss", rechts: "brandschutz", extra: 1 });
+    return n.links === "keine" && n.rechts === "brandschutz" && !("extra" in n)
+      && store.normAnschlussfugen("quatsch").links === "keine"
+      && store.normAnschlussfugen(null).rechts === "keine"
+      && store.normAnschlussfugen({ links: "stoss" }).links === "stoss";
+  })());
+  t("Anschlussfugen: normAnschlussfugen liefert ein neues Objekt", (() => {
+    const x = { links: "stoss", rechts: "keine" }; return store.normAnschlussfugen(x) !== x;
+  })());
+  // Altbestand: nichts wird eingetragen, gelesen wird „keine“.
+  const idAlt = store.speichere("Fuge alt", buildWall("Fuge alt", 2000, 2600, []));
+  t("Anschlussfugen: Speichern ohne Feld traegt nichts ein",
+    !("anschlussfugen" in store.holeElement(idAlt).wandelement));
+  // Roundtrip Speichern -> Export -> Import -> Duplizieren.
+  const weF = Object.assign(buildWall("Fuge", 2000, 2600, []),
+    { anschlussfugen: { links: "stoss", rechts: "brandschutz" } });
+  const idF = store.speichere("Fuge", weF);
+  t("Anschlussfugen: gespeichert und gelesen",
+    store.holeElement(idF).wandelement.anschlussfugen.rechts === "brandschutz");
+  const pF = store.projektObjekt(idF);
+  t("Anschlussfugen: Export traegt das Feld im Wandelement (nicht in eingaben)",
+    pF.wandelement.anschlussfugen.links === "stoss" && !JSON.stringify(pF.eingaben).includes("anschlussfugen"));
+  const idFimp = store.importiereText(JSON.stringify(pF), "Fuge.json");
+  t("Anschlussfugen: Import liest das Feld unveraendert",
+    JSON.stringify(store.holeElement(idFimp).wandelement.anschlussfugen)
+      === JSON.stringify({ links: "stoss", rechts: "brandschutz" }));
+  const idFdup = store.dupliziere(idF, "Fuge (Kopie)");
+  t("Anschlussfugen: Duplizieren kopiert das Feld",
+    store.holeElement(idFdup).wandelement.anschlussfugen.links === "stoss");
+  for (const x of [idAlt, idF, idFimp, idFdup]) store.loesche(x);
+}
+
 // 12) Bauteilkatalog (Issue #21): eigene Ressource + Auswahl als Referenz ---
 // Synthetische Fantasiedaten, keine realen Produkt-/Preisangaben.
 const KATALOG = {

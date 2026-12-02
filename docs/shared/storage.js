@@ -142,7 +142,7 @@ const K_UI_PRUEFKUERZEL = "sembla:ui:pruefkuerzel";  // zuletzt benutztes Pruefe
 export const SCHEMA_VERSION = 7;
 
 /** Version des OEFFENTLICHEN Projekt-Dateiformats (Export/Import).
- *  Bleibt 2: `wandtyp`, `abdichtung`, `brandklasse` und `pruefvermerke` ([P-25]) (alle am
+ *  Bleibt 2: `wandtyp`, `abdichtung`, `brandklasse`, `anschlussfugen` und `pruefvermerke` ([P-25]) (alle am
  *  Wandelement, alle
  *  OPTIONAL — eine Datei ohne sie wird beim Lesen normalisiert, nicht abgelehnt)
  *  sowie die Eingaben-Zusatzfelder `eingaben.katalog`,
@@ -264,6 +264,33 @@ export const BRANDKLASSE_DEFAULT = "F0";
 /** Normalisiert die Brandschutzklassifikation; unbekannt/fehlend -> „F0“. */
 export function normBrandklasse(b) {
   return BRANDKLASSEN.includes(b) ? b : BRANDKLASSE_DEFAULT;
+}
+
+// --- Anschlussfugen je Wandende (Planungsangabe, Todoist „Definition von Anschlussfugen“) ---
+// Je Wandende eine Fuge zum angrenzenden Bauteil: `links` = Wandanfang, `rechts` = Wandende
+// (Ansicht von vorn in Modul 1). Typen: „keine“ (Standard), „stoss“ (7,5 mm Stoßfuge),
+// „brandschutz“ (15 mm Brandschutzfuge). Keine individuelle Breite.
+//
+// Reine PLANUNGSANGABE (Felix Bauroth): Wandlänge, Steinaufteilung und Rasterplatzierung im
+// Geschossplan bleiben unverändert, die Fuge zählt NICHT als Kollision. Wie Abdichtung und
+// Brandklasse liegt sie nur am WANDELEMENT, nicht am Core/an der Engine, nicht in `eingaben`.
+// Kein Alt-Feld ⇒ keine Migration, kein SCHEMA_VERSION-Sprung: normalisiert wird beim LESEN,
+// fehlendes Feld = beide Enden „keine“. Im Projektformat optional ⇒ PROJEKT_VERSION bleibt 2.
+
+/** @type {ReadonlyArray<'keine'|'stoss'|'brandschutz'>} */
+export const ANSCHLUSSFUGEN = ["keine", "stoss", "brandschutz"];
+
+/** Standard je Wandende (auch fuer Altbestand ohne Feld). */
+export const ANSCHLUSSFUGE_DEFAULT = "keine";
+
+/** Fugenbreite je Typ in mm (Planungsangabe, nicht in der Wandlaenge). */
+export const ANSCHLUSSFUGE_MM = Object.freeze({ keine: 0, stoss: 7.5, brandschutz: 15 });
+
+/** Normalisiert die Anschlussfugen; liefert immer ein NEUES `{links, rechts}` mit gueltigem Typ. */
+export function normAnschlussfugen(x) {
+  const t = v => (ANSCHLUSSFUGEN.includes(v) ? v : ANSCHLUSSFUGE_DEFAULT);
+  const o = x && typeof x === "object" ? x : {};
+  return { links: t(o.links), rechts: t(o.rechts) };
 }
 
 // --- interne Helfer -------------------------------------------------------
