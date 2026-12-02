@@ -1987,6 +1987,8 @@ function durchbruchMasseSvg(w, erg, liste, seite = 1){
 // ---------------------------------------------------------------------------
 /** Strichfarbe der automatischen Ketten (wie die Durchbruch-Beschriftung). */
 const AUTO_MASS_FARBE = '#1a1a1a';
+/** Längsversatz (Schirmpixel) der Zahl eines Fugenabschnitts nach außen. */
+const FUGE_TEXT_PX = 16;
 
 /** Maßzahl einer automatischen Kette: ganze mm ohne Nachkomma, sonst eine Stelle mit Komma. */
 function autoMassText(m){
@@ -2011,12 +2013,21 @@ function autoMassText(m){
  * - Gemessen wird an Wandkanten (Enden, Oberflächen), nie an Achsen. Türen/Fenster zählen
  *   nicht (nur `durchbruecheVon`). Es gibt nur SEMBLA-Wände der Mappe — Bestandswände
  *   existieren im Geschossplan nicht und werden damit auch nicht bemaßt.
+ * - **Anschlussfugen** (Todoist „Definition von Anschlussfugen“, Feld
+ *   `wandelement.anschlussfugen`, gesetzt in Modul 1, `links` = Wandanfang = Min-Ende,
+ *   `rechts` = Max-Ende): die Fuge gehört zur Wand und steht als eigenes Teilmaß VOR bzw. HINTER
+ *   der Wand in deren Kette (Stoßfuge 7,5 / Brandschutzfuge 15 mm, `store.ANSCHLUSSFUGE_MM`).
+ *   An einem verzahnten Ende (gültige Verzahnung oder eigener Bereich am Ende) gibt es keine Fuge — dort wird sie nicht gezeichnet. Das
+ *   Gesamtmaß bleibt die Wandlänge; trägt eine freistehende Wand eine Fuge UND weitere
+ *   Teilmaße, kommt dafür die zweite Zeile hinzu.
  * @param {any} erg Ergebnis von `loesen()`
  * @param {Map<string, any[]>} durch Durchbrüche je Wand (aus `render()`)
+ * @param {Map<string, any>} [els] Wandspeicher-Karte (für die Anschlussfugen)
  * @returns {{wand:string, cluster:string|null, achse:'x'|'y', seite:number,
- *            a0:number, a1:number, face:number, punkte:number[], teile:number[], gesamt:number}[]}
+ *            a0:number, a1:number, face:number, punkte:number[], teile:number[], gesamt:number,
+ *            fugen:{links:number, rechts:number}, gesamtZeile:boolean}[]}
  */
-function autoKetten(erg, durch){
+function autoKetten(erg, durch, els){
   const info = new Map();
   for (const w of waende()) {
     const l = CON.normLage(w.lage);
@@ -2052,6 +2063,7 @@ function autoKetten(erg, durch){
     for (const d of ((durch && durch.get(id)) || [])) durchbruchLaengs(rect, laengs, d).forEach(p => pk.add(p));
     const ps = partner.get(id);
     let seite = -1;
+    let verzA0 = false, verzA1 = false;               // Ende liegt in einer Verzahnung
     if (ps) {
       let minus = false, plus = false;
       for (const pid of ps) {
@@ -2059,6 +2071,9 @@ function autoKetten(erg, durch){
         const lo = laengs ? r.y_min : r.x_min, hi = laengs ? r.y_max : r.x_max;
         if (lo < qmin) minus = true;
         if (hi > qmax) plus = true;
+        const pa = laengs ? r.x_min : r.y_min, pb = laengs ? r.x_max : r.y_max;
+        if (pa <= a0 && pb > a0) verzA0 = true;
+        if (pa < a1 && pb >= a1) verzA1 = true;
         // Beide Oberflächen der verzahnten Wand, soweit sie auf dieser Wand liegen.
         for (const p of (laengs ? [r.x_min, r.x_max] : [r.y_min, r.y_max])) if (p >= a0 && p <= a1) pk.add(p);
       }
@@ -2070,10 +2085,24 @@ function autoKetten(erg, durch){
         seite = wq > mitte ? 1 : -1;
       }
     }
-    const punkte = [...pk].sort((p, q) => p - q);
+    const innen = [...pk].sort((p, q) => p - q);
+    const we = els && els.get(id) ? els.get(id).wandelement : null;
+    const af = store.normAnschlussfugen(we ? we.anschlussfugen : null);
+    // Verzahnt ist ein Ende auch dann, wenn die Wand dort selbst einen Bereich führt (dieselbe
+    // Regel wie die Fugenlinie `anschlussfugenSvg` und die Sperre in Modul 1).
+    const n = Number(i.l.laenge_grid);
+    const eigene = CON.verzahnungsBereiche(we ? we.interlocks : null);
+    if (eigene.some(bz => bz.g0 === 0)) verzA0 = true;
+    if (eigene.some(bz => bz.g1 === n)) verzA1 = true;
+    const fugen = { links: verzA0 ? 0 : (store.ANSCHLUSSFUGE_MM[af.links] || 0),
+                    rechts: verzA1 ? 0 : (store.ANSCHLUSSFUGE_MM[af.rechts] || 0) };
+    const punkte = [...(fugen.links ? [a0 - fugen.links] : []), ...innen,
+                    ...(fugen.rechts ? [a1 + fugen.rechts] : [])];
     const teile = punkte.slice(1).map((p, j) => p - punkte[j]);
+    const gesamtZeile = ps ? true : (fugen.links || fugen.rechts) ? innen.length > 2 : false;
     ketten.push({ wand: id, cluster: ps ? wurzel(id) : null, achse, seite, a0, a1,
-      face: seite > 0 ? qmax : qmin, punkte, teile, gesamt: a1 - a0 });
+      face: seite > 0 ? qmax : qmin, punkte, teile, gesamt: a1 - a0, fugen, gesamtZeile,
+      fugenArt: { links: fugen.links ? af.links : 'keine', rechts: fugen.rechts ? af.rechts : 'keine' } });
   }
   return ketten;
 }
@@ -2089,24 +2118,33 @@ function autoMasseSvg(ketten, namen){
   for (const k of ketten) {
     const name = namen(k.wand);
     const zeilen = [];
-    if (k.cluster === null || k.teile.length > 1) {
-      zeilen.push({ klasse: 'auto-teilmass', punkte: k.punkte });
-    }
-    if (k.cluster !== null) zeilen.push({ klasse: 'auto-gesamtmass', punkte: [k.a0, k.a1] });
+    if (!k.gesamtZeile || k.teile.length > 1) zeilen.push({ klasse: 'auto-teilmass', punkte: k.punkte });
+    if (k.gesamtZeile) zeilen.push({ klasse: 'auto-gesamtmass', punkte: [k.a0, k.a1] });
     teile.push(`<g class="auto-kette" data-auto-wand="${esc(k.wand)}"`
       + ` data-auto-art="${k.cluster === null ? 'frei' : 'cluster'}" data-auto-seite="${k.seite}">`);
     zeilen.forEach((z, zi) => {
       const q = k.face + k.seite * MB.MASS_ABSTAND_MM * (zi + 1);
       for (let i = 0; i + 1 < z.punkte.length; i++) {
+        // Ein Fugenabschnitt (vor a0 bzw. hinter a1) trägt eigene Klasse, und seine Zahl
+        // rückt längs nach außen — 7,5 mm passen nicht zwischen zwei Hilfslinien.
+        const fuge = z.punkte[i + 1] <= k.a0 ? 'links' : z.punkte[i] >= k.a1 ? 'rechts' : null;
+        const raus = fuge ? (fuge === 'links' ? -1 : 1) * FUGE_TEXT_PX * V.mm : 0;
         const g = { achse: k.achse, v1: z.punkte[i], v2: z.punkte[i + 1], q1: k.face, q2: k.face, q,
-          mass: z.punkte[i + 1] - z.punkte[i], versatz: { x: 0, y: 0 } };
+          mass: z.punkte[i + 1] - z.punkte[i],
+          versatz: k.achse === 'x' ? { x: raus, y: 0 } : { x: 0, y: raus } };
         const t = MB.massAnker(g, 10 * V.mm).anker;
         const dreh = k.achse === 'x' ? '' : ` transform="rotate(-90 ${r2(t.x)} ${r2(t.y)})"`;
         teile.push(`<path d="${MB.massPfad(g, k.seite * 5 * V.mm, r2)}" fill="none"`
           + ` stroke="${AUTO_MASS_FARBE}" stroke-width="${r2(strich(1.1))}"/>`
-          + `<text class="${z.klasse}" x="${r2(t.x)}" y="${r2(t.y - 5 * V.mm)}"`
+          + `<text class="${fuge ? 'auto-fugenmass' : z.klasse}"`
+          + `${fuge ? ` data-fuge="${fuge}" data-fugenart="${k.fugenArt[fuge]}"` : ''}`
+          + ` x="${r2(t.x)}" y="${r2(t.y - 5 * V.mm)}"`
           + ` font-size="${r2(11 * V.mm)}" text-anchor="middle" fill="${AUTO_MASS_FARBE}"${dreh}>`
-          + `${autoMassText(g.mass)}</text>`);
+          + `${autoMassText(g.mass)}`
+          + (fuge ? `<title>${k.fugenArt[fuge] === 'brandschutz' ? 'Brandschutzfuge' : 'Stoßfuge'} `
+            + `${autoMassText(g.mass)} mm am ${fuge === 'links' ? 'Wandanfang' : 'Wandende'} — gehört zur `
+            + 'Wand, festgelegt in Modul 1.</title>' : '')
+          + '</text>');
       }
     });
     teile.push(`<title>Automatische Bemaßung „${esc(name)}“ — `
@@ -4249,7 +4287,7 @@ function render(){
   // „Bemaßungen“, eigene nicht treffbare Ebene, nicht in `bemLayout()`. Die Beschriftung der
   // Durchbrüche steht gegenüber der Kette der Wand.
   if (GP.masseAn) {
-    const ketten = autoKetten(erg, durch);
+    const ketten = autoKetten(erg, durch, els);
     teile.push(autoMasseSvg(ketten, id => namenRoh(id)));
     const seite = new Map(ketten.map(k => [k.wand, k.seite]));
     for (const w of waende()) {
@@ -6886,7 +6924,7 @@ window.__gp = {
       const liste = durchbruecheVon(els.get(w.id), CON.normLage(w.lage));
       if (liste.length) durch.set(w.id, liste);
     }
-    return autoKetten(erg, durch);
+    return autoKetten(erg, durch, els);
   },
   /** Mitte des vollständigen, noch ungespeicherten Maßentwurfs. */
   bemEntwurfTextPunkt,

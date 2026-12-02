@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261202-02",
+    datum: "2026-12-02",
+    typ: "feature",
+    issue: 53,
+    titel: "Geschossplan: Anschlussfugen (Stoßfuge 7,5 / Brandschutzfuge 15 mm) als eigenes Teilmaß in der Kette der Wand",
+    testbitte: "In Modul 1 an einem Wandende eine Fuge wählen, Geschossplan mit „Bemaßungen“: am Ende steht „7,5“ bzw. „15“ "
+      + "neben der Wandlänge; an einem verzahnten Ende erscheint keine Fuge",
+  },
+  {
     id: "chg-20261202-01",
     datum: "2026-12-02",
     typ: "feature",

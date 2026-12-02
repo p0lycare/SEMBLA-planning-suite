@@ -8199,6 +8199,40 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
       && txt[0][3] === '375 × 400 / UK 618' && +txt[0][2] > 5125);
     ok('Automass: keine zweite Durchbruch-Kette', !/durchbruch-kette/.test(GP.svg));
   }
+  // Anschlussfugen (Feld `wandelement.anschlussfugen`, Fugen-Job): eigenes Teilmass am Wandende,
+  // Fuge gehoert zur Wand; an einem verzahnten Ende keine Fuge.
+  {
+    const fugen = (id, f) => {
+      const el = store.holeElement(id);
+      store.speichere(el.name, Object.assign(el.wandelement, { anschlussfugen: f }), id);
+    };
+    fugen(idF, { links: 'stoss', rechts: 'brandschutz' });
+    fugen(idTC, { links: 'keine', rechts: 'brandschutz' });
+    fugen(idLA, { links: 'stoss', rechts: 'keine' });        // links = Ecke mit Verzahnung
+    fugen(idLB, { links: 'stoss', rechts: 'brandschutz' });  // rechts = Ecke mit Verzahnung
+    await warte(); GP.render();
+    const fz = (id) => [...kette(id).matchAll(
+      /<text class="auto-fugenmass" data-fuge="(\w+)" data-fugenart="(\w+)" x="([-\d.]+)" y="([-\d.]+)"[^>]*>([\d,]+)<title>/g)]
+      .map(m => ({ ende: m[1], art: m[2], x: +m[3], y: +m[4], mass: m[5] }));
+    const f = fz(idF);
+    ok('Automass Fuge freistehend: 7,5 | 1500 | 15 in einer Kette, Wandlaenge bleibt sichtbar',
+      f.map(x => `${x.ende}:${x.art}:${x.mass}`).join() === 'links:stoss:7,5,rechts:brandschutz:15'
+      && zahlen(idF, 'auto-teilmass').map(k => k.mass).join() === '1500'
+      && zahlen(idF, 'auto-gesamtmass').length === 0
+      && f[0].x < 0 && f[1].x > 1500);
+    const fc = fz(idTC);
+    ok('Automass Fuge Cluster: Brandschutzfuge 15 hinter dem freien Ende, Teilmasse und Gesamtmass unveraendert',
+      fc.length === 1 && fc[0].ende === 'rechts' && fc[0].mass === '15' && fc[0].x > 3000
+      && zahlen(idTC, 'auto-teilmass').map(k => k.mass).join() === '250,375,625,125,1625'
+      && zahlen(idTC, 'auto-gesamtmass').map(k => k.mass).join() === '3000');
+    ok('Automass Fuge: an einem verzahnten Ende keine Fuge (L-A links, L-B rechts)',
+      fz(idLA).length === 0 && fz(idLB).map(x => x.ende + ':' + x.mass).join() === 'links:7,5'
+      && fz(idLB)[0].y < -1375);
+    const kF = GP.autoKetten().find(k => k.wand === idF);
+    ok('Automass Fuge: Kettendaten fuehren die Fuge (Summe Teile = Wand + Fugen)',
+      kF.fugen.links === 7.5 && kF.fugen.rechts === 15 && kF.gesamt === 1500
+      && kF.teile.reduce((x, y) => x + y, 0) === 1522.5);
+  }
   // Must-not: reine Anzeige.
   {
     const vorM = localStorage.getItem('sembla:projekte');
