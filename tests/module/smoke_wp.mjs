@@ -4029,6 +4029,60 @@ store.setzeKatalog(KATALOG);
   store.setzeAktiv(idA); globalThis.window.__wpInit();
 }
 
+// ---- Anschlussfugen je Wandende (Planungsangabe, Felix Bauroth) -------------------------
+{
+  const idF=store.speichere('Fuge', buildWall('Fuge',2000,2600,[]));
+  store.setzeAktiv(idF); globalThis.window.__wpInit();
+  const fl=document.getElementById('fugeLinks'), fr=document.getElementById('fugeRechts');
+  ok('Anschlussfugen: Auswahl links/rechts mit keine/stoss/brandschutz vorhanden',
+    /id="fugeLinks"/.test(html) && /id="fugeRechts"/.test(html)
+    && /value="stoss">Stoßfuge 7,5 mm/.test(html) && /value="brandschutz">Brandschutzfuge 15 mm/.test(html));
+  ok('Anschlussfugen: Wand ohne Feld zeigt „keine“ an beiden Enden', fl.value==='keine' && fr.value==='keine');
+  document.getElementById('hgt').value='2400'; document.getElementById('hgt').dispatch('input');
+  ok('Anschlussfugen: ohne Fuge wird kein Feld geschrieben',
+    !('anschlussfugen' in store.aktivesWandelement()));
+  document.getElementById('hgt').value='2600'; document.getElementById('hgt').dispatch('input');
+  const bar=x=>JSON.stringify({c:x.courses,t:x.tension_columns,b:x.bom,l:x.length_mm,h:x.height_mm});
+  const vorher=bar(store.aktivesWandelement());
+  fl.value='stoss'; fl.dispatch('change');
+  fr.value='brandschutz'; fr.dispatch('change');
+  ok('Anschlussfugen: Wahl steht am gespeicherten Wandelement',
+    JSON.stringify(store.aktivesWandelement().anschlussfugen)==='{"links":"stoss","rechts":"brandschutz"}');
+  ok('Anschlussfugen: Länge, Lagen, Achsen und Stückliste unverändert',
+    bar(store.aktivesWandelement())===vorher);
+  ok('Anschlussfugen: nicht in eingaben',
+    !JSON.stringify(store.holeEingaben(idF)).includes('anschlussfugen'));
+  // F30-Hinweis: linkes Ende ohne Brandschutzfuge.
+  const bk=document.getElementById('brandklasse'); bk.value='F30'; bk.dispatch('change');
+  ok('Anschlussfugen: Hinweis bei F30 und Ende ohne Brandschutzfuge',
+    /F30: linkes Wandende ohne Brandschutzfuge/.test(document.getElementById('fugeHinweis').textContent));
+  fl.value='brandschutz'; fl.dispatch('change');
+  ok('Anschlussfugen: kein F30-Hinweis, wenn beide Enden Brandschutzfuge haben',
+    !/⚠/.test(document.getElementById('fugeHinweis').textContent));
+  ok('Anschlussfugen: keine Automatik — die Brandklasse setzt keine Fuge',
+    store.aktivesWandelement().anschlussfugen.links==='brandschutz');
+  globalThis.window.__wpInit();
+  ok('Anschlussfugen: Reload zeigt die gespeicherte Wahl',
+    document.getElementById('fugeLinks').value==='brandschutz'
+    && document.getElementById('fugeRechts').value==='brandschutz');
+  // Verzahntes Ende: Auswahl gesperrt, Hinweis, F30-Hinweis entfällt dort.
+  fl.value='keine'; fl.dispatch('change');
+  WP.interlocks.push({ g0:0, breite:1, start_parity:1 }); WP.renderInterlocks(); WP.run();
+  ok('Anschlussfugen: verzahntes linkes Ende ist gesperrt und benannt',
+    document.getElementById('fugeLinks').disabled===true
+    && document.getElementById('fugeRechts').disabled===false
+    && /Links: verzahnt/.test(document.getElementById('fugeHinweis').textContent)
+    && !/⚠/.test(document.getElementById('fugeHinweis').textContent));
+  WP.interlocks.length=0; WP.renderInterlocks(); WP.run();
+  fl.value='keine'; fl.dispatch('change'); fr.value='keine'; fr.dispatch('change');
+  ok('Anschlussfugen: zurück auf „keine“ entfernt das Feld',
+    !('anschlussfugen' in store.aktivesWandelement()));
+  // Die DOM-Attrappe haengt bei jedem __wpInit() die Klick-Behandler erneut an; eine gerade
+  // Zahl von Neuladungen haelt die spaeteren Umschalttests (#144, durchTool) unveraendert.
+  globalThis.window.__wpInit();
+  store.setzeAktiv(idA); globalThis.window.__wpInit();
+}
+
 // Reload (erneutes __wpInit(): das Modul liest alles frisch aus dem Storage)
 globalThis.window.__wpInit();
 ok('Reload: Auswahl bleibt erhalten und ist angehakt',

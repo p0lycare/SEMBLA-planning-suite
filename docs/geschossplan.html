@@ -384,6 +384,8 @@
                ausschließlich in Modul 1; hier wird nur angezeigt. -->
           <span title="Brandschutzklassifikation der Wand — reine Planungskennzeichnung (#79), kein Nachweis und keine Freigabe. Gewählt wird sie in Modul 1 (Wandplanung)."><i class="brand-f0"></i><b>F0</b>&nbsp;ohne Brandschutzklassifikation — Wandfläche ohne Schraffur</span>
           <span title="Brandschutzklassifikation der Wand — reine Planungskennzeichnung (#79), kein Nachweis und keine Freigabe. Gewählt wird sie in Modul 1 (Wandplanung)."><i class="brand-f30"></i><b>F30</b>&nbsp;Brandschutzklassifikation F30 — Wandfläche diagonal schraffiert</span>
+          <!-- Anschlussfugen je Wandende: Planungsangabe aus Modul 1, Linie am Wandende. -->
+          <span title="Anschlussfuge am Wandende — reine Planungsangabe aus Modul 1 (Wandplanung); Wandlänge, Raster und Kollisionsprüfung bleiben unverändert. An verzahnten Wandenden gilt keine Fuge."><i style="background:#1c7ed6;width:4px;border-radius:0"></i>Stoßfuge 7,5 mm&nbsp;<i style="background:#e03131;width:6px;border-radius:0"></i>Brandschutzfuge 15 mm</span>
           <!-- Verzahnungsbereich (#90): die Stelle, an der eine rechtwinklig
                anschließende Wand in den Steinverband greift. Sie wird in Modul 1
                festgelegt; hier wird sie nur angezeigt, damit die zweite Wand
@@ -1653,6 +1655,55 @@ const BRANDKLASSE = {
          merkmal: 'diagonal schraffiert', farbe: '#0b7285', schraffur: true },
 };
 
+/**
+ * Darstellungsschlüssel der Anschlussfugen je Wandende (Felix Bauroth) — Darstellung, sonst
+ * nichts. Reine Planungsangabe aus `wandelement.anschlussfugen` (gesetzt in Modul 1): Lage,
+ * Länge, Raster und Kollisionsprüfung bleiben unberührt. Gezeichnet als Linie quer über die
+ * Wanddicke knapp vor der Stirnkante; Stoßfuge blau, Brandschutzfuge rot und breiter (auch
+ * ohne Farbe unterscheidbar). An einem verzahnten Wandende (eigener Verzahnungsbereich am
+ * Ende) gilt keine Fuge — dort wird nichts gezeichnet. Kanonische Werte/Breiten:
+ * `store.normAnschlussfugen`/`store.ANSCHLUSSFUGE_MM`.
+ */
+const ANSCHLUSSFUGE = {
+  stoss: { name: 'Stoßfuge 7,5 mm', farbe: '#1c7ed6', breite_px: 3 },
+  brandschutz: { name: 'Brandschutzfuge 15 mm', farbe: '#e03131', breite_px: 5.5 },
+};
+/** Abstand der Fugenlinie von der Stirnkante und Überstand quer, in Schirmpixeln. */
+const FUGE_ABSTAND_PX = 3.5, FUGE_UEBERSTAND_PX = 3;
+
+/**
+ * Die Fugenlinien einer Wand (`class="fuge"`, ohne eigenes `data-wand`). `links` = Wandanfang
+ * = Min-Ende (Nullpunkt des Rasters wie bei Verzahnung und Durchbruch), `rechts` = Max-Ende.
+ */
+function anschlussfugenSvg(rect, laengs, we, wname){
+  if (!we || we.anschlussfugen == null) return '';
+  const af = store.normAnschlussfugen(we.anschlussfugen);
+  const N = Math.round((we.length_mm || 0) / CON.GRID_MM);
+  const il = we.interlocks || [];
+  const verzahnt = { links: il.some(i => i.g0 === 0), rechts: il.some(i => i.g1 === N) };
+  const ab = FUGE_ABSTAND_PX * V.mm, ue = FUGE_UEBERSTAND_PX * V.mm;
+  let out = '';
+  for (const seite of ['links', 'rechts']) {
+    const typ = ANSCHLUSSFUGE[af[seite]];
+    if (!typ || verzahnt[seite]) continue;
+    const min = seite === 'links';
+    let x1, y1, x2, y2;
+    if (laengs) {
+      x1 = x2 = min ? rect.x_min - ab : rect.x_max + ab;
+      y1 = rect.y_min - ue; y2 = rect.y_max + ue;
+    } else {
+      y1 = y2 = min ? rect.y_min - ab : rect.y_max + ab;
+      x1 = rect.x_min - ue; x2 = rect.x_max + ue;
+    }
+    out += `<g class="fuge" data-fuge="${seite}" data-fugentyp="${af[seite]}">`
+      + `<line x1="${r2(x1)}" y1="${r2(y1)}" x2="${r2(x2)}" y2="${r2(y2)}" stroke="${typ.farbe}"`
+      + ` stroke-width="${r2(strich(typ.breite_px))}" stroke-linecap="butt">`
+      + `<title>${esc(wname)}: ${typ.name} am ${min ? 'Wandanfang (links)' : 'Wandende (rechts)'} — `
+      + 'Planungsangabe aus Modul 1, Wandlänge unverändert.</title></line></g>';
+  }
+  return out;
+}
+
 /** Kennung und Kachelmaß (Schirmpixel) der F30-Schraffur. */
 const BRAND_SCHRAFFUR_ID = 'gp-brand-f30';
 const BRAND_SCHRAFFUR_PX = 7;
@@ -2181,6 +2232,9 @@ function wandSvg(w, erg, koll, els, verz, startlagen, durch){
   for (const d of ((durch && durch.get(w.id)) || [])) {
     teile.push(durchbruchRechteckSvg(rect, laengsWand, d, w.name || w.id));
   }
+  // Anschlussfugen je Wandende: reine Anzeige aus dem Wandelement, außerhalb der Stirnkante.
+  { const elF = els && els.get(w.id);
+    teile.push(anschlussfugenSvg(rect, laengsWand, elF && elF.wandelement, w.name || w.id)); }
   if (istAusgewaehlt(w.id) && GP.aktiv !== w.id) {
     // AUSGEWÄHLT, aber nicht aktiv: nur ein Rahmen. Ausgewählt sein können mehrere
     // Wände; die Zustandsfarbe der Wand bleibt dabei unangetastet ([K-8]).

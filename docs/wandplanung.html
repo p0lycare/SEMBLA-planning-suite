@@ -265,6 +265,11 @@
       <label><span>Klassifikation</span><select id="brandklasse"><option value="F0" selected>F0 (Standard)</option><option value="F30">F30</option></select></label>
       <div class="lockhint" id="brandHinweis"></div>
     </div>
+    <div class="grp"><h3>Anschlussfugen (Wandenden)</h3>
+      <label><span>Links (Anfang)</span><select id="fugeLinks"><option value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
+      <label><span>Rechts (Ende)</span><select id="fugeRechts"><option value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
+      <div class="lockhint" id="fugeHinweis"></div>
+    </div>
 
     <h2 style="margin-top:6px">2 · Auslegung</h2>
     <div class="grp"><h3>Last (horizontal, Fläche)</h3>
@@ -507,6 +512,15 @@ function leseAbdichtung(){ return store&&store.normAbdichtung ? store.normAbdich
 // #79: kanonischer Wert der Brandschutzklassifikation. Normalisiert wird ebenfalls ueber die
 // Speicherschicht — die kanonischen Werte stehen dort an EINER Stelle, nicht zweitgeschrieben.
 function leseBrandklasse(){ return store&&store.normBrandklasse ? store.normBrandklasse($('brandklasse').value) : 'F0'; }
+// Anschlussfugen je Wandende (links = Wandanfang, rechts = Wandende): kanonisch über die
+// Speicherschicht normalisiert (`normAnschlussfugen`), nicht zweitgeschrieben.
+function leseAnschlussfugen(){ const x={links:$('fugeLinks').value, rechts:$('fugeRechts').value};
+  return store&&store.normAnschlussfugen ? store.normAnschlussfugen(x) : {links:'keine', rechts:'keine'}; }
+// Verzahnte Wandenden (eigener Verzahnungsbereich am Wandende, g0 = 0 bzw. g1 = N): dort läuft
+// die Wand in die Partnerwand, eine Anschlussfuge gibt es nicht (Felix Bauroth).
+function verzahnteEnden(w){ const N=Math.round((w.length_mm||0)/GRID); const il=w.interlocks||[];
+  return { links: il.some(i=>i.g0===0), rechts: il.some(i=>i.g1===N) }; }
+const FUGE_TEXT={ keine:'keine', stoss:'Stoßfuge 7,5 mm', brandschutz:'Brandschutzfuge 15 mm' };
 // #136 Die HÖHE wird NICHT mehr ins Lagenraster gesnappt: eingegeben wird die freie Zielhöhe in
 // Millimetern, zerlegt wird sie ausschließlich im Rechenkern (`hoehenZerlegung`). Gerundet wird
 // hier nichts — eine nicht ins Raster passende Höhe ohne aktivierte Ausgleichslage ist ein
@@ -759,6 +773,23 @@ function run(){
   $('brandHinweis').textContent = leseBrandklasse()==='F30'
     ? 'F30 — Planungskennzeichnung; ein Nachweis ist damit nicht geführt.'
     : 'F0 — keine Brandschutzanforderung gekennzeichnet.';
+  // Anschlussfugen je Wandende: reine Planungsangabe (Felix Bauroth) — Länge, Steinaufteilung
+  // und Rasterlage bleiben unverändert. Geschrieben wird das Feld nur, wenn ein Ende eine Fuge
+  // trägt; eine Wand ohne Fuge bleibt ohne Feld (bit-gleich zum Altbestand).
+  { const af=leseAnschlussfugen(), vz=verzahnteEnden(RESULT.wandelement);
+    if(af.links!=='keine'||af.rechts!=='keine') RESULT.wandelement.anschlussfugen=af;
+    else delete RESULT.wandelement.anschlussfugen;
+    $('fugeLinks').disabled=vz.links; $('fugeRechts').disabled=vz.rechts;
+    const teile=[];
+    for(const [s,name] of [['links','Links'],['rechts','Rechts']]){
+      if(vz[s]) teile.push(name+': verzahnt — an diesem Ende gilt keine Anschlussfuge.');
+      else if(af[s]!=='keine') teile.push(name+': '+FUGE_TEXT[af[s]]+' (Planungsangabe, Wandlänge unverändert).');
+    }
+    const offen=['links','rechts'].filter(s=>!vz[s]&&af[s]!=='brandschutz');
+    if(leseBrandklasse()==='F30'&&offen.length)
+      teile.push('⚠ F30: '+offen.map(s=>s==='links'?'linkes':'rechtes').join(' und ')
+        +' Wandende ohne Brandschutzfuge (15 mm) — bitte prüfen.');
+    $('fugeHinweis').textContent=teile.length?teile.join(' '):'Keine Anschlussfugen angegeben.'; }
   // Der statische Einzelnachweis ist aus Modul 1 entfernt (#78) — der Nachweis liegt allein in
   // Modul 3. Das Badge meldet nur noch den konstruktiven Zustand und behauptet keine Pruefung.
   const w=RESULT.wandelement, v=w.verification;
@@ -1743,6 +1774,9 @@ function applyWand(w){
   // frisch gezeichnete Wand) gilt beim Lesen als F0. Normalisiert, nicht zurueckgeschrieben:
   // bloßes Laden faellt nie in ein Speichern, und F30 wird niemals behauptet.
   $('brandklasse').value=(store&&store.normBrandklasse)?store.normBrandklasse(w.brandklasse):'F0';
+  // Anschlussfugen: fehlendes Feld gilt beim Lesen als „keine“ — normalisiert, nicht zurückgeschrieben.
+  { const af=(store&&store.normAnschlussfugen)?store.normAnschlussfugen(w.anschlussfugen):{links:'keine',rechts:'keine'};
+    $('fugeLinks').value=af.links; $('fugeRechts').value=af.rechts; }
   // #136 Die Ausgleichslage ist ein Merkmal DIESER Wand; ein Element ohne das Feld (Altbestand,
   // frisch gezeichnete Wand) gilt beim Lesen als NICHT aktiviert — nur ein ausdrückliches `true`
   // aktiviert. Normalisiert, nicht zurückgeschrieben: bloßes Laden speichert nichts.
@@ -2645,6 +2679,16 @@ const AX_TEXTE = {
   'brandklasse': ['Brandschutzklassifikation',
     'Planungskennzeichnung dieser Wand. Aus ihr wird kein Nachweis, keine Freigabe und '
     + 'keine Materialregel abgeleitet.'],
+  'fugeLinks': ['Anschlussfuge am linken Wandende (Wandanfang)',
+    'Fuge zum angrenzenden Bauteil: keine, Stoßfuge 7,5 mm oder Brandschutzfuge 15 mm. '
+    + 'Reine Planungsangabe — Wandlänge, Steinaufteilung und Lage im Geschossplan bleiben '
+    + 'unverändert. Im Geschossplan als farbige Linie am Wandende. An einem verzahnten '
+    + 'Wandende gilt keine Fuge.'],
+  'fugeRechts': ['Anschlussfuge am rechten Wandende (Wandende)',
+    'Fuge zum angrenzenden Bauteil: keine, Stoßfuge 7,5 mm oder Brandschutzfuge 15 mm. '
+    + 'Reine Planungsangabe — Wandlänge, Steinaufteilung und Lage im Geschossplan bleiben '
+    + 'unverändert. Im Geschossplan als farbige Linie am Wandende. An einem verzahnten '
+    + 'Wandende gilt keine Fuge.'],
   'qk': ['qk in Kilonewton je Quadratmeter',
     'Charakteristische horizontale Flächenlast, mit der ausgelegt wird.'],
   'gammaQ': ['γQ, Teilsicherheitsbeiwert der Last',
@@ -2703,7 +2747,7 @@ const AX_HAEKCHEN = { 'showDim': 'showDim-lab', 'showRaster': 'showRaster-lab' }
  * Erklärung aus `AX_TEXTE` bleibt daneben stehen, und es entsteht kein zweiter Text.
  */
 const AX_ZUSTAND = { 'ausgleich': 'zerlegung', 'abdichtung': 'abdichtHinweis',
-  'brandklasse': 'brandHinweis', 'zpTool': 'zpHinweis', 'agTool': 'agHinweis',
+  'brandklasse': 'brandHinweis', 'fugeLinks': 'fugeHinweis', 'fugeRechts': 'fugeHinweis', 'zpTool': 'zpHinweis', 'agTool': 'agHinweis',
   'dcTool': 'dcHinweis', 'asTool': 'asHinweis' };
 function axBenennen(){
   if (!AX) return;
@@ -2743,7 +2787,7 @@ function bindEvents(){
   // `len` steht bewusst NICHT in dieser Liste (Issue #56): das Feld ist nur Anzeige, und
   // es gibt hier keinen — auch keinen indirekten — Schreibweg fuer die Wandlaenge mehr.
   ['hgt','qk','gammaQ','fcd','cfd','rho','spacing','force','blechCm','rodUeber'].forEach(id=>$(id).addEventListener('input',run));
-  ['sideVorne','sideHinten','modus','topConn','abdichtung','brandklasse',
+  ['sideVorne','sideHinten','modus','topConn','abdichtung','brandklasse','fugeLinks','fugeRechts',
    // #136 Die Ausgleichslage ist ein Core-Eingang: jede Umschaltung rechnet die Wand über
    // denselben einen Auslegungspfad neu — es gibt keinen zweiten Schreibweg.
    'ausgleich'].forEach(id=>$(id).addEventListener('change',run));

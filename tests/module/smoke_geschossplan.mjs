@@ -8218,6 +8218,56 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   }
 }
 
+// --- Anschlussfugen je Wandende (Todoist „Definition von Anschlussfugen im Wand-Modul“) -------
+// Reine Anzeige aus `wandelement.anschlussfugen` (gesetzt in Modul 1): Linie knapp vor der
+// Stirnkante, Stoßfuge blau, Brandschutzfuge rot; links = Wandanfang = Min-Ende. Verzahntes Ende
+// ohne Linie. Lage, Löser und Kollisionsbewertung bleiben unberührt.
+{
+  const prjF = store.fuegeProjektHinzu('Fugen-Pruefprojekt', { geschoss: 'EGF', hoehe_mm: 2800 });
+  const gsF = MAPPE.alleGeschosse(prjF)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsF);
+  await warte();
+  const idFX = store.speichere('Fuge X', buildWall('Fuge X', 2000, 2600, []));
+  store.verorteWand(idFX, gsF, { name: 'Fuge X',
+    lage: { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 16 } });
+  const idFY = store.speichere('Fuge Y', buildWall('Fuge Y', 1500, 2600, [], null, null, [],
+    [{ g0: 11, g1: 12, start_parity: 0 }]));
+  store.verorteWand(idFY, gsF, { name: 'Fuge Y',
+    lage: { start_mm: { x: 3062.5, y: 0 }, richtung: 'y', laenge_grid: 12 } });
+  await warte();
+  GP.werkzeug('auswahl'); GP.zeigeAlles(); GP.render();
+  const gruppeF = (id) => (GP.svg.split('<g class="wand').find(x => x.includes(`data-wand="${id}"`)) || '');
+  const fugen = (id) => [...gruppeF(id).matchAll(
+    /<g class="fuge" data-fuge="(\w+)" data-fugentyp="(\w+)"><line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="([^"]+)"/g)]
+    .map(m => ({ seite: m[1], typ: m[2], x1: +m[3], y1: +m[4], x2: +m[5], y2: +m[6], farbe: m[7] }));
+  ok('Anschlussfuge: Wand ohne Feld zeichnet keine Fugenlinie', !/class="fuge"/.test(GP.svg));
+  const mitL = JSON.stringify(GP.loesen());
+  const vorM = localStorage.getItem('sembla:projekte');
+  const setzeF = (id, af) => store.speichere(store.holeElement(id).name,
+    { ...store.holeElement(id).wandelement, anschlussfugen: af }, id);
+  setzeF(idFX, { links: 'stoss', rechts: 'brandschutz' });
+  setzeF(idFY, { links: 'brandschutz', rechts: 'brandschutz' });
+  await warte(); GP.render();
+  const fx = fugen(idFX), fy = fugen(idFY);
+  ok('Anschlussfuge: x-Wand links Stoßfuge (blau) vor dem Min-Ende, rechts Brandschutzfuge (rot) hinter dem Max-Ende',
+    fx.length === 2
+    && fx[0].seite === 'links' && fx[0].typ === 'stoss' && fx[0].farbe === '#1c7ed6'
+    && fx[0].x1 === fx[0].x2 && fx[0].x1 < 0 && fx[0].y1 < 0 && fx[0].y2 > 125
+    && fx[1].seite === 'rechts' && fx[1].typ === 'brandschutz' && fx[1].farbe === '#e03131'
+    && fx[1].x1 > 2000);
+  ok('Anschlussfuge: verzahntes Ende (Verzahnung am Wandende) zeichnet keine Linie',
+    fy.length === 1 && fy[0].seite === 'links' && fy[0].y1 === fy[0].y2 && fy[0].y1 < 0);
+  ok('Anschlussfuge: Linie IN der Wandgruppe, ohne eigenes data-wand',
+    !/<g class="fuge"[^>]*data-wand/.test(GP.svg));
+  ok('Anschlussfuge: Löser (Lage, Kollisionen) unverändert, Mappe nicht geschrieben',
+    JSON.stringify(GP.loesen()) === mitL && localStorage.getItem('sembla:projekte') === vorM);
+  ok('Anschlussfuge: Legende nennt Stoßfuge 7,5 mm und Brandschutzfuge 15 mm',
+    /Stoßfuge 7,5 mm&nbsp;<i style="background:#e03131[^"]*"><\/i>Brandschutzfuge 15 mm/.test(html));
+  setzeF(idFX, { links: 'keine', rechts: 'keine' });
+  await warte(); GP.render();
+  ok('Anschlussfuge: „keine“ an beiden Enden zeichnet nichts', fugen(idFX).length === 0);
+}
+
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? '  ok  ' : 'FAIL  ') + n); if (!c) fail++; }
 console.log(`\n${checks.length - fail}/${checks.length} ok`);
