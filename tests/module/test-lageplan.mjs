@@ -2576,6 +2576,8 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     (() => { const i = b1.blasen.find((b) => b.wand === "b1");
       const g = b1.svg.match(/<g class="lpmarker" data-wand="b1">([\s\S]*?)<\/g>/)[1];
       return g === LP.blaseInhaltSvg(i.cx, i.cy, LP.blaseFuehrung(i.cx, i.cy, i.rechteck), i.nr, i.farbe); })());
+}
+
 // --- [G-21]/[N-7] T-Anschluss ohne Brueckenstein ist ein FEHLER des Blattes (Felix 02.12.2026) ----
 // Nachgebauter T-Stoss (keine Kundendaten): die durchlaufende Wand traegt ihr Wandelement aus dem
 // ECHTEN Rechenkern. Tuer direkt neben dem Anschlussfeld -> keine Variante geht auf -> Stand
