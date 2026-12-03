@@ -864,8 +864,10 @@ function _uebernahmeGeschoss(gelesen, w, zielMappe) {
   // sein — vergeben wird nie zweimal). Eine schon im Zielgebaeude stehende Wand behaelt
   // ihre Nummer (`setzeWand`).
   for (const wd of gs.waende) {
+    // Die gezogene Blasenlage des Lageplans (`blase_mm`) haengt relativ an Wand und Lage —
+    // sie reist mit dem Geschoss mit (bei der Einzelwand ohne Lage dagegen nicht).
     ziel = setzeWand(ziel, schaleId, { id: wd.id, name: wd.name, datei: null, lage: wd.lage,
-      ...(neu ? { nr: wd.nr } : {}) });
+      blase_mm: wd.blase_mm ?? null, ...(neu ? { nr: wd.nr } : {}) });
   }
   for (const b of gs.bemassungen) ziel = setzeBemassung(ziel, schaleId, { ...b, id: neueId("bm") });
 
@@ -941,7 +943,7 @@ function _uebernahmeWand(gelesen, w, zielMappe) {
   // OHNE Lage ([L-1]): die gespeicherte Lage galt im QUELLgeschoss und hat im Zielgeschoss
   // keine Bedeutung. Es wird keine erfunden ([P-9]); verortet wird im Geschosseditor.
   const ziel = setzeWand(ziel0, zt.geschoss.id, {
-    id: t.wand.id, name: t.wand.name, datei: null, lage: null,
+    id: t.wand.id, name: t.wand.name, datei: null, lage: null, blase_mm: null,
   });
 
   const hinweise = [...(gelesen.hinweise || [])];

@@ -2113,7 +2113,9 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   t("#89 die Vorschaugeometrie kommt aus dem gemeinsamen Baustein (LP.blattInnen)",
     /LP\.blattInnen\(/.test(modul));
   t("#89 die Vorschau skaliert das ganze Blatt gleichmaessig (ein Bildschirmfaktor)",
-    /transform:scale\(var\(--lpskala,1\)\)/.test(modul)
+    // Seit dem Zoom (Felix 02.12.2026) steht davor eine reine Verschiebung — skaliert wird
+    // weiter mit EINEM Faktor.
+    /transform:translate\(var\(--lppx,0px\),var\(--lppy,0px\)\) scale\(var\(--lpskala,1\)\)/.test(modul)
     && /transform-origin:top left/.test(modul)
     && /--lpskala/.test(modul));
   t("#89 im Druck wird der Bildschirmfaktor zurueckgenommen",
@@ -2438,6 +2440,142 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && LP.normOptionen({ autoMasse: 1 }).autoMasse === true && LP.normOptionen({}).autoMasse === false);
   t("Automass: nichts davon steht in Mappe oder Wandeintrag (fluechtig)",
     !JSON.stringify(m).includes("autoKetten") && !JSON.stringify(m).includes("anschlussfugen"));
+}
+
+// --- Gezogene Nummernblasen (Felix Bauroth 02.12.2026, Todoist 6hhxV9qgVJh9WwWX) ---------------
+// In Modul 9 laesst sich jede Blase ziehen. Gespeichert wird ihr Versatz zur Wandmitte in Papier-mm
+// am Wandeintrag der Mappe (`blase_mm`); die automatische Platzierung bleibt der Ausgangspunkt.
+{
+  const el = (ids) => ids.map((id) => ({ id, name: id,
+    wandelement: { height_mm: 2600, wandtyp: "mit_wind", length_mm: 2000 } }));
+  const bauB = () => {
+    let m = MAPPE.leereMappe("Blasen", { gebaeude: "Haus", geschoss: "EG", hoehe_mm: 2600 });
+    const gs = m.gebaeude[0].geschosse[0].id;
+    m = MAPPE.setzeWand(m, gs, { id: "b1", name: "x",
+      lage: { start_mm: { x: 0, y: 1062.5 }, richtung: "x", laenge_grid: 16 } });
+    m = MAPPE.setzeWand(m, gs, { id: "b2", name: "x",
+      lage: { start_mm: { x: 0, y: 3062.5 }, richtung: "x", laenge_grid: 16 } });
+    m = MAPPE.setzeWand(m, gs, { id: "b3", name: "x",
+      lage: { start_mm: { x: 62.5, y: 1125 }, richtung: "y", laenge_grid: 15 } });
+    return { m, gs };
+  };
+  const { m: M0, gs } = bauB();
+  const daten0 = (m) => LP.lageplanDaten({ mappe: m, geschossId: gs, elemente: el(["b1", "b2", "b3"]) });
+  const blatt0 = LP.blattHtml(daten0(M0));
+  const mitte = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  const kreis = (svg, id) => markerVon(svg).find((x) => x.id === id).kreis;
+
+  t("Blase: ohne gezogene Lage steht kein Feld in der Mappe und die Blase automatisch",
+    M0.gebaeude[0].geschosse[0].waende.every((w) => !("blase_mm" in w))
+    && blatt0.blasen.length === 3 && blatt0.blasen.every((b) => b.manuell === false));
+  t("Blase: die Bedieninfo trifft die gezeichnete Blase (Lage, Bezug = Wandmitte)",
+    blatt0.blasen.every((b) => {
+      const k = kreis(blatt0.svg, b.wand), r = rechteckVon(blatt0.svg, b.wand), mm = mitte(r);
+      return Math.abs(k.x - b.cx) < 1e-3 && Math.abs(k.y - b.cy) < 1e-3
+        && Math.abs(mm.x - b.bezug.x) < 1e-3 && Math.abs(mm.y - b.bezug.y) < 1e-3;
+    }));
+
+  const M1 = MAPPE.setzeBlase(M0, "b1", { x: 12.345, y: 8 });
+  const d1 = daten0(M1);
+  const b1 = LP.blattHtml(d1);
+  t("Blase: der Versatz steht am Wandeintrag der Mappe (0,01 mm gerundet)",
+    JSON.stringify(MAPPE.findeWand(M1, "b1").wand.blase_mm) === '{"x":12.35,"y":8}'
+    && d1.waende.find((w) => w.id === "b1").blase_mm.x === 12.35);
+  t("Blase: gezeichnet an Wandmitte + Versatz (Papier-mm)",
+    (() => { const k = kreis(b1.svg, "b1"), mm = mitte(rechteckVon(b1.svg, "b1"));
+      return Math.abs(k.x - (mm.x + 12.35)) < 1e-3 && Math.abs(k.y - (mm.y + 8)) < 1e-3; })()
+    && b1.blasen.find((b) => b.wand === "b1").manuell === true);
+  t("Blase: die Fuehrungslinie endet auf der eigenen Wand (naechster Punkt) und beginnt am Blasenrand",
+    (() => { const g = markerVon(b1.svg).find((x) => x.id === "b1"), r = rechteckVon(b1.svg, "b1");
+      const auf = g.linie.x2 >= r.x - 1e-3 && g.linie.x2 <= r.x + r.w + 1e-3
+        && g.linie.y2 >= r.y - 1e-3 && g.linie.y2 <= r.y + r.h + 1e-3;
+      const rand = Math.abs(Math.hypot(g.linie.x1 - g.kreis.x, g.linie.y1 - g.kreis.y) - g.kreis.r) < 2e-3;
+      return auf && rand; })());
+  t("Blase: auf die Wand gezogen, ohne Fuehrungslinie (darf Waende ueberdecken)",
+    (() => { const b = LP.blattHtml(daten0(MAPPE.setzeBlase(M0, "b1", { x: 0, y: 0 })));
+      const g = markerVon(b.svg).find((x) => x.id === "b1"), mm = mitte(rechteckVon(b.svg, "b1"));
+      return g.linie === null && Math.abs(g.kreis.x - mm.x) < 1e-3; })());
+  t("Blase: Fuehrung zeigt immer auf die Wand — auch von schraeg unten rechts",
+    (() => { const l = LP.blaseFuehrung(50, 50, { x: 0, y: 0, w: 20, h: 3 });
+      return l && l.x2 === 20 && l.y2 === 3 && l.x1 < 50 && l.y1 < 50; })());
+
+  // Mitwandern: die Wand wird im Geschossplaner verschoben (setzeLage) — die Blase bleibt relativ.
+  const M2 = MAPPE.setzeLage(M1, "b1", { start_mm: { x: 500, y: 1562.5 }, richtung: "x", laenge_grid: 16 });
+  const b2 = LP.blattHtml(daten0(M2));
+  t("Blase: Verschieben der Wand (setzeLage) behaelt den Versatz in der Mappe",
+    JSON.stringify(MAPPE.findeWand(M2, "b1").wand.blase_mm) === '{"x":12.35,"y":8}');
+  t("Blase: sie wandert mit der Wand (gleicher Versatz zur neuen Wandmitte)",
+    (() => { const k = kreis(b2.svg, "b1"), mm = mitte(rechteckVon(b2.svg, "b1")),
+        k1 = kreis(b1.svg, "b1");
+      return Math.abs(k.x - (mm.x + 12.35)) < 1e-3 && Math.abs(k.y - (mm.y + 8)) < 1e-3
+        && (Math.abs(k.x - k1.x) > 1 || Math.abs(k.y - k1.y) > 1); })());
+
+  // Clamping: nie ueber den Rand der Zeichnung hinaus.
+  for (const [vx, vy, wo] of [[-9999, 0, "links"], [9999, 0, "rechts"], [0, -9999, "oben"], [0, 9999, "unten"]]) {
+    const z = LP.lageplanSvg(daten0(MAPPE.setzeBlase(M0, "b2", { x: vx, y: vy })));
+    const k = kreis(z.svg, "b2");
+    // (Ein Ueberstand kann nur von einer AUTOMATISCHEN Blase kommen, die der gezogenen ausweicht —
+    // wie bisher #59; nach oben passiert genau das mit der Blase von b1.)
+    t(`Blase: nach ${wo} gezogen bleibt sie im Blatt (geklemmt)`,
+      k.x - k.r >= -1e-6 && k.y - k.r >= -1e-6 && k.x + k.r <= z.breite_mm + 1e-6
+      && k.y + k.r <= z.hoehe_mm + 1e-6
+      && (wo === "oben" || z.rand.links + z.rand.oben + z.rand.rechts + z.rand.unten === 0));
+  }
+  t("Blase: Klemmen-Helfer haelt die Grenzen",
+    (() => { const g = LP.blasenGrenzen(7, 100, 50), k = LP.blaseKlemmen(-5, 80, g);
+      return k.x === g.x_min && k.y === g.y_max && g.x_min === LP.BLASE_R_MM && g.y_max === 50 - LP.BLASE_R_MM; })());
+
+  // Automatische Blasen weichen einer gezogenen aus.
+  {
+    const auto2 = blatt0.blasen.find((b) => b.wand === "b2");
+    const vers = { x: auto2.cx - blatt0.blasen.find((b) => b.wand === "b1").bezug.x,
+      y: auto2.cy - blatt0.blasen.find((b) => b.wand === "b1").bezug.y };
+    const b = LP.blattHtml(daten0(MAPPE.setzeBlase(M0, "b1", vers)));
+    const k1 = kreis(b.svg, "b1"), k2 = kreis(b.svg, "b2");
+    t("Blase: die gezogene bleibt liegen, die automatische weicht ihr aus",
+      Math.abs(k1.x - auto2.cx) < 1e-3 && Math.abs(k1.y - auto2.cy) < 1e-3
+      && Math.hypot(k1.x - k2.x, k1.y - k2.y) >= k1.r + k2.r);
+  }
+
+  // Zuruecksetzen: einzeln und fuer das ganze Geschoss.
+  const M3 = MAPPE.setzeBlase(MAPPE.setzeBlase(M1, "b3", { x: -3, y: 4 }), "b1", null);
+  t("Blase: einzeln zurueckgesetzt (null) — Feld weg, die anderen bleiben",
+    !("blase_mm" in MAPPE.findeWand(M3, "b1").wand) && !!MAPPE.findeWand(M3, "b3").wand.blase_mm);
+  const M4 = MAPPE.setzeBlasenZurueck(M3, gs);
+  t("Blase: „automatisch platzieren“ hebt alle des Geschosses auf — Blatt wieder bitgleich",
+    MAPPE.findeGeschoss(M4, gs).geschoss.waende.every((w) => !("blase_mm" in w))
+    && LP.blattHtml(daten0(M4)).svg === blatt0.svg
+    && JSON.stringify(MAPPE.mappeObjekt(M4)) === JSON.stringify(MAPPE.mappeObjekt(M0)));
+  t("Blase: ungueltiger Versatz wird abgewiesen, unbekannte Wand benannt",
+    (() => { try { MAPPE.setzeBlase(M0, "b1", { x: "a", y: 1 }); return false; } catch { /* ok */ }
+      try { MAPPE.setzeBlase(M0, "gibtsnicht", { x: 1, y: 1 }); return false; } catch (e) { return /gibtsnicht/.test(e.message); } })());
+  t("Blase: kaputter gespeicherter Wert gilt als nicht gesetzt (automatisch)",
+    MAPPE.normWand({ id: "q", blase_mm: { x: null, y: 2 } }).blase_mm === undefined
+    && MAPPE.normBlase({ x: Infinity, y: 0 }) === null);
+
+  // Persistenz: Austauschformat (Projektdatei/-archiv) traegt das Feld unveraendert.
+  const rund = MAPPE.parseMappe(JSON.stringify(MAPPE.mappeObjekt(M1)));
+  t("Blase: Roundtrip ueber das Austauschformat der Mappe verlustfrei",
+    JSON.stringify(MAPPE.findeWand(rund, "b1").wand.blase_mm) === '{"x":12.35,"y":8}'
+    && LP.blattHtml(daten0(rund)).svg === b1.svg);
+  t("Blase: Wechsel in ein anderes Geschoss (setzeWand) nimmt den Versatz mit",
+    (() => { const z = MAPPE.fuegeGeschossHinzu(M1, M1.gebaeude[0].id, "OG", 2400);
+      const n = MAPPE.setzeWand(z.mappe, z.id, { id: "b1", lage: { start_mm: { x: 0, y: 62.5 }, richtung: "x", laenge_grid: 4 } });
+      return MAPPE.findeWand(n, "b1").geschoss.id === z.id && MAPPE.findeWand(n, "b1").wand.blase_mm.y === 8; })());
+
+  // Export: Druck-HTML, SVG-Datei und Dateien tragen dieselbe gezogene Lage.
+  t("Blase: Vorschau, Druck-HTML und SVG-Datei zeigen dieselbe gezogene Lage",
+    (() => { const marker = (x) => markerVon(x).map((g) => `${g.id}@${g.kreis.x},${g.kreis.y}`).sort().join("|");
+      const dok = LP.lageplanDokument(d1), datei = LP.lageplanSvgDatei(d1), dateien = LP.lageplanDateien(d1);
+      return marker(dok) === marker(b1.svg) && marker(datei) === marker(b1.svg)
+        && dateien[0].data === dok && dateien[1].data === datei && marker(b1.svg).includes("b1@"); })());
+  t("Blase: ohne Wandkennzeichnung keine Blase und keine Bedieninfo",
+    LP.blattHtml(d1, { kennzeichnung: false }).blasen.length === 0
+    && markerVon(LP.blattHtml(d1, { kennzeichnung: false }).svg).length === 0);
+  t("Blase: Live-Inhalt beim Ziehen = Inhalt im Blatt (eine Zeichenkette)",
+    (() => { const i = b1.blasen.find((b) => b.wand === "b1");
+      const g = b1.svg.match(/<g class="lpmarker" data-wand="b1">([\s\S]*?)<\/g>/)[1];
+      return g === LP.blaseInhaltSvg(i.cx, i.cy, LP.blaseFuehrung(i.cx, i.cy, i.rechteck), i.nr, i.farbe); })());
 }
 
 console.log(`\ntest-lageplan: ${pass} ok, ${fail} fehlgeschlagen`);

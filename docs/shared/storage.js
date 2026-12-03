@@ -73,6 +73,7 @@ import { alleGeschosse, alleWaende, bemassungenOhneWand,
          geschossMengen as mappenGeschossMengen, setzeGeschossMenge as setzeMappenGeschossMenge,
          setzeKatalogRef, setzeKopfdaten as setzeMappenKopfdaten,
          setzePlan, setzePlanAnsicht, setzeWand,
+         setzeBlase as setzeMappenBlase, setzeBlasenZurueck as setzeMappenBlasenZurueck,
          nummeriereWaendeNeu as nummeriereMappenWaendeNeu, WANDNAME_FEST,
          uebernehmeElemente, validiereMappe } from "./sembla-projektmappe.js";
 
@@ -1408,6 +1409,32 @@ export function loescheMappe() {
  */
 export function aendereMappe(fn) {
   return setzeMappe(fn(mappeOderNeu()));
+}
+
+// --- Nummernblasen im Lageplan (Modul 9, Felix Bauroth 02.12.2026) --------
+// Die gezogene Blasenlage ist eine Darstellungsangabe am Wandeintrag der Mappe
+// (`wand.blase_mm`, Papier-mm relativ zur Wandmitte, s. `normBlase`). Geschrieben
+// wird in das Projekt des BLATTBEZUGS — ein aktiver Zeiger wird dabei nie gesetzt
+// ([L-10]); `setzeMappe` setzt ihn nur fuer ein neues Projekt, und das gibt es hier nicht.
+
+/** Die Mappe eines vorhandenen Projekts — sonst benannter Fehler statt Neuanlage. */
+function _vorhandeneMappe(projektId) {
+  const m = projektMappe(projektId);
+  if (!m) throw new Error(`Projekt „${projektId}“ gibt es in diesem Browser nicht.`);
+  return m;
+}
+
+/**
+ * Gezogene Blasenlage einer Wand setzen (`{x, y}`) oder aufheben (`null` = wieder
+ * automatisch platziert). @returns {object} die gespeicherte Mappe
+ */
+export function setzeWandBlase(projektId, wandId, versatz) {
+  return setzeMappe(setzeMappenBlase(_vorhandeneMappe(projektId), wandId, versatz));
+}
+
+/** Alle gezogenen Blasenlagen eines Geschosses aufheben. @returns {object} die gespeicherte Mappe */
+export function blasenZuruecksetzen(projektId, geschossId) {
+  return setzeMappe(setzeMappenBlasenZurueck(_vorhandeneMappe(projektId), geschossId));
 }
 
 // --- Projekt-Kopfdaten ([L-11]) -------------------------------------------

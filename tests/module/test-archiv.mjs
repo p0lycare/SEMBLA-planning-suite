@@ -409,6 +409,40 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
 
   const p = await archivProbe(PASSEND_X, PASSEND_Y);
 
+  // --- Gezogene Nummernblase des Lageplans (Felix 02.12.2026): `blase_mm` am Wandeintrag
+  // uebersteht den vollstaendigen Archivweg und die Geschoss-Teiluebernahme. -------------
+  {
+    const gesichert = globalThis.localStorage;          // Stand der Verzahnprobe fuer die Folgetests
+    globalThis.localStorage = new MemStorage();
+    const prj = store.fuegeProjektHinzu("Blasenprobe", { geschoss: "EG", hoehe_mm: 2600 });
+    const gsId = prj.gebaeude[0].geschosse[0].id;
+    store.speichere("Wand X", buildWall("Wand X", 2000, 2600, []), "wnd-bx");
+    store.verorteWand("wnd-bx", gsId, { lage: LAGE_X });
+    store.setzeWandBlase(prj.projekt.id, "wnd-bx", { x: 7.5, y: -12 });
+    const mVor = store.holeMappe();
+    const planB = ARCHIV.exportPlan(mVor, ["wnd-bx"], []);
+    const filesB = ARCHIV.archivDateien(mVor, planB, (id) => store.projektObjekt(id), () => null);
+    const zipB = zipSync(filesB.map((d) => ({ name: ARCHIV.archivName(mVor) + "/" + d.name, data: d.data })));
+    const blattVor = LP.blattHtml(LP.lageplanDaten({ mappe: mVor, geschossId: gsId,
+      elemente: store.listeElemente() })).svg;
+    globalThis.localStorage = new MemStorage();
+    const gelesenB = ARCHIV.leseArchiv(await entpacke(zipB),
+      { parseWand: (obj) => store.parseImport(JSON.stringify(obj)) });
+    await store.schreibeArchiv(gelesenB, {});
+    const mNach = store.holeMappe();
+    ok("Blase: das Projektarchiv traegt die gezogene Lage verlustfrei (Export → Import)",
+      JSON.stringify(MAPPE.findeWand(mNach, "wnd-bx").wand.blase_mm) === '{"x":7.5,"y":-12}');
+    ok("Blase: nach dem Import zeichnet der Lageplan die Blase an derselben Stelle",
+      LP.blattHtml(LP.lageplanDaten({ mappe: mNach, geschossId: gsId,
+        elemente: store.listeElemente() })).svg === blattVor);
+    const gOpt = ARCHIV.teilauswahlOptionen(gelesenB).geschosse[0];
+    const uB = ARCHIV.uebernahme(gelesenB, { umfang: ARCHIV.UMFANG_GESCHOSS, geschossId: gOpt.id,
+      neuesProjekt: "Blasen-Kopie" }, null);
+    ok("Blase: auch die Geschoss-Teiluebernahme nimmt sie mit",
+      JSON.stringify(MAPPE.findeWand(uB.mappe, "wnd-bx").wand.blase_mm) === '{"x":7.5,"y":-12}');
+    globalThis.localStorage = gesichert;
+  }
+
   // --- Muss 1: Kennungen, Lagen und Verzahnungsbereiche kommen zurueck -----
   ok("[#83] das Archiv wird fehlerfrei gelesen und geschrieben",
     p.gelesen.fehler.length === 0 && p.gelesen.waende.length === 2 && p.erg.waende === 2);

@@ -75,7 +75,7 @@ import {
   startlagenKuerzel, startlageTextLage,
 } from "./sembla-constraints.js";
 import { massKontext, massGeometrie, massTextLayout, massAnker, massPfad } from "./sembla-massbild.js";
-import { findeGeschoss, kopfdaten as mappeKopfdaten, laengenAbgleich } from "./sembla-projektmappe.js";
+import { findeGeschoss, kopfdaten as mappeKopfdaten, laengenAbgleich, normBlase } from "./sembla-projektmappe.js";
 // #79: NUR der reine Normalisierer der Brandschutzklassifikation (F0/F30, Standard
 // F0) — kein Speicherzugriff, keine Lese- oder Schreibfunktion. Er liegt kanonisch in
 // storage.js, weil Modul 1 (Schreibweg) und der Geschosseditor dieselbe Stelle nutzen.
@@ -680,6 +680,9 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
       rechteck,
       bestimmt,
       zustand: zustand(w.id, erg, { kollisionen: koll }),
+      // Gezogene Lage der Nummernblase (Felix 02.12.2026): Versatz der Blasenmitte von der
+      // Wandmitte in Papier-mm, gelesen aus der Mappe; `null` = automatisch (#59/#73/#89).
+      blase_mm: normBlase(w.blase_mm),
     };
     if (w.lage == null) {
       meldungen.push({ art: "unverortet", text:
@@ -1008,6 +1011,67 @@ function blasenRand(blasen, breite_mm, hoehe_mm) {
   }
   return { links, oben, rechts, unten };
 }
+
+// ------------------------------------------- Gezogene Blasen (Felix 02.12.2026)
+//
+// In Modul 9 laesst sich jede Nummernblase mit der Maus ziehen. Gespeichert wird ihr
+// Versatz von der Wandmitte in Papier-mm (`wand.blase_mm`, `normBlase` in der Mappe).
+// Die drei Helfer sind die EINE Rechnung dafuer — benutzt beim Zeichnen und, waehrend des
+// Ziehens, von der Bedienung in Modul 9; ein zweites Modell gibt es nicht.
+
+/**
+ * Zulaessiger Bereich der Blasenmitte: die ganze Blase samt Zahl bleibt im Zeichenbereich
+ * `[0,0] … [breite,hoehe]` (Papier-mm) — sie darf frei liegen, auch auf Waenden und Massen,
+ * nur nicht ueber den Rand des Blattes hinaus.
+ * @param {number|string} nr @param {number} breite_mm @param {number} hoehe_mm
+ */
+export function blasenGrenzen(nr, breite_mm, hoehe_mm) {
+  const f = blaseFlaeche(0, 0, nr);
+  const hx = f.x_max, hy = f.y_max;
+  return { x_min: hx, x_max: Math.max(hx, breite_mm - hx),
+    y_min: hy, y_max: Math.max(hy, hoehe_mm - hy) };
+}
+
+/** Blasenmitte auf die Grenzen klemmen. @returns {{x:number,y:number}} */
+export function blaseKlemmen(cx, cy, g) {
+  return { x: Math.min(g.x_max, Math.max(g.x_min, cx)), y: Math.min(g.y_max, Math.max(g.y_min, cy)) };
+}
+
+/**
+ * Fuehrungslinie einer gezogenen Blase: vom Blasenrand zum naechsten Punkt der eigenen
+ * Wand (Papier-mm) — sie zeigt damit immer auf die Wand, egal wo die Blase liegt. Liegt die
+ * Blase auf der Wand (der Kreis erreicht sie), gibt es keine Linie (`null`).
+ * @param {number} cx @param {number} cy @param {{x:number,y:number,w:number,h:number}} r
+ */
+export function blaseFuehrung(cx, cy, r) {
+  const px = Math.min(r.x + r.w, Math.max(r.x, cx));
+  const py = Math.min(r.y + r.h, Math.max(r.y, cy));
+  const d = Math.hypot(px - cx, py - cy);
+  if (d <= MARKER_R_MM) return null;
+  return { x1: cx + (px - cx) / d * MARKER_R_MM, y1: cy + (py - cy) / d * MARKER_R_MM, x2: px, y2: py };
+}
+
+/**
+ * Inhalt einer Blasengruppe `g.lpmarker` (Fuehrungslinie, Kreis, Nummer) — EINE Zeichenkette
+ * fuer Blatt, Druck, Export und die Live-Anzeige beim Ziehen in Modul 9.
+ * @param {number} cx @param {number} cy @param {{x1:number,y1:number,x2:number,y2:number}|null} linie
+ * @param {number|string} nr @param {string} farbe Randfarbe des Kreises (Zustand der Wand)
+ */
+export function blaseInhaltSvg(cx, cy, linie, nr, farbe) {
+  // Fuehrungslinie als Flaeche (03.12.2026: keine Striche im Blatt); Endpunkte als Daten fuer
+  // Pruefung und Nachvollzug. Ohne Linie (Blase auf der Wand) entfaellt sie.
+  return (linie ? _linienPfad([[linie.x1, linie.y1, linie.x2, linie.y2]], LINIE_MM, FARBE.mittellinie,
+    ` class="lpmarker-linie" data-x1="${_n(linie.x1)}" data-y1="${_n(linie.y1)}"`
+    + ` data-x2="${_n(linie.x2)}" data-y2="${_n(linie.y2)}"`, { stumpf: true }) : "")
+    + `<circle cx="${_n(cx)}" cy="${_n(cy)}" r="${_n(MARKER_R_MM)}" fill="#ffffff" stroke="none"/>`
+    + `<path d="${_ringPfad(cx, cy, MARKER_R_MM, LINIE_MM)}" fill="${farbe}" fill-rule="evenodd" stroke="none"/>`
+    + `<text x="${_n(cx)}" y="${_n(cy + MARKER_FS_MM * 0.36)}" font-size="${MARKER_FS_MM}"`
+    + ` text-anchor="middle"`
+    + ` fill="${FARBE.text}">${_esc(nr)}</text>`;
+}
+
+/** Radius der Nummernblase (Papier-mm) — fuer die Bedienung in Modul 9. */
+export const BLASE_R_MM = MARKER_R_MM;
 
 /** Flaeche um (dx, dy) verschoben. */
 const _schieb = (f, dx, dy) => ({ x_min: f.x_min + dx, x_max: f.x_max + dx,
@@ -1476,6 +1540,60 @@ export function lageplanSvg(daten, opts) {
    */
   const blasen = [];
 
+  /**
+   * Lage jeder Nummernblase, gerechnet VOR der Wandschleife (Felix Bauroth 02.12.2026).
+   * Zuerst die im Lageplan GEZOGENEN Blasen (`w.blase_mm`, Papier-mm relativ zur Wandmitte,
+   * auf den Zeichenbereich geklemmt) — sie stehen, wo der Nutzer sie hingelegt hat, auch auf
+   * Waenden oder Massen. Danach die automatischen in Mappenreihenfolge, wie bisher (#59/#73/
+   * #89); sie weichen auch den gezogenen aus. Ohne gezogene Blase ist das bitgenau der
+   * bisherige Ablauf. Die Fuehrungslinie zeigt immer auf die eigene Wand.
+   * @type {Map<string, any>}
+   */
+  const blasenLage = new Map();
+  /** Fuer die Bedienung in Modul 9 (Ziehen): je Blase Lage, Bezug und Grenzen. */
+  const blasenInfo = [];
+  if (o.kennzeichnung) {
+    const reihe = [...gezeichnet.filter((g) => g.w.blase_mm), ...gezeichnet.filter((g) => !g.w.blase_mm)];
+    for (const { w, x, y, bw, bh } of reihe) {
+      const bezug = { x: x + bw / 2, y: y + bh / 2 };
+      const rechteck = { x, y, w: bw, h: bh };
+      const grenzen = blasenGrenzen(w.nr, breite_mm, hoehe_mm);
+      let cx, cy, linie;
+      if (w.blase_mm) {
+        const k = blaseKlemmen(bezug.x + w.blase_mm.x, bezug.y + w.blase_mm.y, grenzen);
+        cx = k.x; cy = k.y;
+        linie = blaseFuehrung(cx, cy, rechteck);
+      } else {
+        const quer = w.richtung !== "y";
+        const mitte = (k) => ({
+          x: quer ? x + bw / 2 : x - MARKER_ABSTAND_MM - k * MARKER_SCHRITT_MM,
+          y: quer ? y - MARKER_ABSTAND_MM - k * MARKER_SCHRITT_MM : y + bh / 2,
+        });
+        let stufe = 0;
+        for (;;) {
+          const m = mitte(stufe);
+          const f = blaseFlaeche(m.x, m.y, w.nr);
+          if (!hindernisse.some((h) => _ueberdeckt(f, h))) break;
+          stufe++;
+        }
+        const m = mitte(stufe);
+        cx = m.x; cy = m.y;
+        // Ankerpunkt Wandkante, Beginn am Blasenrand (#73) — unveraendert.
+        linie = quer ? { x1: cx, y1: cy + MARKER_R_MM, x2: cx, y2: y }
+          : { x1: cx + MARKER_R_MM, y1: cy, x2: x, y2: cy };
+      }
+      // Die eigene Flaeche wird Hindernis fuer die folgenden Blasen; dieselbe Flaeche geht in
+      // `blasen` und traegt damit den Ueberstand (#59). Eine gezogene Blase ist geklemmt und
+      // traegt deshalb nie zum Ueberstand bei.
+      const eigen = blaseFlaeche(cx, cy, w.nr);
+      hindernisse.push(eigen);
+      blasen.push(eigen);
+      blasenLage.set(w.id, { cx, cy, linie });
+      blasenInfo.push({ wand: w.id, nr: w.nr, cx, cy, manuell: !!w.blase_mm, bezug, rechteck, grenzen,
+        farbe: w.zustand === "fehler" ? FARBE.fehler : FARBE.wand_rand });
+    }
+  }
+
   for (const { w, x, y, bw, bh } of gezeichnet) {
     const farbe = w.zustand === "fehler" ? FARBE.fehler : FARBE.wand_rand;
     const st = [`<g class="lpwand z-${w.zustand}" data-wand="${_esc(w.id)}">`,
@@ -1603,7 +1721,6 @@ export function lageplanSvg(daten, opts) {
       // Fuehrungslinie laeuft vom Blasenrand auf die Wandkante. Die Blase zeigt die
       // FESTE Wandnummer (die Zahl aus `Wand_<Kuerzel>-<Nr>`); der volle Name steht im
       // `<title>` der Wand, die Blase traegt `data-wand` fuer die eindeutige Zuordnung.
-      const quer = w.richtung !== "y";
       // Ueberdeckungsfreie Platzierung (#59, seit #89 auch gegen die Wandflaechen).
       // Kandidat 0 ist BITGENAU die Lage von #73; jeder weitere schiebt die Blase auf
       // DERSELBEN Normalen um einen festen Schritt weiter nach aussen (x-Wand nach
@@ -1623,39 +1740,11 @@ export function lageplanSvg(daten, opts) {
       // zwangslaeufig frei. Eine feste Obergrenze liesse bei genuegend Nachbarn
       // wieder eine Ueberdeckung zu; dass die Blase dabei aus dem bisherigen
       // Zeichenbereich laeuft, faengt `blasenRand` auf.
-      const mitte = (k) => ({
-        x: quer ? x + bw / 2 : x - MARKER_ABSTAND_MM - k * MARKER_SCHRITT_MM,
-        y: quer ? y - MARKER_ABSTAND_MM - k * MARKER_SCHRITT_MM : y + bh / 2,
-      });
-      let stufe = 0;
-      for (;;) {
-        const m = mitte(stufe);
-        const f = blaseFlaeche(m.x, m.y, w.nr);
-        if (!hindernisse.some((h) => _ueberdeckt(f, h))) break;
-        stufe++;
-      }
-      const m = mitte(stufe);
-      const cx = m.x, cy = m.y;
-      // Die eigene Flaeche wird Hindernis fuer die folgenden Waende: die erste Blase
-      // bleibt stehen, jede weitere weicht ihr aus (Reihenfolge = Mappenreihenfolge).
-      // Dieselbe Flaeche geht in `blasen` und traegt damit den Ueberstand (#59) —
-      // eine zweite, nachgerechnete Flaeche koennte davon abweichen.
-      const eigen = blaseFlaeche(cx, cy, w.nr);
-      hindernisse.push(eigen);
-      blasen.push(eigen);
-      const ax = quer ? cx : x, ay = quer ? y : cy;          // Ankerpunkt Wandkante
-      const lx = quer ? cx : cx + MARKER_R_MM;               // Beginn am Blasenrand
-      const ly = quer ? cy + MARKER_R_MM : cy;
+      // Gerechnet ist die Lage schon VOR der Wandschleife (`blasenLage`, s. dort): gezogene
+      // Blasen zuerst, dann die automatischen in Mappenreihenfolge. Hier wird nur gezeichnet.
+      const bl = blasenLage.get(w.id);
       teile.push(`<g class="lpmarker" data-wand="${_esc(w.id)}">`
-        // Fuehrungslinie als Flaeche; Endpunkte als Daten fuer Pruefung und Nachvollzug.
-        + _linienPfad([[lx, ly, ax, ay]], LINIE_MM, FARBE.mittellinie,
-          ` class="lpmarker-linie" data-x1="${_n(lx)}" data-y1="${_n(ly)}" data-x2="${_n(ax)}" data-y2="${_n(ay)}"`,
-          { stumpf: true })
-        + `<circle cx="${_n(cx)}" cy="${_n(cy)}" r="${_n(MARKER_R_MM)}" fill="#ffffff" stroke="none"/>`
-        + `<path d="${_ringPfad(cx, cy, MARKER_R_MM, LINIE_MM)}" fill="${farbe}" fill-rule="evenodd" stroke="none"/>`
-        + `<text x="${_n(cx)}" y="${_n(cy + MARKER_FS_MM * 0.36)}" font-size="${MARKER_FS_MM}"`
-        + ` text-anchor="middle"`
-        + ` fill="${FARBE.text}">${_esc(w.nr)}</text></g>`);
+        + blaseInhaltSvg(bl.cx, bl.cy, bl.linie, w.nr, farbe) + `</g>`);
     }
   }
 
@@ -1822,7 +1911,7 @@ export function lageplanSvg(daten, opts) {
     + ` height="${_n(voll_hoehe_mm)}" fill="#ffffff"/>`
     + inner + `</svg>`;
   return { svg, inner, masstab, passt, breite_mm, hoehe_mm, benoetigt,
-    rand, voll_breite_mm, voll_hoehe_mm };
+    rand, voll_breite_mm, voll_hoehe_mm, blasen: blasenInfo };
 }
 
 // -------------------------------------------------------------- Blattbausteine
@@ -2123,7 +2212,7 @@ export function blattHtml(daten, opts) {
   // `benoetigt` reist mit, damit ein Aufrufer die beiden Gruende eines `passt: false`
   // unterscheiden kann, ohne die Zeichnung ein zweites Mal abzuleiten (#59).
   return { html, svg: z.svg, masstab: z.masstab, passt: z.passt, benoetigt: z.benoetigt,
-    format: o.format, optionen: o };
+    format: o.format, optionen: o, blasen: z.blasen };
 }
 
 /**

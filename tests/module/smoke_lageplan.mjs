@@ -1146,6 +1146,166 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     && lp.blattgeometrie.hoehe_mm === LP.blattInnen(lp.optionen.format).h);
 }
 
+// --- Nummernblasen ziehen + Zoom/Pan (Felix Bauroth 02.12.2026, Todoist 6hhxV9qgVJh9WwWX) -----
+// Am ECHTEN Zeigerstrom der Seite: Schwelle 3 px, Speichern erst beim Loslassen, Doppelklick im
+// Zeigerstrom, Knopf „Blasen automatisch platzieren“. Zoom/Pan sind reine Ansicht.
+{
+  lp.waehleProjekt(prjA.projekt.id);
+  lp.waehleGeschoss(gsEG);
+  await lp.laden();
+  $('lp-kennz').checked = true; $('lp-kennz').dispatch('change');
+  const wrapB = $('lp-blatt');
+  const speicher = () => JSON.stringify([...localStorage.m.entries()].sort());
+  const blaseVon = (id) => lp.blatt.blasen.find(b => b.wand === id);
+  const auto0 = blaseVon(idA);
+  const svgAuto = lp.blatt.svg;
+  ok('Blase: das Blatt liefert je Blase Lage, Bezug und Grenzen fuer die Bedienung',
+    !!auto0 && auto0.manuell === false
+    && lp.blatt.blasen.length === lp.daten.waende.filter(w => w.rechteck).length);
+
+  // Bildschirmmatrix des SVG: 2 px je Papier-mm, Ursprung bei (100, 50).
+  const M = { a: 2, b: 0, c: 0, d: 2, e: 100, f: 50 };
+  const svgFake = { getScreenCTM: () => M };
+  let gruppeInhalt = null;
+  const gruppe = { getAttribute: (k) => (k === 'data-wand' ? idA : null), ownerSVGElement: svgFake,
+    set innerHTML(v) { gruppeInhalt = v; }, get innerHTML() { return gruppeInhalt; } };
+  const ziel = { closest: (sel) => (sel === 'g.lpmarker' ? gruppe : null) };
+  const frei = { closest: () => null };
+  const px = (mmx, mmy) => ({ clientX: M.e + mmx * M.a, clientY: M.f + mmy * M.d });
+  let zeit = 1000;
+  const ev = (target, mmx, mmy, extra) => ({ target, button: 0, pointerId: 1, timeStamp: zeit,
+    ...px(mmx, mmy), preventDefault() {}, ...(extra || {}) });
+
+  const vor = speicher();
+  lp.zeiger.runter(ev(ziel, auto0.cx, auto0.cy));
+  lp.zeiger.zieht(ev(ziel, auto0.cx + 0.5, auto0.cy));        // 1 px: unter der Schwelle
+  ok('Blase: unter der Ziehschwelle (3 px) bewegt sich nichts', gruppeInhalt === null);
+  lp.zeiger.zieht(ev(ziel, auto0.cx + 10, auto0.cy + 5));
+  ok('Blase: beim Ziehen folgt die Blase dem Zeiger (Live-Inhalt aus dem gemeinsamen Baustein)',
+    typeof gruppeInhalt === 'string' && gruppeInhalt === LP.blaseInhaltSvg(auto0.cx + 10, auto0.cy + 5,
+      LP.blaseFuehrung(auto0.cx + 10, auto0.cy + 5, auto0.rechteck), auto0.nr, auto0.farbe));
+  ok('Blase: waehrend des Ziehens wird NICHTS gespeichert', speicher() === vor);
+  lp.zeiger.hoch(ev(ziel, auto0.cx + 10, auto0.cy + 5));
+  await warte();
+  const gespeichert = MAPPE.findeWand(store.projektMappe(prjA.projekt.id), idA).wand.blase_mm;
+  ok('Blase: beim Loslassen gespeichert — als Versatz zur Wandmitte (Papier-mm)',
+    !!gespeichert && Math.abs(gespeichert.x - (auto0.cx + 10 - auto0.bezug.x)) < 0.006
+    && Math.abs(gespeichert.y - (auto0.cy + 5 - auto0.bezug.y)) < 0.006);
+  ok('Blase: das Blatt zeigt sofort die gezogene Lage (manuell)',
+    blaseVon(idA).manuell === true && Math.abs(blaseVon(idA).cx - (auto0.cx + 10)) < 0.006
+    && $('lp-blatt').innerHTML.includes(lp.blatt.svg));
+  ok('Blase: Speichern setzt keinen aktiven Zeiger ([L-10])', store.aktivesProjektId() === prjB.projekt.id);
+
+  // „Neuladen“: frische Ableitung aus dem Speicher und Export tragen dieselbe Lage.
+  const frisch = LP.lageplanDaten({ mappe: store.projektMappe(prjA.projekt.id), geschossId: gsEG,
+    elemente: store.listeElemente() });
+  ok('Blase: nach Neuladen (frische Ableitung aus dem Speicher) dieselbe Lage',
+    LP.blattHtml(frisch, lp.optionen).svg === lp.blatt.svg);
+  letzterBlob = null;
+  lp.exportiere();
+  await warte();
+  const exp = Object.fromEntries((await ZIP.entpacke(letzterBlob.teile[0]))
+    .map(e => [e.name, new TextDecoder().decode(e.data)]));
+  const rumpfB = LP.dateiRumpf(lp.daten);
+  const kreisA = lp.blatt.svg.match(new RegExp(`<g class="lpmarker" data-wand="${idA}">[\\s\\S]*?(<circle[^>]*>)`))[1];
+  ok('Blase: der Export (HTML und SVG) traegt die gespeicherte Lage',
+    exp[rumpfB + '.html'].includes(kreisA) && exp[rumpfB + '.svg'].includes(kreisA)
+    && !svgAuto.includes(kreisA));
+
+  // Projektarchiv: Export → Import in einen leeren Speicher behaelt die Lage.
+  const objekt = MAPPE.mappeObjekt(store.projektMappe(prjA.projekt.id));
+  ok('Blase: das Projektdatei-/Archivobjekt der Mappe traegt blase_mm',
+    JSON.stringify(MAPPE.findeWand(MAPPE.parseMappe(JSON.stringify(objekt)), idA).wand.blase_mm)
+      === JSON.stringify(gespeichert));
+
+  // Mitwandern: die Wand wird verschoben (Weg des Geschossplaners: setzeLage).
+  // (Das aktive Projekt ist B — geschrieben wird gezielt in A.)
+  store.setzeMappe(MAPPE.setzeLage(store.projektMappe(prjA.projekt.id), idA,
+    { start_mm: { x: 0, y: 562.5 }, richtung: 'x', laenge_grid: 16 }));
+  await warte();
+  const nachher = blaseVon(idA);
+  ok('Blase: nach Verschieben der Wand wandert sie mit (gleicher Versatz zur Wandmitte)',
+    Math.abs(nachher.cx - nachher.bezug.x - gespeichert.x) < 1e-6
+    && Math.abs(nachher.cy - nachher.bezug.y - gespeichert.y) < 1e-6);
+
+  // Clamping am Zeigerstrom: weit ueber den Rand gezogen.
+  const b0 = blaseVon(idA);
+  zeit += 2000;
+  lp.zeiger.runter(ev(ziel, b0.cx, b0.cy));
+  lp.zeiger.zieht(ev(ziel, b0.cx - 5000, b0.cy - 5000));
+  lp.zeiger.hoch(ev(ziel, b0.cx - 5000, b0.cy - 5000));
+  await warte();
+  ok('Blase: ueber den Blattrand gezogen wird sie geklemmt (bleibt im Blatt)',
+    Math.abs(blaseVon(idA).cx - b0.grenzen.x_min) < 0.006 && Math.abs(blaseVon(idA).cy - b0.grenzen.y_min) < 0.006);
+
+  // Doppelklick im Zeigerstrom: zwei zuglose Tipps auf dieselbe Blase.
+  const b1 = blaseVon(idA);
+  zeit += 2000;
+  lp.zeiger.runter(ev(ziel, b1.cx, b1.cy)); lp.zeiger.hoch(ev(ziel, b1.cx, b1.cy));
+  ok('Blase: ein einzelner Tipp aendert nichts', !!MAPPE.findeWand(store.projektMappe(prjA.projekt.id), idA).wand.blase_mm);
+  zeit += 300;
+  lp.zeiger.runter(ev(ziel, b1.cx, b1.cy)); lp.zeiger.hoch(ev(ziel, b1.cx, b1.cy));
+  await warte();
+  ok('Blase: Doppelklick setzt sie zurueck auf die automatische Platzierung',
+    !('blase_mm' in MAPPE.findeWand(store.projektMappe(prjA.projekt.id), idA).wand)
+    && blaseVon(idA).manuell === false);
+
+  // Knopf „Blasen automatisch platzieren“ fuer alle Blasen des Geschosses.
+  store.setzeWandBlase(prjA.projekt.id, idA, { x: 3, y: -20 });
+  store.setzeWandBlase(prjA.projekt.id, idB, { x: -4, y: -20 });
+  await warte();
+  globalThis.window.confirm = () => false;
+  $('lp-blasen-auto').dispatch('click');
+  ok('Blase: Rueckfrage abgelehnt — nichts zurueckgesetzt',
+    lp.daten.waende.filter(w => w.blase_mm).length === 2);
+  globalThis.window.confirm = () => true;
+  $('lp-blasen-auto').dispatch('click');
+  await warte();
+  ok('Blase: „Blasen automatisch platzieren“ setzt alle Blasen des Geschosses zurueck',
+    lp.daten.waende.every(w => !w.blase_mm) && lp.blatt.blasen.every(b => !b.manuell));
+  ok('Blase: Knopf ist benannt und erklaert (zugaenglich)',
+    /id="lp-blasen-auto"[^>]*aria-label="Blasen automatisch platzieren"/.test(html)
+    && /id="lp-zoom-plus"[^>]*aria-label="Hineinzoomen"/.test(html)
+    && /id="lp-zoom-minus"[^>]*aria-label="Herauszoomen"/.test(html)
+    && /id="lp-zoom-fit"[^>]*aria-label="Einpassen"/.test(html));
+  delete globalThis.window.confirm;
+
+  // Zoom/Pan: reine Ansicht, nichts gespeichert, ohne Wirkung auf Blatt und Export.
+  wrapB.clientWidth = 800;
+  lp.setzeVorschauMassstab();
+  const fit = lp.blattgeometrie.skala;
+  const blattVor = lp.blatt.html, standZ = speicher();
+  $('lp-zoom-plus').dispatch('click');
+  ok('Zoom: + vergroessert (Faktor 1,3) ueber dem Einpass-Massstab',
+    Math.abs(lp.ansicht.zoom - 1.3) < 1e-12
+    && Math.abs(+wrapB.style._v['--lpskala'] - fit * 1.3) < 1e-12 && $('lp-zoom-wert').textContent === '130 %');
+  const a0 = lp.ansicht;
+  lp.zoomeUm(2, 10, 20);
+  // Blattpunkt unter dem Zeiger: (10 − px) / zoom muss vorher und nachher gleich sein.
+  ok('Zoom: am Zeiger — der Punkt unter dem Zeiger bleibt stehen',
+    Math.abs((10 - a0.px) / a0.zoom - (10 - lp.ansicht.px) / lp.ansicht.zoom) < 1e-9
+    && Math.abs((20 - a0.py) / a0.zoom - (20 - lp.ansicht.py) / lp.ansicht.zoom) < 1e-9
+    && Math.abs(lp.ansicht.zoom - 2.6) < 1e-12);
+  const a1 = lp.ansicht;
+  lp.zeiger.runter(ev(frei, 0, 0));
+  lp.zeiger.zieht({ ...ev(frei, 0, 0), clientX: M.e + 40, clientY: M.f + 30 });
+  lp.zeiger.hoch({ ...ev(frei, 0, 0), clientX: M.e + 40, clientY: M.f + 30 });
+  ok('Pan: Ziehen auf freier Flaeche verschiebt die Ansicht',
+    lp.ansicht.px === a1.px + 40 && lp.ansicht.py === a1.py + 30
+    && wrapB.style._v['--lppx'] === (a1.px + 40) + 'px');
+  ok('Zoom/Pan: nichts gespeichert, Blatt und Export unveraendert',
+    speicher() === standZ && lp.blatt.html === blattVor && !lp.blatt.html.includes('lppx'));
+  $('lp-zoom-minus').dispatch('click');
+  $('lp-zoom-fit').dispatch('click');
+  ok('Zoom: Einpassen setzt Zoom und Verschiebung zurueck',
+    lp.ansicht.zoom === 1 && lp.ansicht.px === 0 && wrapB.style._v['--lpskala'] === String(fit));
+  for (let i = 0; i < 5; i++) $('lp-zoom-minus').dispatch('click');
+  ok('Zoom: nie kleiner als eingepasst', lp.ansicht.zoom === 1);
+  ok('Zoom: im Druck gilt die Papiergroesse (transform:none) und die Leiste ist ausgeblendet',
+    /@media print\{[\s\S]*?#lp-blatt \.lpsheet\{box-shadow:none;transform:none\}/.test(html)
+    && /@media print\{[\s\S]*?\.lpbar/.test(html));
+}
+
 // --- Bericht -------------------------------------------------------------
 let fail = 0;
 for (const [n, c] of checks) { if (!c) fail++; console.log((c ? '  ok  ' : '  FAIL ') + n); }

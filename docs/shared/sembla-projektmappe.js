@@ -326,9 +326,31 @@ function _zahlOderNull(v) {
  */
 export { normLage, lageFehler, normBemassung, normUrsprung, ursprungFehler, ursprungPunkt };
 
+/**
+ * Gezogene Lage der Nummernblase im Lageplan (Modul 9, Felix Bauroth 02.12.2026):
+ *
+ *   wand.blase_mm = { x, y }   // Versatz der Blasenmitte von der Wandmitte, PAPIER-mm
+ *
+ * Reine Darstellungsangabe des Lageplanblatts — kein Bezug, keine Lage, kein Mass. Sie
+ * steht RELATIV zur Wand, damit die Blase mitwandert, wenn die Wand im Geschossplaner
+ * verschoben wird, und in Papier-mm, weil die Blase selbst papierfest ist (gleich gross in
+ * jedem Massstab). Das Feld ist OPTIONAL und abwaertskompatibel — KEIN Formatbump: fehlt
+ * es (Normalfall), setzt der Lageplan die Blase automatisch (#59/#73/#89). Ein unbrauchbarer
+ * Wert gilt als „nicht gesetzt“ und faellt beim Normalisieren weg, statt geraten zu werden.
+ * @param {any} v @returns {{x:number,y:number}|null}
+ */
+export function normBlase(v) {
+  if (!v || typeof v !== "object") return null;
+  const x = Number(v.x), y = Number(v.y);
+  if (v.x == null || v.y == null || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  // Auf 0,01 Papier-mm — feiner sieht niemand, und die Mappe bleibt lesbar.
+  return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
+}
+
 /** Einen Wandeintrag normalisieren (Struktur/Lage — nie Geometrie). */
 export function normWand(w) {
   const o = (w && typeof w === "object") ? w : {};
+  const blase = normBlase(o.blase_mm);
   return {
     id: o.id == null ? "" : String(o.id),
     name: (o.name == null ? "" : String(o.name)),
@@ -336,6 +358,8 @@ export function normWand(w) {
     nr: _normNr(o.nr),
     datei: (o.datei == null || o.datei === "") ? null : String(o.datei),
     lage: normLage(o.lage),
+    // Nur vorhanden, wenn im Lageplan gezogen — sonst bleibt der Eintrag bitgleich.
+    ...(blase ? { blase_mm: blase } : {}),
   };
 }
 
@@ -778,7 +802,45 @@ export function setzeWand(m, geschossId, wand) {
     nr,
     datei: wand.datei !== undefined ? wand.datei : (vorher?.datei ?? null),
     lage: wand.lage !== undefined ? wand.lage : (vorher?.lage ?? null),
+    // Die gezogene Blasenlage (Modul 9) reist mit der Wand, solange sie nicht ausdruecklich
+    // gesetzt oder (mit `null`) aufgehoben wird — sie haengt relativ an der Wand.
+    blase_mm: wand.blase_mm !== undefined ? wand.blase_mm : (vorher?.blase_mm ?? null),
   }));
+  return normMappe(n);
+}
+
+/**
+ * Die gezogene Lage der Nummernblase einer Wand im Lageplan setzen oder (mit `null`)
+ * aufheben — dann gilt wieder die automatische Platzierung (Modul 9, s. `normBlase`).
+ * Lage, Nummer, Name und Bemassungen bleiben unberuehrt.
+ * @param {any} m @param {string} wandId @param {{x:number,y:number}|null} versatz
+ * @returns {object} neue Mappe
+ */
+export function setzeBlase(m, wandId, versatz) {
+  const treffer = findeWand(m, wandId);
+  if (!treffer) throw new Error(`Wand „${wandId}“ ist nicht in der Projektmappe eingetragen.`);
+  const b = versatz == null ? null : normBlase(versatz);
+  if (versatz != null && !b) throw new Error(`Ungültige Blasenlage für „${treffer.wand.name || wandId}“.`);
+  const n = _klon(m);
+  for (const gs of n.gebaeude.flatMap((g) => g.geschosse)) {
+    for (const w of gs.waende) {
+      if (w.id !== String(wandId)) continue;
+      if (b) w.blase_mm = b; else delete w.blase_mm;
+    }
+  }
+  return normMappe(n);
+}
+
+/**
+ * Alle gezogenen Blasenlagen eines Geschosses aufheben (Knopf „Blasen automatisch
+ * platzieren“ in Modul 9). Sonst aendert sich nichts.
+ * @param {any} m @param {string} geschossId @returns {object} neue Mappe
+ */
+export function setzeBlasenZurueck(m, geschossId) {
+  const n = _klon(m);
+  const gs = n.gebaeude.flatMap((g) => g.geschosse).find((x) => x.id === String(geschossId));
+  if (!gs) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
+  for (const w of gs.waende) delete w.blase_mm;
   return normMappe(n);
 }
 

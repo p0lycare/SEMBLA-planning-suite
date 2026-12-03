@@ -33,9 +33,21 @@
      (--lpskala, aus BLATT gerechnet in setzeVorschauMassstab()) — kein eigenes Papiermass,
      kein Umbruch einzelner Bereiche. Weil `transform` die Layouthoehe nicht mitnimmt, setzt
      die Logik die Hoehe des Rahmens auf die skalierte Blatthoehe. */
-  #lp-blatt{max-width:100%;overflow:hidden}
+  #lp-blatt{max-width:100%;overflow:hidden;position:relative;touch-action:none;cursor:grab}
+  #lp-blatt.zieht{cursor:grabbing}
+  /* Zoom/Pan (Felix 02.12.2026): reine Ansicht. --lpskala = Einpass-Faktor × Zoom,
+     --lppx/--lppy = Verschiebung in Bildschirm-px. Druck und Export kennen beides nicht. */
   #lp-blatt .lpsheet{box-shadow:0 3px 18px rgba(20,32,46,.10);
-                     transform:scale(var(--lpskala,1));transform-origin:top left}
+                     transform:translate(var(--lppx,0px),var(--lppy,0px)) scale(var(--lpskala,1));
+                     transform-origin:top left}
+  /* Nummernblasen lassen sich ziehen (nur Vorschau; das Blatt-CSS des Exports bleibt unberührt). */
+  #lp-blatt .lpmarker{cursor:move}
+  #lp-blatt .lpmarker.zieht circle{stroke-width:.45}
+  .lpbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px}
+  .lpbar button{flex:0 0 auto;padding:5px 10px;font-size:12.5px}
+  .lpbar .zoomwert{font-size:12px;color:var(--sb-muted);min-width:46px;text-align:center;
+                   font-variant-numeric:tabular-nums}
+  .lpbar .sp{flex:1 1 auto}
   /* Druck: nur das Blatt (dieselbe Ableitung wie der Export). Die Kopfleiste aus
      navbar.js (.sb-nav, sticky) MUSS ausgeblendet werden, sonst schwebt sie über dem PDF.
      Das @page-Format kommt aus druckCss() und wird in #pagestyle eingehängt. */
@@ -44,7 +56,7 @@
     .wrap{display:block;padding:0;margin:0;max-width:none}
     .stage{min-width:0}
     .panel{border:none;border-radius:0;padding:0;background:#fff}
-    .stage h2{display:none}
+    .stage h2,.lpbar,#lp-blatthinweis{display:none!important}
     /* Auf Papier gilt die Papiergroesse selbst — der Bildschirmmassstab wird zurueckgenommen. */
     #lp-blatt{overflow:visible;height:auto!important}
     #lp-blatt .lpsheet{box-shadow:none;transform:none}
@@ -124,12 +136,32 @@
       dargestellt — schraffiert bei F30, mit ihrer Bedeutung in der <b>Legende</b>, also auch
       schwarz-weiß unterscheidbar (#79/#89). Sie ist eine
       <b>Planungskennzeichnung</b>, kein Nachweis und keine Freigabe; <b>gewählt</b> wird sie
-      ausschließlich in <b>Modul 1</b> — hier gibt es dafür kein Bedienelement.</div>
+      ausschließlich in <b>Modul 1</b> — hier gibt es dafür kein Bedienelement.
+      Die <b>Nummernblasen</b> lassen sich in der Vorschau ziehen; ihre Lage wird relativ zur
+      Wand im Projekt gespeichert (sie wandert mit, wenn die Wand im Geschossplaner verschoben
+      wird) und gilt für Vorschau, Druck und Export. Wände und Maße ändern sich dabei nicht.</div>
   </div>
 
   <div class="panel stage">
     <h2>Blattvorschau</h2>
-    <div id="lp-blatt"></div>
+    <!-- Zoom/Pan der Vorschau und Rücksetzen der Nummernblasen (Felix 02.12.2026). Zoom und
+         Ausschnitt sind reine Ansicht: nicht gespeichert, ohne Wirkung auf Druck und Export. -->
+    <div class="lpbar" role="toolbar" aria-label="Ansicht der Blattvorschau">
+      <button id="lp-zoom-minus" type="button" aria-label="Herauszoomen"
+              title="Herauszoomen — verkleinert die Vorschau. Reine Ansicht.">–</button>
+      <span class="zoomwert" id="lp-zoom-wert" aria-live="polite">100 %</span>
+      <button id="lp-zoom-plus" type="button" aria-label="Hineinzoomen"
+              title="Hineinzoomen — vergrößert die Vorschau. Auch mit dem Mausrad. Reine Ansicht.">+</button>
+      <button id="lp-zoom-fit" type="button" aria-label="Einpassen"
+              title="Ganzes Blatt zeigen (Zoom und Verschiebung zurücksetzen).">Einpassen</button>
+      <span class="sp"></span>
+      <button id="lp-blasen-auto" type="button" aria-label="Blasen automatisch platzieren"
+              title="Setzt alle gezogenen Nummernblasen dieses Geschosses zurück auf die automatische Platzierung.">Blasen automatisch platzieren</button>
+    </div>
+    <p class="hint" id="lp-blatthinweis" style="margin:0 0 8px">Nummernblasen mit der Maus ziehen —
+      die Lage wird gespeichert und gilt für Vorschau, Druck und Export. Doppelklick auf eine Blase
+      setzt sie zurück. Mausrad zoomt, Ziehen auf freier Fläche verschiebt die Ansicht.</p>
+    <div id="lp-blatt" role="region" aria-label="Blattvorschau (zoombar, Nummernblasen verschiebbar)"></div>
   </div>
 </div>
 
@@ -147,7 +179,14 @@
    gibt kein Bedienelement dafür. Es gibt hier keinen Schreibweg —
    weder für Wände, Lagen und Maße noch für Planbilder, und auch nicht für die
    Darstellungsoptionen: die bleiben bewusst flüchtig, damit Modul 9 keine neue Datenstruktur
-   anlegt. Die Auswahl setzt ausdrücklich KEINEN aktiven Zeiger ([L-10]). */
+   anlegt. Die Auswahl setzt ausdrücklich KEINEN aktiven Zeiger ([L-10]).
+
+   EINZIGE Ausnahme (Felix Bauroth 02.12.2026): die Nummernblasen lassen sich ziehen. Ihre
+   Lage ist eine Darstellungsangabe am Wandeintrag der Mappe (`wand.blase_mm`, Papier-mm
+   relativ zur Wandmitte) und wird beim Loslassen über `store.setzeWandBlase` in das Projekt
+   des Blattbezugs geschrieben; Doppelklick bzw. „Blasen automatisch platzieren“ heben sie
+   wieder auf. Wände, Lagen und Maße bleiben unberührt. Zoom und Ausschnitt der Vorschau
+   sind reine Ansicht und werden nicht gespeichert. */
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g,
   c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
@@ -308,10 +347,230 @@ function setzeVorschauMassstab(){
   const verf = wrap.clientWidth || 0;
   const skala = verf > 0 ? Math.min(1, verf / (innen.w * PX_JE_MM)) : 1;
   GEO = { format: OPT ? OPT.format : 'a3', breite_mm: innen.w, hoehe_mm: innen.h, skala };
-  if (wrap.style.setProperty) wrap.style.setProperty('--lpskala', String(skala));
-  // `transform` trägt keine Layouthöhe — der Rahmen bekommt die skalierte Blatthöhe.
+  ansichtSetzen();
+  // `transform` trägt keine Layouthöhe — der Rahmen bekommt die skalierte Blatthöhe
+  // (die des eingepassten Blatts; gezoomt wird innerhalb dieses Rahmens).
   wrap.style.height = BLATT ? (innen.h * PX_JE_MM * skala) + 'px' : '';
   return GEO;
+}
+
+// ---------------------------------------------------------------- Zoom und Pan
+//
+// Felix Bauroth 02.12.2026: die Vorschau ist zoom- und verschiebbar, damit sich die
+// Nummernblasen bearbeiten lassen. Wie im Geschossplaner: –/+ (Faktor 1,3), Mausrad am
+// Zeiger (1,15), „Einpassen“ (dort „Alles zeigen“) und Verschieben durch Ziehen auf
+// freier Fläche. REINE ANSICHT: der Zustand lebt nur hier, wird nicht gespeichert und
+// erreicht weder `blattHtml()` noch Druck oder Export (im Druck gilt `transform:none`).
+
+/** Zoomfaktor über dem Einpass-Maßstab und Verschiebung in Bildschirm-px. */
+const ANSICHT = { zoom: 1, px: 0, py: 0 };
+const ZOOM_MIN = 1, ZOOM_MAX = 12;
+
+/** Ansicht auf das Blatt anwenden (CSS-Variablen am Rahmen). */
+function ansichtSetzen(){
+  const wrap = $('lp-blatt');
+  if (ANSICHT.zoom <= ZOOM_MIN) { ANSICHT.zoom = ZOOM_MIN; ANSICHT.px = 0; ANSICHT.py = 0; }
+  if (wrap.style.setProperty) {
+    wrap.style.setProperty('--lpskala', String(GEO.skala * ANSICHT.zoom));
+    wrap.style.setProperty('--lppx', ANSICHT.px + 'px');
+    wrap.style.setProperty('--lppy', ANSICHT.py + 'px');
+  }
+  const w = $('lp-zoom-wert');
+  if (w) w.textContent = Math.round(ANSICHT.zoom * 100) + ' %';
+}
+
+/**
+ * Zoomen, ohne den Blattpunkt unter dem Zeiger zu verlieren. `ox`/`oy` sind Bildschirm-px
+ * relativ zur linken oberen Ecke des Rahmens; ohne Angabe die Rahmenmitte.
+ */
+function zoomeUm(faktor, ox, oy){
+  const wrap = $('lp-blatt');
+  const alt = ANSICHT.zoom;
+  const neu = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, alt * faktor));
+  if (neu === alt) return ANSICHT;
+  const bx = ox == null ? (wrap.clientWidth || 0) / 2 : ox;
+  const by = oy == null ? (parseFloat(String(wrap.style.height)) || 0) / 2 : oy;
+  ANSICHT.px = bx - (bx - ANSICHT.px) * neu / alt;
+  ANSICHT.py = by - (by - ANSICHT.py) * neu / alt;
+  ANSICHT.zoom = neu;
+  ansichtSetzen();
+  return ANSICHT;
+}
+
+/** Ganzes Blatt zeigen. */
+function einpassen(){
+  ANSICHT.zoom = 1; ANSICHT.px = 0; ANSICHT.py = 0;
+  ansichtSetzen();
+  return ANSICHT;
+}
+
+// ------------------------------------------------- Nummernblasen ziehen (02.12.2026)
+//
+// Konventionen wie bei der verschiebbaren Maßzahl im Geschossplaner (#51): ein Zug beginnt
+// erst ab ZUG_SCHWELLE_PX Bildschirm-px, gespeichert wird erst beim Loslassen, und zwei
+// zuglose Tipps auf dieselbe Blase innerhalb von DOPPEL_MS sind der Doppelklick — erkannt im
+// Zeigerstrom, weil das Speichern das Blatt neu zeichnet.
+
+const ZUG_SCHWELLE_PX = 3;
+const DOPPEL_MS = 500;
+/** Laufender Zeigerzug: `{art:'blase'|'pan', …}` oder null. */
+let ZUG = null;
+/** Letzter zugloser Tipp auf eine Blase (Doppelklick-Erkennung). */
+let TIPP = null;
+
+function zeigerZeit(ev){
+  return ev && typeof ev.timeStamp === 'number' ? ev.timeStamp : Date.now();
+}
+
+/** Bildschirmpunkt → Papier-mm der Zeichnung (über die Bildschirmmatrix des SVG). */
+function papierPunkt(svg, clientX, clientY){
+  const m = svg && svg.getScreenCTM ? svg.getScreenCTM() : null;
+  if (!m) return null;
+  const det = m.a * m.d - m.b * m.c;
+  if (!det) return null;
+  const x = clientX - m.e, y = clientY - m.f;
+  return { x: (m.d * x - m.c * y) / det, y: (-m.b * x + m.a * y) / det };
+}
+
+/** Wandname zur Kennung (für Meldungen). */
+function wandName(id){
+  const w = DATEN && DATEN.waende.find(x => x.id === id);
+  return w ? w.name : id;
+}
+
+/** Die Blase einer Wand im aktuellen Blatt (Lage, Bezug, Grenzen). */
+function blaseInfo(id){
+  return BLATT && Array.isArray(BLATT.blasen) ? BLATT.blasen.find(b => b.wand === id) || null : null;
+}
+
+/**
+ * Blase an eine Papierlage legen und speichern: geklemmt auf das Blatt, gespeichert als
+ * Versatz zur Wandmitte. Derselbe Weg für das Loslassen nach dem Ziehen und für die Prüfhilfe.
+ */
+function legeBlase(id, cx, cy){
+  const b = blaseInfo(id);
+  if (!b || !DATEN) return null;
+  const k = LP.blaseKlemmen(cx, cy, b.grenzen);
+  const versatz = { x: k.x - b.bezug.x, y: k.y - b.bezug.y };
+  try {
+    store.setzeWandBlase(DATEN.projekt.id, id, versatz);
+  } catch (e) { render(); zeige('Blase nicht gespeichert: ' + fehlerText(e), false); return null; }
+  zeige(`Nummernblase von ${wandName(id)} verschoben — gespeichert (gilt für Vorschau, Druck und `
+    + 'Export; Doppelklick setzt sie zurück).', true);
+  return versatz;
+}
+
+/** Eine Blase zurück auf die automatische Platzierung. */
+function blaseZuruecksetzen(id){
+  if (!DATEN) return false;
+  const w = DATEN.waende.find(x => x.id === id);
+  if (!w || !w.blase_mm) { zeige(`Die Blase von ${wandName(id)} steht bereits automatisch.`, true); return false; }
+  try { store.setzeWandBlase(DATEN.projekt.id, id, null); }
+  catch (e) { zeige('Nicht zurückgesetzt: ' + fehlerText(e), false); return false; }
+  zeige(`Nummernblase von ${wandName(id)} wieder automatisch platziert.`, true);
+  return true;
+}
+
+/** Alle gezogenen Blasen des Geschosses zurücksetzen (Knopf). */
+function blasenAutomatisch(){
+  if (!DATEN) { zeige('Kein Blatt — erst Projekt und Geschoss wählen.', false); return false; }
+  const n = DATEN.waende.filter(w => w.blase_mm).length;
+  if (!n) { zeige('Alle Blasen stehen bereits automatisch.', true); return false; }
+  if (typeof window.confirm === 'function'
+      && !window.confirm(`${n} gezogene Nummernblase(n) in „${DATEN.geschoss.name}“ wieder automatisch platzieren?`)) {
+    return false;
+  }
+  try { store.blasenZuruecksetzen(DATEN.projekt.id, DATEN.geschoss.id); }
+  catch (e) { zeige('Nicht zurückgesetzt: ' + fehlerText(e), false); return false; }
+  zeige(`${n} Nummernblase(n) wieder automatisch platziert.`, true);
+  return true;
+}
+
+/** Inhalt einer Blasengruppe während des Ziehens neu setzen (ohne das Blatt neu zu zeichnen). */
+function zeigeBlaseBeimZiehen(z, cx, cy){
+  const b = z.info;
+  const k = LP.blaseKlemmen(cx, cy, b.grenzen);
+  z.lage = k;
+  if (!z.gruppe) return;
+  const l = LP.blaseFuehrung(k.x, k.y, b.rechteck);
+  z.gruppe.innerHTML = LP.blaseInhaltSvg(k.x, k.y, l, b.nr, b.farbe);
+}
+
+function zeigerRunter(ev){
+  if (ev.button != null && ev.button !== 0 && ev.button !== 1) return;
+  const wrap = $('lp-blatt');
+  const t = ev.target;
+  const gruppe = ev.button === 1 ? null : (t && t.closest ? t.closest('g.lpmarker') : null);
+  const id = gruppe && gruppe.getAttribute ? gruppe.getAttribute('data-wand') : null;
+  const info = id ? blaseInfo(id) : null;
+  if (info) {
+    const svg = gruppe.ownerSVGElement || (gruppe.closest ? gruppe.closest('svg') : null);
+    const p = papierPunkt(svg, ev.clientX, ev.clientY);
+    if (!p) return;
+    ZUG = { art: 'blase', id, info, gruppe, svg, start: { x: ev.clientX, y: ev.clientY },
+      papier0: p, bewegt: false, lage: { x: info.cx, y: info.cy } };
+  } else {
+    ZUG = { art: 'pan', start: { x: ev.clientX, y: ev.clientY },
+      px0: ANSICHT.px, py0: ANSICHT.py, bewegt: false };
+  }
+  if (wrap.setPointerCapture && ev.pointerId != null) {
+    try { wrap.setPointerCapture(ev.pointerId); } catch { /* ohne Capture geht es auch */ }
+  }
+  if (ev.preventDefault) ev.preventDefault();
+}
+
+function zeigerZieht(ev){
+  const z = ZUG;
+  if (!z) return;
+  const dx = ev.clientX - z.start.x, dy = ev.clientY - z.start.y;
+  if (!z.bewegt && Math.hypot(dx, dy) < ZUG_SCHWELLE_PX) return;
+  if (!z.bewegt) {
+    z.bewegt = true;
+    TIPP = null;                       // ein echter Zug beendet eine Doppelklickfolge
+    $('lp-blatt').classList && $('lp-blatt').classList.add('zieht');
+    if (z.gruppe && z.gruppe.classList) z.gruppe.classList.add('zieht');
+  }
+  if (z.art === 'pan') {
+    if (ANSICHT.zoom <= ZOOM_MIN) return;         // eingepasst gibt es nichts zu verschieben
+    ANSICHT.px = z.px0 + dx; ANSICHT.py = z.py0 + dy;
+    ansichtSetzen();
+    return;
+  }
+  const p = papierPunkt(z.svg, ev.clientX, ev.clientY);
+  if (!p) return;
+  zeigeBlaseBeimZiehen(z, z.info.cx + p.x - z.papier0.x, z.info.cy + p.y - z.papier0.y);
+}
+
+function zeigerHoch(ev){
+  const z = ZUG;
+  ZUG = null;
+  const wrap = $('lp-blatt');
+  if (wrap.classList) wrap.classList.remove('zieht');
+  if (!z) return;
+  if (z.art === 'pan') return;
+  if (z.bewegt) { legeBlase(z.id, z.lage.x, z.lage.y); return; }
+  // Zugloser Tipp: zwei auf dieselbe Blase innerhalb DOPPEL_MS = Doppelklick → zurücksetzen.
+  const t = zeigerZeit(ev);
+  const vorher = TIPP;
+  TIPP = { id: z.id, zeit: t };
+  if (vorher && vorher.id === z.id && t - vorher.zeit >= 0 && t - vorher.zeit <= DOPPEL_MS) {
+    TIPP = null;
+    blaseZuruecksetzen(z.id);
+  }
+}
+
+function zeigerAbbruch(){
+  // Abgebrochen wird ohne Speichern; das Blatt zeigt wieder den gespeicherten Stand.
+  const z = ZUG;
+  ZUG = null;
+  if (z && z.art === 'blase' && z.bewegt) render();
+}
+
+function mausrad(ev){
+  if (ev.preventDefault) ev.preventDefault();
+  const wrap = $('lp-blatt');
+  const r = wrap.getBoundingClientRect ? wrap.getBoundingClientRect() : { left: 0, top: 0 };
+  zoomeUm(ev.deltaY > 0 ? 1 / 1.15 : 1.15, ev.clientX - r.left, ev.clientY - r.top);
 }
 
 /** Die Mappe des gewählten Projekts — gelesen, nie aktiv gesetzt. */
@@ -456,6 +715,7 @@ function waehleProjekt(id){
   AUSWAHL.projektGewaehlt = !!id;
   AUSWAHL.geschoss = null;
   AUSWAHL.geschossGewaehlt = false;
+  ANSICHT.zoom = 1;                     // neues Blatt: eingepasst zeigen
   projekteSync();
   geschosseSync();
   render();
@@ -466,6 +726,7 @@ function waehleProjekt(id){
 function waehleGeschoss(id){
   AUSWAHL.geschoss = id ? String(id) : null;
   AUSWAHL.geschossGewaehlt = !!id;
+  ANSICHT.zoom = 1;                     // neues Blatt: eingepasst zeigen
   geschosseSync();
   render();
   frischeHintergrund();
@@ -507,6 +768,17 @@ function bindEvents(){
   $('lp-trans').addEventListener('input', optionGeaendert);
   $('lp-print').addEventListener('click', drucken);
   $('lp-export').addEventListener('click', exportiere);
+  // Zoom/Pan der Vorschau und Nummernblasen (Felix 02.12.2026).
+  $('lp-zoom-plus').addEventListener('click', () => zoomeUm(1.3));
+  $('lp-zoom-minus').addEventListener('click', () => zoomeUm(1 / 1.3));
+  $('lp-zoom-fit').addEventListener('click', einpassen);
+  $('lp-blasen-auto').addEventListener('click', blasenAutomatisch);
+  const wrap = $('lp-blatt');
+  wrap.addEventListener('pointerdown', zeigerRunter);
+  wrap.addEventListener('pointermove', zeigerZieht);
+  wrap.addEventListener('pointerup', zeigerHoch);
+  wrap.addEventListener('pointercancel', zeigerAbbruch);
+  wrap.addEventListener('wheel', mausrad, { passive: false });
   // Der Bildschirmmaßstab folgt der verfügbaren Breite — das Blatt wird dabei
   // gleichmäßig skaliert, nie neu aufgeteilt (#89).
   if (window.addEventListener) window.addEventListener('resize', setzeVorschauMassstab);
@@ -521,6 +793,10 @@ window.__lp = {
   // #80: der Ladeweg des Planhintergrunds ist asynchron — awaitbar, damit ein Test
   // denselben Weg geht wie die Bedienung und nicht auf einen Zufallszeitpunkt trifft.
   laden: () => aktualisiere(),
+  // Zoom/Pan (reine Ansicht) und Nummernblasen — dieselben Funktionen wie die Bedienung.
+  zoomeUm, einpassen, get ansicht(){ return { ...ANSICHT }; },
+  legeBlase, blaseZuruecksetzen, blasenAutomatisch,
+  zeiger: { runter: zeigerRunter, zieht: zeigerZieht, hoch: zeigerHoch, abbruch: zeigerAbbruch },
   get daten(){ return DATEN; }, get blatt(){ return BLATT; }, get optionen(){ return OPT; },
   get auswahl(){ return AUSWAHL; }, get hintergrund(){ return HG; },
 };

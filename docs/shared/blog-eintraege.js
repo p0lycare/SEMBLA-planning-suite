@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261203-02",
+    datum: "2026-12-03",
+    typ: "feature",
+    issue: 59,
+    titel: "Lageplan: Nummernblasen mit der Maus verschieben (gespeichert, wandern mit der Wand) — Vorschau zoom- und verschiebbar",
+    testbitte: "Modul 9: hineinzoomen, Blase ziehen, neu laden, exportieren/drucken — Blase bleibt dort, Linie zeigt auf die Wand. "
+      + "Wand im Geschossplan verschieben: Blase wandert mit. Doppelklick bzw. „Blasen automatisch platzieren“ setzt zurück",
+  },
+  {
     id: "chg-20261203-01",
     datum: "2026-12-03",
     typ: "fix",
