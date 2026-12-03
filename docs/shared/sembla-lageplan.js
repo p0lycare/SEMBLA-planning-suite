@@ -80,6 +80,8 @@ import { findeGeschoss, kopfdaten as mappeKopfdaten, laengenAbgleich, normBlase 
 // F0) — kein Speicherzugriff, keine Lese- oder Schreibfunktion. Er liegt kanonisch in
 // storage.js, weil Modul 1 (Schreibweg) und der Geschosseditor dieselbe Stelle nutzen.
 import { normBrandklasse } from "./storage.js";
+// [G-21] Fehler am T-Anschluss: derselbe Wortlaut wie in Modul 1 und im Geschossplan.
+import { tAnschlussFehler, tAnschlussFehlerText } from "./sembla-pruefhinweise.js";
 // Automatische Masse, Durchbrueche und Anschlussfugen-Enden (Felix Bauroth 02.12.2026): die
 // EINE Ableitung, die auch der Geschossplan zeichnet — hier wird davon nichts nachgerechnet.
 import {
@@ -679,7 +681,9 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
       fugen: rechteck && we ? fugenEnden(we) : { links: null, rechts: null },
       rechteck,
       bestimmt,
-      zustand: zustand(w.id, erg, { kollisionen: koll }),
+      // [G-21] Ein Fehler am T-Anschluss faerbt die Wand wie eine Kollision ([N-7]).
+      zustand: zustand(w.id, erg, { kollisionen: koll,
+        pruefOffen: we && tAnschlussFehler(we).length ? [w.id] : null }),
       // Gezogene Lage der Nummernblase (Felix 02.12.2026): Versatz der Blasenmitte von der
       // Wandmitte in Papier-mm, gelesen aus der Mappe; `null` = automatisch (#59/#73/#89).
       blase_mm: normBlase(w.blase_mm),
@@ -797,6 +801,16 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
   const fehler = bodenblechFehler(erg).map((f) => ({
     art: "bodenbleche_ueberlagern", fall: f.fall, a: f.a, b: f.b, raster: f.raster,
     text: bodenblechFehlerText(f, name) }));
+  // [G-21]/[N-7] T-Anschluss ohne aufgehenden Brueckenstein: ein FEHLER der durchlaufenden Wand,
+  // gelesen aus ihrem Wandelement (Rechenkern) — der Stand wird damit „fehlerhaft".
+  for (const w of waendeRoh) {
+    const el = nachId.get(w.id);
+    if (!el || !el.wandelement) continue;
+    for (const f of tAnschlussFehler(el.wandelement)) {
+      fehler.push({ art: "t_anschluss", fall: f.grund, a: w.id, b: null, raster: { g0: f.g0, g1: f.g1 },
+        text: `„${name(w.id)}“: ${tAnschlussFehlerText(f)}` });
+    }
+  }
   /** [A-32]/[A-33] Befunde an Verzahnungen fuer den eigenen Kasten des Blattes. */
   const verbund = fehler.map((f) => ({ art: f.art, fehler: true, warnung: true, text: f.text }));
   // Gleiche Startlage OHNE Blech (`fehlen`) ist kein Ueberlagerungsfall: Kollision wie bisher,

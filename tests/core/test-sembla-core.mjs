@@ -16,7 +16,7 @@ import {
   AUSGLEICH_ACHSVERSATZ, AUSGLEICH_DICHTE_JE_M, verteileAusgleichspunkte, normAusgleichspunkte,
   DECKENANSCHLUSS_MAX_MM, verteileDeckenanschluss, deckenanschlussLuecken, normDeckenanschluss,
   DECKENANSCHLUSS_RANDFELD, deckenanschlussRand,
-  DECKENANSCHLUSS_DA3_AB_FELDERN, deckenanschlussKurzwand,
+  DECKENANSCHLUSS_DA3_AB_FELDERN, deckenanschlussKurzwand, istTAnschluss,
 } from "../../docs/shared/sembla-core.js";
 // Der Auslegungsadapter gehoert zum Paritaetsvertrag: `psOf()` ist eine WHITELIST, und ein
 // dort fehlendes Feld faellt in jeder Iteration still weg. Deshalb wird der ECHTE Adapter
@@ -2741,6 +2741,8 @@ t("[G-5] Sweep: kreuzfugenfrei wo loesbar, sonst bisherige Gierwahl; frei Gelegt
     const w = buildWall("sw", N * GRID, L * 200, ops, null, null, [], il);
     const was = `${N}x${L} ops=${JSON.stringify(ops)} il=${JSON.stringify(il)}`;
     pruefeVerband(w, was);
+    // [G-21] T-Anschluss (Feld mitten in der Wand): Brueckenstein statt Gierwahl — eigener Block.
+    if (il.some(x => istTAnschluss(x, N))) { n++; continue; }
     const cutsL = abschnitte(N, L, ops, il);
     const gier = gierRef(cutsL);
     const ist = steineVon(w);
@@ -2882,6 +2884,148 @@ t("[A-32] verzahnungsKuerzungen ist rein und benennt die Kuerzungsgrenze", () =>
     felder: [0, 1, 2],
     hinweise: [{ grund: "fuge_an_kuerzung", g0: 0, g1: 3, grid: 3, x_mm: 375 },
       { grund: "durchlaufend_lage1_belegt", g0: 7, g1: 8, start_parity: 1 }] });
+});
+
+// ---------------------------------------------------------------------------
+// T-ANSCHLUSS [G-21] (Felix Bauroth, 02.12.2026): in den vollen Lagen der durchlaufenden Wand
+// ueberbrueckt ein Stein das Verzahnungsfeld F — mittig (i3 ueber F-1..F+1), sonst wechselseitig.
+// ---------------------------------------------------------------------------
+console.log("\nT-ANSCHLUSS [G-21]:");
+/** Wand mit T-Anschluss: d_l Raster links von F, d_r rechts davon (N = d_l + 1 + d_r). */
+const tWand = (dl, dr, p = 0, h = 1200, ops = []) =>
+  buildWall("t", (dl + 1 + dr) * GRID, h, ops, null, null, [], [{ g0: dl, g1: dl + 1, start_parity: p }]);
+/** Stein einer Lage, der Feld k enthaelt (Raster). */
+const steinAn = (c, k) => c.stones.find(st => st.x0 / GRID <= k && k < st.x1 / GRID) || null;
+const iv = st => [st.x0 / GRID, st.x1 / GRID, st.type];
+/** Volle Lagen = Lagen, in denen F belegt ist. */
+const vollLagen = (w, g0) => w.courses.filter(c => steinAn(c, g0));
+/** Die Lagen-Kanten (Fugen) von P in den Luecken-Lagen liegen bei g0 und g1. */
+function pruefeT(w, g0, was) {
+  pruefeVerband(w, was);
+  for (const c of w.courses) {
+    if (c.lage % 2 === w.interlocks[0].start_parity) assert(!steinAn(c, g0), `${was}: F in Luecken-Lage ${c.lage} belegt`);
+  }
+}
+t("[G-21] T mittig (lange Wand): i3 ueber F-1..F+1 in jeder vollen Lage, keine Fuge an F", () => {
+  for (const p of [0, 1]) for (const [dl, dr] of [[10, 10], [7, 12], [12, 6]]) {
+    const w = tWand(dl, dr, p, 2000), was = `dl=${dl} dr=${dr} p=${p}`;
+    pruefeT(w, dl, was);
+    const voll = vollLagen(w, dl);
+    assert(voll.length === 5, was + ": volle Lagen " + voll.length);
+    for (const c of voll) {
+      deepEqual(iv(steinAn(c, dl)), [dl - 1, dl + 2, "i3"], `${was} Lage ${c.lage}`);
+      assert(!c.joints_grid.includes(dl) && !c.joints_grid.includes(dl + 1), `${was}: Fuge an F in Lage ${c.lage}`);
+    }
+    assert(w.validation.versatz_ok, was + ": Kreuzfugen " + JSON.stringify(w.validation.versatz_violations));
+    deepEqual(w.validation.t_anschluss.map(x => x.variante), ["mittig"], was);
+    deepEqual(w.validation.t_anschluss_fehler, [], was);
+    assert(w.validation.ungehaltene_steine.length === 0 && w.validation.tension_span_ok, was + ": Achsen");
+  }
+});
+t("[G-21] keine durchgehende senkrechte Fuge neben F ueber alle Lagen (Felix' Skizze a/b)", () => {
+  for (let d = 2; d <= 9; d++) for (const p of [0, 1]) for (const seite of ["r", "l"]) {
+    if (d === 4) continue;   // Luecken-Lage nicht baubar -> eigener Fehler-Test
+    const [dl, dr] = seite === "r" ? [8, d] : [d, 8];
+    const w = tWand(dl, dr, p), was = `d=${d} ${seite} p=${p}`;
+    pruefeT(w, dl, was);
+    for (const kante of [dl, dl + 1]) {
+      // Kante von F: in den Luecken-Lagen Fuge neben P; in ALLEN vollen Lagen auch -> stumpfer Stoss
+      const durch = vollLagen(w, dl).every(c => c.stones.some(st => st.x0 / GRID === kante || st.x1 / GRID === kante));
+      assert(!durch, `${was}: durchgehende Fuge an Raster ${kante}`);
+    }
+  }
+});
+t("[G-21] d=3 (beide Seiten): mittig, daneben ein i2 bis zum Wandende", () => {
+  for (const p of [0, 1]) {
+    const r = tWand(9, 3, p);
+    for (const c of vollLagen(r, 9)) {
+      deepEqual(iv(steinAn(c, 9)), [8, 11, "i3"], "rechts");
+      deepEqual(iv(steinAn(c, 11)), [11, 13, "i2"], "rechts i2");
+    }
+    const l = tWand(3, 9, p);
+    for (const c of vollLagen(l, 3)) {
+      deepEqual(iv(steinAn(l.courses[c.lage], 3)), [2, 5, "i3"], "links");
+      deepEqual(iv(steinAn(c, 0)), [0, 2, "i2"], "links i2");
+    }
+    for (const w of [r, l]) { deepEqual(w.validation.t_anschluss.map(x => x.variante), ["mittig"]); assert(w.validation.versatz_ok); }
+  }
+});
+t("[G-21] d=2 und d=5 (beide Seiten): wechselseitig, F am Ende des Brueckensteins", () => {
+  for (const d of [2, 5]) for (const p of [0, 1]) for (const seite of ["r", "l"]) {
+    const [dl, dr] = seite === "r" ? [9, d] : [d, 9];
+    const w = tWand(dl, dr, p, 2000), was = `d=${d} ${seite} p=${p}`;
+    pruefeT(w, dl, was);
+    const ta = w.validation.t_anschluss[0];
+    assert(ta.variante === "wechselseitig", was + ": " + ta.variante);
+    deepEqual(w.validation.t_anschluss_fehler, [], was);
+    const voll = vollLagen(w, dl);
+    let vorher = null;
+    voll.forEach((c, j) => {
+      const [a, b, typ] = iv(steinAn(c, dl));
+      assert(a === dl || b === dl + 1, `${was} Lage ${c.lage}: F nicht am Steinende [${a},${b})`);
+      const seiteJ = b === dl + 1 ? "links" : "rechts";
+      assert(seiteJ !== vorher, `${was}: Brueckenstein nicht wechselseitig in Lage ${c.lage}`);
+      vorher = seiteJ;
+      deepEqual([ta.bruecken[j].lage, ta.bruecken[j].g0, ta.bruecken[j].g1, ta.bruecken[j].typ], [c.lage, a, b, typ], was);
+      // Mittig wuerde neben dem Stein 1 bzw. 4 Raster lassen ([G-6]).
+    });
+    assert(w.validation.versatz_ok, was + ": Kreuzfugen");
+    assert(w.validation.ungehaltene_steine.length === 0, was + ": [V-2]");
+  }
+});
+t("[G-21] d=2 kurzer Stummel (Felix' Skizze e): i3 links/rechts, rechts ein i2", () => {
+  const w = tWand(9, 2, 0);
+  const ta = w.validation.t_anschluss[0];
+  deepEqual(ta.bruecken.map(b => [b.lage, b.g0, b.g1, b.typ]), [[1, 7, 10, "i3"], [3, 9, 12, "i3"], [5, 7, 10, "i3"]]);
+  deepEqual(iv(steinAn(w.courses[1], 10)), [10, 12, "i2"]);
+});
+t("[G-21] d=1 und d=4: Luecken-Lage neben P nicht baubar -> Fehler, kein Brueckenstein", () => {
+  for (const d of [1, 4]) for (const p of [0, 1]) for (const seite of ["r", "l"]) {
+    const [dl, dr] = seite === "r" ? [9, d] : [d, 9];
+    const w = tWand(dl, dr, p), was = `d=${d} ${seite} p=${p}`;
+    const f = w.validation.t_anschluss_fehler;
+    assert(f.length === 1 && f[0].grund === "luecke_restbreite", was + ": " + JSON.stringify(f));
+    assert(f[0].segmente.every(s => s.breite_grid === d), was);
+    deepEqual(w.validation.t_anschluss, [], was);
+  }
+});
+t("[G-21] Fehlerfall: Tuer direkt neben F ueber alle Lagen -> kein Brueckenstein", () => {
+  const w = tWand(9, 8, 0, 1200, [new Opening(10, 14, 0, 6, "tuer")]);
+  const f = w.validation.t_anschluss_fehler;
+  assert(f.length === 1 && f[0].grund === "kein_brueckenstein", JSON.stringify(f));
+  assert(f[0].abstand_rechts === 0 && f[0].abstand_links === 9, JSON.stringify(f[0]));
+  deepEqual(w.validation.t_anschluss, []);
+});
+t("[G-21] Ecke, breitere Bereiche und Waende ohne Verzahnung: keine T-Felder", () => {
+  for (const il of [[], [{ g0: 0, g1: 1, start_parity: 0 }], [{ g0: 19, g1: 20, start_parity: 1 }],
+    [{ g0: 5, g1: 7, start_parity: 0 }], [{ g0: 0, g1: 3, start_parity: 1 }]]) {
+    const w = buildWall("e", 20 * GRID, 1200, [], null, null, [], il);
+    assert(!("t_anschluss" in w.validation) && !("t_anschluss_fehler" in w.validation), JSON.stringify(il));
+  }
+  assert(istTAnschluss({ g0: 5, g1: 6 }, 20) && !istTAnschluss({ g0: 0, g1: 1 }, 20)
+    && !istTAnschluss({ g0: 19, g1: 20 }, 20) && !istTAnschluss({ g0: 5, g1: 7 }, 20), "istTAnschluss");
+});
+const PY_ORAKEL_T = `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(PYDIR)})
+from sembla_core import build_wall, Opening
+out = []
+for a in json.loads(sys.stdin.read()):
+    out.append(build_wall("t", a["l"], a["h"], [Opening(*o) for o in a["ops"]], None, None, [], a["il"]))
+print(json.dumps(out))
+`;
+t("[G-21] Paritaet JS <-> Python: ganzes Wandelement mit T-Anschluss (Sweep d, Seiten, Paritaet)", () => {
+  const faelle = [];
+  for (let N = 3; N <= 18; N++) for (const p of [0, 1]) for (let g0 = 1; g0 < N - 1; g0++)
+    faelle.push({ l: N * GRID, h: 1400, ops: [], il: [{ g0, g1: g0 + 1, start_parity: p }] });
+  faelle.push({ l: 18 * GRID, h: 1200, ops: [[10, 14, 0, 6, "tuer"]], il: [{ g0: 9, g1: 10, start_parity: 0 }] });
+  faelle.push({ l: 30 * GRID, h: 2000, ops: [[14, 17, 2, 8, "fenster"]], il: [{ g0: 12, g1: 13, start_parity: 0 }] });
+  faelle.push({ l: 30 * GRID, h: 2000, ops: [], il: [{ g0: 0, g1: 1, start_parity: 1 },
+    { g0: 8, g1: 9, start_parity: 0 }, { g0: 12, g1: 13, start_parity: 1 }, { g0: 29, g1: 30, start_parity: 1 }] });
+  const py = JSON.parse(execFileSync("python3", ["-c", PY_ORAKEL_T],
+    { input: JSON.stringify(faelle), encoding: "utf8", maxBuffer: 1 << 28 }));
+  faelle.forEach((f, i) => deepEqual(buildWall("t", f.l, f.h, f.ops.map(o => new Opening(...o)), null, null, [], f.il),
+    py[i], `tfall${i}`));
 });
 
 console.log(`\n${pass} ok, ${fail} fail`);

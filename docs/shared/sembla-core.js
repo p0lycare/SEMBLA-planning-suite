@@ -1315,10 +1315,27 @@ const LEGE_SCHRITTE = 5000;
  * @param {Array<Array<[number,number]>>} cutsJeLage je Lage die zusammenhaengenden Abschnitte
  * @returns {Array<Array<number[]>>} je Lage je Abschnitt die Steinfolge
  */
-function legeVerband(cutsJeLage) {
+function legeVerband(cutsJeLage) { return legeVerbandErg(cutsJeLage).verband; }
+
+/**
+ * [G-21] Fugen an den Stellen, an denen zwei Abschnitte einer Lage AUFEINANDERSTOSSEN. Das gibt es
+ * nur beim Brueckenstein eines T-Anschlusses (fester Abschnitt neben dem Rest der Lage); ohne
+ * T-Anschluss liegen zwischen zwei Abschnitten immer Oeffnung, Stufe oder Aussparung — die Menge
+ * ist dann leer und alles bleibt bit-gleich.
+ * @param {Array<[number,number]>} cuts aufsteigend
+ * @returns {Set<number>}
+ */
+function randFugen(cuts) {
+  const js = new Set();
+  for (let i = 0; i + 1 < cuts.length; i++) if (cuts[i][1] === cuts[i + 1][0]) js.add(cuts[i][1]);
+  return js;
+}
+
+/** Wie `legeVerband`, meldet zusaetzlich, ob der Verband kreuzfugenfrei gelegt werden konnte. */
+function legeVerbandErg(cutsJeLage) {
   const L = cutsJeLage.length;
   const fugen = (cuts, comps) => {
-    const js = new Set();
+    const js = randFugen(cuts);
     cuts.forEach(([s], i) => { for (const j of segJoints(s, comps[i])) js.add(j); });
     return js;
   };
@@ -1350,8 +1367,11 @@ function legeVerband(cutsJeLage) {
     const memo = li + "|" + [...prev].sort((a, b) => a - b).join(",");
     if (sackgasse.has(memo)) return false;
     const cuts = cutsJeLage[li];
+    // [G-21] Feste Fugen neben einem Brueckenstein duerfen der Lage darunter nicht fluchten.
+    const rand = randFugen(cuts);
+    const randFrei = ![...rand].some(j => prev.has(j));
     const je = cuts.map(([s, e]) => varianten(s, e - s, prev));
-    if (je.every(v => v.length)) {
+    if (randFrei && je.every(v => v.length)) {
       // Kombinationen lexikographisch in Vorzugsreihenfolge (erster Abschnitt aussen)
       const idx = new Array(cuts.length).fill(0);
       for (;;) {
@@ -1367,7 +1387,7 @@ function legeVerband(cutsJeLage) {
     sackgasse.add(memo);
     return false;
   };
-  if (suche(0, new Set())) return loesung;
+  if (suche(0, new Set())) return { verband: loesung, kreuzfugenfrei: true };
   // Keine kreuzfugenfreie Kombination (oder Schrittgrenze erreicht): bisherige Gierwahl, die
   // Kreuzfugen werden gemeldet.
   const gier = []; let prev = new Set();
@@ -1376,7 +1396,7 @@ function legeVerband(cutsJeLage) {
     gier.push(comps);
     prev = fugen(cuts, comps);
   }
-  return gier;
+  return { verband: gier, kreuzfugenfrei: false };
 }
 
 function balancedFill(a, b, maxstep) {
@@ -1750,6 +1770,167 @@ export function normInterlocks(arr, N, openings = []) {
   return { interlocks: out, fehler };
 }
 
+// ---------- T-Anschluss: Brueckenstein ueber dem Verzahnungsfeld ([G-21]) ----------
+// Liegt ein Verzahnungsbereich der Breite 1 (Feld F) NICHT am Wandende, ist die Wand die
+// DURCHLAUFENDE Wand eines T-Anschlusses. In den Luecken-Lagen sitzt in F der Stein P der
+// Partnerwand; seine Kanten sind senkrechte Fugen. Laegen die Stossfugen der vollen Lagen ebenfalls
+// an einer Kante von F, liefe dort eine Fuge durch ALLE Lagen — ein stumpfer Stoss statt einer
+// Verzahnung (Felix Bauroth, 02.12.2026). Darum ueberbrueckt in jeder vollen Lage ein Stein F:
+//   * Normalfall MITTIG: i3 ueber F-1, F, F+1 (keine Stossfuge an einer Kante von F);
+//   * Ausweichfall WECHSELSEITIG: der Brueckenstein (i3, sonst i2) liegt von voller Lage zu
+//     voller Lage abwechselnd links bzw. rechts ueber F, F liegt an seinem Ende — seine Fuge
+//     steht dann ueber der Fuge neben P (Pruefhinweis).
+// Eine Variante GEHT AUF, wenn neben jedem Brueckenstein keine verbotene Restbreite ([G-6],
+// FORBIDDEN_N) bleibt; bevorzugt wird die, mit der der ganze Verband kreuzfugenfrei liegt ([G-5]).
+// Daraus folgt bei einem Abstand d (Raster zwischen F und dem nahen Wandende): mittig laesst
+// d - 1 Raster Rest, verboten bei d = 2 und d = 5 -> wechselseitig. Bleibt schon in den
+// Luecken-Lagen neben P eine verbotene Restbreite (d = 1, d = 4) oder geht keine Variante auf
+// (z. B. Oeffnung direkt neben F), ist das ein FEHLER (validation.t_anschluss_fehler).
+// Eine Ecke (Bereich am Wandende), breitere Bereiche und die abzweigende Wand sind nicht betroffen.
+
+/** Varianten in Vorzugsreihenfolge: mittig, dann wechselseitig i3, i2, gemischt. */
+const T_VARIANTEN = Object.freeze([
+  { variante: "mittig", links: 3, rechts: 3 },
+  ...[[3, 3], [2, 2], [3, 2], [2, 3]].flatMap(([a, b]) => ["links", "rechts"].map(z =>
+    ({ variante: "wechselseitig", links: a, rechts: b, zuerst: z }))),
+]);
+/** Hoechstzahl gepruefter Kombinationen bzw. Verbandslaeufe (Schutz bei vielen T-Anschluessen). */
+const T_KOMBI_MAX = 4096;
+const T_VERBAND_MAX = 16;
+
+/** Ist der Bereich der T-Anschluss einer durchlaufenden Wand ([G-21])? */
+export function istTAnschluss(il, N) {
+  return !!il && il.g0 > 0 && il.g1 < N && il.g1 - il.g0 === 1;
+}
+
+/** Brueckenstein [b0, b1) der j-ten vollen Lage einer Variante. */
+function tBruecke(il, v, j) {
+  if (v.variante === "mittig") return [il.g0 - 1, il.g1 + 1];
+  const seite = j % 2 === 0 ? v.zuerst : (v.zuerst === "links" ? "rechts" : "links");
+  return seite === "links" ? [il.g1 - v.links, il.g1] : [il.g0, il.g0 + v.rechts];
+}
+
+/** Abschnitt einer Lage, der [a, b) ganz enthaelt (oder null). */
+function abschnittMit(cuts, a, b) {
+  for (const c of cuts) if (c[0] <= a && b <= c[1]) return c;
+  return null;
+}
+
+/**
+ * [G-21] Legt die Brueckensteine aller T-Anschluesse in die vollen Lagen und den Verband darum.
+ * @param {Array<{g0:number,g1:number,start_parity:number}>} interlocks gueltige Bereiche
+ * @param {Array<Array<[number,number]>>} cutsJeLage Abschnitte je Lage NACH dem Aussparen
+ * @param {number} N Wandlaenge in Rastern
+ * @returns {null|{cuts:Array<Array<[number,number]>>, verband:any, t_anschluss:any[], fehler:any[]}}
+ *   null, wenn die Wand keinen T-Anschluss hat (dann bleibt alles wie bisher).
+ */
+function tAnschlussVerband(interlocks, cutsJeLage, N) {
+  const T = interlocks.filter(il => istTAnschluss(il, N));
+  if (!T.length) return null;
+  const L = cutsJeLage.length;
+  const fehler = [], aktiv = [];
+  for (const il of T) {
+    const voll = [], luecke = [];
+    for (let li = 0; li < L; li++) {
+      if (li % 2 === il.start_parity) {
+        // Luecken-Lage: neben P darf keine verbotene Restbreite bleiben ([G-6]).
+        for (const [s, e] of cutsJeLage[li]) {
+          if ((e === il.g0 || s === il.g1) && FORBIDDEN_N.has(e - s))
+            luecke.push({ lage: li, start_grid: s, breite_grid: e - s });
+        }
+      } else if (abschnittMit(cutsJeLage[li], il.g0, il.g1)) voll.push(li);
+    }
+    const kopf = { g0: il.g0, g1: il.g1, start_parity: il.start_parity };
+    if (luecke.length) { fehler.push({ ...kopf, grund: "luecke_restbreite", segmente: luecke }); continue; }
+    if (!voll.length) continue;
+    // Lokal: passt der Brueckenstein in jeder vollen Lage, ohne eine verbotene Restbreite?
+    const passend = T_VARIANTEN.filter(v => voll.every((li, j) => {
+      const [b0, b1] = tBruecke(il, v, j);
+      const c = abschnittMit(cutsJeLage[li], il.g0, il.g1);
+      return c[0] <= b0 && b1 <= c[1] && !FORBIDDEN_N.has(b0 - c[0]) && !FORBIDDEN_N.has(c[1] - b1);
+    }));
+    if (!passend.length) {
+      const c = abschnittMit(cutsJeLage[voll[0]], il.g0, il.g1);
+      fehler.push({ ...kopf, grund: "kein_brueckenstein", lage: voll[0],
+        abstand_links: il.g0 - c[0], abstand_rechts: c[1] - il.g1 });
+      continue;
+    }
+    aktiv.push({ il, voll, passend });
+  }
+  /** Abschnitte mit allen Brueckensteinen einer Kombination, oder null, wenn sie nicht aufgeht. */
+  const baue = (wahl) => {
+    const cuts = cutsJeLage.map(c => c.map(x => [x[0], x[1]]));
+    const fest = cutsJeLage.map(() => new Set());
+    for (let i = 0; i < aktiv.length; i++) {
+      const a = aktiv[i], v = a.passend[wahl[i]];
+      for (let j = 0; j < a.voll.length; j++) {
+        const li = a.voll[j];
+        const [b0, b1] = tBruecke(a.il, v, j);
+        const c = cuts[li].find(x => !fest[li].has(x[0]) && x[0] <= b0 && b1 <= x[1]);
+        if (!c) return null;
+        const neu = [];
+        for (const x of cuts[li]) {
+          if (x !== c) { neu.push(x); continue; }
+          if (b0 > x[0]) neu.push([x[0], b0]);
+          neu.push([b0, b1]);
+          if (x[1] > b1) neu.push([b1, x[1]]);
+        }
+        cuts[li] = neu;
+        fest[li].add(b0);
+      }
+    }
+    for (let li = 0; li < L; li++) {
+      if (!fest[li].size) continue;
+      for (let k = 0; k < cuts[li].length; k++) {
+        const [s, e] = cuts[li][k];
+        if (fest[li].has(s)) continue;
+        const nachbar = (k > 0 && cuts[li][k - 1][1] === s) || (k + 1 < cuts[li].length && cuts[li][k + 1][0] === e);
+        if (nachbar && FORBIDDEN_N.has(e - s)) return null;
+      }
+    }
+    return cuts;
+  };
+  let wahlOk = null, cutsOk = null, erg = null, erste = null;
+  if (aktiv.length) {
+    const wahl = new Array(aktiv.length).fill(0);
+    let kombis = 0, laeufe = 0;
+    for (;;) {
+      if (++kombis > T_KOMBI_MAX) break;
+      const cuts = baue(wahl);
+      if (cuts) {
+        const r = legeVerbandErg(cuts);
+        if (!erste) erste = { wahl: wahl.slice(), cuts, r };
+        if (r.kreuzfugenfrei) { wahlOk = wahl.slice(); cutsOk = cuts; erg = r; break; }
+        if (++laeufe >= T_VERBAND_MAX) break;
+      }
+      let i = aktiv.length - 1;
+      while (i >= 0 && wahl[i] === aktiv[i].passend.length - 1) { wahl[i] = 0; i--; }
+      if (i < 0) break;
+      wahl[i]++;
+    }
+    if (!wahlOk && erste) { wahlOk = erste.wahl; cutsOk = erste.cuts; erg = erste.r; }
+  }
+  const tAnschluss = [];
+  if (wahlOk) {
+    aktiv.forEach((a, i) => {
+      const v = a.passend[wahlOk[i]];
+      tAnschluss.push({ g0: a.il.g0, g1: a.il.g1, start_parity: a.il.start_parity,
+        variante: v.variante,
+        bruecken: a.voll.map((li, j) => { const [b0, b1] = tBruecke(a.il, v, j);
+          return { lage: li, g0: b0, g1: b1, typ: b1 - b0 === 2 ? "i2" : "i3" }; }) });
+    });
+  } else {
+    for (const a of aktiv) {
+      const c = abschnittMit(cutsJeLage[a.voll[0]], a.il.g0, a.il.g1);
+      fehler.push({ g0: a.il.g0, g1: a.il.g1, start_parity: a.il.start_parity, grund: "kein_brueckenstein",
+        lage: a.voll[0], abstand_links: a.il.g0 - c[0], abstand_rechts: c[1] - a.il.g1 });
+    }
+  }
+  fehler.sort((p, q) => p.g0 - q.g0);
+  const cuts = cutsOk || cutsJeLage;
+  return { cuts, verband: erg ? erg.verband : legeVerband(cuts), t_anschluss: tAnschluss, fehler };
+}
+
 /**
  * @param {boolean} [ausgleichslageAktiv] #136 Aktivierungs-Flag der oberen Ausgleichslage.
  *        OPTIONAL und abwaertskompatibel: fehlt es (oder ist es nicht ausdruecklich `true`),
@@ -1872,6 +2053,8 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   // So endet kein Stein im Bereich und der verbleibende Verband wird deterministisch neu gelegt.
   // `occ` (Rasterbelegung) bleibt unberuehrt; die Achsverteilung liest danach den REALEN Verband ([G-11]).
   const interlockInvalidSegments = [];
+  // [G-21] T-Anschluesse: gewaehlte Variante je Bereich bzw. Fehler (nur mit T-Anschluss gesetzt).
+  let tAnschluss = null, tAnschlussFehler = null;
   if (IL.interlocks.length) {
     // [G-5] Der REALE Verband wird LAGENUEBERGREIFEND neu gelegt — auch die nicht ausgesparten
     // Lagen. Sonst blieben sie aus dem Vollverband stehen und ihre Fugen fluchteten mit der
@@ -1915,11 +2098,18 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       }
       cutsJeLage.push(cuts);
     }
+    // [G-21] T-Anschluss: Brueckensteine in den vollen Lagen (nur mit T-Anschluss; sonst null).
+    const TA = tAnschlussVerband(IL.interlocks, cutsJeLage, N);
+    if (TA) {
+      tAnschluss = TA.t_anschluss; tAnschlussFehler = TA.fehler;
+      for (let li = 0; li < L; li++) cutsJeLage[li] = TA.cuts[li];
+    }
     // [G-5] Neues Tiling ueber ALLE Lagen gemeinsam — auch die unterste Lage muss der Lage
     // darueber einen kreuzfugenfreien Ausweg lassen (`legeVerband`).
-    const verband = legeVerband(cutsJeLage);
+    const verband = TA ? TA.verband : legeVerband(cutsJeLage);
     for (let li = 0; li < L; li++) {
-      const stones = []; const joints = new Set();
+      // [G-21] Fugen neben einem Brueckenstein sind reale Steinberuehrungen (ohne T leer).
+      const stones = []; const joints = randFugen(cutsJeLage[li]);
       cutsJeLage[li].forEach(([s], i) => {
         const comp = verband[li][i];
         for (const j of segJoints(s, comp)) joints.add(j);
@@ -2400,6 +2590,10 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       ...(dcKurz.length ? { deckenanschluss_kurzwand: dcKurz } : {}),
       // [G-10] Nicht baubare Restbreiten durch Verzahnungsaussparung (z.B. 1 oder 4 Raster)
       interlock_invalid_segments: interlockInvalidSegments,
+      // [G-21] T-Anschluss der durchlaufenden Wand: gewaehlte Variante je Bereich (mittig bzw.
+      // wechselseitig, je volle Lage der Brueckenstein) und die Fehler, wenn keine Variante
+      // aufgeht. Beide Felder NUR mit T-Anschluss — jede andere Wand bleibt bit-gleich.
+      ...(tAnschluss ? { t_anschluss: tAnschluss, t_anschluss_fehler: tAnschlussFehler } : {}),
       // [G-18] Sonderzuschnitte der Ausgleichslage — je Steintyp ein Eintrag mit dem REALEN
       // Mass, der Stueckzahl und dem Pruefhinweis im Wortlaut. Das ist eine sichtbare
       // Meldung und KEIN Baubarkeitsausschluss: die Wand bleibt baubar, die Mengen bleiben

@@ -1622,6 +1622,13 @@ function renderInterlockWarns(vv){
   }
   const inv=vv.interlock_invalid_segments||[];
   for(const s of inv) warns.push({fehler:true, text:'⚠ Restbreite nicht baubar: Lage '+(s.lage+1)+', Raster '+s.start_grid+', '+s.breite_grid+' Raster'});
+  // [G-21] T-Anschluss: Fehler (keine Variante geht auf, nicht quittierbar) und im Ausweichfall
+  // (Brückenstein wechselseitig) ein quittierbarer Prüfhinweis — Wortlaut aus sembla-pruefhinweise.js.
+  const tFT=f=>(PH&&PH.tAnschlussFehlerText)?PH.tAnschlussFehlerText(f):'T-Anschluss bei Raster '+f.g0+'–'+f.g1+': '+f.grund+' [G-21]';
+  const tHT=t=>(PH&&PH.tAnschlussHinweisText)?PH.tAnschlussHinweisText(t):'T-Anschluss bei Raster '+t.g0+'–'+t.g1+': Brückenstein wechselseitig [G-21]';
+  for(const f of (vv.t_anschluss_fehler||[])) warns.push({fehler:true, text:'✖ Fehler: '+tFT(f)});
+  for(const t of (vv.t_anschluss||[])) if(t.variante==='wechselseitig')
+    warns.push({art:'g21_wechselseitig', text:'⚠ '+tHT(t)});
   // [A-32] Bodenblech im Verband: die abgeleitete Kürzung wird benannt (Hinweis), die nicht
   // sauber lösbaren Fälle als Warnung zur manuellen Prüfung — im Wortlaut je Grund.
   const bp=(RESULT&&RESULT.wandelement&&RESULT.wandelement.base_plate)||{};

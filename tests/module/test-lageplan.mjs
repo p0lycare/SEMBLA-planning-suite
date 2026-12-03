@@ -2576,6 +2576,37 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     (() => { const i = b1.blasen.find((b) => b.wand === "b1");
       const g = b1.svg.match(/<g class="lpmarker" data-wand="b1">([\s\S]*?)<\/g>/)[1];
       return g === LP.blaseInhaltSvg(i.cx, i.cy, LP.blaseFuehrung(i.cx, i.cy, i.rechteck), i.nr, i.farbe); })());
+// --- [G-21]/[N-7] T-Anschluss ohne Brueckenstein ist ein FEHLER des Blattes (Felix 02.12.2026) ----
+// Nachgebauter T-Stoss (keine Kundendaten): die durchlaufende Wand traegt ihr Wandelement aus dem
+// ECHTEN Rechenkern. Tuer direkt neben dem Anschlussfeld -> keine Variante geht auf -> Stand
+// „fehlerhaft", Wand rot, Fehler mit Wandname und Grund; ein gueltiger T bleibt ohne Fehler.
+{
+  const CORE = await import("../../docs/shared/sembla-core.js");
+  let m = MAPPE.leereMappe("T-Anschluss", { gebaeude: "Haus", geschoss: "EG", hoehe_mm: 1200 });
+  const gs = m.gebaeude[0].geschosse[0].id;
+  // Durchlaufende x-Wand 18 Raster, Anschlussfeld 9; abzweigende y-Wand endet im Feld.
+  m = MAPPE.setzeWand(m, gs, { id: "t-x", name: "Durchlaufend", lage: { start_mm: { x: 0, y: 62.5 }, richtung: "x", laenge_grid: 18 } });
+  m = MAPPE.setzeWand(m, gs, { id: "t-y", name: "Abzweig", lage: { start_mm: { x: 1187.5, y: 0 }, richtung: "y", laenge_grid: 8 } });
+  const el = (id, laenge, il, ops = []) => ({ id, name: id,
+    wandelement: CORE.buildWall(id, laenge, 1200, ops, null, null, [], il) });
+  const daten = (ops) => LP.lageplanDaten({ mappe: m, geschossId: gs, elemente: [
+    el("t-x", 2250, [{ g0: 9, g1: 10, start_parity: 0 }], ops),
+    el("t-y", 1000, [{ g0: 0, g1: 1, start_parity: 1 }])] });
+  const dOk = daten([]);
+  t("[G-21] gueltiger T (mittig): kein Fehler am T-Anschluss, Wand nicht rot",
+    !dOk.fehler.some((f) => f.art === "t_anschluss")
+    && dOk.waende.find((w) => w.id === "t-x").zustand !== "fehler");
+  const dF = daten([new CORE.Opening(10, 14, 0, 6, "tuer")]);
+  const fT = dF.fehler.filter((f) => f.art === "t_anschluss");
+  t("[G-21]/[N-7] Tuer direkt neben dem Anschlussfeld: Fehler mit Wandname und Grund, Stand fehlerhaft",
+    fT.length === 1 && fT[0].a === "t-x" && fT[0].fall === "kein_brueckenstein"
+    && /^„Wand_EG-\d+“: T-Anschluss bei Raster 9–10: kein Brückenstein möglich/.test(fT[0].text)
+    && dF.stand === "fehlerhaft" && dF.vollstaendig === false);
+  t("[G-21] die durchlaufende Wand ist rot, die abzweigende nicht",
+    dF.waende.find((w) => w.id === "t-x").zustand === "fehler"
+    && dF.waende.find((w) => w.id === "t-y").zustand !== "fehler");
+  t("[G-21] der Fehler steht im Blatt (Kasten und Stand)",
+    LP.blattHtml(dF).html.includes("kein Brückenstein möglich") && /fehlerhaft/.test(LP.blattHtml(dF).html));
 }
 
 console.log(`\ntest-lageplan: ${pass} ok, ${fail} fehlgeschlagen`);

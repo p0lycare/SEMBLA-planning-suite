@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261203-03",
+    datum: "2026-12-03",
+    typ: "fix",
+    issue: 82,
+    titel: "Verzahnter T-Anschluss: ein Brückenstein überbrückt das Anschlussfeld, keine durchgehende Fuge mehr",
+    testbitte: "Wand mit Verzahnung mitten in der Wand (Modul 1): volle Lagen mit i3 mittig über dem Feld; 2 oder 5 Raster vor dem "
+      + "Wandende wechselseitig mit Prüfhinweis; 1 oder 4 Raster bzw. Tür direkt daneben: Fehler, Wand im Geschossplan rot",
+  },
+  {
     id: "chg-20261203-02",
     datum: "2026-12-03",
     typ: "feature",

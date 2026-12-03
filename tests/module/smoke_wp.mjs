@@ -1782,6 +1782,22 @@ WP.asClear(); WP.interlocks.length=0; WP.renderInterlocks(); WP.run();
     !('verzahnung_kuerzungen' in we().base_plate)
     && /mitten in der Wand und belegt die unterste Lage/.test(ilw())
     && /„unterste Lage ausgespart" wählen/.test(ilw()));
+  // [G-21] T-Anschluss (Felix Bauroth 02.12.2026): Brückenstein in den vollen Lagen. Mittig ohne
+  // Meldung, wechselseitig mit quittierbarem Prüfhinweis, nicht aufgehend als Fehler.
+  for(const [g0,erw] of [[8,'mittig'],[17,'wechselseitig'],[15,'fehler']]){
+    WP.interlocks.length=0; WP.interlocks.push({ g0, breite:1, start_parity:0 });
+    WP.renderInterlocks(); WP.run();
+    const v=we().validation;
+    if(erw==='mittig') ok('[G-21] Modul 1: T mittig (Raster 8) — Brückenstein i3, weder Hinweis noch Fehler',
+      v.t_anschluss[0].variante==='mittig' && !/T-Anschluss/.test(ilw()));
+    if(erw==='wechselseitig') ok('[G-21] Modul 1: T 2 Raster vor dem Wandende — wechselseitig, quittierbarer Prüfhinweis',
+      v.t_anschluss[0].variante==='wechselseitig'
+      && /T-Anschluss bei Raster 17–18: Brückenstein i3 wechselseitig statt mittig/.test(ilw())
+      && /data-pruef/.test(ilw()));
+    if(erw==='fehler') ok('[G-21] Modul 1: T 4 Raster vor dem Wandende — Fehler mit Grund, nicht quittierbar',
+      v.t_anschluss_fehler.length===1
+      && /✖ Fehler: T-Anschluss bei Raster 15–16 nicht baubar: .*Restbreite von 4 Raster/.test(ilw()));
+  }
   // Partnerwand der Ecke (start_parity 0): keine Kuerzung, keine Warnung — das Blech laeuft
   // lueckenlos bis zum Wandende (die Zerlegung selbst folgt wie bisher den Fugen der Lage 1).
   WP.interlocks.length=0; WP.interlocks.push({ g0:19, breite:1, start_parity:0 });

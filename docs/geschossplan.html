@@ -1050,6 +1050,16 @@ function manuelleAchsen(el){
  * der noch nicht als geprüft markiert ist ⇒ die Wand steht auf „fehler“ (rot).
  * @returns {{n:number, offen:boolean}}
  */
+/**
+ * [G-21] Fehler des T-Anschlusses einer Wand — gelesen aus dem gespeicherten Wandelement
+ * (Rechenkern, `validation.t_anschluss_fehler`). Ein Fehler, kein Prüfhinweis: die Wand ist rot,
+ * bis die Ursache in Modul 1 behoben ist; quittieren lässt er sich nicht.
+ */
+function tAnschlussFehler(el){
+  const we = el && el.wandelement;
+  return we && PH && PH.tAnschlussFehler ? PH.tAnschlussFehler(we) : [];
+}
+
 function durchbruchStatus(el){
   const we = el && el.wandelement;
   if (!we || !PH) return { n: 0, offen: false };
@@ -2050,8 +2060,10 @@ function wandSvg(w, erg, koll, els, verz, startlagen, durch){
   if (!rect) return '';
   // [G-20] Offener Durchbruch-Prüfhinweis ⇒ rot wie ein Fehler (Felix 01.12.2026).
   const dbOffen = durchbruchStatus(els && els.get(w.id)).offen;
+  // [G-21] Fehler am T-Anschluss ⇒ ebenfalls rot.
+  const tFeh = tAnschlussFehler(els && els.get(w.id)).length > 0;
   const zustand = CON.zustand(w.id, erg,
-    { aktiv: GP.aktiv, kollisionen: koll, pruefOffen: dbOffen ? [w.id] : null });
+    { aktiv: GP.aktiv, kollisionen: koll, pruefOffen: (dbOffen || tFeh) ? [w.id] : null });
   const farbe = CON.FARBEN[zustand];
   const l = CON.normLage(w.lage);
   const b = rect.x_max - rect.x_min, h = rect.y_max - rect.y_min;
@@ -2691,8 +2703,10 @@ function listeSync(erg, koll, els){
     // [G-20] Durchbrüche: Kennzeichnung bei jeder Wand mit Durchbrüchen (Anzahl ALLER, nicht
     // der Verstöße); rot, solange ein Durchbruch-Hinweis in Modul 1 nicht als geprüft markiert ist.
     const db = durchbruchStatus(el);
+    // [G-21] Fehler am T-Anschluss ⇒ rot wie in der Zeichnung.
+    const tFeh = tAnschlussFehler(el).length > 0;
     const zu = CON.zustand(w.id, erg,
-      { aktiv: GP.aktiv, kollisionen: koll, pruefOffen: db.offen ? [w.id] : null });
+      { aktiv: GP.aktiv, kollisionen: koll, pruefOffen: (db.offen || tFeh) ? [w.id] : null });
     // AKTIV (genau eine, in Bearbeitung) und AUSGEWÄHLT (mehrere) bleiben getrennt —
     // dieselbe Unterscheidung wie in der Zeichnung, nur als Zeile.
     const klassen = 'gp-zeile' + (GP.aktiv === w.id ? ' aktiv'
@@ -4385,6 +4399,15 @@ function statusSync(erg, koll, verz, els){
   if (blechFehler.length) {
     teile.push(`<span class="err">✖ ${blechFehler.length} Fehler: `
       + esc(blechFehler.map(f => CON.bodenblechFehlerText(f, namenRoh)).join(' ')) + '</span>');
+  }
+  // [G-21] T-Anschluss ohne aufgehenden Brückenstein: ein FEHLER der Wand (Wortlaut wie Modul 1
+  // und Lageplan, aus sembla-pruefhinweise.js), gelesen aus dem gespeicherten Wandelement.
+  const tFehler = [];
+  if (els && PH && PH.tAnschlussFehlerText) for (const w of waende()) {
+    for (const f of tAnschlussFehler(els.get(w.id))) tFehler.push(`${namenRoh(w.id)}: ${PH.tAnschlussFehlerText(f)}`);
+  }
+  if (tFehler.length) {
+    teile.push(`<span class="err">✖ ${tFehler.length} Fehler am T-Anschluss: ` + esc(tFehler.join(' ')) + '</span>');
   }
   // [A-33] Geteilter Spannpunkt je Wandpaar: eine Spannachse im Verzahnungsfeld ist EINE Achse
   // durch beide Wände; geführt wird sie von der Wand, die dort das Bodenblech stellt. Dieselbe

@@ -229,6 +229,27 @@ durch beide Wände ([A-33]). Der Bereich ändert also **Steinmengen**, **Stoßfu
 reale Verband es verlangt — **Lage/Zahl der Achsen**; Wände ohne Verzahnung bit-gleich. Die
 [V-9]-Warnung in Modul 1 heißt nur noch so, wenn `columns_grid` wirklich gesetzt ist.
 
+**Verzahnter T-Anschluss: Brückenstein ([G-21], Felix Bauroth 02.12.2026).** Ein Bereich der Breite 1
+**mitten** in der Wand (`istTAnschluss`: 0 < g0, g1 < N) ist der T-Anschluss der durchlaufenden Wand.
+In den vollen Lagen legt `tAnschlussVerband` (Core + Orakel `_t_anschluss_verband`) einen **festen
+Brückenstein** über das Feld F — als eigener Abschnitt in den Lagen-`cuts`, der Rest der Lage
+legt `legeVerband` wie bisher; die Stoßstellen zwischen aneinanderstoßenden Abschnitten zählen als
+reale Fugen (`randFugen`, ohne T leer ⇒ bit-gleich). Varianten in Vorzugsreihenfolge: **mittig**
+(i3 über F−1…F+1), dann **wechselseitig** (Brückenstein abwechselnd links/rechts, F am Steinende;
+i3/i3, i2/i2, dann gemischt i3/i2). Eine Variante geht auf, wenn neben keinem Brückenstein eine
+[G-6]-Restbreite bleibt; bevorzugt die erste, mit der `legeVerbandErg` kreuzfugenfrei legt. Damit
+fallen Felix' Fälle heraus: d = 2/5 ⇒ wechselseitig, d = 3 ⇒ mittig + i2, d = 0 ⇒ Ecke (unverändert).
+Bleibt schon in den Lücken-Lagen neben P eine [G-6]-Breite (d = 1/4) oder geht nichts auf (Öffnung
+direkt neben F): **Fehler** in `validation.t_anschluss_fehler` (`luecke_restbreite`/`kein_brueckenstein`),
+Wand ohne Brückenstein gelegt. `validation.t_anschluss` nennt je T die Variante und je volle Lage den
+Brückenstein. Beide Felder **nur** bei Wänden mit T-Anschluss. Anzeige: Modul 1 (Fehler ✖, nicht
+quittierbar; Ausweichfall als Prüfhinweis `g21_wechselseitig`), Geschossplan (Wand rot über
+`pruefOffen`, Statuszeile „✖ n Fehler am T-Anschluss“), Lageplan (`daten.fehler`, Art `t_anschluss`,
+Stand „fehlerhaft“, Wand rot), Modul 7 (`verzahnungZeilen`). Wortlaut zentral in
+`sembla-pruefhinweise.js` (`tAnschlussFehlerText`/`tAnschlussHinweisText`). Tests: Block „T-ANSCHLUSS
+[G-21]“ in `test-sembla-core.mjs` (inkl. Parität py/mjs), `[G-21]` in `smoke_wp`, `test-pruefvermerk`,
+`smoke_geschossplan`, `test-lageplan`. Der Konfigurator nutzt `sembla-core.js` mit.
+
 **Die Verzahnungs*beziehung* zwischen zwei Wänden gibt es als Datum nicht ([K-13.1], #83).** Ob eine
 Überlagerung eine zulässige Verzahnung oder eine Kollision ist, entsteht bei **jeder** Prüfung und
 **jeder** Ausgabe **neu** in `pruefeGeschoss` aus zwei kanonischen Quellen: der **Wandlage** der

@@ -54,6 +54,11 @@ export const HINWEIS_ARTEN = Object.freeze([
   { art: "g17_ausgleichslage", regel: "G-17", daten: v => v.ausgleich_sonderzuschnitte || [] },
   { art: "v9_ungehaltene_steine", regel: "V-2", daten: v => v.ungehaltene_steine || [] },
   { art: "g12_verzahnung", regel: "G-12", daten: v => v.interlock_fehler || [] },
+  // [G-21] T-Anschluss im Ausweichfall (Brueckenstein wechselseitig): die Fuge des Brueckensteins
+  // steht zwei Lagen lang ueber der Fuge neben dem Partnerstein — zulaessig, aber zu pruefen.
+  // Der FEHLER (keine Variante geht auf) ist nicht quittierbar und steht deshalb nicht hier.
+  { art: "g21_wechselseitig", regel: "G-21",
+    daten: v => (v.t_anschluss || []).filter(t => t.variante === "wechselseitig") },
   // [A-32] Bodenblech im Verband: je Grund eine Art. `achse_auf_partnerblech` ist ein reiner
   // Hinweis (ℹ) ohne Prüfauftrag und deshalb nicht dabei.
   ...["durchlaufend_lage1_belegt", "fuge_an_kuerzung", "sonderzuschnitt", "kein_bodenblech"].map(g => (
@@ -225,3 +230,33 @@ export function abdruckFuerArt(w, art) {
 
 /** Klartext des Vermerks: „geprüft von XY am 11.11.2026". */
 export function vermerkText(v) { return `geprüft von ${v.kuerzel} am ${datumText(v.datum)}`; }
+
+// ---------------------------------------------------------------------------- T-Anschluss [G-21]
+
+/** Die Fehler des T-Anschlusses eines Wandelements (leer, wenn keine). Nicht quittierbar. */
+export function tAnschlussFehler(w) {
+  const v = (w && w.validation) || {};
+  return Array.isArray(v.t_anschluss_fehler) ? v.t_anschluss_fehler : [];
+}
+
+/** Wortlaut eines T-Anschluss-Fehlers ([G-21]) — derselbe in Modul 1, Geschossplan und Lageplan. */
+export function tAnschlussFehlerText(f) {
+  const ort = `T-Anschluss bei Raster ${f.g0}–${f.g1}`;
+  if (f.grund === "luecke_restbreite") {
+    const br = [...new Set((f.segmente || []).map(s => s.breite_grid))].join(" bzw. ");
+    return `${ort} nicht baubar: in den ausgesparten Lagen bleibt neben dem Stein der Partnerwand `
+      + `eine Restbreite von ${br} Raster ([G-6]) — Anschluss verschieben. [G-21]`;
+  }
+  return `${ort}: kein Brückenstein möglich — weder mittig (i3 über dem Anschlussfeld) noch `
+    + `wechselseitig geht der Verband auf (Platz in Lage ${(f.lage ?? 0) + 1}: links ${f.abstand_links}, `
+    + `rechts ${f.abstand_rechts} Raster, z. B. Öffnung direkt daneben); sonst liefe neben dem `
+    + `Anschluss eine Stoßfuge durch alle Lagen. [G-21]`;
+}
+
+/** Wortlaut des Prüfhinweises im Ausweichfall ([G-21], Brückenstein wechselseitig). */
+export function tAnschlussHinweisText(t) {
+  const typen = [...new Set((t.bruecken || []).map(b => b.typ))].join("/");
+  return `T-Anschluss bei Raster ${t.g0}–${t.g1}: Brückenstein ${typen} wechselseitig statt mittig `
+    + `(mittig ginge eine Restbreite von 1 oder 4 Raster nicht auf) — die Fuge des Brückensteins `
+    + `liegt je zwei Lagen über der Fuge neben dem Stein der Partnerwand; prüfen. [G-21]`;
+}

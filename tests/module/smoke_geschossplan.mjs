@@ -4420,9 +4420,10 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     .find(s => s.includes(`data-wand="${id}"`)) || '');
   const rot83 = (id) => gruppe83(id).includes(CON.FARBEN.fehler);
 
-  // A laeuft in x ueber die Rasterfelder 0…15, verzahnt in Feld 4 (Startparitaet 0).
+  // A laeuft in x ueber die Rasterfelder 0…15, verzahnt in Feld 3 (Startparitaet 0) — Feld 4
+  // liesse in den ausgesparten Lagen links 4 Raster Rest, ein Fehler nach [G-21]/[G-6].
   // B kreuzt in y, verzahnt in Feld 8 (Startparitaet 1) — genau am selben Ort.
-  const idA83 = legeAn83('Verzahnung A', [{ g0: 4, g1: 5, start_parity: 0 }]);
+  const idA83 = legeAn83('Verzahnung A', [{ g0: 3, g1: 4, start_parity: 0 }]);
   const idB83 = legeAn83('Verzahnung B', [{ g0: 8, g1: 9, start_parity: 1 }]);
   await warte();
   ok('#83 Pruefaufbau: beide Wandelemente tragen ihren Verzahnungsbereich aus dem Kern ([G-10])',
@@ -4430,11 +4431,11 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && store.holeElement(idB83).wandelement.interlocks[0].start_parity === 1);
 
   await verorte83(idA83, { x: 0, y: 62.5 }, { x: 2000, y: 62.5 });
-  await verorte83(idB83, { x: 562.5, y: -1000 }, { x: 562.5, y: 1000 });
+  await verorte83(idB83, { x: 437.5, y: -1000 }, { x: 437.5, y: 1000 });
   const lage83 = (id) => MAPPE.findeWand(store.holeMappe(), id).wand.lage;
   ok('#83 Pruefaufbau: die beiden Waende greifen an genau einem vollen Rasterfeld ineinander',
     lage83(idA83).start_mm.x === 0 && lage83(idA83).start_mm.y === 62.5
-    && lage83(idB83).start_mm.x === 562.5 && lage83(idB83).start_mm.y === -1000
+    && lage83(idB83).start_mm.x === 437.5 && lage83(idB83).start_mm.y === -1000
     && lage83(idA83).laenge_grid === 16 && lage83(idB83).laenge_grid === 16);
 
   // (a) Muss 1/2 — keine Kollisionsmeldung, keine Fehlerfarbe.
@@ -4463,7 +4464,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   // lauf-, aber nicht inhaltsabhaengig — geprueft werden beide Leserichtungen.
   ok('#83 (Muss 6) die Statuszeile benennt sie samt Rasterfeldern — ohne Fehlerfarbe',
     /zulässige Verzahnung/.test($('gp-status').innerHTML)
-    && /Rasterfeld (?:4 bzw\. 8|8 bzw\. 4)/.test($('gp-status').innerHTML)
+    && /Rasterfeld (?:3 bzw\. 8|8 bzw\. 3)/.test($('gp-status').innerHTML)
     && !/class="err"[^>]*>[^<]*zulässige Verzahnung/.test($('gp-status').innerHTML));
 
   // (c) Muss 2/3/5 — falsche Paritaet, einseitige Markierung und die gewoehnliche
@@ -4494,17 +4495,17 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   // (d) Muss 7 — Verschieben, Groessenaenderung und Rueckgaengig fuehren zu
   //     derselben deterministischen Bewertung; gespeichert wird dabei nichts Zusaetzliches.
   GP.werkzeug('auswahl');
-  GP.tippe({ x: 562.5, y: 500 });
+  GP.tippe({ x: 437.5, y: 500 });
   ok('#83 Pruefaufbau: die kreuzende Wand ist aktiv', GP.zustand.aktiv === idB83);
-  GP.ziehe({ x: 562.5, y: 500 }, { x: 687.5, y: 500 });
+  GP.ziehe({ x: 437.5, y: 500 }, { x: 562.5, y: 500 });
   await warte();
   ok('#83 (Muss 5) ein Rasterfeld weiter ist es wieder eine ganz normale Kollision',
-    lage83(idB83).start_mm.x === 687.5 && GP.loesen().kollisionen.length === 1
+    lage83(idB83).start_mm.x === 562.5 && GP.loesen().kollisionen.length === 1
     && /Kollision/.test($('gp-msg').textContent) && rot83(idB83));
   GP.undo();
   await warte();
   ok('#83 (Muss 7) Rueckgaengig fuehrt zu genau derselben Bewertung wie vorher',
-    lage83(idB83).start_mm.x === 562.5 && GP.loesen().kollisionen.length === 0
+    lage83(idB83).start_mm.x === 437.5 && GP.loesen().kollisionen.length === 0
     && GP.loesen().verzahnungen.length === 1 && !rot83(idB83));
   {
     // Groessenaenderung am max-Griff: der Anker (und damit der Rasterindex) bleibt —
@@ -4515,7 +4516,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     await warte();
     ok('#83 (Muss 7) nach dem Kuerzen am max-Griff bleibt die Bewertung zulaessig',
       lage83(idA83).laenge_grid === 8
-      && store.holeElement(idA83).wandelement.interlocks[0].g0 === 4
+      && store.holeElement(idA83).wandelement.interlocks[0].g0 === 3
       && GP.loesen().kollisionen.length === 0 && GP.loesen().verzahnungen.length === 1);
     GP.undo();
     await warte();
@@ -4631,7 +4632,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
 
   // (a) Akzeptanztest 1 — ein Bereich ⇒ GENAU EINE Gruppe, Laengskoordinaten
   //     entsprechen g0 und g1 in Welt-Millimetern.
-  setzeVerzahnung90(idA90, [{ g0: 4, g1: 5, start_parity: 0 }]);
+  setzeVerzahnung90(idA90, [{ g0: 3, g1: 4, start_parity: 0 }]);
   await warte();
   GP.render();
   {
@@ -4642,7 +4643,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
       + 'in der Wandgruppe',
       g.length === 1 && !!r);
     ok('#90 (Muss 1) ihre Laengskoordinaten entsprechen g0 und g1 in Welt-Millimetern',
-      !!r && r.x === rw.x_min + 4 * CON.GRID_MM && r.b === 1 * CON.GRID_MM);
+      !!r && r.x === rw.x_min + 3 * CON.GRID_MM && r.b === 1 * CON.GRID_MM);
     ok('#90 (Muss 1) quer reicht die Flaeche ueber die volle Wandbreite',
       !!r && r.y === rw.y_min && r.h === rw.y_max - rw.y_min);
     ok('#90 (Muss 2) die Gruppe traegt KEIN eigenes data-wand — Auswahl und Treffersuche '
@@ -4687,7 +4688,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
 
   // (d) Akzeptanztest 2 — zwei Bereiche ⇒ zwei Flaechen; ohne Bereich, unverortet
   //     und verwaist ⇒ keine.
-  setzeVerzahnung90(idA90, [{ g0: 4, g1: 5, start_parity: 0 },
+  setzeVerzahnung90(idA90, [{ g0: 3, g1: 4, start_parity: 0 },
                             { g0: 10, g1: 12, start_parity: 1 }]);
   await warte();
   GP.render();
@@ -4696,7 +4697,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     const rw = rechteck90(idA90);
     ok('#90 (Muss 1) zwei Bereiche ergeben zwei getrennte Flaechen an ihren Rasterstellen',
       g.length === 2 && g.every(Boolean)
-      && g[0].x === rw.x_min + 4 * CON.GRID_MM && g[0].b === CON.GRID_MM
+      && g[0].x === rw.x_min + 3 * CON.GRID_MM && g[0].b === CON.GRID_MM
       && g[1].x === rw.x_min + 10 * CON.GRID_MM && g[1].b === 2 * CON.GRID_MM);
   }
   ok('#90 (Muss 5) eine Wand OHNE Bereiche erzeugt keine Verzahnungsgruppe',
@@ -7396,8 +7397,9 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   // (g) Must-not: kein Datenmodell, kein Schema, kein zweiter Baustein.
   ok('#145 (must-not) die Zugaenglichkeit hat kein gespeichertes Feld angelegt',
     store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
-    && !/aria|ax-b-|ax_tip/i.test(localStorage.getItem('sembla:projekte') || '')
-    && !/aria|ax-b-/i.test(localStorage.getItem('sembla:elemente') || ''));
+    // \b: „variante“ (T-Anschluss, [G-21]) im Wandelement ist kein ARIA-Feld.
+    && !/\baria|ax-b-|ax_tip/i.test(localStorage.getItem('sembla:projekte') || '')
+    && !/\baria|ax-b-/i.test(localStorage.getItem('sembla:elemente') || ''));
   ok('#145 (must-not) der Editor baut den Baustein nicht nach — er benutzt ihn',
     /import \* as AX from '\.\/shared\/sembla-ax\.js'/.test(html)
     && /AX = S\.AX/.test(html)
@@ -8438,6 +8440,39 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     idsS.every((id, i) => JSON.stringify(weS(id)) === JSON.stringify(vorS[i])));
   globalThis.confirm = confirmEchtS;
   $('gp-sammel-zu').dispatch('click');
+}
+
+// --- [G-21] T-Anschluss ohne Brueckenstein ist ein FEHLER (Felix Bauroth 02.12.2026) --------
+// Nachgebaute durchlaufende Wand (keine Kundendaten), Wandelement aus dem echten Kern wie Modul 1:
+// Tuer direkt neben dem Anschlussfeld -> keine Variante geht auf -> Wand rot, Statuszeile nennt
+// Wand und Grund. Ohne Tuer (Brueckenstein mittig) ist die Wand nicht rot.
+{
+  const prjT = store.fuegeProjektHinzu('T-Pruefprojekt', { geschoss: 'EGT', hoehe_mm: 1200 });
+  const gsT = MAPPE.alleGeschosse(prjT)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsT);
+  await warte();
+  $('gp-fang').checked = true; $('gp-fang').dispatch('change');
+  GP.zeigeAlles();
+  const baueT = (ops) => buildWall('T-Wand', 2250, 1200, ops, null, null, [], [{ g0: 9, g1: 10, start_parity: 0 }]);
+  const idT = store.speichere('T-Wand', baueT([]));
+  store.verorteWand(idT, gsT, { name: 'T-Wand', lage: null });
+  $('gp-ziel').value = idT; $('gp-ziel').dispatch('change');
+  GP.werkzeug('wand');
+  GP.zeichne({ x: 0, y: 62.5 }, { x: 2250, y: 62.5 });
+  await warte(); GP.render();
+  const gruppeT = () => (GP.svg.split('<g class="wand').find(x => x.includes(`data-wand="${idT}"`)) || '');
+  ok('[G-21] Geschossplan: T mittig — Wand nicht rot, kein T-Fehler in der Statuszeile',
+    gruppeT() !== '' && !gruppeT().includes(CON.FARBEN.fehler)
+    && !/Fehler am T-Anschluss/.test($('gp-status').innerHTML));
+  const el = store.holeElement(idT);
+  store.speichere(el.name, baueT([new Opening(10, 14, 0, 6, 'tuer')]), idT);
+  await warte(); GP.render();
+  ok('[G-21] Geschossplan: Tuer direkt neben dem Anschlussfeld — Wand rot ([K-8])',
+    gruppeT().includes(CON.FARBEN.fehler));
+  ok('[G-21] Geschossplan: die Statuszeile nennt Wand und Grund als Fehler',
+    /class="err">✖ 1 Fehler am T-Anschluss: [^<]*T-Anschluss bei Raster 9–10: kein Brückenstein möglich/
+      .test($('gp-status').innerHTML)
+    && $('gp-status').innerHTML.includes(store.holeElement(idT).name));
 }
 
 // --- Ansichtsschalter merkt sich der Browser (Felix 02.12.2026) ------------

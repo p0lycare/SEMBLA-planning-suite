@@ -3531,11 +3531,12 @@ ok("die Blasenrand-Testbitte benennt Ort, Vollstaendigkeit, alle drei Ausgaben u
 // Dazu kam am 10.11.2026 ein vierter: die Startbreite einer neuen Verzahnung (1 statt 3 Raster),
 // und am 30.11.2026 ein fuenfter: „⇄ anderes Ende“ spiegelt eine Verzahnung ans andere Wandende,
 // sowie ein sechster: die Startlage (L1/L2) je Wand an jedem Verzahnungsbereich in Geschoss- und Lageplan,
-// und ein siebter (Felix 30.11.2026): der Spiegel-Button nur noch „⇄“, zwischen Bezeichnung und Feld.
+// und ein siebter (Felix 30.11.2026): der Spiegel-Button nur noch „⇄“, zwischen Bezeichnung und Feld,
+// und ein achter (Felix 02.12.2026, [G-21]): der Brückenstein am verzahnten T-Anschluss.
 const neu82 = EINTRAEGE.filter(e => e.issue === 82);
-ok("genau sieben Eintraege fuer Issue 82 — Spiegel-Button kompakt, Startlage, Spiegeln, Startbreite, Festlegen in Modul 1, Darstellung im Blatt und Roundtrip",
-  neu82.length === 7
-  && neu82.map(e => e.id).join(",") === "chg-20261130-03,chg-20261130-02,chg-20261130-01,chg-20261110-01,chg-20260816-10,chg-20260816-07,chg-20260816-04");
+ok("genau acht Eintraege fuer Issue 82 — T-Anschluss, Spiegel-Button kompakt, Startlage, Spiegeln, Startbreite, Festlegen in Modul 1, Darstellung im Blatt und Roundtrip",
+  neu82.length === 8
+  && neu82.map(e => e.id).join(",") === "chg-20261203-03,chg-20261130-03,chg-20261130-02,chg-20261130-01,chg-20261110-01,chg-20260816-10,chg-20260816-07,chg-20260816-04");
 ok("die Verzahnung auf der Wandzeichnung (Issue 82) folgt direkt danach",
   NEU[3]?.id === "chg-20260816-07" && NEU[3]?.issue === 82
   && NEU[3]?.typ === "feature" && NEU[3]?.datum === "2026-08-16");

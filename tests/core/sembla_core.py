@@ -1096,7 +1096,23 @@ def _pick_tiling(start_grid: int, n: int, prev: set[int]) -> list[int]:
 LEGE_SCHRITTE = 5000
 
 def _lege_verband(cuts_je_lage: list) -> list:
+    """[G-5] Wie `_lege_verband_erg`, liefert nur den Verband."""
+    return _lege_verband_erg(cuts_je_lage)[0]
+
+
+def _rand_fugen(cuts) -> set:
+    """[G-21] Fugen, an denen zwei Abschnitte einer Lage aufeinanderstossen (nur neben dem
+    Brueckenstein eines T-Anschlusses; sonst leer und damit bit-gleich). Gegenstueck zu `randFugen`."""
+    js = set()
+    for i in range(len(cuts) - 1):
+        if cuts[i][1] == cuts[i + 1][0]:
+            js.add(cuts[i][1])
+    return js
+
+
+def _lege_verband_erg(cuts_je_lage: list):
     """[G-5] Legt mehrere Lagen so, dass ueber ALLE Lagen keine Kreuzfuge entsteht.
+    Liefert (verband, kreuzfugenfrei).
 
     Bit-genaues Gegenstueck zu `legeVerband` in sembla-core.js: deterministische
     Rueckverfolgung ueber die Lagen, je Lage nur kreuzfugenfreie Varianten in der
@@ -1106,7 +1122,7 @@ def _lege_verband(cuts_je_lage: list) -> list:
     L = len(cuts_je_lage)
 
     def fugen(cuts, comps):
-        js = set()
+        js = _rand_fugen(cuts)
         for i, (s, _e) in enumerate(cuts):
             js |= _seg_joints(s, comps[i])
         return js
@@ -1144,8 +1160,10 @@ def _lege_verband(cuts_je_lage: list) -> list:
         if memo in sackgasse:
             return False
         cuts = cuts_je_lage[li]
+        # [G-21] Feste Fugen neben einem Brueckenstein duerfen der Lage darunter nicht fluchten.
+        rand_frei = not (_rand_fugen(cuts) & prev)
         je = [varianten(s, e - s, prev) for (s, e) in cuts]
-        if all(je):
+        if rand_frei and all(je):
             # Kombinationen lexikographisch in Vorzugsreihenfolge (erster Abschnitt aussen)
             idx = [0] * len(cuts)
             while True:
@@ -1166,14 +1184,14 @@ def _lege_verband(cuts_je_lage: list) -> list:
         return False
 
     if suche(0, set()):
-        return loesung
+        return loesung, True
     # Keine kreuzfugenfreie Kombination (oder Schrittgrenze erreicht): bisherige Gierwahl.
     gier, prev = [], set()
     for cuts in cuts_je_lage:
         comps = [_pick_tiling(s, e - s, prev) for (s, e) in cuts]
         gier.append(comps)
         prev = fugen(cuts, comps)
-    return gier
+    return gier, False
 
 def _balanced_fill(a: int, b: int, maxstep: int) -> list[int]:
     if b <= a:
@@ -1554,6 +1572,159 @@ def norm_interlocks(arr, N, openings=None):
     return out, fehler
 
 
+# ---- T-Anschluss: Brueckenstein ueber dem Verzahnungsfeld ([G-21]) ----
+# Bit-genaues Gegenstueck zu `tAnschlussVerband` in sembla-core.js (Begruendung dort): in den
+# vollen Lagen der durchlaufenden Wand ueberbrueckt ein Stein das Verzahnungsfeld F — mittig
+# (i3 ueber F-1..F+1), sonst wechselseitig (i3, i2, gemischt); geht nichts auf: Fehler.
+
+_T_VARIANTEN = [{"variante": "mittig", "links": 3, "rechts": 3}] + [
+    {"variante": "wechselseitig", "links": a, "rechts": b, "zuerst": z}
+    for (a, b) in ((3, 3), (2, 2), (3, 2), (2, 3)) for z in ("links", "rechts")]
+T_KOMBI_MAX = 4096
+T_VERBAND_MAX = 16
+
+
+def ist_t_anschluss(il, N) -> bool:
+    """Ist der Bereich der T-Anschluss einer durchlaufenden Wand ([G-21])?"""
+    return bool(il) and il["g0"] > 0 and il["g1"] < N and il["g1"] - il["g0"] == 1
+
+
+def _t_bruecke(il, v, j):
+    if v["variante"] == "mittig":
+        return (il["g0"] - 1, il["g1"] + 1)
+    seite = v["zuerst"] if j % 2 == 0 else ("rechts" if v["zuerst"] == "links" else "links")
+    return (il["g1"] - v["links"], il["g1"]) if seite == "links" else (il["g0"], il["g0"] + v["rechts"])
+
+
+def _abschnitt_mit(cuts, a, b):
+    for c in cuts:
+        if c[0] <= a and b <= c[1]:
+            return c
+    return None
+
+
+def _t_anschluss_verband(interlocks, cuts_je_lage, N):
+    T = [il for il in interlocks if ist_t_anschluss(il, N)]
+    if not T:
+        return None
+    L = len(cuts_je_lage)
+    fehler, aktiv = [], []
+    for il in T:
+        voll, luecke = [], []
+        for li in range(L):
+            if li % 2 == il["start_parity"]:
+                for (s, e) in cuts_je_lage[li]:
+                    if (e == il["g0"] or s == il["g1"]) and (e - s) in FORBIDDEN_N:
+                        luecke.append({"lage": li, "start_grid": s, "breite_grid": e - s})
+            elif _abschnitt_mit(cuts_je_lage[li], il["g0"], il["g1"]):
+                voll.append(li)
+        kopf = {"g0": il["g0"], "g1": il["g1"], "start_parity": il["start_parity"]}
+        if luecke:
+            fehler.append({**kopf, "grund": "luecke_restbreite", "segmente": luecke})
+            continue
+        if not voll:
+            continue
+        passend = []
+        for v in _T_VARIANTEN:
+            ok = True
+            for j, li in enumerate(voll):
+                b0, b1 = _t_bruecke(il, v, j)
+                c = _abschnitt_mit(cuts_je_lage[li], il["g0"], il["g1"])
+                if not (c[0] <= b0 and b1 <= c[1] and (b0 - c[0]) not in FORBIDDEN_N
+                        and (c[1] - b1) not in FORBIDDEN_N):
+                    ok = False
+                    break
+            if ok:
+                passend.append(v)
+        if not passend:
+            c = _abschnitt_mit(cuts_je_lage[voll[0]], il["g0"], il["g1"])
+            fehler.append({**kopf, "grund": "kein_brueckenstein", "lage": voll[0],
+                           "abstand_links": il["g0"] - c[0], "abstand_rechts": c[1] - il["g1"]})
+            continue
+        aktiv.append({"il": il, "voll": voll, "passend": passend})
+
+    def baue(wahl):
+        cuts = [[(x[0], x[1]) for x in c] for c in cuts_je_lage]
+        fest = [set() for _ in range(L)]
+        for i, a in enumerate(aktiv):
+            v = a["passend"][wahl[i]]
+            for j, li in enumerate(a["voll"]):
+                b0, b1 = _t_bruecke(a["il"], v, j)
+                k = next((k for k, x in enumerate(cuts[li])
+                          if x[0] not in fest[li] and x[0] <= b0 and b1 <= x[1]), None)
+                if k is None:
+                    return None
+                x = cuts[li][k]
+                teil = []
+                if b0 > x[0]:
+                    teil.append((x[0], b0))
+                teil.append((b0, b1))
+                if x[1] > b1:
+                    teil.append((b1, x[1]))
+                cuts[li] = cuts[li][:k] + teil + cuts[li][k + 1:]
+                fest[li].add(b0)
+        for li in range(L):
+            if not fest[li]:
+                continue
+            for k, (s, e) in enumerate(cuts[li]):
+                if s in fest[li]:
+                    continue
+                nachbar = (k > 0 and cuts[li][k - 1][1] == s) or (k + 1 < len(cuts[li]) and cuts[li][k + 1][0] == e)
+                if nachbar and (e - s) in FORBIDDEN_N:
+                    return None
+        return cuts
+
+    wahl_ok = cuts_ok = erg = erste = None
+    if aktiv:
+        wahl = [0] * len(aktiv)
+        kombis = laeufe = 0
+        while True:
+            kombis += 1
+            if kombis > T_KOMBI_MAX:
+                break
+            cuts = baue(wahl)
+            if cuts is not None:
+                r = _lege_verband_erg(cuts)
+                if erste is None:
+                    erste = (list(wahl), cuts, r)
+                if r[1]:
+                    wahl_ok, cuts_ok, erg = list(wahl), cuts, r
+                    break
+                laeufe += 1
+                if laeufe >= T_VERBAND_MAX:
+                    break
+            i = len(aktiv) - 1
+            while i >= 0 and wahl[i] == len(aktiv[i]["passend"]) - 1:
+                wahl[i] = 0
+                i -= 1
+            if i < 0:
+                break
+            wahl[i] += 1
+        if wahl_ok is None and erste is not None:
+            wahl_ok, cuts_ok, erg = erste
+    t_anschluss = []
+    if wahl_ok is not None:
+        for i, a in enumerate(aktiv):
+            v = a["passend"][wahl_ok[i]]
+            br = []
+            for j, li in enumerate(a["voll"]):
+                b0, b1 = _t_bruecke(a["il"], v, j)
+                br.append({"lage": li, "g0": b0, "g1": b1, "typ": "i2" if b1 - b0 == 2 else "i3"})
+            t_anschluss.append({"g0": a["il"]["g0"], "g1": a["il"]["g1"],
+                                "start_parity": a["il"]["start_parity"],
+                                "variante": v["variante"], "bruecken": br})
+    else:
+        for a in aktiv:
+            c = _abschnitt_mit(cuts_je_lage[a["voll"][0]], a["il"]["g0"], a["il"]["g1"])
+            fehler.append({"g0": a["il"]["g0"], "g1": a["il"]["g1"], "start_parity": a["il"]["start_parity"],
+                           "grund": "kein_brueckenstein", "lage": a["voll"][0],
+                           "abstand_links": a["il"]["g0"] - c[0], "abstand_rechts": c[1] - a["il"]["g1"]})
+    fehler.sort(key=lambda f: f["g0"])
+    cuts = cuts_ok if cuts_ok is not None else cuts_je_lage
+    return {"cuts": cuts, "verband": erg[0] if erg is not None else _lege_verband(cuts),
+            "t_anschluss": t_anschluss, "fehler": fehler}
+
+
 def build_wall(name: str, length_mm: int, height_mm: int,
                openings: Iterable[Opening] | None = None, sides=None, prestress=None, steps=None,
                interlocks=None, ausgleichslage_aktiv: bool = False,
@@ -1687,6 +1858,8 @@ def build_wall(name: str, length_mm: int, height_mm: int,
     # So endet kein Stein im Bereich und der verbleibende Verband wird deterministisch neu gelegt.
     # `occ` (Rasterbelegung) bleibt unberuehrt; die Achsverteilung liest danach den REALEN Verband ([G-11]).
     interlock_invalid_segments = []
+    # [G-21] T-Anschluesse: gewaehlte Variante je Bereich bzw. Fehler (nur mit T-Anschluss gesetzt).
+    t_anschluss = t_anschluss_fehler = None
     if _IL_interlocks:
         # [G-5] Der REALE Verband wird LAGENUEBERGREIFEND neu gelegt — auch die nicht ausgesparten
         # Lagen. Sonst blieben sie aus dem Vollverband stehen und ihre Fugen fluchteten mit der
@@ -1724,11 +1897,17 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                     if seg not in interlock_invalid_segments:
                         interlock_invalid_segments.append(seg)
             cuts_je_lage.append(cuts)
+        # [G-21] T-Anschluss: Brueckensteine in den vollen Lagen (nur mit T-Anschluss).
+        _TA = _t_anschluss_verband(_IL_interlocks, cuts_je_lage, N)
+        if _TA is not None:
+            t_anschluss, t_anschluss_fehler = _TA["t_anschluss"], _TA["fehler"]
+            cuts_je_lage = _TA["cuts"]
         # [G-5] Neues Tiling ueber ALLE Lagen gemeinsam — auch die unterste Lage muss der Lage
         # darueber einen kreuzfugenfreien Ausweg lassen (`_lege_verband`).
-        verband = _lege_verband(cuts_je_lage)
+        verband = _TA["verband"] if _TA is not None else _lege_verband(cuts_je_lage)
         for li in range(L):
-            stones, joints = [], set()
+            # [G-21] Fugen neben einem Brueckenstein sind reale Steinberuehrungen (ohne T leer).
+            stones, joints = [], _rand_fugen(cuts_je_lage[li])
             for i, (s, _e) in enumerate(cuts_je_lage[li]):
                 comp = verband[li][i]
                 joints |= _seg_joints(s, comp)
@@ -2198,6 +2377,9 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                        **({"deckenanschluss_kurzwand": _dc_kurz} if _dc_kurz else {}),
                        # [G-10] Nicht baubare Restbreiten durch Verzahnungsaussparung (z.B. 1 oder 4 Raster)
                        "interlock_invalid_segments": interlock_invalid_segments,
+                       # [G-21] T-Anschluss: Variante je Bereich und Fehler — NUR mit T-Anschluss.
+                       **({"t_anschluss": t_anschluss, "t_anschluss_fehler": t_anschluss_fehler}
+                          if t_anschluss is not None else {}),
                        # [G-18] Sonderzuschnitte der Ausgleichslage — sichtbare Meldung mit dem
                        # REALEN Mass, KEIN Baubarkeitsausschluss. Nur im Sonderfall.
                        **({"ausgleich_sonderzuschnitte": ausgleich_sonder}

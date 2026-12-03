@@ -1177,6 +1177,14 @@ export const VERZAHNUNG_GRUND = {
 export const VERZAHNUNG_RESTSEGMENT = "Restbreite neben der Aussparung nicht baubar ([G-6]) — "
   + "Bereichsbreite oder Wandlänge ändern.";
 
+/** Klartext der Fehler am T-Anschluss der durchlaufenden Wand ([G-21]). */
+export const VERZAHNUNG_T_FEHLER = {
+  luecke_restbreite: "T-Anschluss: neben dem Stein der Partnerwand bleibt eine nicht baubare "
+    + "Restbreite ([G-6]/[G-21]) — Anschluss verschieben.",
+  kein_brueckenstein: "T-Anschluss: kein Brückenstein über dem Anschlussfeld möglich, weder mittig "
+    + "noch wechselseitig ([G-21]) — Stoßfuge liefe durch alle Lagen.",
+};
+
 /**
  * Verzahnungsbefunde des Wandelements als Blattzeilen ([G-10]/[G-12], #82).
  *
@@ -1206,6 +1214,13 @@ export function verzahnungZeilen(w) {
     zeilen.push({
       art: "restsegment", grund: "restbreite_nicht_baubar", text: VERZAHNUNG_RESTSEGMENT,
       wo: `Steinreihe ${seg.lage + 1}, Raster ${seg.start_grid}, Breite ${seg.breite_grid} Raster`,
+    });
+  }
+  // [G-21] T-Anschluss ohne aufgehenden Brueckenstein (nur mit T-Anschluss vorhanden).
+  for (const f of (v.t_anschluss_fehler || [])) {
+    zeilen.push({
+      art: "t_anschluss", grund: String(f.grund), text: VERZAHNUNG_T_FEHLER[f.grund] || String(f.grund),
+      wo: `Raster ${f.g0}–${f.g1}`,
     });
   }
   return zeilen;

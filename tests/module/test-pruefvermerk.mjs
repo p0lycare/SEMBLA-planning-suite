@@ -210,6 +210,20 @@ console.log("[P-25] Vergleichstest Zeichnungsblatt und PDF — mit und ohne Verm
     && !/pruefvermerk|sembla-pruefhinweise/i.test(readFileSync(new URL("../../docs/zeichnung.html", import.meta.url), "utf8")));
 }
 
+// ------------------------------------------------------------------ [G-21] T-Anschluss
+console.log("[G-21] T-Anschluss:");
+{
+  const t = (g0) => buildWall("T", 20 * 125, 1200, [], null, null, [], [{ g0, g1: g0 + 1, start_parity: 0 }]);
+  const art = (w) => PH.pruefhinweise(w).filter(h => h.art === "g21_wechselseitig");
+  ok("[G-21] Ausweichfall (wechselseitig) ist ein quittierbarer Prüfhinweis (Regel G-21)",
+    art(t(17)).length === 1 && art(t(17))[0].regel === "G-21" && art(t(17))[0].vermerk === null);
+  ok("[G-21] mittig: kein Prüfhinweis", art(t(8)).length === 0);
+  ok("[G-21] Fehler (Restbreite 4 neben P) ist kein Prüfhinweis, aber benannt",
+    art(t(15)).length === 0 && PH.tAnschlussFehler(t(15)).length === 1
+    && /Restbreite von 4 Raster \(\[G-6\]\)/.test(PH.tAnschlussFehlerText(PH.tAnschlussFehler(t(15))[0])));
+  ok("[G-21] Wand ohne T: keine Fehler", PH.tAnschlussFehler(buildWall("o", 2500, 1200, [])).length === 0);
+}
+
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? "  ok  " : "FAIL  ") + n); if (!c) fail++; }
 console.log(`\n${checks.length - fail}/${checks.length} ok`);
