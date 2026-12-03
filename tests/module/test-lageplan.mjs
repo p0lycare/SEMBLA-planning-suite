@@ -1100,7 +1100,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   t("#79 die verwaiste — aber verortete — Wand bleibt im Plan ohne Klassifikation",
     z.svg.includes('data-wand="w-d"') && !bg.some((g) => g.id === "w-d"));
   t("#79/#89 F30 ist an der Schraffur ueber der Wandflaeche erkennbar, F0 an ihrem Fehlen",
-    /<rect class="lpbrand-flaeche"[^>]*fill="url\(#[^"]*\)"/.test(gA.inhalt)
+    /<path class="lpbrand-flaeche" d="M[^"]+" fill="#[0-9a-f]{6}" stroke="none"\/>/.test(gA.inhalt)
     && !bg.some((g) => g.klasse === "F0"));
   // DER Punkt der Regel: Farbe allein genuegt nicht. Werden ALLE Farbangaben
   // entfernt, muss die F30-Wand immer noch von der F0-Wand unterscheidbar sein —
@@ -1109,9 +1109,26 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   t("#79 die Unterscheidung haengt nicht an einer Farbangabe (S/W-Ausdruck)",
     ohneFarbe(gA.roh).includes("lpbrand-flaeche")
     && brandGruppen(ohneFarbe(z.svg)).length === 1);
-  t("#79 das Schraffurmuster steht im Zeichnungsinhalt (und damit in jeder Ausgabe)",
-    /<defs><pattern id="[^"]*"[\s\S]*?<\/pattern><\/defs>/.test(z.inner)
-    && z.inner.indexOf("<defs>") === 0);
+  // Vierte Runde 03.12.2026 (Felix): das `<pattern>` kam im Browserdruck gerastert an. Die
+  // Schraffur ist jetzt Vektorgeometrie — gefuellte Polygone, exakt in der Wandflaeche, 45 Grad.
+  t("Schraffur 03.12. (4. Runde): kein <pattern>, kein url(#…)-Fuellverweis im Blatt",
+    !/<pattern|<defs>/.test(z.inner) && !/fill="url\(#/.test(z.inner));
+  t("Schraffur 03.12. (4. Runde): Linien als Polygone in der Wandflaeche, 45 Grad, Abstand 0,9 mm",
+    (() => {
+      const wr = /<g class="lpwand[^"]*" data-wand="w-a"><rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/.exec(z.svg);
+      const d = /class="lpbrand-flaeche" d="([^"]+)"/.exec(gA.inhalt);
+      if (!wr || !d) return false;
+      const [x, y, w, h] = wr.slice(1).map(Number);
+      const polys = d[1].split("Z").filter(Boolean).map((p) => [...p.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => [+m[1], +m[2]]));
+      const drin = polys.every((p) => p.length >= 3 && p.every(([px, py]) =>
+        px >= x - 0.002 && px <= x + w + 0.002 && py >= y - 0.002 && py <= y + h + 0.002));
+      // Mitte je Linie als x + y; aufeinanderfolgende Linien 0,9 * sqrt(2) auseinander.
+      const mitte = polys.map((p) => p.reduce((s0, [px, py]) => s0 + px + py, 0) / p.length);
+      const innen = mitte.slice(1, -1);
+      const abst = innen.slice(1).map((m, i) => m - innen[i]);
+      return polys.length >= 5 && drin
+        && abst.every((a) => Math.abs(a - 0.9 * Math.SQRT2) < 0.02);
+    })());
   t("#79 ohne F30-Wand entsteht auch kein Muster — das F0-Blatt bleibt das bisherige",
     (() => {
       const nurF0 = LP.lageplanDaten({ mappe: m, geschossId: gsEG,
@@ -1154,8 +1171,8 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     bg.every((g) => b.svg.includes(g.roh) && dok.includes(g.roh) && svgD.includes(g.roh))
     && JSON.stringify(brandGruppen(svgD)) === JSON.stringify(bg)
     && JSON.stringify(brandGruppen(dok)) === JSON.stringify(bg));
-  t("#79 das Muster reist in die eigenstaendige SVG-Datei mit (sonst leere Schraffur)",
-    svgD.includes("<defs><pattern id=") && dok.includes("<defs><pattern id="));
+  t("#79/4. Runde die Schraffur reist als Geometrie in SVG-Datei und Druck-HTML mit, ohne Muster",
+    svgD.includes(gA.roh) && dok.includes(gA.roh) && !/<pattern/.test(svgD) && !/<pattern/.test(dok));
   t("#79 auch die exportierten Bytes zeigen dieselbe Kennzeichnung",
     (() => {
       const dateien = LP.lageplanDateien(d, {});
@@ -2357,7 +2374,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
         && /class="lpumriss"[^>]*fill-rule="evenodd"/.test(alle)
         && /class="lpmasslinie"|class="lpauto-linie"/.test(alle);
     })());
-  t("Linien 03.12.: Mass-/Hilfslinien als Flaechen 0,15 mm breit (>= 0,13 mm)",
+  t("Linien 03.12. (4. Runde): Mass-/Hilfslinien als Flaechen 0,075 mm breit",
     (() => {
       // Erstes Polygon einer automatischen Masslinie: Breite = Abstand der parallelen Kanten.
       const m = /class="lpauto-linie" d="M(-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)L/.exec(mit.svg);
@@ -2365,7 +2382,13 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
       const [x1, y1, x2, y2, x3, y3] = m.slice(1).map(Number);
       const lx = x2 - x1, ly = y2 - y1, l = Math.hypot(lx, ly);
       const breite = Math.abs((x3 - x2) * -ly + (y3 - y2) * lx) / l;
-      return Math.abs(breite - 0.15) < 0.003;
+      return Math.abs(breite - 0.075) < 0.003;
+    })());
+  t("Linien 03.12. (4. Runde): Blasenring gleich breit wie die Masslinien (0,075 mm)",
+    (() => {
+      const m = /fill-rule="evenodd"[^>]*\/>/.test(mit.svg)
+        && /d="M[-\d.]+ [-\d.]+A([\d.]+) [\d.]+ 0 1 0 [^"]*?ZM[-\d.]+ [-\d.]+A([\d.]+) /.exec(mit.svg);
+      return !!m && Math.abs(Number(m[1]) - Number(m[2]) - 0.075) < 0.002;
     })());
   t("Kanten 03.12.: Vorder-/Rueckkante innerhalb der Wand, ~11 % der Wanddicke, zusammen mit der Mittellinie < 40 %",
     (() => {

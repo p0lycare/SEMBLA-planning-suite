@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261203-04",
+    datum: "2026-12-03",
+    typ: "fix",
+    issue: 54,
+    titel: "Lageplan-Export: Maßlinien halb so breit, F30-Schraffur als echte Vektorlinien statt Rastermuster",
+    testbitte: "Lageplan mit F30-Wand in Modul 9 drucken („Als PDF speichern“), in Acrobat/PDF-XChange stark zoomen: Schraffur "
+      + "scharf, nicht verpixelt; Maß-, Hilfs- und Durchbruchlinien etwa halb so breit wie bisher",
+  },
+  {
     id: "chg-20261203-03",
     datum: "2026-12-03",
     typ: "fix",

@@ -204,7 +204,12 @@ const ZIFFER_BREITE = 0.62;
 // Betrachter (bzw. der Druckweg) behandelt Strichbreiten anders als Flaechen. Eine Flaeche hat
 // keine Linienbreite, die ein Viewer verstellen koennte. `LINIE_MM` ist die Breite der Mass-,
 // Hilfs-, Fuehrungs-, Raster- und Durchbruchlinien.
-const LINIE_MM = 0.15;
+//
+// Vierte Runde (Felix Bauroth 03.12.2026, nach Test von 2c44023): „Viel besser“, die
+// Bemassungslinien aber etwa halb so breit — 0,15 -> 0,075 mm. Dieselbe Konstante traegt
+// Raster, Ursprungskreuz, Durchbruch-Umriss/-Kreuz, Fuehrungslinie und Ring der Nummernblase;
+// alle gehen mit, damit keine dieser Linien neben den Massen dick wirkt. Weiter Flaechen.
+const LINIE_MM = 0.075;
 /**
  * Wandbezogene Breiten (dritte Runde, 03.12.2026): Kante, Cluster-Mittellinie, Fuge und
  * Umriss folgen der Wanddicke AUF DEM PAPIER (`BREITE_MM / masstab`) — wie im Geschossplan,
@@ -322,8 +327,16 @@ export const BRANDKLASSE = Object.freeze({
     merkmal: "diagonal schraffiert", farbe: "#0b7285", schraffur: true }),
 });
 
-/** Kennung und Kachelmass (Papier-mm) der F30-Schraffur. */
-const SCHRAFFUR_ID = "lpbrand-f30";
+/**
+ * Linienabstand (Papier-mm, senkrecht zu den Linien gemessen) der F30-Schraffur.
+ *
+ * Vierte Runde (Felix 03.12.2026): die Schraffur war ein SVG-`<pattern>` und kam im
+ * Browserdruck (Vektor-PDF) VERPIXELT an — Chrome rastert Musterfuellungen. Sie ist jetzt echte
+ * Vektorgeometrie: jede Schraffurlinie ist ein gefuelltes Polygon, rechnerisch auf die
+ * Wandflaeche zugeschnitten (`_schraffurPfad`), kein Muster, kein Clip, keine Transparenz.
+ * Lage, Abstand und Winkel wie das alte Muster (`patternTransform="rotate(45)"` im
+ * Blattursprung, Linien `x + y = konst.`); die Breite folgt der Wanddicke wie der Umriss.
+ */
 const SCHRAFFUR_MM = 0.9;
 
 /**
@@ -432,6 +445,43 @@ function _ringPfad(cx, cy, r, b) {
   const kreis = (rr) => `M${_n(cx - rr)} ${_n(cy)}A${_n(rr)} ${_n(rr)} 0 1 0 ${_n(cx + rr)} ${_n(cy)}`
     + `A${_n(rr)} ${_n(rr)} 0 1 0 ${_n(cx - rr)} ${_n(cy)}Z`;
   return kreis(r + b / 2) + kreis(r - b / 2);
+}
+
+/**
+ * Diagonale Schraffur (Linien `x + y = konst.`, 45 Grad wie zuvor das Muster) eines
+ * achsparallelen Rechtecks als EIN gefuellter Pfad: jede Linie ist der Schnitt des Streifens
+ * `c - h <= x + y <= c + h` mit dem Rechteck — ein konvexes Polygon, exakt auf die Wand
+ * zugeschnitten. Phase wie das alte Muster (Kachel ab Blattursprung, Balken ab Kachelrand).
+ * @param {number} x @param {number} y @param {number} w @param {number} h
+ * @param {number} abstand Linienabstand senkrecht (Papier-mm) @param {number} b Linienbreite
+ */
+function _schraffurPfad(x, y, w, h, abstand, b) {
+  const r2 = Math.SQRT2;
+  const schritt = abstand * r2, halb = b / 2 * r2, phase = b / 2 * r2;
+  /** Konvexes Polygon an der Halbebene `vz * (px + py) <= grenze` schneiden. */
+  const schneide = (poly, vz, grenze) => {
+    const aus = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length];
+      const fp = vz * (p[0] + p[1]) - grenze, fq = vz * (q[0] + q[1]) - grenze;
+      if (fp <= 0) aus.push(p);
+      if ((fp < 0 && fq > 0) || (fp > 0 && fq < 0)) {
+        const t = fp / (fp - fq);
+        aus.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+      }
+    }
+    return aus;
+  };
+  const rechteck = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const s0 = x + y, s1 = x + w + y + h;
+  const d = [];
+  for (let k = Math.floor((s0 - halb - phase) / schritt); k * schritt + phase - halb < s1; k++) {
+    const c = k * schritt + phase;
+    const poly = schneide(schneide(rechteck, 1, c + halb), -1, -(c - halb));
+    if (poly.length < 3) continue;
+    d.push(poly.map((p, i) => `${i ? "L" : "M"}${_n(p[0])} ${_n(p[1])}`).join("") + "Z");
+  }
+  return d.join("");
 }
 
 /** Rechteckrahmen (Umriss) als Flaeche, mittig auf der Kante, `evenodd`. */
@@ -1351,20 +1401,8 @@ export function lageplanSvg(daten, opts) {
 
   const teile = [];
 
-  // ---- Schraffurmuster der Brandschutzklassifikation (#79) ---------------
-  //
-  // `<defs>` zeichnet selbst nichts und steht deshalb vorn — die Reihenfolge der
-  // sichtbaren Knoten (Hintergrund, Wand, Seiten, Marker, Masse) bleibt unberuehrt.
-  // Es gehoert zwingend in `inner`: `lageplanSvgDatei()` uebernimmt genau diese
-  // Zeichenkette, ein Muster am Wurzelelement fehlte in der Exportdatei. Erzeugt
-  // wird es nur, wenn es auch gebraucht wird — sonst waere das Blatt einer reinen
-  // F0-Planung nicht mehr das bisherige.
-  if (daten.waende.some((w) => w.rechteck && w.brandklasse === "F30")) {
-    teile.push(`<defs><pattern id="${SCHRAFFUR_ID}" width="${_n(SCHRAFFUR_MM)}"`
-      + ` height="${_n(SCHRAFFUR_MM)}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">`
-      + `<rect x="0" y="0" width="${_n(LINIE_MM)}" height="${_n(SCHRAFFUR_MM)}"`
-      + ` fill="${BRANDKLASSE.F30.farbe}" stroke="none"/></pattern></defs>`);
-  }
+  // Das Schraffurmuster (#79, `<defs><pattern>`) ist seit der vierten Runde (03.12.2026)
+  // entfallen: die F30-Schraffur ist Vektorgeometrie je Wand (`_schraffurPfad`).
 
   // ---- Planhintergrund (#80, [N-9]) -------------------------------------
   //
@@ -1643,8 +1681,8 @@ export function lageplanSvg(daten, opts) {
     if (bk && bk.schraffur) {
       teile.push(`<g class="lpbrand" data-wand="${_esc(w.id)}"`
         + ` data-brandklasse="${_esc(w.brandklasse)}">`
-        + `<rect class="lpbrand-flaeche" x="${_n(x)}" y="${_n(y)}" width="${_n(bw)}"`
-        + ` height="${_n(bh)}" fill="url(#${SCHRAFFUR_ID})"/></g>`);
+        + `<path class="lpbrand-flaeche" d="${_schraffurPfad(x, y, bw, bh, SCHRAFFUR_MM, UMRISS_B)}"`
+        + ` fill="${bk.farbe}" stroke="none"/></g>`);
     }
     if (w.seiten) {
       // Vorder-/Rueckkante (#84): dieselbe Ableitung wie im Editor (`wandSeiten`),

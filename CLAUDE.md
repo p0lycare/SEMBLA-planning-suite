@@ -934,6 +934,16 @@ Breiten** (`_wandBreite`, Anteil der Wanddicke auf Papier `BREITE_MM / masstab`,
 2·R+0,2). Tests: Blöcke „03.12.“ in `test-lageplan.mjs`; die #59-Prüfaufbauten (`NAH`, `ENG`) haben dafür
 sechs gestapelte Wände.
 
+**Vierte Runde (Felix 03.12.2026, gleicher Task, nach Test von 2c44023: „Viel besser“).** Fugen und V/R-Kanten
+unverändert. **`LINIE_MM` 0,15 → 0,075 mm** — gilt für Maß-, Hilfs-, Führungs-, Raster- und Durchbruchlinien,
+Ursprungskreuz und Blasenring (alle dieselbe Konstante, gehen gemeinsam mit). Die Überdeckungsprüfung der
+Maßlinien (`MASS_LINIE_HALB_MM`) bleibt bewusst unverändert. **F30-Schraffur ohne `<pattern>`:** Chrome rastert
+Musterfüllungen beim Drucken (im Vektor-PDF verpixelt). Jetzt `_schraffurPfad`: je Schraffurlinie ein
+gefülltes konvexes Polygon (Streifen `x + y = c ± h`, rechnerisch auf das Wandrechteck geschnitten — kein Clip,
+kein Muster), Abstand 0,9 mm und Lage wie das alte Muster, Breite `UMRISS_B` (wandbezogen). Das Blatt-SVG
+enthält damit kein `<pattern>`/`url(#…)`-Füllung mehr (Test); einziges `clip-path` ist das Hintergrundbild.
+Offen: der Geschossplan (`geschossplan.html`) nutzt für F30 und Verzahnung weiter `<pattern>`.
+
 **Die Nummernblasen weichen aus, statt sich zu überdecken (#59).** Die seit #73 außenliegende Blase
 saß an **fester** Papier-mm-Stelle quer zur Wand; bei dicht benachbarten oder bemaßten Wänden lag sie
 damit regelmäßig auf einer anderen Blase, einer Maßzahl oder einer Maßlinie. Sie weicht jetzt

@@ -770,7 +770,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
   ok('[#79] Druck-HTML und SVG-Datei tragen bit-genau dieselben Kennzeichnungen',
     [bkText[bkRumpf + '.html'], bkText[bkRumpf + '.svg']].every(s =>
       JSON.stringify(brandGruppen(s)) === JSON.stringify(bg)
-      && s.includes('<defs><pattern id='))
+      && !s.includes('<pattern'))
     && $('lp-blatt').innerHTML.includes(gF30.roh)
     && !bkText[bkRumpf + '.html'].includes('Wände im Geschoss'));
   ok('[#89] das exportierte HTML fuehrt die Klassifikation nur noch in der Legende',
