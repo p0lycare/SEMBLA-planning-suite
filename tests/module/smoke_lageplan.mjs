@@ -363,7 +363,8 @@ const wandGruppen = (s) => [...s.matchAll(/<g class="lpwand[^"]*" data-wand="([^
 const markerVon = (s) => [...s.matchAll(/<g class="lpmarker" data-wand="([^"]*)">([\s\S]*?)<\/g>/g)]
   .map((m) => {
     const c = m[2].match(/<circle cx="([^"]*)" cy="([^"]*)" r="([^"]*)"/);
-    const l = m[2].match(/<line x1="([^"]*)" y1="([^"]*)" x2="([^"]*)" y2="([^"]*)"/);
+    // Seit 03.12.2026 ist die Fuehrungslinie eine Flaeche; ihre Endpunkte stehen als data-*.
+    const l = m[2].match(/class="lpmarker-linie" data-x1="([^"]*)" data-y1="([^"]*)" data-x2="([^"]*)" data-y2="([^"]*)"/);
     const t = m[2].match(/<text\b([^>]*)>([^<]*)<\/text>/);
     return {
       id: m[1],
@@ -863,7 +864,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
   store.setzeMappe(gsNah.mappe);
   const gsN = gsNah.id;
   // Drei parallele Waende im 125-mm-Achsabstand: bei 1:50 nur 2,5 Papier-mm — die
-  // Blasen (4,2 mm Durchmesser) laegen ohne Ausweichen uebereinander.
+  // Blasen laegen ohne Ausweichen auf der Nachbarwand (seit 03.12.2026: 2,1 mm Durchmesser).
   const ids = [1062.5, 1187.5, 1312.5].map((y, i) => {
     const nm = `Wand dicht ${i + 1}`;
     const id = store.speichere(nm, buildWall(nm, 2000, 2600, []));
@@ -881,7 +882,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     { lage: { start_mm: { x: 1937.5, y: 1375 }, richtung: 'y', laenge_grid: 23 } });
   store.setzeMappe(MAPPE.setzeBemassung(store.projektMappe(prjA.projekt.id), gsN, {
     id: 'bm-quer', achse: 'x', von: { wand: idQ1, bezug: 'mitte' },
-    bis: { wand: idQ2, bezug: 'mitte' }, mass_mm: 1875, linie_mm: -2287.5,
+    bis: { wand: idQ2, bezug: 'mitte' }, mass_mm: 1875, linie_mm: -2175,
   }));
   await warte();
   lp.waehleGeschoss(gsN);
@@ -895,7 +896,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
   };
   const strecken = s => {
     const raus = [];
-    for (const g of s.matchAll(/<g class="lpmass[^"]*"[^>]*><path d="([^"]*)"/g)) {
+    for (const g of s.matchAll(/<g class="lpmass[^"]*"[^>]*><path class="lpmasslinie" data-d="([^"]*)"/g)) {
       const pkt = [...g[1].matchAll(/([ML])(-?[\d.]+) (-?[\d.]+)/g)]
         .map(m => ({ art: m[1], x: +m[2], y: +m[3] }));
       for (let i = 1; i < pkt.length; i++) if (pkt[i].art === 'L') raus.push([pkt[i - 1], pkt[i]]);
@@ -910,7 +911,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     const mk = markerVon(s), st = strecken(s), tp = textPunkte(s);
     return mk.length > 0
       && mk.every((a, i) => mk.slice(i + 1).every(b =>
-        Math.hypot(a.kreis.x - b.kreis.x, a.kreis.y - b.kreis.y) >= a.kreis.r + b.kreis.r))
+        Math.hypot(a.kreis.x - b.kreis.x, a.kreis.y - b.kreis.y) >= a.kreis.r + b.kreis.r - 1e-9))
       && mk.every(g => st.every(([a, b]) => abstandZuStrecke(g.kreis, a, b) >= g.kreis.r))
       && mk.every(g => tp.every(p =>
         Math.hypot(p.x - g.kreis.x, p.y - g.kreis.y) > g.kreis.r));
@@ -927,7 +928,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     nahMarker.some(g => {
       const r = rechteckVon(lp.blatt.svg, g.id);
       const quer = lp.daten.waende.find(w => w.id === g.id).richtung !== 'y';
-      return quer ? g.kreis.y < r.y - 4.5 - 0.002 : g.kreis.x < r.x - 4.5 - 0.002;
+      return quer ? g.kreis.y < r.y - 2.25 - 0.002 : g.kreis.x < r.x - 2.25 - 0.002;
     }));
   ok('[#59] jede Fuehrungslinie endet weiterhin auf der Kante ihrer eigenen Wand',
     nahMarker.every(g => {
@@ -959,7 +960,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     && !/"cx"|"blase"|"marker"/.test(JSON.stringify([...localStorage.m.entries()])));
   ok('[#59] Masswert und gespeicherter Darstellungsversatz bleiben unveraendert',
     MAPPE.bemassungen(store.projektMappe(prjA.projekt.id), gsN)
-      .find(b => b.id === 'bm-quer').linie_mm === -2287.5
+      .find(b => b.id === 'bm-quer').linie_mm === -2175
     && massTexte(lp.blatt.svg).join(',') === '1875');
   // Die Blasen tragen die FESTE Wandnummer (je Gebaeude, Entscheid 03.11.2026): im
   // neu angelegten Geschoss beginnt die Zaehlung NICHT wieder bei 1, sondern setzt den
@@ -1004,7 +1005,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
   const nahRechtecke = alleRechteckeVon(lp.blatt.svg);
   ok('[#89] Pruefaufbau: die Ausgangslage laege wirklich auf einer fremden Wandflaeche',
     nahRechtecke.length === 5 && nahRechtecke.some(r0 => {
-      const ausgang = { x: r0.x + r0.w / 2, y: r0.y - 4.5, r: 2.1 };
+      const ausgang = { x: r0.x + r0.w / 2, y: r0.y - 2.25, r: 1.05 };
       return nahRechtecke.some(r => r.id !== r0.id && kreisTrifft(ausgang, r));
     }));
   ok('[#89] in der Vorschau ueberdeckt keine Blase eine Wandflaeche',
@@ -1043,7 +1044,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     freiMk.length > 0 && freiMk.every(g => {
       const r = rechteckVon(lp.blatt.svg, g.id);
       const quer = lp.daten.waende.find(w => w.id === g.id).richtung !== 'y';
-      const soll = quer ? { x: r.x + r.w / 2, y: r.y - 4.5 } : { x: r.x - 4.5, y: r.y + r.h / 2 };
+      const soll = quer ? { x: r.x + r.w / 2, y: r.y - 2.25 } : { x: r.x - 2.25, y: r.y + r.h / 2 };
       return Math.abs(g.kreis.x - soll.x) < 0.002 && Math.abs(g.kreis.y - soll.y) < 0.002;
     }));
   ok('[#89] und der Zeichenbereich waechst dort um nichts (kein Blasenueberstand)',

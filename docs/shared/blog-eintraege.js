@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261203-01",
+    datum: "2026-12-03",
+    typ: "fix",
+    issue: 54,
+    titel: "Lageplan-Export wie der Geschossplan: schmale Kanten, Fugen bündig am Wandende, keine Haarlinien, kleinere Nummern",
+    testbitte: "Lageplan in Modul 9 drucken („Als PDF speichern“), 1:50 und 1:100 in Acrobat und PDF-XChange stark zoomen: Maßlinien und "
+      + "Durchbrüche haben echte Breite, Vorder-/Rückkante schmal innerhalb der Wand, Fugen direkt an der Stirnseite",
+  },
+  {
     id: "chg-20261202-06",
     datum: "2026-12-02",
     typ: "fix",

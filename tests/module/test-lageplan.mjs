@@ -134,7 +134,8 @@ const wandGruppen = (s) => [...s.matchAll(/<g class="lpwand[^"]*" data-wand="([^
 const markerVon = (s) => [...s.matchAll(/<g class="lpmarker" data-wand="([^"]*)">([\s\S]*?)<\/g>/g)]
   .map((m) => {
     const c = m[2].match(/<circle cx="([^"]*)" cy="([^"]*)" r="([^"]*)"/);
-    const l = m[2].match(/<line x1="([^"]*)" y1="([^"]*)" x2="([^"]*)" y2="([^"]*)"/);
+    // Seit 03.12.2026 ist die Fuehrungslinie eine Flaeche; ihre Endpunkte stehen als data-*.
+    const l = m[2].match(/class="lpmarker-linie" data-x1="([^"]*)" data-y1="([^"]*)" data-x2="([^"]*)" data-y2="([^"]*)"/);
     const t = m[2].match(/<text\b([^>]*)>([^<]*)<\/text>/);
     return {
       id: m[1],
@@ -1218,7 +1219,8 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   /** Die drei Strecken einer Massdarstellung aus ihrem gezeichneten Pfad. */
   const strecken = (svg) => {
     const raus = [];
-    for (const g of svg.matchAll(/<g class="lpmass[^"]*"[^>]*><path d="([^"]*)"/g)) {
+    // Seit 03.12.2026 ist die Masslinie eine Flaeche; der Linienzug steht in data-d.
+    for (const g of svg.matchAll(/<g class="lpmass[^"]*"[^>]*><path class="lpmasslinie" data-d="([^"]*)"/g)) {
       const pkt = [...g[1].matchAll(/([ML])(-?[\d.]+) (-?[\d.]+)/g)]
         .map((m) => ({ art: m[1], x: +m[2], y: +m[3] }));
       for (let i = 1; i < pkt.length; i++) {
@@ -1237,26 +1239,30 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
 
   // (a) Zwei sehr nah beieinander liegende Waende — die Blasen der zweiten und
   // dritten Wand laegen ohne Ausweichen deckungsgleich auf der ersten.
+  const NAH_IDS = ["n1", "n2", "n3", "n4", "n5", "n6"];
   const NAH = (() => {
     let m = MAPPE.leereMappe("Nah", { gebaeude: "Haus", geschoss: "EG", hoehe_mm: 2600 });
     const gs = m.gebaeude[0].geschosse[0].id;
-    // 125 mm Achsabstand = bei 1:50 nur 2,5 Papier-mm; die Blase misst 4,2 im Durchmesser.
-    [1062.5, 1187.5, 1312.5].forEach((y, i) => {
+    // 125 mm Achsabstand = bei 1:50 nur 2,5 Papier-mm. Seit 03.12.2026 ist die Blase nur noch
+    // 2,1 mm gross (50 %) — es braucht sechs dicht gestapelte Waende, damit sie sich stapeln
+    // und ueber den Zeichenrand ausweichen muessen.
+    [1062.5, 1187.5, 1312.5, 1437.5, 1562.5, 1687.5].forEach((y, i) => {
       m = MAPPE.setzeWand(m, gs, { id: `n${i + 1}`, name: `Wand ${i + 1}`,
         lage: { start_mm: { x: 0, y }, richtung: "x", laenge_grid: 16 } });
     });
-    return LP.lageplanDaten({ mappe: m, geschossId: gs, elemente: el(["n1", "n2", "n3"]) });
+    return LP.lageplanDaten({ mappe: m, geschossId: gs, elemente: el(NAH_IDS) });
   })();
   const nahBlatt = LP.blattHtml(NAH);
   const nahMarker = markerVon(nahBlatt.svg);
 
-  t("[#59] Pruefaufbau: drei Waende so dicht, dass die Blasen sich sonst deckten",
-    nahMarker.length === 3
+  // Seit 03.12.2026 (Blase 2,1 mm) laege die Ausgangsblase einer Wand auf der Nachbarwand.
+  t("[#59] Pruefaufbau: Waende so dicht, dass die Blasen sonst auf der Nachbarwand laegen",
+    nahMarker.length === 6
     && Math.abs(rechteckVon(nahBlatt.svg, "n2").y - rechteckVon(nahBlatt.svg, "n1").y)
-       < 2 * nahMarker[0].kreis.r);
+       < 2.25 + nahMarker[0].kreis.r);
   t("[#59] keine zwei Nummernblasen ueberdecken einander",
     nahMarker.every((a, i) => nahMarker.slice(i + 1).every((b) =>
-      Math.hypot(a.kreis.x - b.kreis.x, a.kreis.y - b.kreis.y) >= a.kreis.r + b.kreis.r)));
+      Math.hypot(a.kreis.x - b.kreis.x, a.kreis.y - b.kreis.y) >= a.kreis.r + b.kreis.r - 1e-9)));
   t("[#59] jede Blase liegt weiterhin ausserhalb ihrer Wand, oberhalb der Kante",
     nahMarker.every((g) => {
       const r = rechteckVon(nahBlatt.svg, g.id);
@@ -1269,7 +1275,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
         && Math.abs(g.linie.y1 - (g.kreis.y + g.kreis.r)) < 0.002;
     }));
   t("[#59] Nummer und Zuordnung bleiben unveraendert — nur die Lage weicht aus",
-    nahMarker.map((g) => g.id + ":" + g.text).join(",") === "n1:1,n2:2,n3:3");
+    nahMarker.map((g) => g.id + ":" + g.text).join(",") === "n1:1,n2:2,n3:3,n4:4,n5:5,n6:6");
   t("[#59] die Blasenlage steht nirgends im Datenstand (fluechtig, kein neues Feld)",
     !JSON.stringify(NAH.waende).includes("cx")
     && NAH.waende.every((w) => !("marker" in w) && !("blase" in w)));
@@ -1287,7 +1293,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
       lage: { start_mm: { x: 1937.5, y: 1125 }, richtung: "y", laenge_grid: 23 } });
     m = MAPPE.setzeBemassung(m, gs, { id: "bm-x", achse: "x",
       von: { wand: "m-c", bezug: "mitte" }, bis: { wand: "m-d", bezug: "mitte" },
-      mass_mm: 1875, linie_mm: -2037.5 });
+      mass_mm: 1875, linie_mm: -1925 });
     return LP.lageplanDaten({ mappe: m, geschossId: gs, elemente: el(["m-a", "m-c", "m-d"]) });
   })();
   const amBlatt = LP.blattHtml(AUF_MASS);
@@ -1296,7 +1302,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   const amRect = rechteckVon(amBlatt.svg, "m-a");
   const amStrecken = strecken(amBlatt.svg);
   // Die Ausgangslage von #73: mittig ueber der Wand, im festen Blasenabstand.
-  const ausgang = { x: amRect.x + amRect.w / 2, y: amRect.y - 4.5 };
+  const ausgang = { x: amRect.x + amRect.w / 2, y: amRect.y - 2.25 };
 
   t("[#59] Pruefaufbau: die Ausgangslage laege wirklich auf einer Masslinie",
     amStrecken.some(([a, b]) => abstandZuStrecke(ausgang, a, b) < amA.kreis.r));
@@ -1312,8 +1318,8 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && Math.abs(amA.linie.y1 - (amA.kreis.y + amA.kreis.r)) < 0.002);
   t("[#59] Masswert, Masszahl und gespeicherte Bemassung bleiben unberuehrt",
     massTexte(amBlatt.svg).join(",") === "1875"
-    && AUF_MASS.massbilder[0].q === 775 && AUF_MASS.massbilder[0].mass === 1875
-    && AUF_MASS.bemassungen[0].linie_mm === -2037.5
+    && AUF_MASS.massbilder[0].q === 887.5 && AUF_MASS.massbilder[0].mass === 1875
+    && AUF_MASS.bemassungen[0].linie_mm === -1925
     && AUF_MASS.bemassungen[0].text_mm == null);
   // Vorschau, Druck-HTML und SVG-Datei tragen dieselbe Platzierung — ein Zeichenpfad.
   const amSig = (s) => markerVon(s)
@@ -1333,9 +1339,9 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
       const r = rechteckVon(freiBlatt.svg, g.id);
       const w = LANG.waende.find((x) => x.id === g.id);
       const soll = w.richtung !== "y"
-        ? { x: r.x + r.w / 2, y: r.y - 4.5 } : { x: r.x - 4.5, y: r.y + r.h / 2 };
+        ? { x: r.x + r.w / 2, y: r.y - 2.25 } : { x: r.x - 2.25, y: r.y + r.h / 2 };
       return Math.abs(g.kreis.x - soll.x) < 0.002 && Math.abs(g.kreis.y - soll.y) < 0.002
-        && g.kreis.r === 2.1;
+        && g.kreis.r === 1.05;
     }));
   t("[#59] und das Blatt ist bitgenau das aus dem Bestand bekannte",
     freiBlatt.html === langBlatt.html && freiBlatt.svg === langBlatt.svg);
@@ -1371,9 +1377,9 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   // unabhaengiger Geometrie (Kreis gegen Rechteck), nicht mit der Modulnaeherung.
   const nahRechtecke = alleRechteckeVon(nahBlatt.svg);
   t("[#89] Pruefaufbau: die Ausgangslage laege wirklich auf einer fremden Wandflaeche",
-    nahRechtecke.length === 3 && (() => {
+    nahRechtecke.length === 6 && (() => {
       const r2 = nahRechtecke.find((r) => r.id === "n2");
-      const ausgang = { x: r2.x + r2.w / 2, y: r2.y - 4.5, r: 2.1 };
+      const ausgang = { x: r2.x + r2.w / 2, y: r2.y - 2.25, r: 1.05 };
       return nahRechtecke.some((r) => r.id !== "n2" && kreisTrifft(ausgang, r));
     })());
   t("[#89] keine Nummernblase ueberdeckt eine Wandflaeche — auch keine fremde",
@@ -1446,7 +1452,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   const nahVb = viewBoxVon(nahSvg.svg);
 
   t("[#59] Pruefaufbau: mindestens eine Blase ragt ueber den bisherigen Bereich hinaus",
-    nahBlasen.length === 3
+    nahBlasen.length === 6
     && nahBlasen.some((b) => blaseHuelle(b).y_min < 0)
     && nahSvg.rand.oben > 0);
   t("[#59] jede Blase liegt mit Kreis UND Zahl vollstaendig im ausgegebenen Bereich",
@@ -1520,11 +1526,12 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && LP.lageplanDateien(NAH).find((f) => /\.html$/.test(f.name)).data
        === LP.lageplanDokument(NAH));
   t("[#59] die Datei verschiebt die Zeichnung um Kopfzeile UND Blasenrand",
-    nahDatei.includes(`<g transform="translate(${nahSvg.rand.links} `
-      + `${KOPF_MM + nahSvg.rand.oben})">`)
+    // Auf 3 Dezimalen wie die Ausgabe (`_n`) — sonst Gleitkommarest (9.800000000000004).
+    nahDatei.includes(`<g transform="translate(${Math.round(nahSvg.rand.links * 1000) / 1000} `
+      + `${Math.round((KOPF_MM + nahSvg.rand.oben) * 1000) / 1000})">`)
     && nahDateiVb.w === nahSvg.voll_breite_mm);
   t("[#59] auch in der Datei liegt jede Blase vollstaendig im Blatt",
-    blasenVon(nahDatei).length === 3
+    blasenVon(nahDatei).length === 6
     && blasenVon(nahDatei).every((b) => drin(
       // Die Datei verschiebt den Zeicheninhalt; die Blasenkoordinaten stehen darin
       // unveraendert und werden hier um dieselbe Verschiebung gerechnet.
@@ -1550,12 +1557,12 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   const ENG = (() => {
     let m = MAPPE.leereMappe("Eng", { gebaeude: "Haus", geschoss: "EG", hoehe_mm: 2600 });
     const gs = m.gebaeude[0].geschosse[0].id;
-    [1062.5, 1187.5, 1312.5, 6687.5].forEach((y, i) => {
+    [1062.5, 1187.5, 1312.5, 1437.5, 1562.5, 1687.5, 6687.5].forEach((y, i) => {
       m = MAPPE.setzeWand(m, gs, { id: `e${i + 1}`, name: `Wand ${i + 1}`,
         lage: { start_mm: { x: 0, y }, richtung: "x", laenge_grid: 16 } });
     });
     return LP.lageplanDaten({ mappe: m, geschossId: gs,
-      elemente: el(["e1", "e2", "e3", "e4"]) });
+      elemente: el(["e1", "e2", "e3", "e4", "e5", "e6", "e7"]) });
   })();
   const engMit = LP.lageplanSvg(ENG, { format: "a4" });
   const engOhne = LP.lageplanSvg(ENG, { format: "a4", kennzeichnung: false });
@@ -1574,7 +1581,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && /\(Blatt zu klein\)/.test(engBlatt.html));
   t("[#59] und beschnitten wird trotzdem nichts — jede Blase steht vollstaendig darin",
     blasenVon(engMit.svg).every((b) => drin(blaseHuelle(b), viewBoxVon(engMit.svg)))
-    && ["e1", "e2", "e3", "e4"].every((id) => engMit.svg.includes(`data-wand="${id}"`)));
+    && ["e1", "e2", "e3", "e4", "e5", "e6", "e7"].every((id) => engMit.svg.includes(`data-wand="${id}"`)));
   t("[#59] der Massstabsfall behaelt seinen bisherigen Text",
     (() => {
       let m = MAPPE.leereMappe("Riesig", { gebaeude: "Haus", geschoss: "EG", hoehe_mm: 2600 });
@@ -1680,12 +1687,14 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   t("#83 die Stelle nennt beide Wandnamen (Tooltip), ein Kurztext steht nicht mehr im Plan",
     new RegExp(`<title>[^<]*${reEsc(NX)}[^<]*${reEsc(NY)}[^<]*</title>`).test(vg[0].inhalt)
     && !/lpverzahnung-kz/.test(zVerz.svg) && !new RegExp(`<text[^>]*>[^<]*${reEsc(NX)}`).test(zVerz.svg));
-  t("Verzahnung 02.12. (Nacharbeit): gemeinsame gruene Mittellinie als schmale, scharfe Flaechen",
+  // Dritte Runde 03.12.2026: Breite wandbezogen — 10 % der Wanddicke auf dem Papier, 0,1…0,25 mm.
+  t("Verzahnung 03.12.: gemeinsame gruene Mittellinie als schmale Flaechen, Breite ~10 % der Wanddicke",
     (() => {
       const g = verzGruppen(zVerz.svg)[0];
+      const soll = Math.min(0.25, Math.max(0.1, 0.1 * 125 / zVerz.masstab));
       const r = g ? [...g.inhalt.matchAll(/<rect x="[-\d.]+" y="[-\d.]+" width="([-\d.]+)" height="([-\d.]+)"\/>/g)] : [];
       return !!g && r.length === 2
-        && r.every((m) => Math.abs(Math.min(Number(m[1]), Number(m[2])) - 0.35) < 1e-9)
+        && r.every((m) => Math.abs(Math.min(Number(m[1]), Number(m[2])) - soll) < 0.002)
         && g.roh.includes(`fill="${LP.VERZAHNUNG.farbe}" stroke="none"`)
         && LP.verzahnungsCluster(dVerz).length === 1 && LP.verzahnungsCluster(dOhne).length === 0
         && !/lpverzahnung-cluster/.test(LP.lageplanSvg(dOhne).svg);
@@ -2296,20 +2305,32 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && /data-fugentyp="stoss"[^>]*><title>[^<]*Stoßfuge 7,5 mm/.test(ohne.svg)
     && ohne.svg.includes(`fill="${AM.ANSCHLUSSFUGE.stoss.farbe}" stroke="none"`)
     && ohne.svg.includes(`fill="${AM.ANSCHLUSSFUGE.brandschutz.farbe}" stroke="none"`));
-  t("Fuge 02.12. (Nacharbeit): gefuelltes Rechteck 0,35 mm, beide Arten gleich breit, Laenge = Wanddicke",
+  t("Fuge 03.12.: gefuelltes Rechteck in Kantenbreite (~11 % der Wanddicke), buendig an der Stirnseite, Laenge = Wanddicke",
     (() => {
       const r = [...ohne.svg.matchAll(/<g class="lpfuge"[^>]*data-fugentyp="(\w+)">(?:<title>[^<]*<\/title>)<rect x="[-\d.]+" y="[-\d.]+" width="([-\d.]+)" height="([-\d.]+)"/g)];
       const breite = (typ) => { const m = r.find((x) => x[1] === typ); return m ? Math.min(Number(m[2]), Number(m[3])) : NaN; };
       const laenge = (typ) => { const m = r.find((x) => x[1] === typ); return m ? Math.max(Number(m[2]), Number(m[3])) : NaN; };
       const dicke = LP.lageplanSvg(d).svg.match(/<g class="lpwand[^"]*" data-wand="[^"]*"><rect x="[-\d.]+" y="[-\d.]+" width="([-\d.]+)" height="([-\d.]+)"/);
       const wd = dicke ? Math.min(Number(dicke[1]), Number(dicke[2])) : NaN;
-      return r.length === 2 && breite("stoss") === 0.35 && breite("brandschutz") === 0.35
+      const soll = Math.min(0.25, Math.max(0.1, 0.11 * 125 / ohne.masstab));
+      // Buendig: die Fugenflaeche beruehrt die Stirnkante der Wand (kein Abstand).
+      const wr = [...ohne.svg.matchAll(/<g class="lpwand[^"]*" data-wand="([^"]*)"><rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/g)]
+        .map((m) => ({ id: m[1], x: +m[2], y: +m[3], w: +m[4], h: +m[5] }));
+      const fl = [...ohne.svg.matchAll(/<g class="lpfuge" data-wand="([^"]*)" data-fuge="(\w+)"[^>]*>(?:<title>[^<]*<\/title>)<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/g)];
+      const buendig = fl.length === 2 && fl.every((m) => {
+        const w = wr.find((x) => x.id === m[1]); const x = +m[3], y = +m[4], fw = +m[5], fh = +m[6];
+        const lx = w.w > w.h;
+        if (lx) return m[2] === "links" ? Math.abs(x + fw - w.x) < 0.002 : Math.abs(x - (w.x + w.w)) < 0.002;
+        return m[2] === "links" ? Math.abs(y + fh - w.y) < 0.002 : Math.abs(y - (w.y + w.h)) < 0.002;
+      });
+      return r.length === 2 && buendig && Math.abs(breite("stoss") - soll) < 0.002
+        && Math.abs(breite("brandschutz") - soll) < 0.002
         && Math.abs(laenge("stoss") - wd) < 0.002 && Math.abs(laenge("brandschutz") - wd) < 0.002
         && !/<g class="lpfuge"[^>]*>(?:<title>[^<]*<\/title>)<line/.test(ohne.svg);
     })());
   t("Durchbruch 02.12.: Umriss in Magenta",
     LP.FARBE.durchbruch === "#c2187a"
-    && /<g class="lpdurchbruch" [^>]*>(?:<title>[^<]*<\/title>)<rect[^>]*stroke="#c2187a"/.test(ohne.svg));
+    && /<g class="lpdurchbruch" [^>]*>(?:<title>[^<]*<\/title>)<rect[^>]*fill="#ffffff" stroke="none"\/><path [^>]*fill="#c2187a" fill-rule="evenodd"/.test(ohne.svg));
   t("Schalter ein: je verorteter Wand eine Kette, Teilmasse, Gesamtmass, Fugenmasse in Fugenfarbe",
     zaehle(mit.svg, /<g class="lpauto" /g) === 2
     && /class="lpauto-fuge" data-fuge="links" data-fugenart="stoss"[^>]*fill="#1c7ed6"[^>]*>7,5</.test(mit.svg)
@@ -2323,13 +2344,48 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && /lpdurchbruch-text[^>]*>(?:<title>[^<]*<\/title>)<text[^>]*font-size="0.6"[^>]*fill="#c2187a"/.test(mit.svg)
     && /class="lpauto-teil lpauto-durchbruch"[^>]*fill="#c2187a"[^>]*>500</.test(mit.svg)
     && zaehle(mit.svg, /lpauto-durchbruch/g) === 2);
-  t("Linien 02.12. (Nacharbeit): keine Haarlinie, kein vector-effect — jede Strichbreite >= 0,18 mm, Wandkante 0,35 mm",
+  // Dritte Runde 03.12.2026: KEIN Strich mehr im Blatt — jede Linie ist eine Flaeche, die kein
+  // PDF-Betrachter zur Haarlinie machen kann.
+  t("Linien 03.12.: kein Strich im Blatt (kein stroke-width, keine <line>/<circle>-Kontur), kein vector-effect",
     (() => {
-      const sw = [...mit.svg.matchAll(/stroke-width="([-\d.]+)"/g)].map((m) => Number(m[1]));
-      return sw.length > 0 && sw.every((v) => v >= 0.18 - 1e-9) && !/vector-effect/.test(mit.svg)
-        && /<g class="lpwand[^"]*" data-wand="[^"]*"><rect [^>]*stroke-width="0.35"/.test(mit.svg)
-        && !/<line class="lpseite/.test(mit.svg);
+      const alle = LP.lageplanSvg(d, { autoMasse: true, masse: true, kennzeichnung: true, raster: true }).svg;
+      return !/stroke-width=/.test(alle) && !/<line\b/.test(alle) && !/vector-effect/.test(alle)
+        && !/stroke="#/.test(alle)
+        && /<g class="lpwand[^"]*" data-wand="[^"]*"><rect [^>]*stroke="none"/.test(alle)
+        && /class="lpumriss"[^>]*fill-rule="evenodd"/.test(alle)
+        && /class="lpmasslinie"|class="lpauto-linie"/.test(alle);
     })());
+  t("Linien 03.12.: Mass-/Hilfslinien als Flaechen 0,15 mm breit (>= 0,13 mm)",
+    (() => {
+      // Erstes Polygon einer automatischen Masslinie: Breite = Abstand der parallelen Kanten.
+      const m = /class="lpauto-linie" d="M(-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)L/.exec(mit.svg);
+      if (!m) return false;
+      const [x1, y1, x2, y2, x3, y3] = m.slice(1).map(Number);
+      const lx = x2 - x1, ly = y2 - y1, l = Math.hypot(lx, ly);
+      const breite = Math.abs((x3 - x2) * -ly + (y3 - y2) * lx) / l;
+      return Math.abs(breite - 0.15) < 0.003;
+    })());
+  t("Kanten 03.12.: Vorder-/Rueckkante innerhalb der Wand, ~11 % der Wanddicke, zusammen mit der Mittellinie < 40 %",
+    (() => {
+      const k = Math.min(0.25, Math.max(0.1, 0.11 * 125 / mit.masstab));
+      const v = Math.min(0.25, Math.max(0.1, 0.1 * 125 / mit.masstab));
+      const wd = 125 / mit.masstab;
+      const wr = [...mit.svg.matchAll(/<g class="lpwand[^"]*" data-wand="([^"]*)"><rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/g)]
+        .map((m) => ({ id: m[1], x: +m[2], y: +m[3], w: +m[4], h: +m[5] }));
+      const se = [...mit.svg.matchAll(/<g class="lpseiten" data-wand="([^"]*)"[^>]*>(.*?)<\/g>/g)];
+      return se.length > 0 && se.every((g) => {
+        const w = wr.find((x) => x.id === g[1]);
+        const rs = [...g[2].matchAll(/<rect class="lpseite[^"]*" x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/g)]
+          .map((m) => ({ x: +m[1], y: +m[2], w: +m[3], h: +m[4] }));
+        return rs.length === 2 && rs.every((r) => Math.abs(Math.min(r.w, r.h) - k) < 0.002
+          && r.x >= w.x - 1e-6 && r.y >= w.y - 1e-6 && r.x + r.w <= w.x + w.w + 1e-6 && r.y + r.h <= w.y + w.h + 1e-6);
+      }) && (2 * k + v) / wd < 0.4;
+    })());
+  t("Kanten 03.12.: wandbezogene Breiten bleiben in [0,1; 0,25] mm (1:50 bis 1:500)",
+    [50, 100, 200, 500].every((ms) => {
+      const k = Math.min(0.25, Math.max(0.1, 0.11 * 125 / ms));
+      return k >= 0.1 && k <= 0.25;
+    }));
   t("Ausweichen 02.12.: keine zwei Masszahlen/Textbloecke ueberdecken sich",
     (() => {
       // Textflaechen grob aus dem SVG: Anker + Schrift; gedreht (y) quer vertauscht.

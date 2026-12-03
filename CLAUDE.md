@@ -892,6 +892,27 @@ mehr sprengt die Canvas-Grenzen mobiler Browser; 0,18 mm ≈ 2 px). **Geschosspl
 Linien, nur dünner (1,5 / 2,2 Schirm-px statt 3 / 5,5). ⚠ Die Startlagen-Kürzel L1/L2 (1,8 mm) sind
 jetzt deutlich größer als die Maßzahlen. Tests: Blöcke „Nacharbeit“ in `test-lageplan.mjs`.
 
+**Dritte Runde: Darstellung wie im Geschossplan, keine Striche mehr (Felix 03.12.2026, gleicher Task)** —
+ersetzt Linien-/Flächenwerte oben, Prüflogik unverändert. **Exportweg mit Haarlinien:** Felix' PDF ist ein
+**Vektor-PDF aus dem Browserdruck von Modul 9** („Blatt drucken“ → „Als PDF speichern“); der Modul-0-Export ist
+gerastert (300 dpi, JPEG) — dort kann kein Betrachter eine Linienbreite ändern. Im Vektor-PDF waren alle
+**Striche** (Maß-/Hilfs-/Durchbruchlinien, Blasenkreis, Wandumriss) bei starkem Zoom 1-px-Haarlinien, alle
+**Flächen** richtig breit. Die Geometrie stimmte (viewBox = Papier-mm, im Druck `transform:none`, Skala 1;
+0,18 mm wäre 0,51 pt). Ursache ist die Strichbehandlung im Druck-/Anzeigeweg (Acrobat „Linienstärken
+anzeigen“/„Dünne Linien verbessern“, PDF-XChange zeichnet dünne Striche als Haarlinie; ob Chromiums
+PDF-Ausgabe Striche < 1 pt schon als Haarlinie schreibt, war ohne Chromium im Container nicht prüfbar).
+**Abhilfe an der Wurzel:** das Blatt (`lageplanSvg`) enthält **keinen einzigen Strich** mehr — jede Linie ist
+ein gefülltes Polygon (`_linienPfad`, `_rahmenPfad`, `_ringPfad`; Maß-/Hilfs-/Führungs-/Raster-/
+Durchbruchlinien `LINIE_MM` 0,15 mm). Endpunkte für Tests/Nachvollzug: Führungslinie der Blase
+`class="lpmarker-linie" data-x1…y2`, Maßlinie `class="lpmasslinie" data-d` (= `massPfad`). **Wandbezogene
+Breiten** (`_wandBreite`, Anteil der Wanddicke auf Papier `BREITE_MM / masstab`, min 0,1 mm): V/R-Kante 11 %
+(max 0,25) **innerhalb** der Wand an der Kante; Cluster-Mittellinie 10 % (max 0,25); Umriss 6 % (max 0,15,
+`lpumriss`); graue Mittellinie 6 % (max 0,13). 1:100: Kante 0,14 / Verzahnung 0,125 mm bei 1,25 mm Wand.
+**Fuge:** Breite = Kantenbreite, **bündig außen** an der Stirnseite, kein Abstand, Länge = Wanddicke.
+**L1/L2** 1,0 mm (`STARTLAGE_FS_MM`), **Nummernblase** halbiert (R 1,05, Schrift 1,05, Abstand 2,25, Schritt
+2·R+0,2). Tests: Blöcke „03.12.“ in `test-lageplan.mjs`; die #59-Prüfaufbauten (`NAH`, `ENG`) haben dafür
+sechs gestapelte Wände.
+
 **Die Nummernblasen weichen aus, statt sich zu überdecken (#59).** Die seit #73 außenliegende Blase
 saß an **fester** Papier-mm-Stelle quer zur Wand; bei dicht benachbarten oder bemaßten Wänden lag sie
 damit regelmäßig auf einer anderen Blase, einer Maßzahl oder einer Maßlinie. Sie weicht jetzt

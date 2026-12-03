@@ -192,13 +192,31 @@ const ZIFFER_BREITE = 0.62;
 /**
  * Mindest-Strichbreiten in Papier-mm (Nacharbeit 02.12.2026, Felix Bauroth): keine Haarlinien —
  * je nach PDF-Betrachter verschwinden sie oder werden aufgedickt. Mass-, Hilfs-, Fuehrungs- und
- * Rasterlinien mindestens `LINIE_MM`, Wandkanten mindestens `KANTE_MM`. Kein
- * `vector-effect` — jede Breite ist eine echte Papierbreite und skaliert mit dem Blatt.
+ * Rasterlinien `LINIE_MM`. Kein `vector-effect` — jede Breite ist eine echte Papierbreite und
+ * skaliert mit dem Blatt.
  */
-const LINIE_MM = 0.18;
-const KANTE_MM = 0.35;
-/** Breite der farbigen Vorder-/Rueckkante (#84) als gefuellte Flaeche, Papier-mm. */
-const SEITE_MM = 0.4;
+//
+// Dritte Runde (Felix Bauroth 03.12.2026): ALLE Linien des Blattes sind gefuellte Flaechen
+// (`_linienPfad`), keine Striche mehr. Grund: Felix sah Mass- und Durchbruchlinien in Acrobat
+// und PDF-XChange als 1-px-Haarlinien, waehrend gefuellte Flaechen richtig breit waren — der
+// Betrachter (bzw. der Druckweg) behandelt Strichbreiten anders als Flaechen. Eine Flaeche hat
+// keine Linienbreite, die ein Viewer verstellen koennte. `LINIE_MM` ist die Breite der Mass-,
+// Hilfs-, Fuehrungs-, Raster- und Durchbruchlinien.
+const LINIE_MM = 0.15;
+/**
+ * Wandbezogene Breiten (dritte Runde, 03.12.2026): Kante, Cluster-Mittellinie, Fuge und
+ * Umriss folgen der Wanddicke AUF DEM PAPIER (`BREITE_MM / masstab`) — wie im Geschossplan,
+ * wo die Kennfarben-Kanten schmal innerhalb der Wand liegen. Je ein Anteil der Wanddicke,
+ * begrenzt auf [`WAND_LINIE_MIN_MM`, max]. 1:100 (Wand 1,25 mm): Kante ~0,14, Mittellinie
+ * ~0,13, Umriss 0,1; 1:50 (2,5 mm): Kante 0,25, Mittellinie 0,25, Umriss 0,15.
+ */
+const WAND_LINIE_MIN_MM = 0.1;
+const KANTE_ANTEIL = 0.11, KANTE_MAX_MM = 0.25;
+const VERZ_ANTEIL = 0.10, VERZ_MAX_MM = 0.25;
+const UMRISS_ANTEIL = 0.06, UMRISS_MAX_MM = 0.15;
+const MITTEL_ANTEIL = 0.06, MITTEL_MAX_MM = 0.13;
+/** Anteil der Wanddicke auf dem Papier, begrenzt. @param {number} dicke @param {number} anteil @param {number} max */
+const _wandBreite = (dicke, anteil, max) => Math.min(max, Math.max(WAND_LINIE_MIN_MM, anteil * dicke));
 
 /** Halbe Strichbreite der Masslinien (Papier-mm) fuer die Ueberdeckungspruefung. */
 const MASS_LINIE_HALB_MM = 0.16;
@@ -210,18 +228,19 @@ const MASS_LINIE_HALB_MM = 0.16;
  * bewusst unter PAD_MM — die Blase steht damit immer im Zeichnungsrand des Blattes
  * und veraendert weder `ausdehnung()` noch den gewaehlten Massstab.
  */
-const MARKER_R_MM = 2.1;
-const MARKER_ABSTAND_MM = 4.5;
+// Dritte Runde (Felix 03.12.2026): Blase 50 % kleiner — Radius, Schrift und Abstand halbiert.
+const MARKER_R_MM = 1.05;
+const MARKER_ABSTAND_MM = 2.25;
 
 /** Schriftgroesse der Nummer in der Blase (Papier-mm) — gezeichnet UND geprueft. */
-const MARKER_FS_MM = 2.1;
+const MARKER_FS_MM = 1.05;
 
 /**
  * Schrittweite des Ausweichens (#59) in Papier-mm: ein Blasendurchmesser plus ein
  * schmaler Spalt. Kleiner waere ein Schleichweg (viele Schritte, bis es reicht),
  * groesser risse die Blase unnoetig weit von ihrer Wand weg.
  */
-const MARKER_SCHRITT_MM = 2 * MARKER_R_MM + 0.4;
+const MARKER_SCHRITT_MM = 2 * MARKER_R_MM + 0.2;
 
 /**
  * Darstellungsschluessel des Blattes. `fehler` uebernimmt bewusst die Fehlerfarbe
@@ -257,11 +276,11 @@ const AUTO_FUGE_RAUS_MM = 1;
  * direkt vor der Stirnkante — eine Flaeche fester Papierbreite statt einer Linie, damit sie in
  * jedem PDF-Betrachter gleich sichtbar ist (duenne Striche werden je nach Viewer verschluckt).
  * Nacharbeit 02.12.2026 (Felix): schmal (0,35 mm), Stoss- und Brandschutzfuge GLEICH breit —
- * unterschieden nur ueber die Farbe —, Laenge genau die Wanddicke (kein Ueberstand). Der Abstand
- * haelt die Flaeche knapp ausserhalb der halben Wandkante (`KANTE_MM / 2`).
+ * unterschieden nur ueber die Farbe —, Laenge genau die Wanddicke (kein Ueberstand).
  */
-const FUGE_ABSTAND_MM = 0.2;
-const FUGE_BREITE_MM = 0.35;
+// Dritte Runde (Felix 03.12.2026): KEIN Abstand mehr — die Flaeche liegt buendig an der
+// Stirnseite (aussen, die Fuge gehoert vor die Wand), so breit wie die Kennfarben-Kante
+// (`_wandBreite(…, KANTE_ANTEIL, KANTE_MAX_MM)`), so lang wie die Wanddicke.
 
 /** Textblock eines Durchbruchs (Papier-mm): Schriftgroesse, Zeilenabstand, Abstand zur Wand.
  * Nacharbeit 02.12.2026: 1,2 -> 0,6 mm Schrift, Zeilen- und Wandabstand mitgezogen. */
@@ -329,12 +348,11 @@ export const VERZAHNUNG = Object.freeze({
   farbe: "#0f6b3c",
 });
 
-/** Breite der Cluster-Mittellinie (Papier-mm), als gefuellte Flaeche gezeichnet. */
-const VERZ_LINIE_MM = 0.35;
 
 /** Schriftgroesse und Abstand (Papier-mm) des Startlagen-Kuerzels L1/L2 von Wandkante und Feld. */
-const STARTLAGE_FS_MM = 1.8;
-const STARTLAGE_ABSTAND_MM = 0.6;
+// Dritte Runde (Felix 03.12.2026): 1,8 -> 1,0 mm, Abstand mitgezogen.
+const STARTLAGE_FS_MM = 1.0;
+const STARTLAGE_ABSTAND_MM = 0.35;
 
 // ------------------------------------------------------------------- Helfer
 
@@ -343,6 +361,83 @@ const _esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g,
 
 /** Zahl auf 3 Dezimalen kuerzen — haelt die SVG-Zeichenkette stabil/vergleichbar. */
 const _n = (v) => (Math.round((Number.isFinite(v) ? v : 0) * 1000) / 1000).toString();
+
+// ---------------------------------------------- Linien als Flaechen (03.12.2026)
+//
+// Felix Bauroth 03.12.2026 (dritte Runde, Todoist 6j6cMpFR73Fcc55X): im Vektor-PDF aus dem
+// Browserdruck (Modul 9 „Blatt drucken“) erschienen alle STRICHE — Mass-, Hilfs- und
+// Durchbruchlinien, Blasenkreis, Wandumriss — als 1-px-Haarlinien, alle gefuellten Flaechen
+// (Kanten, Fugen, Verzahnung, Schrift) dagegen richtig. Strichbreiten sind im PDF eine
+// Darstellungsangabe, die Betrachter verstellen (Acrobat „Linienstärken anzeigen“,
+// „Dünne Linien verbessern“; PDF-XChange zeichnet duenne Striche als Haarlinie) — eine Flaeche
+// nicht. Deshalb zeichnet das Blatt KEINEN Strich mehr: jede Linie ist ein gefuelltes Polygon
+// fester Papierbreite. Geometrie und Lagen bleiben, nur die Darstellungsform wechselt.
+
+/** Ein Segment als Rechteck-Polygon (Papier-mm), Enden um die halbe Breite verlaengert
+ * (wie `stroke-linecap="square"`), damit Ecken lueckenlos schliessen.
+ * @param {number[]} s [x1,y1,x2,y2] @param {number} b Breite @param {boolean} [stumpf] ohne Verlaengerung */
+function _segPolygon(s, b, stumpf) {
+  const [x1, y1, x2, y2] = s;
+  const l = Math.hypot(x2 - x1, y2 - y1);
+  if (!(l > 0)) return "";
+  const ux = (x2 - x1) / l, uy = (y2 - y1) / l, h = b / 2, e = stumpf ? 0 : h;
+  const nx = -uy * h, ny = ux * h;
+  const ax = x1 - ux * e, ay = y1 - uy * e, bx = x2 + ux * e, by = y2 + uy * e;
+  return `M${_n(ax + nx)} ${_n(ay + ny)}L${_n(bx + nx)} ${_n(by + ny)}`
+    + `L${_n(bx - nx)} ${_n(by - ny)}L${_n(ax - nx)} ${_n(ay - ny)}Z`;
+}
+
+/** Segmente aus einem Pfad mit absoluten M/L/H/V-Befehlen (wie `massPfad`, Raster). @param {string} d */
+function _segmente(d) {
+  const segs = [];
+  let x = 0, y = 0;
+  const re = /([MLHV])\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?/g;
+  let m;
+  while ((m = re.exec(d))) {
+    const c = m[1], a = Number(m[2]), b = Number(m[3]);
+    if (c === "M") { x = a; y = b; continue; }
+    const nx = c === "L" ? a : c === "H" ? a : x, ny = c === "L" ? b : c === "V" ? a : y;
+    segs.push([x, y, nx, ny]);
+    x = nx; y = ny;
+  }
+  return segs;
+}
+
+/** Ein Segment gestrichelt zerlegen (Strich `an`, Luecke `aus`, Papier-mm). */
+function _strichel(s, an, aus) {
+  const [x1, y1, x2, y2] = s;
+  const l = Math.hypot(x2 - x1, y2 - y1);
+  const out = [];
+  for (let t = 0; t < l; t += an + aus) {
+    const t2 = Math.min(l, t + an);
+    out.push([x1 + (x2 - x1) * t / l, y1 + (y2 - y1) * t / l, x1 + (x2 - x1) * t2 / l, y1 + (y2 - y1) * t2 / l]);
+  }
+  return out;
+}
+
+/**
+ * Linienzug als gefuellter Pfad. `segs` Segmente [x1,y1,x2,y2] in Papier-mm.
+ * @param {number[][]} segs @param {number} b @param {string} farbe @param {string} [attr]
+ * @param {{stumpf?:boolean}} [opt]
+ */
+function _linienPfad(segs, b, farbe, attr = "", opt = {}) {
+  const d = segs.map((s) => _segPolygon(s, b, opt.stumpf)).join("");
+  return d ? `<path${attr} d="${d}" fill="${farbe}" stroke="none"/>` : "";
+}
+
+/** Kreisring (Blasenrand) als Flaeche: aussen und innen gegenlaeufig, `evenodd`. */
+function _ringPfad(cx, cy, r, b) {
+  const kreis = (rr) => `M${_n(cx - rr)} ${_n(cy)}A${_n(rr)} ${_n(rr)} 0 1 0 ${_n(cx + rr)} ${_n(cy)}`
+    + `A${_n(rr)} ${_n(rr)} 0 1 0 ${_n(cx - rr)} ${_n(cy)}Z`;
+  return kreis(r + b / 2) + kreis(r - b / 2);
+}
+
+/** Rechteckrahmen (Umriss) als Flaeche, mittig auf der Kante, `evenodd`. */
+function _rahmenPfad(x, y, w, h, b) {
+  const r = (x0, y0, x1, y1) => `M${_n(x0)} ${_n(y0)}H${_n(x1)}V${_n(y1)}H${_n(x0)}Z`;
+  const k = b / 2;
+  return r(x - k, y - k, x + w + k, y + h + k) + r(x + k, y + k, x + w - k, y + h - k);
+}
 
 const _fmt = (n, d = 0) => (Number.isFinite(n) ? n : 0)
   .toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -969,8 +1064,7 @@ function _fuehrung(p, lage, farbe) {
   const ax = p.achse === "x" ? lm : p.q, ay = p.achse === "x" ? p.q : lm;
   const f = lage.f;
   const bx = Math.min(Math.max(ax, f.x_min), f.x_max), by = Math.min(Math.max(ay, f.y_min), f.y_max);
-  return `<line class="lpmass-fuehrung" x1="${_n(ax)}" y1="${_n(ay)}" x2="${_n(bx)}" y2="${_n(by)}"`
-    + ` stroke="${farbe}" stroke-width="${LINIE_MM}"/>`;
+  return _linienPfad([[ax, ay, bx, by]], LINIE_MM, farbe, ` class="lpmass-fuehrung"`);
 }
 
 // ------------------------------------ Automatische Masse und Durchbrueche (02.12.2026)
@@ -1096,7 +1190,7 @@ export function verzahnungsCluster(daten) {
  * @param {any} daten @param {(v:number)=>number} X @param {(v:number)=>number} Y
  * @returns {string[]}
  */
-function verzahnungSvg(daten, X, Y) {
+function verzahnungSvg(daten, X, Y, breite) {
   const liste = daten.verzahnungen || [];
   if (!liste.length) return [];
   const teile = [];
@@ -1105,7 +1199,7 @@ function verzahnungSvg(daten, X, Y) {
   const mitte = (v) => ({ x: v.ort_mm.x + halb, y: v.ort_mm.y + halb });
   // Halbe Linienbreite: jedes Teilstueck ragt um sie ueber seine Enden hinaus, damit sich
   // die Stuecke im Verbindungspunkt zu einer scharfen, lueckenlosen Ecke decken.
-  const hb = VERZ_LINIE_MM / 2;
+  const hb = breite / 2;
   for (const ids of verzahnungsCluster(daten)) {
     const rechtecke = [];
     for (const id of ids) {
@@ -1126,8 +1220,8 @@ function verzahnungSvg(daten, X, Y) {
       const a = (lx ? X(l0) : Y(l0)) - hb, b = (lx ? X(l1) : Y(l1)) + hb;
       const m = lx ? Y(q) : X(q);
       rechtecke.push(lx
-        ? `<rect x="${_n(a)}" y="${_n(m - hb)}" width="${_n(b - a)}" height="${_n(VERZ_LINIE_MM)}"`
-        : `<rect x="${_n(m - hb)}" y="${_n(a)}" width="${_n(VERZ_LINIE_MM)}" height="${_n(b - a)}"`);
+        ? `<rect x="${_n(a)}" y="${_n(m - hb)}" width="${_n(b - a)}" height="${_n(breite)}"`
+        : `<rect x="${_n(m - hb)}" y="${_n(a)}" width="${_n(breite)}" height="${_n(b - a)}"`);
     }
     if (!rechtecke.length) continue;
     teile.push(`<g class="lpverzahnung-cluster" data-waende="${_esc(ids.join(" "))}"`
@@ -1169,6 +1263,12 @@ export function lageplanSvg(daten, opts) {
   const X = (v) => PAD_MM + (v - a.x_min) / masstab;
   const Y = (v) => PAD_MM + (v - a.y_min) / masstab;
   const S = (v) => v / masstab;
+  // Wandbezogene Breiten (03.12.2026): aus der Wanddicke auf dem Papier, s. `_wandBreite`.
+  const DICKE = S(BREITE_MM);
+  const KANTE_B = _wandBreite(DICKE, KANTE_ANTEIL, KANTE_MAX_MM);
+  const VERZ_B = _wandBreite(DICKE, VERZ_ANTEIL, VERZ_MAX_MM);
+  const UMRISS_B = _wandBreite(DICKE, UMRISS_ANTEIL, UMRISS_MAX_MM);
+  const MITTEL_B = _wandBreite(DICKE, MITTEL_ANTEIL, MITTEL_MAX_MM);
   const breite_mm = bW / masstab + RAND_X, hoehe_mm = bH / masstab + RAND_Y;
 
   const teile = [];
@@ -1184,8 +1284,8 @@ export function lageplanSvg(daten, opts) {
   if (daten.waende.some((w) => w.rechteck && w.brandklasse === "F30")) {
     teile.push(`<defs><pattern id="${SCHRAFFUR_ID}" width="${_n(SCHRAFFUR_MM)}"`
       + ` height="${_n(SCHRAFFUR_MM)}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">`
-      + `<line x1="0" y1="0" x2="0" y2="${_n(SCHRAFFUR_MM)}"`
-      + ` stroke="${BRANDKLASSE.F30.farbe}" stroke-width="0.18"/></pattern></defs>`);
+      + `<rect x="0" y="0" width="${_n(LINIE_MM)}" height="${_n(SCHRAFFUR_MM)}"`
+      + ` fill="${BRANDKLASSE.F30.farbe}" stroke="none"/></pattern></defs>`);
   }
 
   // ---- Planhintergrund (#80, [N-9]) -------------------------------------
@@ -1228,8 +1328,7 @@ export function lageplanSvg(daten, opts) {
       for (let g = Math.ceil(a.y_min / GRID_MM); g * GRID_MM <= a.y_max; g++) {
         d.push(`M${_n(X(a.x_min))} ${_n(Y(g * GRID_MM))}H${_n(X(a.x_max))}`);
       }
-      teile.push(`<path class="lpraster" d="${d.join("")}" fill="none" stroke="${FARBE.raster}"`
-        + ` stroke-width="${LINIE_MM}"/>`);
+      teile.push(_linienPfad(_segmente(d.join("")), LINIE_MM, FARBE.raster, ` class="lpraster"`, { stumpf: true }));
     }
   }
 
@@ -1240,9 +1339,10 @@ export function lageplanSvg(daten, opts) {
   const u = ursprungPunkt(daten.ursprung);
   if (a.x_min <= u.x && a.x_max >= u.x && a.y_min <= u.y && a.y_max >= u.y) {
     const k = 2.2;
-    teile.push(`<g class="lpursprung"><path d="M${_n(X(u.x) - k)} ${_n(Y(u.y))}H${_n(X(u.x) + k)}`
-      + `M${_n(X(u.x))} ${_n(Y(u.y) - k)}V${_n(Y(u.y) + k)}" fill="none" stroke="${FARBE.ursprung}"`
-      + ` stroke-width="0.2"/><text x="${_n(X(u.x) + k + 0.6)}" y="${_n(Y(u.y) - 0.8)}"`
+    teile.push(`<g class="lpursprung">`
+      + _linienPfad([[X(u.x) - k, Y(u.y), X(u.x) + k, Y(u.y)], [X(u.x), Y(u.y) - k, X(u.x), Y(u.y) + k]],
+        LINIE_MM, FARBE.ursprung, "", { stumpf: true })
+      + `<text x="${_n(X(u.x) + k + 0.6)}" y="${_n(Y(u.y) - 0.8)}"`
       + ` font-size="1.8" fill="${FARBE.ursprung}">0/0</text></g>`);
   }
 
@@ -1381,13 +1481,16 @@ export function lageplanSvg(daten, opts) {
     const st = [`<g class="lpwand z-${w.zustand}" data-wand="${_esc(w.id)}">`,
       `<rect x="${_n(x)}" y="${_n(y)}" width="${_n(bw)}" height="${_n(bh)}"`
       + ` fill="${w.zustand === "fehler" ? FARBE.fehler : FARBE.wand}"`
-      + ` fill-opacity="${w.zustand === "fehler" ? ".22" : "1"}" stroke="${farbe}"`
-      + ` stroke-width="${KANTE_MM}"><title>${_esc(w.name)}</title></rect>`];
+      + ` fill-opacity="${w.zustand === "fehler" ? ".22" : "1"}" stroke="none">`
+      + `<title>${_esc(w.name)}</title></rect>`,
+      // Umriss als Flaeche (03.12.2026), schmal und wandbezogen (`UMRISS_B`).
+      `<path class="lpumriss" d="${_rahmenPfad(x, y, bw, bh, UMRISS_B)}" fill="${farbe}"`
+      + ` fill-rule="evenodd" stroke="none"/>`];
     // Mittellinie gestrichelt: sie ist Bezug ([K-2]), keine Bauteilkante.
     const mx1 = w.richtung === "x" ? x : x + bw / 2, mx2 = w.richtung === "x" ? x + bw : mx1;
     const my1 = w.richtung === "x" ? y + bh / 2 : y, my2 = w.richtung === "x" ? my1 : y + bh;
-    st.push(`<line x1="${_n(mx1)}" y1="${_n(my1)}" x2="${_n(mx2)}" y2="${_n(my2)}"`
-      + ` stroke="${FARBE.mittellinie}" stroke-width="${LINIE_MM}" stroke-dasharray="1.2 0.8"/>`);
+    st.push(_linienPfad(_strichel([mx1, my1, mx2, my2], 1.2, 0.8), MITTEL_B, FARBE.mittellinie,
+      ` class="lpmittellinie"`, { stumpf: true }));
     st.push("</g>");
     teile.push(st.join(""));
     // Brandschutzklassifikation (#79/#89): eigene Gruppe NACH dem Wandknoten und VOR
@@ -1433,12 +1536,17 @@ export function lageplanSvg(daten, opts) {
         + ` data-orientierung="${_esc(w.seiten.orientierung)}">`];
       for (const [art, s] of [["vorder", w.seiten.vorder], ["rueck", w.seiten.rueck]]) {
         const sf = SEITEN[art];
-        // Nacharbeit 02.12.2026: gefuellte schmale Flaeche (`SEITE_MM`, mittig auf der Kante)
-        // statt Strich — PDF-Betrachter duennen Striche aus oder dicken sie auf, Flaechen nicht.
-        const ax = X(s.a.x), ay = Y(s.a.y), bx = X(s.b.x), by = Y(s.b.y), h = SEITE_MM / 2;
-        const fx = Math.min(ax, bx) - (ay === by ? 0 : h), fy = Math.min(ay, by) - (ay === by ? h : 0);
-        const fw = Math.abs(bx - ax) + (ay === by ? 0 : SEITE_MM);
-        const fh = Math.abs(by - ay) + (ay === by ? SEITE_MM : 0);
+        // Gefuellte schmale Flaeche statt Strich (02.12.2026). Dritte Runde (03.12.2026, wie im
+        // Geschossplan): INNERHALB der Wand, an der Kante anliegend, Breite wandbezogen
+        // (`KANTE_B`, ~11 % der Wanddicke) — vorher 0,4 mm mittig auf der Kante, zusammen mit
+        // der Mittellinie fast die ganze Wanddicke bei 1:100.
+        const ax = X(s.a.x), ay = Y(s.a.y), bx = X(s.b.x), by = Y(s.b.y);
+        const laengs = ay === by;
+        const innen = laengs ? -Math.sign(s.aussen.y) : -Math.sign(s.aussen.x);
+        const fx = laengs ? Math.min(ax, bx) : (innen > 0 ? ax : ax - KANTE_B);
+        const fy = laengs ? (innen > 0 ? ay : ay - KANTE_B) : Math.min(ay, by);
+        const fw = laengs ? Math.abs(bx - ax) : KANTE_B;
+        const fh = laengs ? KANTE_B : Math.abs(by - ay);
         sg.push(`<rect class="lpseite lpseite-${art}" x="${_n(fx)}" y="${_n(fy)}"`
           + ` width="${_n(fw)}" height="${_n(fh)}" fill="${sf.farbe}" stroke="none"/>`);
       }
@@ -1456,9 +1564,11 @@ export function lageplanSvg(daten, opts) {
       teile.push(`<g class="lpdurchbruch" data-wand="${_esc(w.id)}"`
         + ` data-durchbruch="${d.g0}-${d.g1}-${d.l0}-${d.l1}"><title>${_esc(durchbruchTitel(d, w.name))}</title>`
         + `<rect x="${_n(x1)}" y="${_n(y1)}" width="${_n(x2 - x1)}" height="${_n(y2 - y1)}"`
-        + ` fill="#ffffff" stroke="${FARBE.durchbruch}" stroke-width="${LINIE_MM}"/>`
-        + `<path d="M${_n(x1)} ${_n(y1)}L${_n(x2)} ${_n(y2)}M${_n(x2)} ${_n(y1)}L${_n(x1)} ${_n(y2)}"`
-        + ` fill="none" stroke="${FARBE.durchbruch}" stroke-width="${LINIE_MM}"/></g>`);
+        + ` fill="#ffffff" stroke="none"/>`
+        + `<path d="${_rahmenPfad(x1, y1, x2 - x1, y2 - y1, LINIE_MM)}" fill="${FARBE.durchbruch}"`
+        + ` fill-rule="evenodd" stroke="none"/>`
+        + _linienPfad([[x1, y1, x2, y2], [x2, y1, x1, y2]], LINIE_MM, FARBE.durchbruch, "", { stumpf: true })
+        + `</g>`);
     }
     // Anschlussfugen je Wandende (Felix 02.12.2026): farbige FLAECHE fester Papierbreite quer
     // ueber die Wanddicke direkt vor der Stirnkante — Stossfuge blau, Brandschutzfuge rot, beide
@@ -1471,8 +1581,9 @@ export function lageplanSvg(daten, opts) {
       if (!typ) continue;
       const min = ende === "links";
       const lx = w.richtung === "x";
-      const fb = FUGE_BREITE_MM;
-      const vor = (kante, s) => (s < 0 ? kante - FUGE_ABSTAND_MM - fb : kante + FUGE_ABSTAND_MM);
+      const fb = KANTE_B;
+      // Buendig an der Stirnseite, aussen (dritte Runde 03.12.2026: kein Abstand mehr).
+      const vor = (kante, s) => (s < 0 ? kante - fb : kante);
       const fx = lx ? vor(min ? x : x + bw, min ? -1 : 1) : x;
       const fy = lx ? y : vor(min ? y : y + bh, min ? -1 : 1);
       const fw = lx ? fb : bw, fh = lx ? bh : fb;
@@ -1536,11 +1647,13 @@ export function lageplanSvg(daten, opts) {
       const lx = quer ? cx : cx + MARKER_R_MM;               // Beginn am Blasenrand
       const ly = quer ? cy + MARKER_R_MM : cy;
       teile.push(`<g class="lpmarker" data-wand="${_esc(w.id)}">`
-        + `<line x1="${_n(lx)}" y1="${_n(ly)}" x2="${_n(ax)}" y2="${_n(ay)}"`
-        + ` stroke="${FARBE.mittellinie}" stroke-width="${LINIE_MM}"/>`
-        + `<circle cx="${_n(cx)}" cy="${_n(cy)}" r="${_n(MARKER_R_MM)}" fill="#ffffff"`
-        + ` stroke="${farbe}" stroke-width="0.18"/>`
-        + `<text x="${_n(cx)}" y="${_n(cy + 0.75)}" font-size="${MARKER_FS_MM}"`
+        // Fuehrungslinie als Flaeche; Endpunkte als Daten fuer Pruefung und Nachvollzug.
+        + _linienPfad([[lx, ly, ax, ay]], LINIE_MM, FARBE.mittellinie,
+          ` class="lpmarker-linie" data-x1="${_n(lx)}" data-y1="${_n(ly)}" data-x2="${_n(ax)}" data-y2="${_n(ay)}"`,
+          { stumpf: true })
+        + `<circle cx="${_n(cx)}" cy="${_n(cy)}" r="${_n(MARKER_R_MM)}" fill="#ffffff" stroke="none"/>`
+        + `<path d="${_ringPfad(cx, cy, MARKER_R_MM, LINIE_MM)}" fill="${farbe}" fill-rule="evenodd" stroke="none"/>`
+        + `<text x="${_n(cx)}" y="${_n(cy + MARKER_FS_MM * 0.36)}" font-size="${MARKER_FS_MM}"`
         + ` text-anchor="middle"`
         + ` fill="${FARBE.text}">${_esc(w.nr)}</text></g>`);
     }
@@ -1559,7 +1672,7 @@ export function lageplanSvg(daten, opts) {
   // Mittellinie in `VERZAHNUNG.farbe` — durchgehend ueber die Verbindungsstelle: ein
   // verzahntes Wandende endet im Mittelpunkt der Stelle, wo es die Mittellinie der Partnerwand
   // trifft. Das Gitterfeld an der Stelle ist seit der Nacharbeit 02.12.2026 entfallen.
-  teile.push(...verzahnungSvg(daten, X, Y));
+  teile.push(...verzahnungSvg(daten, X, Y, VERZ_B));
 
   if (o.masse) {
     daten.massbilder.forEach((g, i) => {
@@ -1588,8 +1701,10 @@ export function lageplanSvg(daten, opts) {
       const dreh = g.achse === "y" ? ` transform="rotate(-90 ${_n(t.x)} ${_n(t.y)})"` : "";
       teile.push(`<g class="lpmass${streit ? " streit" : ""}${doppelt.has(g.id) ? " redundant" : ""}"`
         + ` data-bemassung="${_esc(g.id)}">`
-        + `<path d="${massPfad(p, 1, _n)}" fill="none" stroke="${farbe}" stroke-width="${LINIE_MM}"`
-        + (doppelt.has(g.id) && !streit ? ` stroke-dasharray="1.4 0.8"` : "") + `/>`
+        + _linienPfad(doppelt.has(g.id) && !streit
+          ? _segmente(massPfad(p, 1, _n)).flatMap((sg) => _strichel(sg, 1.4, 0.8))
+          : _segmente(massPfad(p, 1, _n)), LINIE_MM, farbe,
+          ` class="lpmasslinie" data-d="${massPfad(p, 1, _n)}"`, { stumpf: true })
         + _fuehrung(p, lage, farbe)
         + `<text x="${_n(t.x)}" y="${_n(t.y - MASSTEXT_MM)}" font-size="${MASSTEXT_FS_MM}"`
         + ` text-anchor="middle"`
@@ -1626,8 +1741,8 @@ export function lageplanSvg(daten, opts) {
         const dreh = ab.p.achse === "y" ? ` transform="rotate(-90 ${_n(t.x)} ${_n(t.y)})"` : "";
         const farbe = ab.fuge ? ANSCHLUSSFUGE[k.fugenArt[ab.fuge]].farbe
           : ab.durchbruch ? FARBE.durchbruch : FARBE.auto;
-        st.push(`<path d="${massPfad(ab.p, k.seite * AUTO_TICK_MM, _n)}" fill="none"`
-          + ` stroke="${ab.durchbruch ? FARBE.durchbruch : FARBE.auto}" stroke-width="${LINIE_MM}"/>`
+        st.push(_linienPfad(_segmente(massPfad(ab.p, k.seite * AUTO_TICK_MM, _n)), LINIE_MM,
+          ab.durchbruch ? FARBE.durchbruch : FARBE.auto, ` class="lpauto-linie"`, { stumpf: true })
           + _fuehrung(ab.p, ab.lage, farbe)
           + `<text class="${ab.klasse}${ab.durchbruch ? " lpauto-durchbruch" : ""}"`
           + `${ab.fuge ? ` data-fuge="${ab.fuge}" data-fugenart="${k.fugenArt[ab.fuge]}"` : ""}`
