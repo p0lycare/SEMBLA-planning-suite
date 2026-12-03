@@ -20,6 +20,9 @@ import * as CON from "../../docs/shared/sembla-constraints.js";
 const checks = []; const ok = (n, c) => checks.push([n, !!c]);
 const d = (g0, g1, l0, l1) => ({ g0, g1, l0, l1 });
 const V = (liste, N = 20) => DB.durchbruchVerstoesse(liste, N);
+// [G-22] (02.12.2026): Durchbrüche mit Steinen darüber tragen zusätzlich den Hinweis „nicht oben
+// offen“ — die [G-20]-Prüfungen unten sehen deshalb nur die [G-20]-Hinweise.
+const g20 = w => PH.durchbruchHinweise(w).filter(h => h.regel === "G-20");
 const regeln = vs => vs.map(v => v.regel + (v.seite ? ":" + v.seite : "")).sort().join(",");
 
 // ---------------------------------------------------------------- Randabstand (N = 20)
@@ -68,13 +71,13 @@ ok("Abstand: drei Durchbrüche ⇒ jedes zu nahe Paar einzeln, Grenzpaar (3 Feld
   ok("Wandelement: N aus N_grid", DB.feldanzahl(w) === 20);
   ok("Wandelement: nur art 'durchbruch' wird gezählt", p.durchbrueche.length === 2);
   ok("Wandelement: Türen/Fenster spielen keine Rolle ⇒ kein Verstoß", p.verstoesse.length === 0);
-  ok("Prüfhinweise: ohne Verstoß kein Durchbruch-Hinweis", PH.durchbruchHinweise(w).length === 0);
+  ok("Prüfhinweise: ohne Verstoß kein Durchbruch-Hinweis", g20(w).length === 0);
 }
 {
   const w = buildWall("DB2", 2500, 2600, [
     new Opening(1, 3, 0, 1, "durchbruch"),        // Rand anfang (1 Feld)
     new Opening(5, 12, 4, 7, "durchbruch")]);     // Breite 7, Höhe 3, Abstand 2 zum ersten
-  const hs = PH.durchbruchHinweise(w);
+  const hs = g20(w);
   ok("Hinweise: je Verstoß einer (Rand, Breite, Höhe, Abstand)", hs.length === 4
     && regeln(hs.map(h => h.daten)) === "abstand,breite,hoehe,rand:anfang");
   ok("Hinweise: Arten eindeutig", new Set(hs.map(h => h.art)).size === 4);
@@ -92,15 +95,49 @@ ok("Abstand: drei Durchbrüche ⇒ jedes zu nahe Paar einzeln, Grenzpaar (3 Feld
   const h0 = hs[0];
   const mit = { ...w, pruefvermerke: PH.setzeVermerk([], { art: h0.art, fingerabdruck: h0.fingerabdruck, kuerzel: "FB", datum: "2026-12-01" }) };
   const geladen = JSON.parse(JSON.stringify(mit));
-  const hg = PH.durchbruchHinweise(geladen);
+  const hg = g20(geladen);
   ok("Vermerk: nach JSON-Rundreise genau dieser Hinweis geprüft, die übrigen offen",
     hg.find(h => h.art === h0.art).vermerk?.kuerzel === "FB" && hg.filter(h => !h.vermerk).length === 3);
   const alle = hs.reduce((l, h) => PH.setzeVermerk(l, { art: h.art, fingerabdruck: h.fingerabdruck, kuerzel: "FB", datum: "2026-12-01" }), []);
   ok("Vermerk: alle quittiert ⇒ kein offener Hinweis",
-    PH.durchbruchHinweise({ ...w, pruefvermerke: alle }).every(h => h.vermerk));
+    g20({ ...w, pruefvermerke: alle }).every(h => h.vermerk));
   const w2 = buildWall("DB2", 2500, 2800, w.openings.map(o => new Opening(o.g0, o.g1, o.l0, o.l1, o.art)));
   ok("Vermerk: Wand geändert (Höhe) ⇒ Hinweise wieder offen",
-    PH.durchbruchHinweise({ ...w2, pruefvermerke: alle }).every(h => !h.vermerk));
+    g20({ ...w2, pruefvermerke: alle }).every(h => !h.vermerk));
+}
+
+// ---------------------------------------------------------------- [G-22]/[A-34] (02.12.2026)
+// Nachgebaute Wände 2500 mm (20 Felder) × 2000 mm (10 Lagen); oben offen = Lagen 9–10.
+{
+  const W = (ops, ps = null) => buildWall("G21", 2500, 2000, ops.map(o => new Opening(...o)), null, ps);
+  const w2 = W([[3, 6, 8, 10, "durchbruch"], [8, 11, 8, 10, "durchbruch"]]);
+  ok("[G-22] Steg 2: Baubarkeitsfehler, nicht als Hinweis", PH.durchbruchFehler(w2).length === 1
+    && PH.durchbruchHinweise(w2).length === 0 && w2.validation.buildable === false);
+  ok("[G-22] Steg 2: [G-20]-Abstand entfällt (keine Doppelmeldung)",
+    DB.durchbruchPruefung(w2).verstoesse.every(v => v.regel !== "abstand"));
+  const w2zu = W([[3, 6, 6, 8, "durchbruch"], [8, 11, 6, 8, "durchbruch"]]);
+  ok("[G-22] Steg 2 mit Steinen darüber: [G-20]-Abstand bleibt, kein Fehler, „nicht oben offen“ je Durchbruch",
+    DB.durchbruchPruefung(w2zu).verstoesse.some(v => v.regel === "abstand") && PH.durchbruchFehler(w2zu).length === 0
+    && PH.durchbruchHinweise(w2zu).filter(h => h.art.startsWith("g22_nicht_oben_offen:")).length === 2);
+  const w5 = W([[3, 6, 8, 10, "durchbruch"], [11, 14, 8, 10, "durchbruch"]]);
+  const h5 = PH.durchbruchHinweise(w5);
+  ok("[G-22] Steg 5: ein Hinweis mit eigener Art, Regel G-22, offen",
+    h5.length === 1 && h5[0].art === "g22_steg_fuenf_felder:3-6-8-10+11-14-8-10" && h5[0].regel === "G-22" && !h5[0].vermerk);
+  ok("[G-22] Steg 5: Wortlaut", /I2 am Durchbruch, Durchbruch verschieben/.test(h5[0].text));
+  ok("[G-22] abdruckFuerArt = Fingerabdruck (g22_)", PH.abdruckFuerArt(w5, h5[0].art) === h5[0].fingerabdruck);
+  const vm = PH.setzeVermerk([], { art: h5[0].art, fingerabdruck: h5[0].fingerabdruck, kuerzel: "FB", datum: "2026-12-02" });
+  ok("[G-22] Steg 5 quittierbar (auch nach JSON-Rundreise)",
+    PH.durchbruchHinweise(JSON.parse(JSON.stringify({ ...w5, pruefvermerke: vm })))[0].vermerk?.kuerzel === "FB");
+  const wv = W([[3, 6, 8, 10, "durchbruch"], [9, 12, 9, 10, "durchbruch"]]);
+  ok("[G-22] versetzte Unterkante: Hinweis „regulär gelöst“",
+    PH.durchbruchHinweise(wv).some(h => h.art.startsWith("g22_steg_versetzt:") && /Unterkanten versetzt \(Lage 9 \/ Lage 10\)/.test(h.text)));
+  const wm = W([[6, 14, 8, 10, "durchbruch"]], { deckenanschluss_grid: [2, 10, 18] });
+  const am = PH.pruefhinweise(wm).find(h => h.art === "a34_deckenanschluss_durchbruch");
+  ok("[A-34] manueller Deckenanschluss unter Durchbruch: Prüfhinweis A-34 (Punkt bleibt)",
+    am && am.regel === "A-34" && am.daten.some(b => b.grund === "unter_durchbruch" && b.k === 10)
+    && wm.deckenanschlusspunkte.map(p => p.k).join() === "2,10,18");
+  const wt = W([[3, 6, 8, 10, "fenster"], [8, 11, 8, 10, "tuer"]]);
+  ok("[G-22] Tür/Fenster: keine [G-22]-Befunde", PH.durchbruchHinweise(wt).length === 0 && PH.durchbruchFehler(wt).length === 0);
 }
 
 // ---------------------------------------------------------------- Zustand im Geschossplan

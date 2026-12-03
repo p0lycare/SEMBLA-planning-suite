@@ -21,9 +21,10 @@
 // liefert die Hinweise samt Status allein aus dem gespeicherten Wandelement. Die Zeichnung
 // (Modul 7) und ihr PDF lesen das Feld NICHT — der Vermerk steht auf keinem Blatt.
 
-import { durchbruchPruefung, verstossArt, verstossText } from "./sembla-durchbruch.js";
+import { durchbruchPruefung, verstossArt, verstossText, stegBefunde, stegArt, stegText,
+  nichtObenOffen, nichtObenOffenArt, nichtObenOffenText } from "./sembla-durchbruch.js";
 // Weitergereicht, damit Leser (Geschossplan) die Durchbrüche aus DERSELBEN Quelle zählen.
-export { durchbrueche, DURCHBRUCH_GRENZEN } from "./sembla-durchbruch.js";
+export { durchbrueche, durchbruchPos, DURCHBRUCH_GRENZEN } from "./sembla-durchbruch.js";
 
 /** Höchstlänge des Prüferkürzels. */
 export const KUERZEL_MAX = 6;
@@ -50,6 +51,8 @@ export const HINWEIS_ARTEN = Object.freeze([
   // [A-26] Kurze Wand unter 3 Feldern (Fassung 2026-11-10): genau ein Anschluss in Feld 1.
   { art: "a26_deckenanschluss_kurzwand", regel: "A-26", daten: v => v.deckenanschluss_kurzwand || [] },
   { art: "a26_deckenanschluss_luecken", regel: "A-26", daten: v => v.deckenanschluss_luecken || [] },
+  // [A-34] Override am oben offenen Durchbruch: Punkt darunter / Abstand über 1125 mm darüber.
+  { art: "a34_deckenanschluss_durchbruch", regel: "A-34", daten: v => v.deckenanschluss_durchbruch || [] },
   { art: "a30_aussparung", regel: "A-30", daten: v => v.aussparung_fehler || [] },
   { art: "g17_ausgleichslage", regel: "G-17", daten: v => v.ausgleich_sonderzuschnitte || [] },
   { art: "v9_ungehaltene_steine", regel: "V-2", daten: v => v.ungehaltene_steine || [] },
@@ -210,16 +213,29 @@ export function pruefhinweise(w) {
  * Geschossplan denselben Befund samt Vermerk wie Modul 1. `text` = Wortlaut der Warnliste.
  */
 export function durchbruchHinweise(w) {
-  return durchbruchPruefung(w).verstoesse.map(daten => {
-    const art = verstossArt(daten);
+  const mach = (regel, art, daten, text) => {
     const fp = fingerabdruck(art, daten, w);
-    return { art, regel: "G-20", daten, text: verstossText(daten), fingerabdruck: fp, vermerk: vermerkFuer(w, art, fp) };
-  });
+    return { art, regel, daten, text, fingerabdruck: fp, vermerk: vermerkFuer(w, art, fp) };
+  };
+  return durchbruchPruefung(w).verstoesse.map(daten => mach("G-20", verstossArt(daten), daten, verstossText(daten)))
+    // [G-22] Steg-Befunde ohne Baubarkeitsausschluss und „nicht oben offen" — aus dem
+    // Rechenkern (`validation`), je Befund eine eigene Art; der unbaubare 2-Felder-Steg steht
+    // in `durchbruchFehler` (nicht quittierbar).
+    .concat(stegBefunde(w).filter(b => !b.unbaubar).map(b => mach("G-22", stegArt(b), b, stegText(b))))
+    .concat(nichtObenOffen(w).map(d => mach("G-22", nichtObenOffenArt(d), d, nichtObenOffenText(d))));
+}
+
+/**
+ * [G-22] Baubarkeitsfehler am Durchbruch (Steg mit 2 Feldern zwischen zwei oben offenen
+ * Durchbrüchen): NICHT quittierbar — beheben, nicht abhaken. `[{ regel, daten, text }]`.
+ */
+export function durchbruchFehler(w) {
+  return stegBefunde(w).filter(b => b.unbaubar).map(b => ({ regel: "G-22", daten: b, text: stegText(b) }));
 }
 
 /** Fingerabdruck für eine bekannte Art aus dem Wandelement (null, wenn kein Befund). */
 export function abdruckFuerArt(w, art) {
-  if (typeof art === "string" && art.startsWith("g20_durchbruch_")) {
+  if (typeof art === "string" && (art.startsWith("g20_durchbruch_") || art.startsWith("g22_"))) {
     const h = durchbruchHinweise(w).find(x => x.art === art);
     return h ? h.fingerabdruck : null;
   }

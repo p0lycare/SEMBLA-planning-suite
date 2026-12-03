@@ -77,10 +77,15 @@ export function durchbruchVerstoesse(liste, N) {
   return aus;
 }
 
-/** Alle Durchbrüche und ihre Verstöße aus einem Wandelement. */
+/** Alle Durchbrüche und ihre Verstöße aus einem Wandelement. [G-22]: Ist ein Steg mit 2 Feldern
+ *  zwischen zwei oben offenen Durchbrüchen ein Baubarkeitsfehler, entfällt für genau dieses Paar
+ *  der Abstandshinweis (b) — keine Doppelmeldung. */
 export function durchbruchPruefung(w) {
   const liste = durchbrueche(w);
-  return { durchbrueche: liste, verstoesse: durchbruchVerstoesse(liste, feldanzahl(w)) };
+  const unbaubar = stegBefunde(w).filter(b => b.unbaubar).map(b => paarKey(b.links, b.rechts));
+  const verstoesse = durchbruchVerstoesse(liste, feldanzahl(w)).filter(v => !(v.regel === "abstand"
+    && unbaubar.includes(paarKey(v.durchbrueche[0], v.durchbrueche[1]))));
+  return { durchbrueche: liste, verstoesse };
 }
 
 /** Stabile Hinweisart eines Verstoßes (je Verstoß eine eigene Art, einzeln quittierbar). */
@@ -119,4 +124,58 @@ export function verstossText(v) {
     }
     default: return `⚠ Durchbruch [G-20]: Regelverstoß ${v.regel}.`;
   }
+}
+
+// ---------------------------------------------------------------------------------------------
+// [G-22] Steg zwischen oben offenen Durchbrüchen und „nicht oben offen" (Felix Bauroth 02.12.2026).
+// Anders als [G-20] hängen diese Befunde am gerechneten VERBAND (oben offen = keine Steinreihe
+// darüber, genau ein i3 je Steglage, Achsen im Steg) und kommen deshalb aus dem Rechenkern:
+// `validation.durchbruch_stege` und `validation.durchbruch_nicht_oben_offen`. Hier stehen nur
+// Hinweisart und Wortlaut — an derselben Stelle wie [G-20].
+
+const posKey = d => `${d.g0}-${d.g1}-${d.l0}-${d.l1}`;
+const paarKey = (a, b) => posKey(a) + "+" + posKey(b);
+
+/** Steg-Befunde des Rechenkerns ([G-22]); `unbaubar` = Baubarkeitsfehler (2 Felder). */
+export function stegBefunde(w) {
+  const v = w && w.validation;
+  return v && Array.isArray(v.durchbruch_stege) ? v.durchbruch_stege : [];
+}
+
+/** Durchbrüche mit Steinen darüber ([G-22]: nicht geregelt). */
+export function nichtObenOffen(w) {
+  const v = w && w.validation;
+  return v && Array.isArray(v.durchbruch_nicht_oben_offen) ? v.durchbruch_nicht_oben_offen : [];
+}
+
+/** Stabile Hinweisart eines Steg-Befunds (je Steg eine eigene Art, einzeln quittierbar). */
+export function stegArt(b) { return `g22_steg_${b.grund}:${paarKey(b.links, b.rechts)}`; }
+/** Stabile Hinweisart „nicht oben offen". */
+export function nichtObenOffenArt(d) { return `g22_nicht_oben_offen:${posKey(d)}`; }
+
+/** Wortlaut eines Steg-Befunds. */
+export function stegText(b) {
+  const zw = `Steg [G-22] zwischen den Durchbrüchen ${durchbruchPos(b.links)} und ${durchbruchPos(b.rechts)}`;
+  switch (b.grund) {
+    case "zwei_felder":
+      return `⚠ ${zw}: ${felder(b.breite_grid)} — nicht baubar (ein i2 zwischen zwei oben offenen `
+        + `Durchbrüchen). Durchbrüche verschieben.`;
+    case "drei_felder_regulaer":
+      return `⚠ ${zw}: ${felder(b.breite_grid)} — Steg 3 Felder regulär gelöst (`
+        + (b.ursache === "kein_i3" ? "im Steg liegt nicht genau ein i3 je Lage"
+          : "[V-2]/[V-4] verlangen trotz Mittelachse eine weitere Achse im Steg")
+        + `), statt einer Mittelachse [V-13]. Spannachsen prüfen.`;
+    case "fuenf_felder":
+      return `⚠ ${zw}: ${felder(b.breite_grid)} — I2 am Durchbruch, Durchbruch verschieben.`;
+    case "versetzt":
+      return `⚠ ${zw}: Unterkanten versetzt (Lage ${b.links.l0 + 1} / Lage ${b.rechts.l0 + 1}), `
+        + `${felder(b.breite_grid)} — regulär gelöst, nicht geregelt. Prüfen.`;
+    default: return `⚠ ${zw}: Befund ${b.grund}.`;
+  }
+}
+
+/** Wortlaut „nicht oben offen". */
+export function nichtObenOffenText(d) {
+  return `⚠ Durchbruch [G-22] ${durchbruchPos(d)}: Durchbruch nicht oben offen – nicht geregelt `
+    + `(Steinreihe darüber; Spannachsen und Deckenanschluss nach den bisherigen Regeln). Prüfen.`;
 }

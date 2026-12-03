@@ -5323,6 +5323,9 @@ ok('ohne aktives Element: keine Produktauswahl möglich', (()=>{
 // ---------------------------------------------------------------------------
 {
   const PH=await import("../../docs/shared/sembla-pruefhinweise.js");
+  // [G-22] (02.12.2026): ein Durchbruch mit Steinen darüber trägt zusätzlich „nicht oben offen“ —
+  // dieser Block prüft nur die [G-20]-Hinweise.
+  const G20=w=>PH.durchbruchHinweise(w).filter(h=>h.regel==='G-20');
   const WARN=document.getElementById('warns'), KZ=document.getElementById('pruefKuerzel');
   const idD=store.speichere('Wand G20', Object.assign(buildWall('Wand G20',2000,2600,[]),{wandtyp:'ohne_wind'}));
   store.setzeAktiv(idD); globalThis.window.__wpInit();
@@ -5330,7 +5333,7 @@ ok('ohne aktives Element: keine Produktauswahl möglich', (()=>{
   ok('[G-20] Wand ohne Durchbruch: kein Durchbruch-Hinweis', !/\[G-20\]/.test(WARN.textContent));
   // Durchbruch in Feld 1 (Raster 1–2), Lage 1: Randabstand 1 Feld < 3.
   WP.toggleVoid(0,1);
-  const hs=PH.durchbruchHinweise(WP.RESULT.wandelement);
+  const hs=G20(WP.RESULT.wandelement);
   ok('[G-20] Durchbruch am Wandanfang: genau ein Verstoß (Rand)', hs.length===1 && hs[0].daten.regel==='rand');
   ok('[G-20] Warnliste nennt Durchbruch, Position und Regel mit Maß',
     WARN.textContent.includes('Durchbruch [G-20] Raster 1–2, Lage 1: Abstand zum Wandanfang 1 Feld (125 mm) — mindestens 3 Felder (375 mm).'));
@@ -5338,22 +5341,55 @@ ok('ohne aktives Element: keine Produktauswahl möglich', (()=>{
   ok('[G-20] Prüfhinweis mit Knopf „geprüft“ (kein Fehler), Abdruck = Baustein',
     WARN.innerHTML.includes('data-pruef="'+art+'" data-fp="'+hs[0].fingerabdruck+'"'));
   ok('[G-20] Durchbruch im gespeicherten Wandelement: Geschossplan liest denselben offenen Befund',
-    PH.durchbruchHinweise(gespeichert()).length===1 && !PH.durchbruchHinweise(gespeichert())[0].vermerk);
+    G20(gespeichert()).length===1 && !G20(gespeichert())[0].vermerk);
   // Zweiter Durchbruch in einer ANDEREN Lage, waagerecht 1 Feld daneben ⇒ zusätzlich Abstand.
   WP.toggleVoid(4,3);
-  const hs2=PH.durchbruchHinweise(WP.RESULT.wandelement);
+  const hs2=G20(WP.RESULT.wandelement);
   ok('[G-20] zweiter Durchbruch in anderer Lage, 1 Feld daneben ⇒ Abstand-Verstoß zusätzlich',
     hs2.map(h=>h.daten.regel).sort().join()==='abstand,rand'
     && /Durchbrüche \[G-20\] Raster 1–2, Lage 1 und Raster 3–4, Lage 5: waagerechter lichter Abstand 1 Feld/.test(WARN.textContent));
   // Quittieren: genau dieser eine Hinweis.
   KZ.value='FB';
   WARN.dispatch('click',{target:{dataset:{pruef:art, fp:hs2.find(h=>h.art===art).fingerabdruck}}});
-  const hg=PH.durchbruchHinweise(gespeichert());
+  const hg=G20(gespeichert());
   ok('[G-20] „geprüft“ quittiert genau diesen Hinweis, gespeichert am Wandelement',
     hg.find(h=>h.art===art).vermerk?.kuerzel==='FB' && hg.filter(h=>!h.vermerk).length===1
     && new RegExp('class="ph ph-geprueft" data-art="'+art.replace(/[+]/g,'\\+')+'"').test(WARN.innerHTML));
   WP.toggleVoid(4,3); WP.toggleVoid(0,1);
   ok('[G-20] Durchbrüche entfernt ⇒ keine Durchbruch-Hinweise mehr', !/\[G-20\]/.test(WARN.textContent));
+}
+
+
+// ---------------------------------------------------------------------------
+// [G-22]/[A-34] Steg zwischen oben offenen Durchbrüchen (Felix Bauroth 02.12.2026): 2 Felder =
+// Fehler ohne Knopf (kein [G-20]-Abstandshinweis daneben), 5 Felder = quittierbarer Hinweis,
+// Durchbruch mit Steinen darüber = Hinweis „nicht oben offen“. Synthetische Wand 2500 × 2600 mm
+// (20 Felder, 13 Lagen; oberste Lage = Zeile 12).
+// ---------------------------------------------------------------------------
+{
+  const PH=await import("../../docs/shared/sembla-pruefhinweise.js");
+  const WARN=document.getElementById('warns');
+  const idS=store.speichere('Wand G21', Object.assign(buildWall('Wand G21',2500,2600,[]),{wandtyp:'ohne_wind'}));
+  store.setzeAktiv(idS); globalThis.window.__wpInit();
+  const zellen=(c0,c1,r)=>{ for(let c=c0;c<c1;c++) WP.toggleVoid(r,c); };
+  zellen(3,6,12); zellen(8,11,12);        // A [3,6), B [8,11): Steg 2 Felder
+  ok('[G-22] Steg 2 Felder: Wand nicht baubar', WP.RESULT.wandelement.validation.buildable===false);
+  ok('[G-22] Steg 2 Felder: Fehler in der Warnliste, ohne Knopf „geprüft“',
+    /Steg \[G-22\] zwischen den Durchbrüchen Raster 3–6, Lage 13 und Raster 8–11, Lage 13: 2 Felder \(250 mm\) — nicht baubar/.test(WARN.textContent)
+    && !/data-pruef="g22_steg_zwei_felder/.test(WARN.innerHTML));
+  ok('[G-22] Steg 2 Felder: kein doppelter [G-20]-Abstandshinweis', !/\[G-20\]/.test(WARN.textContent));
+  ok('[G-22] Steg 2 Felder: keine allgemeine Segment-Meldung', !/ungültige Vorspann-Segmente/.test(WARN.textContent));
+  zellen(8,11,12); zellen(11,14,12);      // B nach [11,14): Steg 5 Felder
+  const hs=PH.durchbruchHinweise(WP.RESULT.wandelement).filter(h=>h.regel==='G-22');
+  ok('[G-22] Steg 5 Felder: genau ein quittierbarer Hinweis „I2 am Durchbruch“',
+    hs.length===1 && /I2 am Durchbruch, Durchbruch verschieben/.test(WARN.textContent)
+    && WARN.innerHTML.includes('data-pruef="'+hs[0].art+'" data-fp="'+hs[0].fingerabdruck+'"')
+    && WP.RESULT.wandelement.validation.buildable===true);
+  zellen(11,14,12); zellen(3,6,12); zellen(5,8,6);   // nur ein Durchbruch mit Steinen darüber
+  ok('[G-22] Durchbruch mit Steinen darüber: Hinweis „nicht oben offen – nicht geregelt“',
+    /Durchbruch \[G-22\] Raster 5–8, Lage 7: Durchbruch nicht oben offen – nicht geregelt/.test(WARN.textContent));
+  zellen(5,8,6);
+  ok('[G-22] Durchbrüche entfernt ⇒ keine [G-22]-Hinweise mehr', !/\[G-22\]/.test(WARN.textContent));
 }
 
 let fail=0; for(const [n,c] of checks){ console.log((c?'  ok  ':'FAIL  ')+n); if(!c)fail++; }

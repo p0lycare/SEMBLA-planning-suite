@@ -2141,6 +2141,49 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   // [V-11] i2-Stapel (beide Kammern) bzw. i3-Stapel (eine Achse mittig).
   const stapel = stapelBreite(steinIv, N);
 
+  // [G-22] Oben offene Durchbrueche (Felix Bauroth 02.12.2026). Ein Durchbruch (`art:
+  // 'durchbruch'`, Tuer/Fenster nie) ist OBEN OFFEN, wenn ueber ihm keine Steinreihe mehr liegt:
+  // in seinen Rasterspalten ist ab Lage l1 keine Zelle belegt (`occ`; die Ausgleichslage zaehlt
+  // als Lage). Nur fuer diese gelten [G-22]/[V-13]/[A-34]; ein Durchbruch MIT Steinen darueber
+  // bleibt bei den bisherigen Regeln und wird als „nicht geregelt" benannt. Ohne Durchbruch
+  // sind beide Listen leer und alles unten bit-gleich.
+  const dbDict = (op) => ({ g0: op.g0, g1: op.g1, l0: op.l0, l1: op.l1 });
+  const obenOffen = (op) => {
+    for (let k = op.g0; k < op.g1; k++) for (let r = op.l1; r < L; r++) if (occ[r][k]) return false;
+    return true;
+  };
+  const dbOffen = [], dbZu = [];
+  for (const op of openings) if (op.art === "durchbruch") (obenOffen(op) ? dbOffen : dbZu).push(op);
+  const dbSort = (a, b) => a.g0 - b.g0 || a.g1 - b.g1 || a.l0 - b.l0 || a.l1 - b.l1;
+  dbOffen.sort(dbSort); dbZu.sort(dbSort);
+  // [G-22] Steg zwischen zwei BENACHBARTEN oben offenen Durchbruechen (lichte Breite w Felder).
+  // Gleiche Unterkante (beide oben offen => dieselben Lagen): w = 2 unbaubar, w = 3 Kandidat fuer
+  // die Mittelachse [V-13], w = 4 bleibt [G-6] (FORBIDDEN_N), w = 5 Pruefhinweis (i2 am
+  // Durchbruch). Versetzte Unterkante: regulaer + Pruefhinweis. Der Steg muss in jeder seiner
+  // Lagen GENAU der Abschnitt [A.g1, B.g0) sein — sonst (z. B. Staffelung im Steg, weitere
+  // Oeffnung) ist es kein Steg im Sinn der Regel und bleibt ohne Befund.
+  const stegBefunde = [], v13Stege = [];
+  for (let i = 0; i + 1 < dbOffen.length; i++) {
+    const A = dbOffen[i], B = dbOffen[i + 1];
+    const s = A.g1, e = B.g0, w = e - s;
+    if (w !== 2 && w !== 3 && w !== 5) continue;
+    const pos = { g0: s, g1: e, breite_grid: w, links: dbDict(A), rechts: dbDict(B) };
+    if (A.l0 !== B.l0) { stegBefunde.push({ grund: "versetzt", ...pos }); continue; }
+    let sauber = true;
+    for (let li = A.l0; li < L && sauber; li++) sauber = cutsVoll[li].some(([a, b]) => a === s && b === e);
+    if (!sauber) continue;
+    if (w === 2) { stegBefunde.push({ grund: "zwei_felder", ...pos, unbaubar: true }); continue; }
+    if (w === 5) { stegBefunde.push({ grund: "fuenf_felder", ...pos }); continue; }
+    // w = 3: genau ein i3 je Steglage (realer Verband, [G-11]) — sonst regulaer + Hinweis.
+    let einI3 = true;
+    for (let li = A.l0; li < L && einI3; li++) {
+      const st = courses[li].stones.filter((x) => x.x0 < e * GRID && x.x1 > s * GRID);
+      einI3 = st.length === 1 && st[0].type === "i3" && st[0].x0 === s * GRID && st[0].x1 === e * GRID;
+    }
+    if (einI3) v13Stege.push({ s, A, B, pos });
+    else stegBefunde.push({ grund: "drei_felder_regulaer", ursache: "kein_i3", ...pos });
+  }
+
   // [G-5] Fugenversatz benachbarter Lagen — geprueft auf dem REALEN Verband, also NACH der
   // Verzahnungsaussparung. Ohne Verzahnungsbereiche ist das bitgleich zur Pruefung am Vollverband.
   let versatzOk = true; const viol = [];
@@ -2215,51 +2258,76 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
     // [V-5] ist abgeloest: `PS.start_axis_grid` wird hier NICHT gelesen. Das Feld bleibt im
     // Datenmodell erhalten (normPrestress fuehrt es unveraendert weiter), damit gespeicherte
     // Projekte lesbar bleiben — es ist unwirksamer Altbestand.
-    const colSet = grundachsen(kopf, N, stapel);
-    // Zusatzachsen [V-7]/[V-8] sind GESCHUETZT: [V-12] entfernt nie eine von ihnen.
-    const schutz = new Set();
-    // [V-8] Oeffnungen: beidseitig eine Achse (die Steine daneben tragen den Sturz ab).
-    for (const op of openings) { if (op.g0 - 1 >= 0) schutz.add(op.g0 - 1); if (op.g1 <= N - 1) schutz.add(op.g1); }
-    // [V-7] Stufenkanten: an jeder Höhenstufe ein Strang beidseitig der Kante.
-    for (let k = 0; k < N - 1; k++) { if (topLage[k] !== topLage[k + 1]) { schutz.add(k); schutz.add(k + 1); } }
-    for (const k of schutz) colSet.add(k);
-    // [V-12] Zelle -> Anfang des i3-Kopfsteins, der sie enthaelt (-1: kein i3-Kopfstein).
-    const kopfI3 = new Array(N).fill(-1);
-    for (const [a, b] of kopf) if (b - a === 3) for (let k = a; k < b; k++) kopfI3[k] = a;
-    // [V-2] MUSS: jeder Stein jeder Lage wird von mindestens einer Achse durchgangen.
-    // Stabbing-Greedy ueber alle Steine. Gesetzt wird die RECHTESTE Zelle des Steins, die in
-    // KEINEM i3-Kopfstein liegt (sie laesst die i3 der obersten Lage mittig, [V-12] „bevorzugt
-    // in der Mitte"). Liegen alle Zellen in i3-Kopfsteinen, wird der Kopfstein, der dem WANDENDE
-    // am naechsten liegt (Gleichstand: der linke), in Feld 1 UND Feld 3 gespannt — KKI 2 „im
-    // ersten i3 doppelt in Feld 1 und Feld 3". Rein additiv; die Mitte raeumt erst [V-12] ab.
-    for (const [a, b] of steinIv) {
-      if (gehalten(colSet, a, b)) continue;
-      let frei = -1;
-      for (let k = b - 1; k >= a; k--) if (kopfI3[k] < 0) { frei = k; break; }
-      if (frei >= 0) { colSet.add(frei); continue; }
-      let ziel = -1, zielD = Infinity;
-      for (let k = a; k < b; k++) {
-        const s0 = kopfI3[k], d = Math.min(s0, N - (s0 + 3));
-        if (d < zielD || (d === zielD && s0 < ziel)) { zielD = d; ziel = s0; }
+    // [V-13] Die Auto-Verteilung als Funktion der aktiven 3-Felder-Stege: ohne Steg genau der
+    // bisherige Ablauf (bit-gleich). `ohneG1`/`ohneG0` = Durchbrueche, deren stegseitige Kante
+    // keine [V-8]-Zusatzachse bekommt.
+    const autoAchsen = (stege) => {
+      const ohneG1 = new Set(stege.map((x) => x.A)), ohneG0 = new Set(stege.map((x) => x.B));
+      const colSet = grundachsen(kopf, N, stapel);
+      // Zusatzachsen [V-7]/[V-8] sind GESCHUETZT: [V-12] entfernt nie eine von ihnen.
+      const schutz = new Set();
+      // [V-8] Oeffnungen: beidseitig eine Achse (die Steine daneben tragen den Sturz ab).
+      // [V-13] Ausnahme im 3-Felder-Steg: die STEGSEITIGEN Kanten der beiden Durchbrueche
+      // bekommen keine Zusatzachse — der Steg traegt genau EINE Achse mittig.
+      for (const op of openings) {
+        if (op.g0 - 1 >= 0 && !ohneG0.has(op)) schutz.add(op.g0 - 1);
+        if (op.g1 <= N - 1 && !ohneG1.has(op)) schutz.add(op.g1);
       }
-      colSet.add(ziel); colSet.add(ziel + 2);
-    }
-    // [V-4] Obergrenze: verbleibende Luecken > max_span_grid balanciert auffuellen (rein additiv,
-    // die Abdeckung aus [V-2] bleibt dabei zwingend erhalten).
-    const roh = [...colSet].filter(k => k >= 0 && k < N).sort((a, b) => a - b);
-    const fin = new Set(roh);
-    for (let i = 0; i + 1 < roh.length; i++) {
-      if (roh[i + 1] - roh[i] > maxSpan) for (const c of balancedFill(roh[i], roh[i + 1], maxSpan)) fin.add(c);
-    }
-    // [V-12] MUSS: jeder i3-Kopfstein symmetrisch — nur mittig, oder Feld 1 UND Feld 3. Traegt
-    // er eine Achse in Feld 1 oder Feld 3, wird die Gegenseite ergaenzt und die Mitte entfernt,
-    // sofern sie nicht geschuetzt ist und [V-4] mindestens 2 Raster erlaubt (sonst bleiben alle
-    // drei Felder belegt — auch das ist symmetrisch).
-    for (const [a, b] of kopf) {
-      if (b - a !== 3) continue;
-      if (!fin.has(a) && !fin.has(a + 2)) continue;
-      fin.add(a); fin.add(a + 2);
-      if (fin.has(a + 1) && !schutz.has(a + 1) && maxSpan >= 2) fin.delete(a + 1);
+      // [V-7] Stufenkanten: an jeder Höhenstufe ein Strang beidseitig der Kante.
+      for (let k = 0; k < N - 1; k++) { if (topLage[k] !== topLage[k + 1]) { schutz.add(k); schutz.add(k + 1); } }
+      for (const k of schutz) colSet.add(k);
+      // [V-12] Zelle -> Anfang des i3-Kopfsteins, der sie enthaelt (-1: kein i3-Kopfstein).
+      const kopfI3 = new Array(N).fill(-1);
+      for (const [a, b] of kopf) if (b - a === 3) for (let k = a; k < b; k++) kopfI3[k] = a;
+      // [V-2] MUSS: jeder Stein jeder Lage wird von mindestens einer Achse durchgangen.
+      // Stabbing-Greedy ueber alle Steine. Gesetzt wird die RECHTESTE Zelle des Steins, die in
+      // KEINEM i3-Kopfstein liegt (sie laesst die i3 der obersten Lage mittig, [V-12] „bevorzugt
+      // in der Mitte"). Liegen alle Zellen in i3-Kopfsteinen, wird der Kopfstein, der dem WANDENDE
+      // am naechsten liegt (Gleichstand: der linke), in Feld 1 UND Feld 3 gespannt — KKI 2 „im
+      // ersten i3 doppelt in Feld 1 und Feld 3". Rein additiv; die Mitte raeumt erst [V-12] ab.
+      for (const [a, b] of steinIv) {
+        if (gehalten(colSet, a, b)) continue;
+        let frei = -1;
+        for (let k = b - 1; k >= a; k--) if (kopfI3[k] < 0) { frei = k; break; }
+        if (frei >= 0) { colSet.add(frei); continue; }
+        let ziel = -1, zielD = Infinity;
+        for (let k = a; k < b; k++) {
+          const s0 = kopfI3[k], d = Math.min(s0, N - (s0 + 3));
+          if (d < zielD || (d === zielD && s0 < ziel)) { zielD = d; ziel = s0; }
+        }
+        colSet.add(ziel); colSet.add(ziel + 2);
+      }
+      // [V-4] Obergrenze: verbleibende Luecken > max_span_grid balanciert auffuellen (rein additiv,
+      // die Abdeckung aus [V-2] bleibt dabei zwingend erhalten).
+      const roh = [...colSet].filter(k => k >= 0 && k < N).sort((a, b) => a - b);
+      const fin = new Set(roh);
+      for (let i = 0; i + 1 < roh.length; i++) {
+        if (roh[i + 1] - roh[i] > maxSpan) for (const c of balancedFill(roh[i], roh[i + 1], maxSpan)) fin.add(c);
+      }
+      // [V-12] MUSS: jeder i3-Kopfstein symmetrisch — nur mittig, oder Feld 1 UND Feld 3. Traegt
+      // er eine Achse in Feld 1 oder Feld 3, wird die Gegenseite ergaenzt und die Mitte entfernt,
+      // sofern sie nicht geschuetzt ist und [V-4] mindestens 2 Raster erlaubt (sonst bleiben alle
+      // drei Felder belegt — auch das ist symmetrisch).
+      for (const [a, b] of kopf) {
+        if (b - a !== 3) continue;
+        if (!fin.has(a) && !fin.has(a + 2)) continue;
+        fin.add(a); fin.add(a + 2);
+        if (fin.has(a + 1) && !schutz.has(a + 1) && maxSpan >= 2) fin.delete(a + 1);
+      }
+      return fin;
+    };
+    // [V-13] Steg mit 3 Feldern: genau eine Achse mittig (Feld 2), keine im Randfeld, keine
+    // Zweitachse — Ausnahme von [V-8]/[V-12]. [V-2]/[V-4] (und [V-7]) haben Vorrang: verlangen
+    // sie trotz Mittelachse eine weitere Achse im Steg, wird dieser Steg REGULAER geloest
+    // (Kantenachsen, Symmetrie) und benannt. Deterministisch: alle gescheiterten Stege fallen
+    // gemeinsam heraus, dann wird neu gerechnet, bis keiner mehr scheitert.
+    let aktiv = v13Stege.slice(), fin;
+    for (;;) {
+      fin = autoAchsen(aktiv);
+      const raus = aktiv.filter((x) => fin.has(x.s) || fin.has(x.s + 2) || !fin.has(x.s + 1));
+      if (!raus.length) break;
+      for (const x of raus) stegBefunde.push({ grund: "drei_felder_regulaer", ursache: "weitere_achse", ...x.pos });
+      aktiv = aktiv.filter((x) => !raus.includes(x));
     }
     colArr = [...fin].filter(k => k >= 0 && k < N).sort((a, b) => a - b);
   }
@@ -2471,12 +2539,36 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   const achsenK = columns.map((c) => c.k);
   const DC = normDeckenanschluss(PS.deckenanschluss_grid, achsenK, N);
   if (DC.punkte) PS.deckenanschluss_grid = DC.punkte;
-  const dcK = DC.punkte ? DC.punkte : verteileDeckenanschluss(achsenK, N);
+  // [A-34] Am OBEN OFFENEN Durchbruch ([G-22]) endet eine Spannachse in seinen Rasterspalten
+  // unter ihm mit einem Wandabschluss (Spannplatte, [P-24]) — sie ist im Auto-Pfad KEIN
+  // Kandidat fuer den Deckenanschluss. Die 1125 mm zwischen benachbarten Anschluessen gelten
+  // damit auch ueber den Durchbruch hinweg; ist er zu breit, tragen die Achsen an beiden Kanten
+  // den Anschluss (die Kette nimmt die naechste Achse) und die Luecke wird benannt — es wird
+  // keine Achse erfunden. Ohne oben offenen Durchbruch ist alles bit-gleich.
+  const unterDb = (k) => dbOffen.find((op) => op.g0 <= k && k < op.g1) || null;
+  const dbZwischen = (von, bis) => dbOffen.filter((op) => op.g0 > von && op.g1 - 1 < bis).map(dbDict);
+  const achsenDc = dbOffen.length ? achsenK.filter((k) => !unterDb(k)) : achsenK;
+  const dcK = DC.punkte ? DC.punkte : verteileDeckenanschluss(achsenDc, N);
   const deckenanschlusspunkte = dcK.map((k) => ({
     k, x_mm: CHAMBER_OFFSET + GRID * k, art: DC.punkte ? "manuell" : "auto" }));
   // [A-26] Nur der Auto-Pfad wird gegen die 1125-mm-Vorgabe gehalten: ein Override sperrt die
   // Verteilung vollstaendig ([A-27]) und ist die ausdrueckliche Entscheidung des Planers.
-  const dcLuecken = DC.punkte ? [] : deckenanschlussLuecken(dcK);
+  // [A-34] Eine Luecke ueber einen oben offenen Durchbruch traegt ihn mit (`durchbruch`).
+  const dcLuecken = DC.punkte ? [] : deckenanschlussLuecken(dcK).map((l) => {
+    const ds = dbZwischen(l.von_k, l.bis_k);
+    return ds.length ? { ...l, durchbruch: ds } : l;
+  });
+  // [A-34] Override ([A-27]): nichts wird entfernt oder verschoben — benannt werden ein
+  // gesetzter Punkt unter einem oben offenen Durchbruch und ein Abstand ueber 1125 mm ueber
+  // einen solchen hinweg (Punkte unter Durchbruechen zaehlen dabei nicht).
+  const dcDb = [];
+  if (DC.punkte && dbOffen.length) {
+    for (const k of DC.punkte) { const op = unterDb(k); if (op) dcDb.push({ grund: "unter_durchbruch", k, durchbruch: dbDict(op) }); }
+    for (const l of deckenanschlussLuecken(DC.punkte.filter((k) => !unterDb(k)))) {
+      const ds = dbZwischen(l.von_k, l.bis_k);
+      if (ds.length) dcDb.push({ grund: "abstand", ...l, durchbruch: ds });
+    }
+  }
   // [A-26]/[A-27] Randfelder (DA 2/DA 3) gelten fuer BEIDE Pfade: ein gesetzter Punkt in Feld 1
   // oder ein fehlender Anschluss bis Feld 3 wird benannt, nie verschoben. Eine ausdruecklich
   // LEERE Override-Liste ist die Aussage „kein Deckenanschluss an dieser Wand" und erzeugt
@@ -2527,7 +2619,9 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
     }
   }
 
-  const buildable = invalidSegments.length === 0;  // strukturell; Versatz separat
+  // [G-22] Ein 2-Felder-Steg zwischen zwei oben offenen Durchbruechen macht die Wand unbaubar.
+  stegBefunde.sort((a, b) => a.g0 - b.g0);
+  const buildable = invalidSegments.length === 0 && !stegBefunde.some((b) => b.unbaubar);  // strukturell; Versatz separat
   return {
     name, length_mm: lengthMm, height_mm: heightMm,
     grid_mm: GRID, course_mm: COURSE, thickness_mm: THICK, rod_mm: ROD_,
@@ -2588,6 +2682,14 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       // selbstbeschreibend (regel/grund/text); der Schluessel entsteht NUR im Befundfall, Waende
       // ab drei Feldern bleiben bit-gleich.
       ...(dcKurz.length ? { deckenanschluss_kurzwand: dcKurz } : {}),
+      // [A-34] Override-Befunde am oben offenen Durchbruch (Punkt darunter, Abstand darueber) —
+      // benannt, nichts verschoben. Der Schluessel entsteht NUR im Befundfall.
+      ...(dcDb.length ? { deckenanschluss_durchbruch: dcDb } : {}),
+      // [G-22] Stege zwischen oben offenen Durchbruechen (2 Felder unbaubar, 3 Felder regulaer
+      // geloest, 5 Felder, versetzte Unterkante) und Durchbrueche mit Steinen darueber („nicht
+      // geregelt"). Die Schluessel entstehen NUR im Befundfall — ohne Durchbruch bit-gleich.
+      ...(stegBefunde.length ? { durchbruch_stege: stegBefunde } : {}),
+      ...(dbZu.length ? { durchbruch_nicht_oben_offen: dbZu.map(dbDict) } : {}),
       // [G-10] Nicht baubare Restbreiten durch Verzahnungsaussparung (z.B. 1 oder 4 Raster)
       interlock_invalid_segments: interlockInvalidSegments,
       // [G-21] T-Anschluss der durchlaufenden Wand: gewaehlte Variante je Bereich (mittig bzw.

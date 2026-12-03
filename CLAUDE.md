@@ -461,6 +461,27 @@ nur als Lage/Maß (s. u. „Automatische Maße im Lageplan“), nicht ihren Prü
 aktiv. Tests: `tests/module/test-durchbruch.mjs`, Blöcke „[G-20]“ in `smoke_wp.mjs` und
 `smoke_geschossplan.mjs`.
 
+**Deckenanschluss und Durchbrüche ([G-22]/[V-13]/[A-34], Felix Bauroth 02.12.2026).** Gilt **nur**
+für `art: 'durchbruch'` und nur, wenn er **oben offen** ist (in seinen Rasterspalten ab `l1` keine
+Zelle in `occ` belegt; Ausgleichslage zählt als Lage) — gerechnet im Core (`buildWall`, JS +
+Python-Orakel), weil es am Verband hängt. **[A-34]:** Achsen unter einem oben offenen Durchbruch sind
+im Auto-Pfad kein Deckenanschluss-Kandidat (Wandabschluss/Spannplatte); 1125 mm gelten über den
+Durchbruch hinweg, zu breit ⇒ Kantenachsen + `deckenanschluss_luecken[].durchbruch`; beim Override
+nur benannt (`validation.deckenanschluss_durchbruch`, Art `a34_deckenanschluss_durchbruch`).
+**[G-22]:** Steg zwischen benachbarten oben offenen Durchbrüchen (`validation.durchbruch_stege`,
+Gründe `zwei_felder` [unbaubar → `buildable:false`, nicht quittierbar, [G-20]-Abstand für das Paar
+unterdrückt], `drei_felder_regulaer` [`ursache` `kein_i3`/`weitere_achse`], `fuenf_felder`,
+`versetzt`), Durchbruch mit Steinen darüber ⇒ `validation.durchbruch_nicht_oben_offen`. **[V-13]:**
+3-Felder-Steg mit genau einem i3 je Lage ⇒ eine Mittelachse (stegseitige [V-8]-Kanten entfallen,
+[V-12] greift nicht); verlangen [V-2]/[V-4]/[V-7] trotzdem eine Steg-Achse, regulär + Befund
+(Neurechnung `autoAchsen(stege)` bis stabil). Alle Schlüssel nur im Befundfall — ohne (oben offenen)
+Durchbruch bit-gleich. Hinweise je Befund mit eigener Art `g22_steg_<grund>:<links>+<rechts>` bzw.
+`g22_nicht_oben_offen:<pos>` über `durchbruchHinweise(w)`, Fehler über `durchbruchFehler(w)`
+(`sembla-pruefhinweise.js`, Wortlaut in `sembla-durchbruch.js`); Modul 1 Warnliste, Geschossplan
+rot über `durchbruchStatus`; nicht auf Blatt/PDF. Tests: Blöcke „[G-22]/[V-13]/[A-34]“ in
+`tests/core/test-sembla-core.mjs` (mit Python-Orakel), `test-durchbruch.mjs`, `smoke_wp.mjs`,
+`smoke_geschossplan.mjs`.
+
 **Projektmappen (`sembla:projekte`, Format `SEMBLA-Projektmappe` v2, Regeln [L-1]…[L-12]).**
 Projektstruktur (**Projekt → Gebäude → Geschoss → Wand**) und die **Lage** der Wände
 sind — wie der Katalog — eine **eigene Ressource**: eigener localStorage-Slot, eigene

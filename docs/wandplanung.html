@@ -821,7 +821,11 @@ function run(){
     fehler('⚠ Versatz-Verletzung an '+vv.versatz_violations.length+' Stelle(n) – z. B. zwischen Lage '
       +(vo.zwischen_lagen[0]+1)+' und '+(vo.zwischen_lagen[1]+1)+' (Stoßfuge im selben Raster, Mindestversatz 1 Raster unterschritten).');
   }
-  if(!vv.buildable) fehler('⚠ Wand strukturell nicht baubar (ungültige Vorspann-Segmente).');
+  // [G-22] Steg mit 2 Feldern zwischen zwei oben offenen Durchbrüchen: Baubarkeitsfehler (nicht
+  // quittierbar). Ist er der EINZIGE Grund, entfällt die allgemeine Segment-Meldung.
+  const dbFehler=(PH&&PH.durchbruchFehler)?PH.durchbruchFehler(w):[];
+  for(const f of dbFehler) fehler(f.text);
+  if(!vv.buildable && !(dbFehler.length && !vv.invalid_segments.length)) fehler('⚠ Wand strukturell nicht baubar (ungültige Vorspann-Segmente).');
   // [Z-5] Zuschnitt-Konflikt: der Vorratssatz lässt kein einbaubares Fertigmaß zu. Sichtbar
   // gemeldet statt still ein nicht einbaubares Kurzstück auszugeben.
   const zkAlle=vv.zuschnitt_konflikte||[];
@@ -870,7 +874,15 @@ function run(){
   // [A-26] Unerfüllbare 1125-mm-Vorgabe im Auto-Pfad: die Spannachsen selbst stehen zu weit.
   const dcl=vv.deckenanschluss_luecken||[];
   if(dcl.length) hinweis('a26_deckenanschluss_luecken','⚠ Deckenanschluss [A-26]: '+dcl.length+' Abstand/Abstände über '
-    +'1125 mm (z. B. '+fmt(dcl[0].abstand_mm/10,1)+' cm) — dort steht keine Spannachse näher.');
+    +'1125 mm (z. B. '+fmt(dcl[0].abstand_mm/10,1)+' cm) — dort steht keine Spannachse näher.'
+    // [A-34] Über einen oben offenen Durchbruch: Anschluss an beiden Kanten, keine Achse erfunden.
+    +(dcl.some(l=>l.durchbruch)?' Über Durchbruch: Anschluss an beiden Kanten [A-34].':''));
+  // [A-34] Override am oben offenen Durchbruch: benannt, der Punkt bleibt ([P-9]).
+  const dcd=vv.deckenanschluss_durchbruch||[];
+  if(dcd.length) hinweis('a34_deckenanschluss_durchbruch','⚠ Deckenanschluss [A-34]: '+dcd.map(b=>b.grund==='unter_durchbruch'
+      ? 'Rasterachse '+b.k+' unter oben offenem Durchbruch '+PH_DB_POS(b.durchbruch)+' — dort ist ein Wandabschluss vorgesehen, Punkt bleibt gesetzt'
+      : 'Abstand '+fmt(b.abstand_mm/10,1)+' cm (Rasterachse '+b.von_k+'–'+b.bis_k+') über Durchbruch '+b.durchbruch.map(PH_DB_POS).join(', ')+' — über 1125 mm'
+    ).join('; ')+'.');
   // [A-29] Ein durch eine Aussparung entstandener Bereich unter der kleinsten zulässigen
   // Bodenblechlänge ist NICHT baubar. Benannt statt kaschiert: die Ansicht überbrückt ihn
   // ausdrücklich nicht — dort steht kein Blech, und es wird auch keines dargestellt.
@@ -1533,6 +1545,8 @@ function buildInterlocks(N){
   // Wandelement-Format: [{g0, g1, start_parity}] — g0 inklusive, g1 exklusiv
   return interlocksArr.map(il=>({ g0: Math.max(0,Math.round(il.g0)), g1: Math.min(N, Math.max(0,Math.round(il.g0))+Math.max(1,Math.round(il.breite))), start_parity: il.start_parity===1?1:0 }));
 }
+// [A-34] Position eines Durchbruchs im Wortlaut von [G-20] (Raster g0–g1, Lage …).
+const PH_DB_POS=d=>(PH&&PH.durchbruchPos)?PH.durchbruchPos(d):('Raster '+d.g0+'–'+d.g1);
 // Klartext der abgewiesenen manuellen Zwischenspannpunkte ([A-17]).
 const ZP_GRUND={
   nicht_ganzzahlig:'nicht ganzzahlig',

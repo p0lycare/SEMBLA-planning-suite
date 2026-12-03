@@ -1929,6 +1929,46 @@ def build_wall(name: str, length_mm: int, height_mm: int,
     # [V-11] i2-Stapel (beide Kammern) bzw. i3-Stapel (eine Achse mittig).
     stapel = _stapel_breite(stein_iv, N)
 
+    # [G-22] Oben offene Durchbrueche (Felix Bauroth 02.12.2026) — Gegenstueck zur Betriebskopie:
+    # oben offen = in den Rasterspalten des Durchbruchs ist ab Lage l1 keine Zelle belegt (`occ`).
+    # Nur dafuer gelten [G-22]/[V-13]/[A-34]; ohne Durchbruch ist alles unten bit-gleich.
+    def _db_dict(op):
+        return {"g0": op.g0, "g1": op.g1, "l0": op.l0, "l1": op.l1}
+
+    def _oben_offen(op):
+        return not any(occ[r][k] for k in range(op.g0, op.g1) for r in range(op.l1, L))
+
+    _db_key = lambda op: (op.g0, op.g1, op.l0, op.l1)
+    _db_offen = sorted([op for op in openings if op.art == "durchbruch" and _oben_offen(op)], key=_db_key)
+    _db_zu = sorted([op for op in openings if op.art == "durchbruch" and not _oben_offen(op)], key=_db_key)
+    # [G-22] Steg zwischen zwei BENACHBARTEN oben offenen Durchbruechen (s. Betriebskopie).
+    steg_befunde, v13_stege = [], []
+    for i in range(len(_db_offen) - 1):
+        A, B = _db_offen[i], _db_offen[i + 1]
+        s0, e0 = A.g1, B.g0
+        w = e0 - s0
+        if w not in (2, 3, 5):
+            continue
+        pos = {"g0": s0, "g1": e0, "breite_grid": w, "links": _db_dict(A), "rechts": _db_dict(B)}
+        if A.l0 != B.l0:
+            steg_befunde.append({"grund": "versetzt", **pos}); continue
+        if not all(any(a == s0 and b == e0 for (a, b) in cuts_voll[li]) for li in range(A.l0, L)):
+            continue
+        if w == 2:
+            steg_befunde.append({"grund": "zwei_felder", **pos, "unbaubar": True}); continue
+        if w == 5:
+            steg_befunde.append({"grund": "fuenf_felder", **pos}); continue
+        ein_i3 = True
+        for li in range(A.l0, L):
+            st = [x for x in courses[li]["stones"] if x["x0"] < e0 * GRID and x["x1"] > s0 * GRID]
+            if not (len(st) == 1 and st[0]["type"] == "i3" and st[0]["x0"] == s0 * GRID
+                    and st[0]["x1"] == e0 * GRID):
+                ein_i3 = False; break
+        if ein_i3:
+            v13_stege.append({"s": s0, "A": A, "B": B, "pos": pos})
+        else:
+            steg_befunde.append({"grund": "drei_felder_regulaer", "ursache": "kein_i3", **pos})
+
     # [G-5] Fugenversatz benachbarter Lagen — geprueft auf dem REALEN Verband, also NACH der
     # Verzahnungsaussparung. Ohne Verzahnungsbereiche bitgleich zur Pruefung am Vollverband.
     versatz_ok, viol = True, []
@@ -1996,59 +2036,77 @@ def build_wall(name: str, length_mm: int, height_mm: int,
     else:
         # [V-3]/[V-11] Grundachsen: allein aus den Kopfsteinen (realer Verband, [G-11]).
         # [V-5] ist abgeloest: `_PS["start_axis_grid"]` wird hier NICHT gelesen (Altbestand).
-        colset = _grundachsen(kopf, N, stapel)
-        # Zusatzachsen [V-7]/[V-8] sind GESCHUETZT: [V-12] entfernt nie eine von ihnen.
-        schutz: set[int] = set()
-        # [V-8] Oeffnungen: beidseitig eine Achse (die Steine daneben tragen den Sturz ab).
-        for op in openings:
-            if op.g0 - 1 >= 0: schutz.add(op.g0 - 1)
-            if op.g1 <= N - 1: schutz.add(op.g1)
-        # [V-7] Stufenkanten: an jeder Hoehenstufe ein Strang beidseitig der Kante.
-        for k in range(N - 1):
-            if _top_lage[k] != _top_lage[k + 1]:
-                schutz.add(k); schutz.add(k + 1)
-        colset |= schutz
-        # [V-12] Zelle -> Anfang des i3-Kopfsteins, der sie enthaelt (-1: kein i3-Kopfstein).
-        kopf_i3 = [-1] * N
-        for a, b in kopf:
-            if b - a == 3:
+        # [V-13] Die Auto-Verteilung als Funktion der aktiven 3-Felder-Stege (s. Betriebskopie).
+        def _auto_achsen(stege):
+            ohne_g1 = [x["A"] for x in stege]
+            ohne_g0 = [x["B"] for x in stege]
+            colset = _grundachsen(kopf, N, stapel)
+            # Zusatzachsen [V-7]/[V-8] sind GESCHUETZT: [V-12] entfernt nie eine von ihnen.
+            schutz: set[int] = set()
+            # [V-8] Oeffnungen: beidseitig eine Achse (die Steine daneben tragen den Sturz ab).
+            # [V-13] Ausnahme im 3-Felder-Steg: stegseitige Kanten ohne Zusatzachse.
+            for op in openings:
+                if op.g0 - 1 >= 0 and not any(op is x for x in ohne_g0): schutz.add(op.g0 - 1)
+                if op.g1 <= N - 1 and not any(op is x for x in ohne_g1): schutz.add(op.g1)
+            # [V-7] Stufenkanten: an jeder Hoehenstufe ein Strang beidseitig der Kante.
+            for k in range(N - 1):
+                if _top_lage[k] != _top_lage[k + 1]:
+                    schutz.add(k); schutz.add(k + 1)
+            colset |= schutz
+            # [V-12] Zelle -> Anfang des i3-Kopfsteins, der sie enthaelt (-1: kein i3-Kopfstein).
+            kopf_i3 = [-1] * N
+            for a, b in kopf:
+                if b - a == 3:
+                    for k in range(a, b):
+                        kopf_i3[k] = a
+            # [V-2] MUSS: jeder Stein jeder Lage wird von mindestens einer Achse durchgangen.
+            # Gesetzt wird die RECHTESTE Zelle des Steins, die in KEINEM i3-Kopfstein liegt; liegen
+            # alle Zellen in i3-Kopfsteinen, wird der dem WANDENDE naechste (Gleichstand: der linke)
+            # in Feld 1 UND Feld 3 gespannt (KKI 2). Rein additiv; die Mitte raeumt erst [V-12] ab.
+            for a, b in stein_iv:
+                if _gehalten(colset, a, b):
+                    continue
+                frei = next((k for k in range(b - 1, a - 1, -1) if kopf_i3[k] < 0), -1)
+                if frei >= 0:
+                    colset.add(frei)
+                    continue
+                ziel, ziel_d = -1, None
                 for k in range(a, b):
-                    kopf_i3[k] = a
-        # [V-2] MUSS: jeder Stein jeder Lage wird von mindestens einer Achse durchgangen.
-        # Gesetzt wird die RECHTESTE Zelle des Steins, die in KEINEM i3-Kopfstein liegt; liegen
-        # alle Zellen in i3-Kopfsteinen, wird der dem WANDENDE naechste (Gleichstand: der linke)
-        # in Feld 1 UND Feld 3 gespannt (KKI 2). Rein additiv; die Mitte raeumt erst [V-12] ab.
-        for a, b in stein_iv:
-            if _gehalten(colset, a, b):
-                continue
-            frei = next((k for k in range(b - 1, a - 1, -1) if kopf_i3[k] < 0), -1)
-            if frei >= 0:
-                colset.add(frei)
-                continue
-            ziel, ziel_d = -1, None
-            for k in range(a, b):
-                s0 = kopf_i3[k]
-                d = min(s0, N - (s0 + 3))
-                if ziel_d is None or d < ziel_d or (d == ziel_d and s0 < ziel):
-                    ziel, ziel_d = s0, d
-            colset.add(ziel); colset.add(ziel + 2)
-        # [V-4] Obergrenze: verbleibende Luecken > max_span_grid balanciert auffuellen (rein
-        # additiv, die Abdeckung aus [V-2] bleibt dabei zwingend erhalten).
-        roh = sorted(k for k in colset if 0 <= k < N)
-        fin = set(roh)
-        for i in range(len(roh) - 1):
-            if roh[i + 1] - roh[i] > _maxspan:
-                for c in _balanced_fill(roh[i], roh[i + 1], _maxspan):
-                    fin.add(c)
-        # [V-12] MUSS: jeder i3-Kopfstein symmetrisch — nur mittig, oder Feld 1 UND Feld 3.
-        for a, b in kopf:
-            if b - a != 3:
-                continue
-            if a not in fin and (a + 2) not in fin:
-                continue
-            fin.add(a); fin.add(a + 2)
-            if (a + 1) in fin and (a + 1) not in schutz and _maxspan >= 2:
-                fin.discard(a + 1)
+                    s0 = kopf_i3[k]
+                    d = min(s0, N - (s0 + 3))
+                    if ziel_d is None or d < ziel_d or (d == ziel_d and s0 < ziel):
+                        ziel, ziel_d = s0, d
+                colset.add(ziel); colset.add(ziel + 2)
+            # [V-4] Obergrenze: verbleibende Luecken > max_span_grid balanciert auffuellen (rein
+            # additiv, die Abdeckung aus [V-2] bleibt dabei zwingend erhalten).
+            roh = sorted(k for k in colset if 0 <= k < N)
+            fin = set(roh)
+            for i in range(len(roh) - 1):
+                if roh[i + 1] - roh[i] > _maxspan:
+                    for c in _balanced_fill(roh[i], roh[i + 1], _maxspan):
+                        fin.add(c)
+            # [V-12] MUSS: jeder i3-Kopfstein symmetrisch — nur mittig, oder Feld 1 UND Feld 3.
+            for a, b in kopf:
+                if b - a != 3:
+                    continue
+                if a not in fin and (a + 2) not in fin:
+                    continue
+                fin.add(a); fin.add(a + 2)
+                if (a + 1) in fin and (a + 1) not in schutz and _maxspan >= 2:
+                    fin.discard(a + 1)
+            return fin
+
+        # [V-13] Mittelachse im 3-Felder-Steg; [V-2]/[V-4] (und [V-7]) haben Vorrang — scheitert
+        # ein Steg, faellt er heraus (regulaer + Befund), dann wird neu gerechnet.
+        aktiv = list(v13_stege)
+        while True:
+            fin = _auto_achsen(aktiv)
+            raus = [x for x in aktiv if x["s"] in fin or (x["s"] + 2) in fin or (x["s"] + 1) not in fin]
+            if not raus:
+                break
+            for x in raus:
+                steg_befunde.append({"grund": "drei_felder_regulaer", "ursache": "weitere_achse", **x["pos"]})
+            aktiv = [x for x in aktiv if not any(x is r for r in raus)]
         col_ks = sorted(k for k in fin if 0 <= k < N)
     # [V-2] Nachweis der Steinabdeckung. Im Auto-Pfad ist die Liste konstruktionsbedingt leer und
     # dient als Selbstkontrolle; bei manuellen Achsen ([V-9]) ist sie der geforderte Abgleich gegen
@@ -2271,12 +2329,36 @@ def build_wall(name: str, length_mm: int, height_mm: int,
     _DC, _DC_fehler = norm_deckenanschluss(_PS.get("deckenanschluss_grid"), _achsen_k, N)
     if _DC is not None:
         _PS["deckenanschluss_grid"] = _DC
-    _dc_k = _DC if _DC is not None else verteile_deckenanschluss(_achsen_k, N)
+    # [A-34] Achsen unter einem OBEN OFFENEN Durchbruch sind im Auto-Pfad kein Kandidat
+    # (Wandabschluss, [P-24]); die 1125 mm gelten ueber den Durchbruch hinweg (s. Betriebskopie).
+    def _unter_db(k):
+        return next((op for op in _db_offen if op.g0 <= k < op.g1), None)
+
+    def _db_zwischen(von, bis):
+        return [_db_dict(op) for op in _db_offen if op.g0 > von and op.g1 - 1 < bis]
+
+    _achsen_dc = [k for k in _achsen_k if _unter_db(k) is None] if _db_offen else _achsen_k
+    _dc_k = _DC if _DC is not None else verteile_deckenanschluss(_achsen_dc, N)
     deckenanschlusspunkte = [{"k": k, "x_mm": CHAMBER_OFFSET + GRID * k,
                               "art": "manuell" if _DC is not None else "auto"} for k in _dc_k]
     # [A-26] Nur der Auto-Pfad wird gegen die 1125-mm-Vorgabe gehalten: ein Override sperrt
     # die Verteilung vollstaendig ([A-27]) und ist die ausdrueckliche Entscheidung des Planers.
-    _dc_luecken = [] if _DC is not None else deckenanschluss_luecken(_dc_k)
+    _dc_luecken = [] if _DC is not None else [
+        ({**l, "durchbruch": _db_zwischen(l["von_k"], l["bis_k"])}
+         if _db_zwischen(l["von_k"], l["bis_k"]) else l)
+        for l in deckenanschluss_luecken(_dc_k)]
+    # [A-34] Override ([A-27]): Punkt unter einem oben offenen Durchbruch und Abstand ueber
+    # 1125 mm ueber einen solchen hinweg werden benannt — nichts verschoben.
+    _dc_db = []
+    if _DC is not None and _db_offen:
+        for k in _DC:
+            op = _unter_db(k)
+            if op is not None:
+                _dc_db.append({"grund": "unter_durchbruch", "k": k, "durchbruch": _db_dict(op)})
+        for l in deckenanschluss_luecken([k for k in _DC if _unter_db(k) is None]):
+            ds = _db_zwischen(l["von_k"], l["bis_k"])
+            if ds:
+                _dc_db.append({"grund": "abstand", **l, "durchbruch": ds})
     # [A-26]/[A-27] Randfelder (DA 2/DA 3) fuer BEIDE Pfade; eine ausdruecklich leere
     # Override-Liste („kein Deckenanschluss") erzeugt keinen Randbefund.
     _dc_rand = [] if (_DC is not None and not _DC) else deckenanschluss_rand(_dc_k, N)
@@ -2316,7 +2398,9 @@ def build_wall(name: str, length_mm: int, height_mm: int,
         for c in columns for g in c["segments"] if g.get("stangenschema") == "rueckfall"
     ]
 
-    buildable = not invalid_segments  # strukturell; Versatz separat in 'validation'
+    # [G-22] Ein 2-Felder-Steg zwischen zwei oben offenen Durchbruechen macht die Wand unbaubar.
+    steg_befunde.sort(key=lambda b: b["g0"])
+    buildable = not invalid_segments and not any(b.get("unbaubar") for b in steg_befunde)  # strukturell; Versatz separat in 'validation'
     # #136 Das Aktivierungs-Flag der Ausgleichslage reist am Wandelement mit — aber NUR, wenn es
     # ausdruecklich gesetzt ist. Eine Wand ohne Ausgleichslage bekommt kein Feld, das es vorher
     # nicht gab (dieselbe Bahn wie die Overrides im Vorspannblock).
@@ -2375,6 +2459,11 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                        **({"deckenanschluss_rand": _dc_rand} if _dc_rand else {}),
                        # [A-26] Pruefhinweis der kurzen Wand — nur im Befundfall.
                        **({"deckenanschluss_kurzwand": _dc_kurz} if _dc_kurz else {}),
+                       # [A-34]/[G-22] Durchbruch-Befunde — nur im Befundfall.
+                       **({"deckenanschluss_durchbruch": _dc_db} if _dc_db else {}),
+                       **({"durchbruch_stege": steg_befunde} if steg_befunde else {}),
+                       **({"durchbruch_nicht_oben_offen": [_db_dict(op) for op in _db_zu]}
+                          if _db_zu else {}),
                        # [G-10] Nicht baubare Restbreiten durch Verzahnungsaussparung (z.B. 1 oder 4 Raster)
                        "interlock_invalid_segments": interlock_invalid_segments,
                        # [G-21] T-Anschluss: Variante je Bereich und Fehler — NUR mit T-Anschluss.

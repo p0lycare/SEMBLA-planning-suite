@@ -8087,9 +8087,10 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     [new Opening(1, 3, 0, 1, 'durchbruch'), new Opening(8, 10, 4, 6, 'durchbruch')]);
   const idA = store.speichere('G20 A', weA);
   store.verorteWand(idA, gsG, { name: 'G20 A', lage: { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 16 } });
-  // B: zwei regelkonforme Durchbrüche (Rand 3, Abstand 3, Breite 6, Höhe 2) ⇒ nicht rot.
+  // B: zwei regelkonforme Durchbrüche (Rand 3, Höhe 2), beide OBEN OFFEN — ein Durchbruch mit
+  // Steinen darüber trüge seit 02.12.2026 den [G-22]-Hinweis „nicht oben offen“ ⇒ nicht rot.
   const idB = store.speichere('G20 B', buildWall('G20 B', 2000, 2800,
-    [new Opening(3, 9, 0, 2, 'durchbruch'), new Opening(12, 13, 5, 7, 'durchbruch')]));
+    [new Opening(3, 6, 12, 14, 'durchbruch'), new Opening(12, 13, 12, 14, 'durchbruch')]));
   store.verorteWand(idB, gsG, { name: 'G20 B', lage: { start_mm: { x: 0, y: 2062.5 }, richtung: 'x', laenge_grid: 16 } });
   // C: nur Tür nah am Rand — Türen zählen nicht ⇒ keine Kennzeichnung.
   const idC = store.speichere('G20 C', buildWall('G20 C', 2000, 2800, [new Opening(0, 2, 0, 10, 'tuer')]));
@@ -8119,8 +8120,31 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   store.speichere('G20 A', { ...store.holeElement(idA).wandelement, pruefvermerke: vm }, idA);
   await warte(); GP.render();
   ok('[G-20] alle Hinweise als geprüft markiert ⇒ Wand nicht mehr rot, „Durchbrüche (2)“ bleibt',
-    hA.length === 1 && !gruppe(idA).startsWith(' z-fehler"') && !zeile(idA).includes(`background:${rot}`)
+    hA.filter(h => h.regel === 'G-20').length === 1 && !gruppe(idA).startsWith(' z-fehler"') && !zeile(idA).includes(`background:${rot}`)
     && /<span class="det db" data-durchbrueche="2">Durchbrüche \(2\)<\/span>/.test(zeile(idA)));
+
+  // [G-22] (Felix Bauroth 02.12.2026): Steg 2 Felder zwischen zwei oben offenen Durchbrüchen ist
+  // ein Baubarkeitsfehler — rot, obwohl kein quittierbarer Hinweis offen ist (der [G-20]-Abstand
+  // entfällt dafür). Steg 5 Felder ist ein Hinweis: rot, bis er in Modul 1 quittiert ist.
+  const idD = store.speichere('G22 D', buildWall('G22 D', 2000, 2800,
+    [new Opening(3, 6, 12, 14, 'durchbruch'), new Opening(8, 11, 12, 14, 'durchbruch')]));
+  store.verorteWand(idD, gsG, { name: 'G22 D', lage: { start_mm: { x: 0, y: 6062.5 }, richtung: 'x', laenge_grid: 16 } });
+  const weE = buildWall('G22 E', 2500, 2800,
+    [new Opening(3, 6, 12, 14, 'durchbruch'), new Opening(11, 14, 12, 14, 'durchbruch')]);
+  const idE = store.speichere('G22 E', weE);
+  store.verorteWand(idE, gsG, { name: 'G22 E', lage: { start_mm: { x: 0, y: 8062.5 }, richtung: 'x', laenge_grid: 20 } });
+  await warte(); GP.render();
+  ok('[G-22] Steg 2 Felder: kein quittierbarer Hinweis, trotzdem rot (Baubarkeitsfehler)',
+    PH.durchbruchHinweise(store.holeElement(idD).wandelement).length === 0
+    && PH.durchbruchFehler(store.holeElement(idD).wandelement).length === 1
+    && gruppe(idD).startsWith(' z-fehler"') && /class="gp-zeile[^"]* db-offen"/.test(zeile(idD)));
+  const hE = PH.durchbruchHinweise(store.holeElement(idE).wandelement);
+  ok('[G-22] Steg 5 Felder: ein Hinweis, Wand rot', hE.length === 1 && hE[0].regel === 'G-22'
+    && gruppe(idE).startsWith(' z-fehler"'));
+  store.speichere('G22 E', { ...store.holeElement(idE).wandelement, pruefvermerke:
+    PH.setzeVermerk([], { art: hE[0].art, fingerabdruck: hE[0].fingerabdruck, kuerzel: 'FB', datum: '2026-12-02' }) }, idE);
+  await warte(); GP.render();
+  ok('[G-22] Steg 5 Felder quittiert ⇒ nicht mehr rot', !gruppe(idE).startsWith(' z-fehler"'));
 }
 
 // --- Automatische Bemassung aller Waende (Felix Bauroth 01.12.2026, Todoist „Automatische

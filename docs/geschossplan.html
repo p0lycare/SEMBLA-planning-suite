@@ -1043,7 +1043,7 @@ function manuelleAchsen(el){
 }
 
 /**
- * Durchbrüche einer Wand und ihr Prüfstand nach [G-20] (Felix Bauroth 01.12.2026) — gelesen
+ * Durchbrüche einer Wand und ihr Prüfstand nach [G-20]/[G-22] (Felix Bauroth 01./02.12.2026) — gelesen
  * allein aus dem WANDELEMENT über dieselbe Regel wie Modul 1 (`sembla-durchbruch.js` via
  * `PH.durchbruchHinweise`), samt der in Modul 1 gesetzten Prüfvermerke ([P-25]).
  * `n` = Zahl ALLER Durchbrüche (unabhängig von Verstößen), `offen` = mindestens ein Verstoß,
@@ -1064,7 +1064,9 @@ function durchbruchStatus(el){
   const we = el && el.wandelement;
   if (!we || !PH) return { n: 0, offen: false };
   const n = PH.durchbrueche(we).length;
-  return { n, offen: n > 0 && PH.durchbruchHinweise(we).some(h => !h.vermerk) };
+  // [G-22] Der unbaubare 2-Felder-Steg ist nicht quittierbar und hält die Wand ebenfalls rot.
+  const fehler = PH.durchbruchFehler ? PH.durchbruchFehler(we).length > 0 : false;
+  return { n, offen: n > 0 && (fehler || PH.durchbruchHinweise(we).some(h => !h.vermerk)) };
 }
 
 /**

@@ -3028,5 +3028,115 @@ t("[G-21] Paritaet JS <-> Python: ganzes Wandelement mit T-Anschluss (Sweep d, S
     py[i], `tfall${i}`));
 });
 
+// ---------------------------------------------------------------------------
+// [G-22]/[V-13]/[A-34] Deckenanschluss und Durchbrueche (Felix Bauroth 02.12.2026). Nachgebaute
+// Testwaende (keine Kundendaten): 24 Felder x 2000 mm (10 Lagen), Durchbrueche oben offen in den
+// Lagen 9–10 (l0 = 8, l1 = 10). Jeder Fall laeuft zusaetzlich gegen das ECHTE Python-Orakel.
+// ---------------------------------------------------------------------------
+const PY_ORAKEL_DB = `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(PYDIR)})
+from sembla_core import build_wall, Opening
+a = json.loads(sys.argv[1])
+ops = [Opening(o["g0"], o["g1"], o["l0"], o["l1"], o.get("art", "tuer")) for o in a.get("openings", [])]
+print(json.dumps(build_wall(a["name"], a["length_mm"], a["height_mm"], ops, None,
+                            a.get("prestress"), a.get("steps", []), a.get("interlocks"))))
+`;
+/** Testwand mit Durchbruechen [g0, g1, l0, l1] (art waehlbar) — JS und Python im Gleichschritt. */
+function dbWand(ops, { art = "durchbruch", prestress = null, interlocks = null, name = "db" } = {}) {
+  const openings = ops.map(([g0, g1, l0, l1]) => ({ g0, g1, l0, l1, art }));
+  const js = buildWall(name, 24 * GRID, 2000, openings.map(o => new Opening(o.g0, o.g1, o.l0, o.l1, o.art)),
+    null, prestress, [], interlocks);
+  const py = JSON.parse(execFileSync("python3", ["-c", PY_ORAKEL_DB, JSON.stringify({ name,
+    length_mm: 24 * GRID, height_mm: 2000, openings, prestress, interlocks })], { encoding: "utf8" }));
+  deepEqual(js, py, "py");
+  return js;
+}
+const achsen = (w) => w.tension_columns.map(c => c.k);
+const dcPunkte = (w) => w.deckenanschlusspunkte.map(p => p.k);
+const A_DB = [6, 9, 8, 10];
+
+t("[G-22] Steg 2 Felder zwischen oben offenen Durchbruechen: unbaubar (nicht quittierbar)", () => {
+  const w = dbWand([A_DB, [11, 14, 8, 10]]);
+  assert(w.validation.buildable === false, "buildable");
+  assert(w.validation.invalid_segments.length === 0, "kein [G-6]-Befund");
+  deepEqual(w.validation.durchbruch_stege, [{ grund: "zwei_felder", g0: 9, g1: 11, breite_grid: 2,
+    links: { g0: 6, g1: 9, l0: 8, l1: 10 }, rechts: { g0: 11, g1: 14, l0: 8, l1: 10 }, unbaubar: true }]);
+});
+t("[G-22] i2 zwischen Durchbruch und Wandende bleibt erlaubt", () => {
+  const w = buildWall("db", 24 * GRID, 2000, [new Opening(2, 5, 8, 10, "durchbruch")]);
+  assert(w.validation.buildable && !("durchbruch_stege" in w.validation), "Randsteg");
+});
+t("[V-13] Steg 3 Felder: genau eine Achse mittig, keine Randachse, Deckenanschluss darauf", () => {
+  const w = dbWand([A_DB, [12, 15, 8, 10]]);
+  const imSteg = achsen(w).filter(k => k >= 9 && k < 12);
+  deepEqual(imSteg, [10]);
+  assert(!("durchbruch_stege" in w.validation) && w.validation.buildable, "kein Befund");
+  assert(w.validation.ungehaltene_steine.length === 0 && w.validation.tension_span_ok, "[V-2]/[V-4]");
+  deepEqual(dcPunkte(w), [1, 10, 18, 22]);
+});
+t("[V-13] Steg 3 Felder, [V-4] verlangt weitere Achse => regulaer + Hinweis", () => {
+  const w = dbWand([A_DB, [12, 15, 8, 10]], { prestress: { max_span_grid: 1 } });
+  deepEqual(achsen(w).filter(k => k >= 9 && k < 12), [9, 10, 11]);
+  deepEqual(w.validation.durchbruch_stege.map(b => b.grund + "/" + b.ursache), ["drei_felder_regulaer/weitere_achse"]);
+});
+t("[V-13] Steg 3 Felder mit Verzahnung (nicht genau ein i3) => regulaer + Hinweis", () => {
+  const w = dbWand([A_DB, [12, 15, 8, 10]], { interlocks: [{ g0: 10, g1: 11, start_parity: 0 }] });
+  deepEqual(w.validation.durchbruch_stege.map(b => b.grund + "/" + b.ursache), ["drei_felder_regulaer/kein_i3"]);
+});
+t("[G-22] Steg 4 Felder: Baubarkeitsfehler wie bisher ([G-6]), kein eigener Befund", () => {
+  const w = dbWand([A_DB, [13, 16, 8, 10]]);
+  assert(!w.validation.buildable && w.validation.invalid_segments.some(s => s.breite_grid === 4), "[G-6]");
+  assert(!("durchbruch_stege" in w.validation), "kein [G-22]-Befund");
+});
+t("[G-22] Steg 5 Felder: Pruefhinweis, Achsen regulaer (wie Fenster gleicher Lage)", () => {
+  const w = dbWand([A_DB, [14, 17, 8, 10]]);
+  deepEqual(w.validation.durchbruch_stege.map(b => b.grund), ["fuenf_felder"]);
+  assert(w.validation.buildable, "baubar");
+  deepEqual(w.tension_columns, dbWand([A_DB, [14, 17, 8, 10]], { art: "fenster" }).tension_columns);
+});
+t("[G-22] versetzte Unterkante: regulaer + Pruefhinweis", () => {
+  const w = dbWand([A_DB, [12, 15, 9, 10]]);
+  deepEqual(w.validation.durchbruch_stege.map(b => b.grund), ["versetzt"]);
+  deepEqual(w.tension_columns, dbWand([A_DB, [12, 15, 9, 10]], { art: "fenster" }).tension_columns);
+});
+t("[G-22] Durchbruch mit Sturz (Steine darueber): bisherige Regeln + Hinweis „nicht oben offen“", () => {
+  const w = dbWand([[6, 9, 6, 8]]);
+  deepEqual(w.validation.durchbruch_nicht_oben_offen, [{ g0: 6, g1: 9, l0: 6, l1: 8 }]);
+  const f = dbWand([[6, 9, 6, 8]], { art: "fenster" });
+  deepEqual(w.tension_columns, f.tension_columns);
+  deepEqual(w.deckenanschlusspunkte, f.deckenanschlusspunkte);
+});
+t("[A-34] breiter Durchbruch: keine Achse darunter, Anschluss an beiden Kanten, Luecke benannt", () => {
+  const w = dbWand([[6, 16, 8, 10]]);
+  deepEqual(dcPunkte(w), [1, 5, 16, 22]);
+  deepEqual(w.validation.deckenanschluss_luecken, [{ von_k: 5, bis_k: 16, abstand_mm: 1375,
+    durchbruch: [{ g0: 6, g1: 16, l0: 8, l1: 10 }] }]);
+  // Die Achse unter dem Durchbruch endet mit Spannplatte (Wandabschluss).
+  const unter = w.tension_columns.find(c => c.k === 8);
+  assert(unter && unter.segments.at(-1).anker_oben === "spannplatte", "Wandabschluss");
+});
+t("[A-34] 1125 mm ueber den Durchbruch hinweg (Achsen darunter zaehlen nicht)", () => {
+  const w = dbWand([[9, 13, 8, 10]]);
+  const P = dcPunkte(w);
+  assert(P.every(k => k < 9 || k >= 13), "kein Anschluss unter dem Durchbruch: " + P);
+  for (let i = 1; i < P.length; i++) assert((P[i] - P[i - 1]) * GRID <= 1125, "Abstand " + P);
+});
+t("[A-34]/[A-27] manueller Deckenanschluss unter Durchbruch: Punkt bleibt, benannt", () => {
+  const w = dbWand([[6, 16, 8, 10]], { prestress: { deckenanschluss_grid: [1, 8, 22] } });
+  deepEqual(dcPunkte(w), [1, 8, 22]);
+  deepEqual(w.validation.deckenanschluss_durchbruch.map(b => b.grund + ":" + (b.k ?? b.von_k + "-" + b.bis_k)),
+    ["unter_durchbruch:8", "abstand:1-22"]);
+  assert(!("deckenanschluss_luecken" in w.validation), "Override ohne Auto-Luecke");
+});
+t("[A-34] Tuer/Fenster oben offen: unveraendert (Achse darunter bleibt Kandidat, keine neuen Schluessel)", () => {
+  for (const art of ["tuer", "fenster"]) {
+    const w = dbWand([[6, 16, 8, 10]], { art });
+    deepEqual(dcPunkte(w), [1, 8, 16, 22]);
+    for (const k of ["durchbruch_stege", "durchbruch_nicht_oben_offen", "deckenanschluss_durchbruch"])
+      assert(!(k in w.validation), art + ": " + k);
+  }
+});
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
