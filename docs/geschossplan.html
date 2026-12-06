@@ -7241,6 +7241,7 @@ window.__gpInit = function(){
   // Der Auslegungspfad von Modul 1 (#56): eine Längenänderung im Editor rechnet das
   // vorhandene Wandelement damit NEU — kein zweiter Rechenkern, keine eigene Wandgeometrie.
   import * as ENG from './shared/sembla-engine.js';
+  import { rollenAutoUmstellung } from './shared/sembla-reparatur.js';
   // BLECH/ROD_OVERHANG sind die Standardwerte des Rechenkerns; der Sammel-Editor
   // zeigt sie als Ist-Wert an, wenn ein Altstand das Feld gar nicht führt (#111).
   // #139 `wandLagenKanten` liefert die kanonischen Lagenkanten einer Wand — einschließlich
@@ -7257,6 +7258,9 @@ window.__gpInit = function(){
   // Seit Issue #43 hat der Editor trotzdem einen eigenen Reiter „0,5“ in der Kopfleiste —
   // ein reiner Shortcut ohne Modulnummer; hier ist er der aktuelle Navigationsort.
   mountNavbar(0.5);
+  // [L-12.1] Beim Laden: Rollen mit Produkten, die der zugeordnete Katalog nicht kennt, umstellen
+  // und die Wände neu rechnen (No-op, wenn alles passt) — sonst wiese der Sammel-Editor ab.
+  rollenAutoUmstellung({ engine: ENG, anlass: 'beim Öffnen des Geschosseditors' });
   window.__gpInit();
 </script>
 </body>

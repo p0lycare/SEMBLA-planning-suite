@@ -274,12 +274,17 @@ window.__mInit=function(){
   // (sembla-wandanlage.js) und der Rechenkern dahinter (sembla-engine.js).
   import { wandelementAktualisiert, STAND_GRUND, geteiltAusSpeicher } from './shared/sembla-wandanlage.js';
   import { autoAuslegung, nachweisPruefen } from './shared/sembla-engine.js';
+  import { rollenAutoUmstellung } from './shared/sembla-reparatur.js';
   import { stangenKatalogLaengen } from './shared/sembla-katalog.js';
   import { mountNavbar } from './shared/navbar.js';
   window.SEMBLA = { semblaBom, semblaBomItems, semblaBomMenge, store,
     montageAbschnitte, abschnittSvg, konturSvg, montageSeitenHtml, MONTAGE_CSS, ART_LABEL, posCm,
     wandelementAktualisiert, STAND_GRUND, geteiltAusSpeicher, ENG: { autoAuslegung, nachweisPruefen }, stangenKatalogLaengen };
   mountNavbar(5);
+  // [L-12.1] Rollen mit Produkten, die der zugeordnete Katalog nicht kennt, VOR dem ersten
+  // Rendern auf den Katalog umstellen und die Wände neu rechnen (No-op, wenn alles passt).
+  window.SEMBLA.rollenAutoUmstellung = rollenAutoUmstellung;
+  rollenAutoUmstellung({ engine: { autoAuslegung, nachweisPruefen }, anlass: 'beim Öffnen von Modul 5' });
   window.__mInit();
 </script>
 </body>

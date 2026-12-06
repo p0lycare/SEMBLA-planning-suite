@@ -196,6 +196,8 @@ const { entpacke, zipSync } = await import("../../docs/shared/zip.js");
 // #144/#145: der EINE Accessibility-Baustein — Modul 0 benennt damit seine Bedienelemente
 // und fuehrt damit seine modalen Dialoge.
 const AX = await import("../../docs/shared/sembla-ax.js");
+// [L-12.1] die automatische Umstellung auf den zugeordneten Katalog (samt Meldeliste).
+const REP = await import("../../docs/shared/sembla-reparatur.js");
 
 // --- Produktcode aus docs/index.html laden --------------------------------
 const html = readFileSync(new URL("../../docs/index.html", import.meta.url), "utf8");
@@ -203,7 +205,7 @@ const modScript = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
 const src = modScript.replace(/^\s*import .*?;\s*$/gm, "");   // Imports -> Funktionsargumente
 const BINDUNGEN = ["mountNavbar","MODULE","store","WA","baueDateien","gesamtstuecklisteDateien",
                    "gesamtUmfang","gesamtDaten","gesamtDateiRumpf","downloadZip",
-                   "entpacke","ARCHIV","KAT","MAPPE","CON","PLAN","ZPDF","ENG","AX"];
+                   "entpacke","ARCHIV","KAT","MAPPE","CON","PLAN","ZPDF","ENG","AX","REP"];
 const zipCalls = [];                                          // downloadZip-Aufrufe des Produktcodes
 // Ersatz fuer die EINE DOM-nutzende Funktion des Zeichnungsexports (#98): statt das
 // Blatt zu rastern, liefert sie ein festes, winziges JPEG. Alles andere — Blattfolge,
@@ -222,7 +224,7 @@ new Function(...BINDUNGEN, src)(
   () => {}, MODULE, store, WA, baueDateien, gesamtstuecklisteDateien,
   GES.umfang, GES.gesamtDaten, GES.dateiRumpf,
   (name, files) => zipCalls.push({ name, files }),
-  entpacke, ARCHIV, KAT, MAPPE, CON, PLAN, ZPDF, ENG, AX
+  entpacke, ARCHIV, KAT, MAPPE, CON, PLAN, ZPDF, ENG, AX, REP
 );
 
 const checks=[]; const ok=(n,c)=>checks.push([n,!!c]);
@@ -3172,7 +3174,7 @@ globalThis.fetch = async (pfad) => { frischeAufrufe.push(String(pfad)); return {
 new Function(...BINDUNGEN, src)(
   () => {}, MODULE, store, WA, baueDateien, gesamtstuecklisteDateien,
   GES.umfang, GES.gesamtDaten, GES.dateiRumpf,
-  () => {}, entpacke, ARCHIV, KAT, MAPPE, CON, PLAN, ZPDF, ENG, AX);
+  () => {}, entpacke, ARCHIV, KAT, MAPPE, CON, PLAN, ZPDF, ENG, AX, REP);
 const frischKatalog = globalThis.localStorage.getItem('sembla:kataloge');
 const frischElemente = globalThis.localStorage.getItem('sembla:elemente');
 globalThis.localStorage = altStorage; globalThis.document = altDocument; installFetch();

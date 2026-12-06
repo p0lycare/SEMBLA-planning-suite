@@ -517,10 +517,19 @@
   // Tooltips und modale Dialoge. Er ist rein DOM-nah — kein Speicherzugriff, keine
   // Fachlogik, kein gespeichertes Feld; ein zweiter Schreibweg entsteht nirgends.
   import * as AX from './shared/sembla-ax.js';
+  // [L-12.1] Automatische Umstellung von Rollen mit Produkten, die der zugeordnete Katalog
+  // nicht kennt (gleichwertig, sonst Katalogstandard), samt Neurechnung und Meldeliste.
+  import * as REP from './shared/sembla-reparatur.js';
 
   mountNavbar(0);
   AX.stilEinhaengen();
   AX.tooltips();
+  /** [L-12.1] Umstellen + melden; `projektId` fehlt = aktives Projekt. */
+  function umstellen(anlass, projektId){
+    const u = REP.rollenAutoUmstellung({ engine: ENG, projektId: projektId || null, anlass });
+    if (u.fehler) trZeige('Produktauswahl nicht an den Katalog angepasst: ' + u.fehler, false);
+    return u;
+  }
 
   function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
   const $ = id => document.getElementById(id);
@@ -921,7 +930,8 @@
       return;
     }
     if (act === 'prj-aktiv') {
-      try { store.setzeAktivesProjekt(id); trZeige('Projekt aktiv gesetzt. Geschoss- und Wandzeiger wurden aufgehoben ([L-10]).', true); }
+      try { store.setzeAktivesProjekt(id); trZeige('Projekt aktiv gesetzt. Geschoss- und Wandzeiger wurden aufgehoben ([L-10]).', true);
+            umstellen('beim Laden des Projekts', id); }
       catch (e) { trZeige('Nicht gewechselt: ' + fehlerText(e), false); }
       return;
     }
@@ -1668,9 +1678,9 @@
     // hier NICHTS und geschrieben schon gar nichts: `referenzPruefung` ist rein lesend und
     // der Wechsel findet nur mit ausdruecklicher Bestaetigung statt.
     //
-    // Aufgeloest wird die Luecke bewusst NICHT hier, sondern je Wand in Modul 1/2: nur dort
-    // laeuft der Auslegungspfad, der eine massgebende Standardlaenge nachrechnet ([Z-1]).
-    // Eine Sammelreparatur ohne ihn liesse die alte Zerlegung im Wandelement stehen.
+    // Aufgeloest wird die Luecke nach dem Speichern automatisch ([L-12.1], `umstellen`):
+    // gleichwertiges Produkt, sonst Katalogstandard, und die Wände werden über den
+    // Frischpfad neu gerechnet — die alte Zerlegung bleibt also nicht stehen.
     if (ppId && wahl) {
       const vorher = (store.projektMappe(ppId) || {}).katalog || '';
       if (String(wahl) !== String(vorher)) {
@@ -1683,10 +1693,10 @@
             + `${pr.betroffenZahl} von ${pr.wandZahl} Wänden verwenden `
             + `${pr.kennungen.length} Produkt-Kennung(en), die dieser Katalog nicht enthält:\n\n`
             + liste + mehr + '\n\n'
-            + 'Diese Positionen bleiben unbepreist, bis in Modul 1 bzw. Modul 2 an der '
-            + 'betroffenen Wand ein Ersatz festgelegt ist („Ersatz festlegen“ an der '
-            + 'Meldung). Die gespeicherte Auswahl der Wände wird durch den Wechsel selbst '
-            + 'nicht angetastet.')) {
+            + 'Diese Verwendungsstellen werden beim Wechsel automatisch umgestellt — auf ein '
+            + 'gleichwertiges Produkt (gleiche Maße), sonst auf die Standardauswahl des '
+            + 'Katalogs — und die Wände neu gerechnet ([L-12]). Die Umstellungen werden danach '
+            + 'als Liste gezeigt.')) {
             ppZeige('Zuordnung nicht gewechselt — es wurde nichts gespeichert.', false);
             return;
           }
@@ -1734,6 +1744,8 @@
         }
       }
       ppSchliesse();
+      // [L-12.1] Nach jeder Zuordnung: fehlende Produkte auf den (neuen) Katalog umstellen.
+      umstellen(war ? 'nach dem Katalogwechsel' : 'nach der Katalogzuordnung', g.projekt.id);
       trZeige((war ? `Projekt „${name}“ gespeichert.`
         : `Projekt „${name}“ angelegt und aktiv gesetzt — mit einem Geschoss.`) + katText, katOk);
     } catch (e) { ppZeige('Nicht gespeichert: ' + fehlerText(e), false); }
@@ -2285,6 +2297,10 @@
       let dateien = [];
       let luecken = [];
       let zipStamm = null;
+      // [L-12.1] Vor jedem Export: Rollen mit Produkten, die der Katalog des Projekts nicht
+      // kennt, umstellen und die Wände neu rechnen — sonst ginge der Altstand-Fallback des
+      // Cores (1100 mm) in Stückliste und Zeichnungs-PDF.
+      if (k.mappe) umstellen('vor dem Export', k.mappe.projekt.id);
       // Der Katalog des ANGEKLICKTEN Projekts ([L-12]) — nicht der des aktiven.
       const katalog = k.mappe && k.mappe.katalog ? store.katalogNachId(k.mappe.katalog) : null;
       // Der EINE frische Elementleser dieses Laufs (#98, Nachtrag zu #120): jede
@@ -2453,6 +2469,8 @@
 
   // --- Auffrischen ---------------------------------------------------------
   store.abonniere(trRender);
+  // [L-12.1] Beim Laden: das aktive Projekt auf seinen Katalog umstellen (No-op, wenn alles passt).
+  umstellen('beim Laden des Projekts');
   trRender();
   // #129 Das Vorlagenverzeichnis einmal lesen und die Warnungen nachziehen: erst damit
   // kann der Warnkasten einen veralteten Standardkatalog benennen. Ohne Verzeichnis

@@ -3101,7 +3101,7 @@ window.__wpInit=function(){
            lagenOberkanteMm,
            SPANN_FARBE, SPANN_EINHEIT, SPANN_MM, mutterSvg,
            kopplungsmutterSvg, spannplatteSvg, schraubeSvg } from './shared/sembla-montage.js';
-  import { oeffneReparatur } from './shared/sembla-reparatur.js';
+  import { oeffneReparatur, rollenAutoUmstellung } from './shared/sembla-reparatur.js';
   // Der EINE Accessibility-Baustein der Suite (#144/#145): Namen, Beschreibungen, Tooltips,
   // Dialogsemantik. Stil und Tooltip-Schicht hängt bereits `mountNavbar` ein; beide
   // Funktionen sind ausdrücklich mehrfach aufrufbar und tun dann nichts.
@@ -3140,6 +3140,10 @@ window.__wpInit=function(){
     const setzeNavh = () => { if (nav) document.documentElement.style.setProperty('--sb-navh', nav.offsetHeight + 'px'); };
     setzeNavh();
     if (nav && typeof ResizeObserver === 'function') new ResizeObserver(setzeNavh).observe(nav); }
+  // [L-12.1] Rollen mit Produkten, die der zugeordnete Katalog nicht kennt, VOR dem ersten
+  // Rendern auf den Katalog umstellen und die Wände neu rechnen (No-op, wenn alles passt) —
+  // sonst rechnete Modul 1 mit dem Altstand-Fallback des Cores (1100 mm).
+  rollenAutoUmstellung({ engine: { autoAuslegung, nachweisPruefen }, anlass: 'beim Öffnen von Modul 1' });
   window.__wpInit();
 </script>
 </body>

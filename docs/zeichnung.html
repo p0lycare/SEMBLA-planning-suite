@@ -643,6 +643,11 @@ function titelZurueck(){
 }
 function drucken(){
   if(!WALL){ alert('Kein aktives Wandelement — in „Start“ anlegen oder wählen.'); return; }
+  // [L-12.1] Vor jeder Ausgabe: fehlende Katalogprodukte umstellen. Wurde etwas umgestellt,
+  // ist die Vorschau neu gerechnet — dann erst lesen lassen, nicht den alten Stand drucken.
+  const SU=(window.SEMBLA||{}).rollenAutoUmstellung;
+  if(SU){ const u=SU({ engine: ENG, anlass: 'vor dem Drucken — bitte erneut drucken' });
+    if(u.liste.length){ loadInitial(); return; } }
   // Der zuletzt ECHTE Titel bleibt gemerkt, auch wenn erneut gedruckt wird, bevor er zurück ist.
   if(_titelVorDruck===null) _titelVorDruck=document.title;
   document.title=druckTitel(WALL.name, druckProjekt(), _titelVorDruck);
@@ -702,6 +707,7 @@ window.__zInit=function(){
   import { wandelementAktualisiert, STAND_GRUND, geteiltAusSpeicher } from './shared/sembla-wandanlage.js';
   import { anschlussAusSpeicher } from './shared/sembla-anschluss.js';
   import { autoAuslegung, nachweisPruefen } from './shared/sembla-engine.js';
+  import { rollenAutoUmstellung } from './shared/sembla-reparatur.js';
   import { stangenKatalogLaengen } from './shared/sembla-katalog.js';
   import { mountNavbar } from './shared/navbar.js';
   // #144/#145: der EINE Accessibility-Baustein der Suite — nichts davon wird hier nachgebaut.
@@ -711,6 +717,10 @@ window.__zInit=function(){
   AX.stilEinhaengen();
   AX.tooltips();
   mountNavbar(7);
+  // [L-12.1] Rollen mit Produkten, die der zugeordnete Katalog nicht kennt, VOR dem ersten
+  // Rendern auf den Katalog umstellen und die Wände neu rechnen (No-op, wenn alles passt).
+  window.SEMBLA.rollenAutoUmstellung = rollenAutoUmstellung;
+  rollenAutoUmstellung({ engine: { autoAuslegung, nachweisPruefen }, anlass: 'beim Öffnen von Modul 7' });
   window.__zInit();
 </script>
 </body>

@@ -30,7 +30,8 @@
 import { buildWall, Opening, ROD_OVERHANG, GRID, CHAMBER_OFFSET } from "./sembla-core.js";
 import { pruefeGeschoss, ursprungPunkt, geteilteSpannpunkte } from "./sembla-constraints.js";
 import { findeWand } from "./sembla-projektmappe.js";
-import { produktSpezifikation, produktrollenVorschlag, produkteZuRolle, rollenVonModul, rolle, produktMassWert } from "./sembla-katalog.js";
+import { produktSpezifikation, produktrollenVorschlag, produkteZuRolle, rollenVonModul, rolle, produktMassWert,
+         produkt, rollenIds } from "./sembla-katalog.js";
 
 /** Verwendungsrollen gehoeren Modul 1 (`planung`) oder Modul 2 (`aufbau`) — sonst nichts. */
 const TEIL = { 1: "planung", 2: "aufbau" };
@@ -562,6 +563,163 @@ export function wandelementAktualisiert(wandelement, eingaben, katalog, engine) 
   // frischen Sicht (Geschossplan) sie gegen den frischen Befund halten kann.
   if (we.pruefvermerke != null) neu.pruefvermerke = we.pruefvermerke;
   return { wandelement: neu, aktualisiert: true, grund: null, fehlend: [], vorgaben };
+}
+
+// ---------- Rollenauswahl auf den zugeordneten Katalog umstellen ([L-12.1], Felix 06.12.2026) ----------
+// Befund aus einem Kundenprojekt (Standardkatalog v6 zugeordnet): die meisten Waende fuehrten in
+// `rod_std` noch die Gewindestangen aus v1–v3 (1000/850). Die Kennungen liessen sich in v6 nicht
+// aufloesen, `wandelementAktualisiert` zeigte deshalb den GESPEICHERTEN Stand — und der war mit
+// dem Altstand-Fallback des Cores gerechnet (1100 mm: 1100+1100+Sonder aus 1100). Modul 1, 4, 5,
+// 7 und das PDF zeigten so eine Stueckelung, die es im Katalog gar nicht gibt.
+//
+// Regel: Verweist eine Rolle auf Produkte, die im zugeordneten Katalog fehlen, wird ihre Auswahl
+// umgestellt — auf ein GLEICHWERTIGES Produkt (gleiche Kategorie, gleiche Masse), wenn es das fuer
+// JEDE fehlende Kennung eindeutig gibt, sonst auf die STANDARDAUSWAHL des Katalogs ([P-18], wie
+// bei der Neuanlage). Danach wird die Wand ueber den einen Frischpfad neu gerechnet und beides in
+// EINEM Schreibvorgang gespeichert. Die Umstellung ist sichtbar (Liste Wand / Rolle / alt -> neu).
+
+/** Massfelder, die ueber Gleichwertigkeit entscheiden — gelesen, nie geraten. */
+const GLEICHWERT_FELDER = ["gewinde", "laenge_mm", "breite_mm", "hoehe_mm", "dicke_mm"];
+
+/**
+ * Ein gleichwertiges Produkt im Katalog fuer ein FEHLENDES Produkt.
+ * Gleichwertig = gleiche Kategorie und in jedem Massfeld derselbe Wert (fehlt ein Feld, muss es
+ * auf beiden Seiten fehlen). Ein Produkt, das ausdruecklich nur ANDERE Rollen benennt (z. B. das
+ * Reststueck fuer `rod_std`), kommt nicht in Frage. Mehrere Treffer -> der eine, der die Rolle
+ * ausdruecklich benennt; sonst gibt es keinen (null) — geraten wird nicht.
+ * @param {any} alt das fehlende Produkt (aus einem anderen bekannten Katalog) oder null
+ * @param {any} katalog zugeordneter Katalog @param {string} rolleId
+ */
+export function gleichwertigesProdukt(alt, katalog, rolleId) {
+  const r = rolle(rolleId);
+  if (!alt || !r || !katalog || !Array.isArray(katalog.produkte)) return null;
+  if (alt.kategorie !== r.kategorie) return null;
+  const wert = (p, f) => (p[f] == null || p[f] === "") ? null : String(p[f]).trim();
+  const treffer = katalog.produkte.filter((p) => p && p.kategorie === r.kategorie
+    && (!Array.isArray(p.rollen) || p.rollen.map(String).includes(rolleId))
+    && GLEICHWERT_FELDER.every((f) => wert(p, f) === wert(alt, f)));
+  if (treffer.length === 1) return treffer[0];
+  const ausdruecklich = treffer.filter((p) => Array.isArray(p.rollen));
+  return ausdruecklich.length === 1 ? ausdruecklich[0] : null;
+}
+
+/**
+ * Umstellungsplan EINER Wand — rein, schreibt nichts.
+ *
+ * Je waehlbarer Rolle (Modul 1 und 2) mit mindestens einer im Katalog fehlenden Kennung:
+ *   - `gleichwertig`: jede fehlende Kennung hat ein eindeutiges gleichwertiges Produkt
+ *     (das Altprodukt muss dafuer in einem der `altKataloge` stehen) — ersetzt wird nur sie,
+ *     aufloesbare Kennungen bleiben;
+ *   - `standard`: sonst die Standardauswahl des Katalogs fuer diese Rolle ([P-18]);
+ *   - `entfernt`: kennt der Katalog fuer die Rolle keinen Standard, bleiben nur die
+ *     aufloesbaren Kennungen (benannt, nichts erfunden).
+ *
+ * @param {any} eingaben `eingaben` der Wand
+ * @param {any} katalog zugeordneter Katalog (null -> kein Plan)
+ * @param {any[]} [altKataloge] weitere bekannte Kataloge, um das Altprodukt nachzuschlagen
+ * @returns {{patch:any, aenderungen:Array<{rolle:string,modul:number,alt:string[],neu:string[],
+ *            fehlend:string[],art:"gleichwertig"|"standard"|"entfernt"}>}}
+ */
+export function rollenUmstellung(eingaben, katalog, altKataloge = []) {
+  /** @type {any} */ const patch = {};
+  const aenderungen = [];
+  if (!katalog) return { patch, aenderungen };
+  const e = eingaben || {};
+  const vorschlag = produktrollenVorschlag(katalog);
+  const quelle = { name: katalog.name, version: katalog.version };
+  const altProdukt = (id) => {
+    for (const k of altKataloge || []) { const p = k && k !== katalog ? produkt(k, id) : null; if (p) return p; }
+    return null;
+  };
+  for (const r of [...rollenVonModul(1), ...rollenVonModul(2)]) {
+    const teil = TEIL[r.modul];
+    const ids = rollenIds(e[teil] && e[teil].produkte, r.id);
+    const fehlend = ids.filter((id) => !produkt(katalog, id));
+    if (!fehlend.length) continue;
+    const ersatz = fehlend.map((id) => gleichwertigesProdukt(altProdukt(id), katalog, r.id));
+    let neu, art;
+    if (ersatz.every(Boolean)) {
+      neu = [...new Set(ids.map((id) => {
+        const i = fehlend.indexOf(id);
+        return i < 0 ? id : String(ersatz[i].id);
+      }))];
+      art = "gleichwertig";
+    } else if ((vorschlag[r.id] || []).length) {
+      neu = vorschlag[r.id].slice();
+      art = "standard";
+    } else {
+      neu = ids.filter((id) => !fehlend.includes(id));
+      art = "entfernt";
+    }
+    if (!patch[teil]) patch[teil] = { produkte: { quelle, rollen: {} } };
+    patch[teil].produkte.rollen[r.id] = neu;
+    aenderungen.push({ rolle: r.id, modul: r.modul, alt: ids, neu, fehlend, art });
+  }
+  return { patch, aenderungen };
+}
+
+/** Tiefes Zusammenfuehren wie `storage._merge` (Patch gewinnt, Listen ersetzen). */
+function _mische(base, patch) {
+  if (patch === undefined) return base;
+  if (patch === null || typeof patch !== "object" || Array.isArray(patch)) return patch;
+  const out = (base && typeof base === "object" && !Array.isArray(base)) ? { ...base } : {};
+  for (const k of Object.keys(patch)) out[k] = _mische(out[k], patch[k]);
+  return out;
+}
+
+/**
+ * Die Rollenauswahl aller Waende EINES Projekts auf dessen zugeordneten Katalog umstellen und
+ * die betroffenen Waende neu rechnen ([L-12.1]). Der Speicher wird hereingereicht wie bei
+ * `legeWandAn` — geschrieben wird je Wand GENAU EINMAL (`store.speichere` mit Wandelement und
+ * Eingaben-Patch), und nur Waende, die wirklich eine fehlende Kennung fuehren. Wiederholt
+ * aufgerufen ist das ein No-op: aufgerufen wird es deshalb beim Laden der Seiten, beim
+ * Katalogwechsel und vor jedem Export.
+ *
+ * Ohne Projekt gilt der wirksame Katalog fuer das AKTIVE Wandelement allein; ohne Katalog wird
+ * nichts umgestellt (es gibt keine Kandidaten, [L-12]).
+ *
+ * @param {any} store Speicherschicht (`storage.js`)
+ * @param {{autoAuslegung:Function, nachweisPruefen:Function}} engine `sembla-engine.js`
+ * @param {{projektId?:string|null}} [opts] Default: das aktive Projekt
+ * @returns {{status:"ok"|"kein_katalog", katalogName:string|null, katalog:any,
+ *            liste:Array<{wandId:string,wandName:string,rolle:string,modul:number,alt:string[],
+ *                         neu:string[],fehlend:string[],art:string,neu_gerechnet:boolean}>}}
+ */
+export function stelleRollenUm(store, engine, opts = {}) {
+  const mappe = (opts && opts.projektId != null && opts.projektId !== "")
+    ? store.projektMappe(String(opts.projektId)) : store.holeMappe();
+  const katalog = mappe ? (mappe.katalog ? store.katalogNachId(mappe.katalog) : null) : store.holeKatalog();
+  if (!katalog) return { status: "kein_katalog", katalogName: null, katalog: null, liste: [] };
+  let waende = [];
+  if (mappe) {
+    const st = store.strukturWaende("projekt", String(mappe.projekt.id));
+    waende = st ? st.vorhanden.map((w) => String(w.id)) : [];
+  } else {
+    const a = store.aktivId();
+    if (a) waende = [String(a)];
+  }
+  const alt = store.listeKataloge ? store.listeKataloge() : [];
+  const liste = [];
+  for (const id of waende) {
+    const el = store.holeElement(id);
+    if (!el) continue;
+    const eing = store.holeEingaben(id);
+    const plan = rollenUmstellung(eing, katalog, alt);
+    if (!plan.aenderungen.length) continue;
+    let we = el.wandelement, neuGerechnet = false;
+    if (we) {
+      try {
+        const r = wandelementAktualisiert(we, _mische(eing, plan.patch), katalog, engine);
+        if (r.aktualisiert) { we = r.wandelement; neuGerechnet = true; }
+      } catch { /* Rechenfehler: die Auswahl wird trotzdem umgestellt, die Ausgaben rechnen frisch */ }
+    }
+    if (we) store.speichere(el.name, we, id, plan.patch);
+    else for (const [teil, p] of Object.entries(plan.patch)) store.mergeEingaben(teil, p, id);
+    for (const a of plan.aenderungen) {
+      liste.push({ wandId: id, wandName: String(el.name || id), ...a, neu_gerechnet: neuGerechnet });
+    }
+  }
+  return { status: "ok", katalogName: String(katalog.name || katalog.id || ""), katalog, liste };
 }
 
 /**

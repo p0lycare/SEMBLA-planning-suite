@@ -382,6 +382,20 @@ als Laufzeitangabe `stangen_laengen_mm` (nicht gespeichert) in Modul 1/5/7, Expo
 gilt `prestress.rod_lengths_mm`. Sonderzuschnitt Orange, Reststück Pink, Legende je gezeichneter Länge
 (`stangenLegende`).
 
+**Produktauswahl folgt dem zugeordneten Katalog ([L-12.1], Felix Bauroth 06.12.2026).** Verweist
+eine wählbare Rolle (Modul 1 oder 2) auf Produkte, die im zugeordneten Katalog fehlen (z. B. die
+Stangen 1000/850 aus v1–v3 in einem v6-Projekt), stellt `stelleRollenUm(store, engine, {projektId})`
+(`sembla-wandanlage.js`) die Rolle um — `rollenUmstellung`: gleichwertiges Produkt
+(`gleichwertigesProdukt`: gleiche Kategorie, Gewinde, Maße; Altprodukt aus `store.listeKataloge()`)
+für **jede** fehlende Kennung, sonst die Standardauswahl `produktrollenVorschlag` ([P-18]), sonst nur
+die auflösbaren — rechnet die Wand über `wandelementAktualisiert` neu und schreibt beides in **einem**
+`store.speichere`. Aufruf + Meldeliste (Wand, Rolle, bisher → jetzt) über `rollenAutoUmstellung` in
+`sembla-reparatur.js`: beim Laden von Modul 0/1/4/5/7 und Geschosseditor (vor `__…Init`), nach
+Projektaktivierung und Katalogzuordnung/-wechsel in Modul 0, vor dem zentralen Export (inkl.
+Zeichnungs-PDF) und vor dem Druck in Modul 7. Idempotent (No-op ohne Befund); ohne Katalog nichts.
+Damit bleibt der 1100-mm-Altstand-Fallback des Cores nur noch für Wände ohne jede Stangenauswahl.
+Tests: `tests/module/test-rollen-umstellung.mjs` (in `test:modul1`).
+
 **Reststück am oberen Wandabschluss (Regel [Z-6]).** Die Wände werden **im Innenraum** montiert —
 unter der Decke lässt sich keine lange Gewindestange mehr einfädeln. Jedes Vorspannsegment, das an
 der **Wandoberkante** endet, schließt deshalb zwingend mit einem kurzen **Reststück** ab. Dessen

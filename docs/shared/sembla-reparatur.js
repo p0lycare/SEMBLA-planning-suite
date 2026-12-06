@@ -30,6 +30,12 @@
  * Zerlegung im gespeicherten Wandelement stehen lassen — deshalb gibt es sie hier
  * nicht, sondern nur die Vorpruefung in Modul 0 (`store.referenzPruefung`).
  *
+ * NACHTRAG [L-12.1] (Felix Bauroth 06.12.2026): Die AUTOMATISCHE Umstellung auf den
+ * zugeordneten Katalog (gleichwertig, sonst Katalogstandard) laeuft projektweit — aber MIT
+ * Neurechnung ueber den Frischpfad `wandelementAktualisiert` (`stelleRollenUm` in
+ * sembla-wandanlage.js). Hier steht nur die Meldung dazu (`rollenAutoUmstellung`,
+ * `zeigeUmstellungen`). Der Dialog oben bleibt fuer die bewusste Wahl eines anderen Ersatzes.
+ *
  * Verwendung je Seite:
  *   import { oeffneReparatur, wandBefund } from './shared/sembla-reparatur.js';
  *   oeffneReparatur({ modul: 1, elementId: id, aufFertig: () => run() });
@@ -42,6 +48,9 @@ import * as KAT from "./sembla-katalog.js";
 // und es entsteht kein zweiter Abbruchweg: Escape ruft genau die Abbruchfunktion, die auch
 // die Schaltflaeche „Abbrechen" ruft, und die speichert nichts.
 import * as AX from "./sembla-ax.js";
+// [L-12.1] Die automatische Umstellung selbst (rein, Speicher hereingereicht) und der
+// Frischpfad dahinter liegen in sembla-wandanlage.js; hier steht nur die Meldung dazu.
+import { stelleRollenUm } from "./sembla-wandanlage.js";
 
 /** Einmalig eingehaengte Formatvorlage (die Seiten bringen nur ihre eigene mit). */
 let _stilDa = false;
@@ -264,4 +273,93 @@ export function oeffneReparatur(opts) {
   // ausloesenden Knopf zurueck — oder an den genannten Ersatz, wenn dieser inzwischen
   // neu gerendert wurde.
   dlg.oeffne();
+}
+
+
+// =====================================================================
+//  [L-12.1] Automatische Umstellung auf den zugeordneten Katalog — Meldung
+// =====================================================================
+
+const ART_TEXT = {
+  gleichwertig: "gleichwertiges Produkt",
+  standard: "Standardauswahl des Katalogs",
+  entfernt: "ohne Ersatz entfernt (Katalog kennt keinen Standard)",
+};
+
+/**
+ * Die Umstellungsliste als Zeilen fuer Anzeige und Test — rein, DOM-frei.
+ * Produkte des Katalogs stehen mit ihrer Bezeichnung, fehlende mit ihrer Kennung.
+ * @param {Array<any>} liste Ergebnis von `stelleRollenUm(...).liste`
+ * @param {any} katalog zugeordneter Katalog (fuer die Bezeichnungen)
+ * @returns {Array<{wand:string,rolle:string,alt:string,neu:string,art:string}>}
+ */
+export function umstellungZeilen(liste, katalog) {
+  const name = (id) => {
+    const p = katalog ? KAT.produkt(katalog, id) : null;
+    return p ? (String(p.bezeichnung || "").trim() || String(p.id)) : String(id);
+  };
+  return (liste || []).map((u) => ({
+    wand: String(u.wandName || u.wandId),
+    rolle: KAT.rollenLabel(u.rolle),
+    alt: (u.alt || []).map(name).join(", ") || "–",
+    neu: (u.neu || []).map(name).join(", ") || "– (keine Auswahl)",
+    art: ART_TEXT[u.art] || String(u.art || ""),
+  }));
+}
+
+/**
+ * Die Liste der Umstellungen als Hinweisdialog zeigen (nur wenn es welche gibt).
+ * Der Dialog schreibt nichts — geschrieben ist zu diesem Zeitpunkt schon.
+ * @param {Array<any>} liste @param {{katalogName?:string|null, katalog?:any, anlass?:string}} [opts]
+ */
+export function zeigeUmstellungen(liste, opts = {}) {
+  if (!liste || !liste.length || typeof document === "undefined") return;
+  stilEinhaengen();
+  AX.stilEinhaengen();
+  const kat = opts.katalog || store.holeKatalog();
+  const zeilen = umstellungZeilen(liste, kat);
+  const waende = new Set(liste.map((u) => u.wandId)).size;
+  const ovl = document.createElement("div");
+  ovl.className = "sbr-ovl";
+  ovl.innerHTML = '<div class="sbr-box">'
+    + "<h2>Produktauswahl an den Katalog angepasst</h2>"
+    + '<p class="sbr-lead">' + waende + " Wand/Wände verwendeten Produkte, die der zugeordnete "
+    + "Katalog" + (opts.katalogName ? " „" + esc(opts.katalogName) + "“" : "")
+    + " nicht mehr enthält. Die Auswahl wurde umgestellt und die Wände neu gerechnet ([L-12])"
+    + (opts.anlass ? " — " + esc(opts.anlass) : "") + ".</p>"
+    + '<table style="border-collapse:collapse;width:100%;font-size:12.5px">'
+    + "<thead><tr>" + ["Wand", "Verwendungsstelle", "bisher", "jetzt", "Art"]
+      .map((t) => '<th style="text-align:left;border-bottom:1px solid #dfe3e8;padding:4px 6px">' + t + "</th>").join("")
+    + "</tr></thead><tbody>"
+    + zeilen.map((z) => "<tr>" + [z.wand, z.rolle, '<span class="sbr-alt">' + esc(z.alt) + "</span>", z.neu, z.art]
+      .map((t, i) => '<td style="vertical-align:top;border-bottom:1px solid #eef0f3;padding:4px 6px">'
+        + (i === 2 ? t : esc(t)) + "</td>").join("") + "</tr>").join("")
+    + "</tbody></table>"
+    + '<div class="sbr-fuss"><span class="sbr-hin">Wer eine andere Auswahl will, wählt sie in '
+    + "Modul 1 bzw. 2 um.</span>"
+    + '<button type="button" id="sbr-um-ok" class="sbr-prim">Verstanden</button></div></div>';
+  document.body.appendChild(ovl);
+  const zu = () => { ovl.remove(); dlg.schliesse(); };
+  const dlg = AX.modalDialog({ overlay: ovl, name: "Produktauswahl an den Katalog angepasst",
+    abbruch: zu, erstFokus: () => ovl.querySelector("#sbr-um-ok") });
+  ovl.querySelector("#sbr-um-ok").addEventListener("click", zu);
+  dlg.oeffne();
+}
+
+/**
+ * Umstellen und — falls etwas umgestellt wurde — melden. Der EINE Aufruf fuer alle Seiten
+ * (Laden von Modul 0/1/4/5/7, Katalogwechsel, vor jedem Export). Ein Fehler darf keine
+ * Seite und keinen Export verhindern: er wird zurueckgegeben, nicht geworfen.
+ * @param {{engine:{autoAuslegung:Function,nachweisPruefen:Function}, projektId?:string|null,
+ *          anlass?:string, still?:boolean}} opts
+ * @returns {{liste:any[], katalogName:string|null, fehler:string|null}}
+ */
+export function rollenAutoUmstellung(opts) {
+  try {
+    const r = stelleRollenUm(store, opts.engine, { projektId: opts.projektId });
+    if (r.liste.length && !opts.still) zeigeUmstellungen(r.liste, { katalogName: r.katalogName, katalog: r.katalog, anlass: opts.anlass });
+    return { liste: r.liste, katalogName: r.katalogName, fehler: null };
+  } catch (e) {
+    return { liste: [], katalogName: null, fehler: (e && e.message) || String(e) };
+  }
 }

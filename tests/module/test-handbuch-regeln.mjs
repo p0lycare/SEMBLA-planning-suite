@@ -150,5 +150,14 @@ console.log("Handbuchstellen ausserhalb Kapitel 16:");
   hat("Glossar kennt die Ausgleichslage", '["Ausgleichslage"');
 }
 
+// ------------------------------------------------- [L-12.1] Auswahl folgt dem Katalog
+console.log("[L-12.1] Fehlende Katalogprodukte werden umgestellt, kein 1100-mm-Rückfall:");
+{
+  inRegel("[L-12.1] gleichwertig, sonst Standardauswahl", "L-12.1", "sonst auf die **Standardauswahl des Katalogs**");
+  inRegel("[L-12.1] Neurechnung und Liste", "L-12.1", "als **Liste** gezeigt");
+  inRegel("[L-12.1] vor jedem Export", "L-12.1", "**vor jedem Export**");
+  inRegel("[L-12.1] kein stiller 1100-mm-Rückfall", "L-12.1", "1100 mm");
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
