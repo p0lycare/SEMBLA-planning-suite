@@ -853,5 +853,18 @@ t("norm: unsinnige Lage wird NICHT repariert (faellt in der Validierung auf)",
   t("naechsteWandNr = Zaehler + 1", M.naechsteWandNr(ohne2, geb) === 5);
 }
 
+// --- Anzeige-Reihenfolge nach Wandnummer (Felix 06.12.2026) ---------------
+{
+  const ws = [{ id: "a", nr: 10 }, { id: "x" }, { id: "b", nr: 2 }, { id: "y", nr: "kaputt" }, { id: "c", nr: 7 }];
+  const kopie = ws.slice();
+  const s = M.waendeNachNr(ws);
+  t("waendeNachNr: numerisch aufsteigend (2 vor 10), ohne Nummer stabil ans Ende",
+    s.map((w) => w.id).join(",") === "b,c,a,x,y");
+  t("waendeNachNr: liefert eine Kopie, die Eingabe bleibt in ihrer Reihenfolge",
+    s !== ws && ws.every((w, i) => w === kopie[i]));
+  t("waendeNachNr: leer/undefined ergibt []",
+    M.waendeNachNr([]).length === 0 && M.waendeNachNr(undefined).length === 0);
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

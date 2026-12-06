@@ -657,6 +657,21 @@ export function alleWaende(m) {
   return out;
 }
 
+/**
+ * Waende eines Geschosses in ANZEIGE-Reihenfolge (Modul 0, Entscheid Felix 06.12.2026):
+ * numerisch aufsteigend nach Wandnummer (EG-2 vor EG-10), Waende ohne gueltige Nummer
+ * am Ende in ihrer bisherigen Reihenfolge (stabil). Liefert eine KOPIE — die gespeicherte
+ * Reihenfolge `geschoss.waende` (Stueckliste, PDFs, Export, „Wandnummern neu
+ * berechnen“) bleibt unberuehrt.
+ * @param {ReadonlyArray<any>} waende
+ */
+export function waendeNachNr(waende) {
+  return (waende || []).map((w, i) => ({ w, i, nr: _normNr(w && w.nr) }))
+    .sort((a, b) => (a.nr == null) - (b.nr == null)
+      || (a.nr != null && b.nr != null ? a.nr - b.nr : 0) || a.i - b.i)
+    .map(x => x.w);
+}
+
 /** Eine Wand samt Ort finden (null = nicht in der Mappe). @param {any} m @param {string} wandId */
 export function findeWand(m, wandId) {
   return alleWaende(m).find((e) => e.wand.id === String(wandId)) || null;

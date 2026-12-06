@@ -3811,5 +3811,38 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   confirmFolge = []; confirmAntwort = false;
 }
 
+// ==========================================================================
+//  Reihenfolge der Waende in Modul 0 (Todoist 6j7fgc6v6hqVW7fX, Felix 06.12.2026)
+// ==========================================================================
+// Der Baum zeigt die Waende eines Geschosses numerisch nach Wandnummer (2 vor 10);
+// die gespeicherte Reihenfolge geschoss.waende bleibt unveraendert.
+{
+  confirmFolge = []; confirmAntwort = false;
+  const sPrj = await projektAnlegen('Sortierprojekt');
+  const sPid = sPrj.projekt.id;
+  const sGs = store.aktivesGeschossId();
+  // Zehn Waende (Nummern 1…10), gespeichert in UMGEKEHRTER Reihenfolge (wie nach
+  // Verschieben/Import moeglich) — alphabetisch stuende EG-10 vor EG-2.
+  const ids = Array.from({ length: 10 }, (_, k) => wandAnlegen(sGs, { name: 'w' + k }));
+  const m0 = store.projektMappe(sPid);
+  // findeGeschoss liefert eine normalisierte Kopie — darum direkt in der Mappe drehen.
+  const gsRoh = m0.gebaeude[0].geschosse.find(g => g.id === sGs);
+  gsRoh.waende = gsRoh.waende.slice().reverse();
+  store.setzeMappe(m0);
+  const nrVon = (id) => MAPPE.findeWand(store.projektMappe(sPid), id).wand.nr;
+  const gespeichert = () => MAPPE.findeGeschoss(store.projektMappe(sPid), sGs).geschoss.waende.map(w => w.id);
+  const vorher = gespeichert().join(',');
+  // Neu zeichnen ueber die echte Bedienung (Zu- und wieder Aufklappen = reine Anzeige).
+  baum('klapp', sGs);
+  if (!new RegExp('data-act="klapp" data-id="' + sGs + '">▾').test($('tr-baum').innerHTML)) baum('klapp', sGs);
+  const h = $('tr-baum').innerHTML;
+  const pos = (id) => h.indexOf('data-wand="' + id + '"');
+  const angezeigt = ids.slice().sort((x, y) => pos(x) - pos(y)).map(nrVon);
+  ok('[Reihenfolge] Modul 0 zeigt die Waende nach Wandnummer aufsteigend (2 vor 10)',
+    ids.every(id => pos(id) > -1) && angezeigt.join(',') === '1,2,3,4,5,6,7,8,9,10');
+  ok('[Reihenfolge] die gespeicherte Reihenfolge geschoss.waende bleibt unveraendert',
+    vorher === ids.slice().reverse().join(',') && gespeichert().join(',') === vorher);
+}
+
 let fail=0; for(const [n,c] of checks){ console.log((c?'  ok  ':'FAIL  ')+n); if(!c)fail++; }
 console.log(`\n${checks.length-fail}/${checks.length} ok`); process.exit(fail?1:0);

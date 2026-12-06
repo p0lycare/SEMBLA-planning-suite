@@ -729,7 +729,9 @@
       + `</span></div>`;
     if (!offen) return `<div class="knoten gs${istAktiv ? ' aktiv' : ''}">${kopf}</div>`;
 
-    const waende = gs.waende.map(w => trWandHtml(m, gs, w, istAktiv, wAktiv)).join('')
+    // Anzeige nach Wandnummer (Felix 06.12.2026); sortiert wird nur eine Kopie,
+    // die gespeicherte Reihenfolge gs.waende bleibt (Stueckliste, PDFs, Export).
+    const waende = MAPPE.waendeNachNr(gs.waende).map(w => trWandHtml(m, gs, w, istAktiv, wAktiv)).join('')
       || '<div class="empty">Noch keine Wand in diesem Geschoss.</div>';
     // Neue Wände entstehen ausschliesslich durch Zeichnen im Geschosseditor (#56);
     // hier steht nur noch der Weg dorthin und der unveraenderte Dateiimport ([L-4]).
