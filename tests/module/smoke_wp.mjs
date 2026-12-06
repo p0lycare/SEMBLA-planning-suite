@@ -4162,6 +4162,56 @@ store.setzeKatalog(KATALOG);
   store.setzeAktiv(idA); globalThis.window.__wpInit();
 }
 
+// ---- [D-11] Nachtrag Felix 06.12.2026, 23:14: Fugenmarke gestrichelt, Höhenmaß weicht aus ----
+{
+  const idC=store.speichere('Fugenmaß', buildWall('Fugenmaß',3000,3000,[]));
+  store.setzeAktiv(idC); globalThis.window.__wpInit();
+  const $$=id=>document.getElementById(id);
+  const svg=()=>$$('plan').innerHTML;
+  const setze=(id,v)=>{ $$(id).value=v; $$(id).dispatch('change'); };
+  // Gesamthöhe „3,00 m“: x der Zahl (rotiert, Schrift 9); die Maßlinie liegt 3,5 rechts davon.
+  const hoehe=()=>{ const t=[...svg().matchAll(/<text x="([-\d.]+)" y="[-\d.]+" font-size="9" fill="#46505e" text-anchor="middle" transform="rotate\(-90[^>]*>3,00 m<\/text>/g)];
+    return t.length===1 ? +t[0][1] : null; };
+  const hinweisX=s=>{ const m=svg().match(new RegExp(`<text class="wandende" data-seite="${s}" x="([-\\d.]+)"`)); return m?+m[1]:null; };
+  const h0=hoehe(), vb0=WP.LASTDRAW.vbW, svg0=svg();
+  ok('[D-11] ohne Hinweis: linker Rand = Standard, Höhenmaß an der bisherigen Stelle',
+    WP.LASTDRAW.padL===46 && h0===46-24-3.5);
+  // Nur rechts: links bleibt alles, wie es war (bit-gleich bis auf die Wandenden-Gruppe).
+  setze('fugeRechts','brandschutz'); setze('bauteilRechts','rohbau');
+  ok('[D-11] nur rechts Hinweis: Ansicht links unverändert (Rand, Höhenmaß, viewBox)',
+    WP.LASTDRAW.padL===46 && hoehe()===h0 && WP.LASTDRAW.vbW===vb0
+    && svg().replace(/<g class="wandenden">.*?<\/g>/,'')===svg0);
+  ok('[D-11] Fugenmarke gestrichelt',
+    /<line class="fuge" data-fuge="brandschutz"[^>]*stroke-dasharray="6 4"\/>/.test(svg()));
+  // Links Brandschutzfuge + Bauteil (Felix' Screenshot): Höhenmaß nach außen, linker Rand breiter.
+  setze('fugeLinks','brandschutz'); setze('bauteilLinks','rohbau');
+  const xl=hinweisX('links'), h1=hoehe(), padL=WP.LASTDRAW.padL;
+  // Ausdehnung in Bildeinheiten: Hinweis (Schrift 10) bis ~7,5 links der Grundlinie; Höhenzahl
+  // (Schrift 9) bis ~7 links der Grundlinie, Maßlinie 3,5 rechts davon mit Teilstrichen ±3.
+  ok('[D-11] links Hinweis: Höhenmaß liegt außerhalb des Hinweises, mit Abstand',
+    xl!=null && h1!=null && padL===46+28 && h1===padL-24-28-3.5
+    && (xl-7.5)-(h1+3.5+3) > 3 && h1-7 > 0);
+  ok('[D-11] Hinweis bleibt relativ zur Wand an seiner Stelle (Wandkante − 36)', xl===padL-36);
+  ok('[D-11] beide Fugenmarken gestrichelt, Legende nennt sie gestrichelt',
+    (svg().match(/<line class="fuge"[^>]*stroke-dasharray="6 4"\/>/g)||[]).length===2
+    && /<i class="wef" style="color:#e03131"><\/i>Brandschutzfuge 15 mm \(Anschlussfuge am Wandende\)/.test($$('zLegende').innerHTML)
+    && !/Stoßfuge 7,5 mm \(Anschlussfuge/.test($$('zLegende').innerHTML));
+  ok('[D-11] viewBox um den breiteren linken Rand breiter',
+    WP.LASTDRAW.vbW===Math.round(3000*WP.LASTDRAW.sc+padL+46));
+  // Rückansicht: links im Bild liegt das RECHTE Wandende — auch dessen Hinweis verschiebt das Maß.
+  setze('fugeLinks','keine'); setze('bauteilLinks','');
+  $$('viewToggle').dispatch('click');                  // -> Rückseite
+  ok('[D-11] Rückansicht: Hinweis des rechten Endes links im Bild, Höhenmaß weicht aus',
+    WP.LASTDRAW.padL===74 && hoehe()===74-24-28-3.5 && hinweisX('rechts')===74-36);
+  $$('viewToggle').dispatch('click');                  // zurück auf Vorderseite
+  ok('[D-11] Vorderseite, Hinweis nur rechts: wieder Standardrand', WP.LASTDRAW.padL===46 && hoehe()===h0);
+  setze('fugeRechts','keine'); setze('bauteilRechts','');
+  ok('[D-11] ohne Hinweis wieder bit-gleich', svg()===svg0 && WP.LASTDRAW.vbW===vb0);
+  globalThis.window.__wpInit();
+  globalThis.window.__wpInit();
+  store.setzeAktiv(idA); globalThis.window.__wpInit();
+}
+
 // Reload (erneutes __wpInit(): das Modul liest alles frisch aus dem Storage)
 globalThis.window.__wpInit();
 ok('Reload: Auswahl bleibt erhalten und ist angehakt',

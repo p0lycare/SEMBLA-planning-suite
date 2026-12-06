@@ -231,7 +231,14 @@ der Stirnseite: Modul 1 `wandendenSvg()` (folgt in der Rückansicht dem Ende), M
 `wandendenLegende()` (HTML + PDF, nur wenn eine Fugenmarke steht). Kennfarben `WANDENDE_FUGE` =
 `ANSCHLUSSFUGE` (sembla-automass.js). Lageplan und Geschossplan unverändert. Sammel-Popup:
 Merkmale `bauteillinks`/`bauteilrechts` (`core: false`, nach den Fugen, `setzeBauteil`, Wert
-`keine_angabe` = nicht angegeben). Tests: `tests/module/test-anschluss.mjs`, Blöcke „[D-11]“ in
+`keine_angabe` = nicht angegeben). **Nachtrag Felix 06.12.2026 23:14:** Fugenmarke **gestrichelt**
+(Modul 1 `WE_DASH` „6 4“, Blatt `WE_FUGE_DASH` „1.6 1.1“; Legende Modul 1/7 `i.wef`, PDF-Form
+`strich`). Steht am **linken Bildrand** eine Beschriftung und wird bemaßt, wird der linke Rand
+breiter und die Gesamthöhe weicht nach außen aus (Modul 1: `padL = pad + WE_MASS_VERSATZ` (28),
+`LASTDRAW.padL`, `pxToXmm` nutzt `padL`, Rückansicht: rechtes Ende; Blatt: `WE_MASS_VERSATZ_MM` (8),
+`waehleMasstab(L, H, format, extraX)` rechnet den Rand mit). Die Beschriftung bleibt relativ zur
+Wandkante, wo sie war (Modul 1 Wandkante − 36, Blatt − 10,8 mm). Ohne Beschriftung links
+bit-gleich. Rechts steht keine Gesamthöhe ⇒ unverändert. Tests: `tests/module/test-anschluss.mjs`, Blöcke „[D-11]“ in
 `smoke_wp.mjs`, `test-zeichnung.mjs`, `test-zeichnungspdf.mjs`, `smoke_geschossplan.mjs`.
 
 **Verzahnungsbereiche (`wandelement.interlocks`, #82).** Mehrere rechtwinklige Einzelwände können

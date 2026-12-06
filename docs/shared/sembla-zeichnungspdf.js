@@ -315,6 +315,14 @@ function _marke(x, basis, fs, z) {
       + `<path d="M${_n(x)} ${_n(y0)}L${_n(x + w)} ${_n(y0 + h)}M${_n(x + w)} ${_n(y0)}L${_n(x)} ${_n(y0 + h)}"`
       + ` fill="none" stroke="${z.marke_farbe}" stroke-width="${_n(lw)}"/>`, breite: w + fs * 0.4 };
   }
+  // [D-11] Fugenmarke am Wandende: gestrichelter Strich (14 breit), woertlich das
+  // `<i class="wef">`-Kaestchen der HTML-Legende und die Strichelung im Blatt.
+  if (z.form === "strich") {
+    const w = _mmPx(14), lw = _mmPx(2), y = basis - fs * 0.32;
+    return { svg: `<line x1="${_n(x)}" y1="${_n(y)}" x2="${_n(x + w)}" y2="${_n(y)}"`
+      + ` stroke="${z.marke_farbe}" stroke-width="${_n(lw)}" stroke-dasharray="${_n(_mmPx(3))} ${_n(_mmPx(2))}"/>`,
+      breite: w + fs * 0.4 };
+  }
   if (z.form === "chip") {
     const s = _mmPx(10);
     return { svg: _rect(x, basis - s * 0.85, s, s, { fuellung: MANGEL_FARBE, rund: _mmPx(2) }),
@@ -708,7 +716,8 @@ export function legendeWand(w, opts = {}) {
       ? [{ form: "kuerzel", kuerzel: VERZAHNUNG_Z.kuerzel, marke_farbe: FARBE_Z.verzahnung,
         text: VERZAHNUNG_Z.name }] : []),
     // [D-11] Fugenmarken an den Wandenden — dieselbe Abfrage wie im HTML (`legendeHtml`).
-    ...wandendenLegende(el).map((e) => ({ form: "bar", marke_farbe: e.farbe, text: e.text })),
+    // Form `strich`: gestrichelt wie die Marke im Blatt (Felix 06.12.2026, 23:14).
+    ...wandendenLegende(el).map((e) => ({ form: "strich", marke_farbe: e.farbe, text: e.text })),
   ];
 }
 

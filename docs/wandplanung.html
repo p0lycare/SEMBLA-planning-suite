@@ -139,6 +139,8 @@
   /* Angedeutete Spannachse der Partnerwand ([A-33]): gestrichelter, blasser senkrechter Strich. */
   .zlegende i.ach{width:0;height:11px;background:none;border-left:2px dashed currentColor;
                   opacity:.6;margin:0 5px}
+  /* Fugenmarke am Wandende ([D-11]): gestrichelter Strich in der Kennfarbe, wie in der Ansicht. */
+  .zlegende i.wef{border-top:2px dashed currentColor}
   .note{font-size:11.5px;color:var(--sb-muted);margin-top:12px;border-top:1px solid var(--sb-line);padding-top:10px;line-height:1.55}
   .savehint{font-size:12px;color:var(--sb-muted);margin-top:6px;min-height:15px}
   .savehint.ok{color:var(--sb-ok)}
@@ -446,7 +448,8 @@ let showDim=true, showRaster=false;
 // Aufrufer reicht sie durch, damit Bemassung und Steinbild derselben z-Quelle folgen. Der
 // Rueckfall `n * COURSE` gilt nur einem Aufruf ohne Kanten; fuer eine reine 200-mm-Wand sind
 // beide Wege zahlengleich.
-function dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK){
+function dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,hoeheVersatz){
+  if(padL==null) padL=pad; hoeheVersatz=hoeheVersatz||0;
   if(typeof OK!=='function') OK=n=>n*COURSE;
   if(!showDim && !showRaster) return '';
   const C='#46505e', A='#c9461c', G='#9aa3ad', STP='#0a7f8c';
@@ -458,7 +461,7 @@ function dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK){
   const hD=(ax,bx,yp,t,c)=>{const cc=c||C;return `<line x1="${ax}" y1="${yp}" x2="${bx}" y2="${yp}" stroke="${cc}" stroke-width="1"/>`+tk(ax,yp)+tk(bx,yp)+lab((ax+bx)/2,yp,t,cc);};
   const vD=(ay,by,xp,t,c)=>{const cc=c||C;const m=(ay+by)/2;return `<line x1="${xp}" y1="${ay}" x2="${xp}" y2="${by}" stroke="${cc}" stroke-width="1"/>`+tk(xp,ay,1)+tk(xp,by,1)+`<text x="${xp-3.5}" y="${m+3}" font-size="9" fill="${cc}" text-anchor="middle" transform="rotate(-90 ${xp-3.5} ${m+3})">${t}</text>`;};
   let s='';
-  const left0=pad, right0=pad+wPx, top0=pad, bot0=pad+hPx;
+  const left0=padL, right0=padL+wPx, top0=pad, bot0=pad+hPx;
   if(showRaster){
     for(let gx=0; gx<=L+1e-6; gx+=GRID){ const x=X(gx); s+=`<line x1="${x}" y1="${top0}" x2="${x}" y2="${bot0}" stroke="${G}" stroke-width="0.6" stroke-opacity="0.3"/>`; }
     for(let gy=0; gy<=H+1e-6; gy+=COURSE){ const y=Y(gy); s+=`<line x1="${left0}" y1="${y}" x2="${right0}" y2="${y}" stroke="${G}" stroke-width="0.6" stroke-opacity="0.3"/>`; }
@@ -466,7 +469,7 @@ function dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK){
   }
   if(showDim){
     s+=hD(left0,right0,bot0+24,mM(L));                 // Gesamtbreite
-    s+=vD(top0,bot0,left0-24,mM(H));                   // Gesamthöhe
+    s+=vD(top0,bot0,left0-24-hoeheVersatz,mM(H));      // Gesamthöhe ([D-11]: ggf. nach außen)
     for(const op of w.openings){
       const x0=op.g0*GRID,x1=op.g1*GRID,y0=OK(op.l0),y1=OK(op.l1);
       const L_=Math.min(X(x0),X(x1)), R_=Math.max(X(x0),X(x1)), T_=Y(y1), B_=Y(y0);
@@ -1010,6 +1013,12 @@ function renderIter(its){ const tb=$('itTable').querySelector('tbody'); tb.inner
  * Quelle ist allein die lesende Sicht `ENDEN` (sembla-anschluss.js) — dieselbe Ableitung wie
  * Modul 7; ohne Angabe entsteht nichts. In der Rückansicht folgt die Beschriftung dem Ende.
  */
+// Felix 06.12.2026, 23:14: Fugenmarke GESTRICHELT (durchgezogen las sie sich wie eine Wandkante),
+// und die Gesamthöhe weicht der Beschriftung am linken Bildrand nach außen aus (WE_MASS_VERSATZ,
+// linker Rand entsprechend breiter). Ohne Beschriftung links bleibt die Ansicht pixelgleich.
+const WE_DASH='6 4', WE_MASS_VERSATZ=28;
+/** Bildseite links: welches Wandende dort liegt (Rückansicht: das rechte), und ob es beschriftet ist. */
+function wandendeLinksImBild(back){ const e=ENDEN&&ENDEN[back?'rechts':'links']; return !!(e&&e.text); }
 function wandendenSvg(X,Y,vbW,L,H,topH,N2){
   if(!ENDEN) return '';
   let s='';
@@ -1018,8 +1027,9 @@ function wandendenSvg(X,Y,vbW,L,H,topH,N2){
     const aussenLinks = xe < vbW/2;                       // Rückansicht: Anfang liegt rechts
     const f=e.fuge&&WANDENDE_FUGE?WANDENDE_FUGE[e.fuge]:null;
     if(f){ const xm=xe+(aussenLinks?-2:2);
-      s+=`<line class="fuge" data-fuge="${e.fuge}" x1="${xm}" y1="${Y(0)}" x2="${xm}" y2="${Y(z)}" stroke="${f.farbe}" stroke-width="${e.fuge==='brandschutz'?3:1.8}"/>`; }
-    const xt=aussenLinks?10:vbW-4, ym=Y(z/2);
+      s+=`<line class="fuge" data-fuge="${e.fuge}" x1="${xm}" y1="${Y(0)}" x2="${xm}" y2="${Y(z)}" stroke="${f.farbe}" stroke-width="${e.fuge==='brandschutz'?3:1.8}" stroke-dasharray="${WE_DASH}"/>`; }
+    // Links relativ zur Wandkante (bei breiterem linken Rand wandert die Beschriftung mit).
+    const xt=aussenLinks?xe-36:vbW-4, ym=Y(z/2);
     s+=`<text class="wandende" data-seite="${seite}" x="${xt}" y="${ym}" font-size="10" fill="${f?f.farbe:'#46505e'}" text-anchor="middle" transform="rotate(-90 ${xt} ${ym})">${String(e.text).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</text>`; }
   return s?`<g class="wandenden">${s}</g>`:'';
 }
@@ -1029,16 +1039,19 @@ function draw(w){
   // den eigenen Achsen dieser Wand — dort wird an ihnen gearbeitet.
   if(!axisEdit && SICHT && RESULT && w===RESULT.wandelement) w=SICHT;
   const svg=$('plan'), pad=46, L=w.length_mm, H=w.height_mm;
+  const back=VIEW==='hinten';
+  // [D-11] Beschriftung am linken Bildrand + Bemaßung: linker Rand breiter, Gesamthöhe außen.
+  const weV=(showDim&&wandendeLinksImBild(back))?WE_MASS_VERSATZ:0, padL=pad+weV;
   // FESTER Masstab (#106): der viewBox waechst mit der Wand, statt die Wand in einen festen
   // viewBox zu pressen. Damit ist ein Stein in jeder Wand gleich gross — siehe ansichtSc().
   const sc=ansichtSc(), wPx=L*sc, hPx=H*sc;
-  const vbW=Math.round(wPx+2*pad), vbH=Math.round(hPx+2*pad);
+  const vbW=Math.round(wPx+padL+pad), vbH=Math.round(hPx+2*pad);
   svg.setAttribute('viewBox',`0 0 ${vbW} ${vbH}`);
   // Anzeigegroesse = viewBox-Groesse x Zoom: eine Einheit ist bei 100 % genau ein CSS-Pixel.
   // Ohne diese Zeile wuerde der Rahmen die Zeichnung auf seine Breite zurueckskalieren.
   svg.style.width=`calc(${vbW}px * var(--zoom))`;
-  const back=VIEW==='hinten'; const X=p=>pad+(back?(L-p):p)*sc, Y=y=>pad+(hPx-y*sc);
-  LASTDRAW={pad,sc,L,back,N:w.N_grid,hPx,vbW,vbH};
+  const X=p=>padL+(back?(L-p):p)*sc, Y=y=>pad+(hPx-y*sc);
+  LASTDRAW={pad,padL,sc,L,back,N:w.N_grid,hPx,vbW,vbH};
   // SVG-Defs für Verzahnungs-Schraffurmuster
   let s='<defs><pattern id="verzPattern" patternUnits="userSpaceOnUse" width="8" height="8">'
     +'<path d="M0,8 L8,0" stroke="#8b5cf6" stroke-width="1"/></pattern></defs>';
@@ -1428,8 +1441,8 @@ function draw(w){
   // #140 Die Reihennummer steht in der Mitte der REALEN Lage — sie folgt der darunter
   // gezeichneten Steingeometrie und wird nie losgeloest von ihr verschoben.
   for(let r=0;r<w.lagen;r++){ const kr=KA(r), yc=Y((kr.unterkante_mm+kr.oberkante_mm)/2);
-    s+=`<text x="${pad-10}" y="${yc+3}" font-size="9" fill="#8f96a0" text-anchor="end">${r+1}</text>`; }
-  s+=`<text x="${pad}" y="22" font-size="13" fill="#6b7682">${back?'Rückseite (gespiegelt)':'Vorderseite'} · ${fmt(L/1000,3)} × ${fmt(H/1000,2)} m · ${w.tension_columns.length} Stränge · N=${fmt(w.prestress.force_kN,0)} kN${editMode?' · Durchbruch-Modus':''}</text>`;
+    s+=`<text x="${padL-10}" y="${yc+3}" font-size="9" fill="#8f96a0" text-anchor="end">${r+1}</text>`; }
+  s+=`<text x="${padL}" y="22" font-size="13" fill="#6b7682">${back?'Rückseite (gespiegelt)':'Vorderseite'} · ${fmt(L/1000,3)} × ${fmt(H/1000,2)} m · ${w.tension_columns.length} Stränge · N=${fmt(w.prestress.force_kN,0)} kN${editMode?' · Durchbruch-Modus':''}</text>`;
   // Legende des Slicings steht AUSSERHALB des SVG (Issue #63) — s. renderZLegende().
   renderZLegende(w);
   if(editMode){ const Ng=w.N_grid, Lg=w.lagen;
@@ -1453,7 +1466,7 @@ function draw(w){
       s+=`<line x1="${x}" y1="${Y(0)}" x2="${x}" y2="${Y(H)}" stroke="${on?'#c9461c':'#1f6feb'}" stroke-width="${on?3:2}" stroke-opacity="0.9" style="cursor:grab"/>`;
       s+=`<circle cx="${x}" cy="${Y(H)-6}" r="6" fill="${on?'#c9461c':'#1f6feb'}" stroke="#fff" stroke-width="1.5" style="cursor:grab"/>`;
       s+=`<text x="${x}" y="${Y(H)-14}" font-size="9" fill="${on?'#c9461c':'#1f6feb'}" text-anchor="middle">${fmt(col.x_mm/10,1)}</text>`; } }
-  s+=dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK);
+  s+=dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,weV);
   s+=wandendenSvg(X,Y,vbW,L,H,topH,N2);
   svg.innerHTML=s;
   // Ganz zuletzt: ohne eigene Zoomwahl die Ansicht einpassen, damit die Wand VOLLSTAENDIG zu
@@ -1514,7 +1527,12 @@ function renderZLegende(w){
   // [A-33] Angedeutete Spannachse der Partnerwand — nur, wenn sie im Bild steht.
   const achEintrag = (w && angedeuteteAchsen && angedeuteteAchsen(w).length)
     ? `<span><i class="ach" style="color:${ANGEDEUTETE_ACHSE.farbe}"></i>${ANGEDEUTETE_ACHSE.label}</span>` : '';
-  const blechEintraege = bstEintrag+bsoEintrag+basEintrag+bppEintrag+achEintrag;
+  // [D-11] Fugenmarken an den Wandenden — nur, wenn sie in der Ansicht stehen; Wortlaut wie
+  // wandendenLegende() in Modul 7, Strich gestrichelt wie die Marke.
+  const weDa=new Set(['links','rechts'].map(s=>ENDEN&&ENDEN[s]&&ENDEN[s].fuge).filter(Boolean));
+  const weEintrag=(w&&WANDENDE_FUGE)?['stoss','brandschutz'].filter(f=>weDa.has(f)&&WANDENDE_FUGE[f])
+    .map(f=>`<span><i class="wef" style="color:${WANDENDE_FUGE[f].farbe}"></i>${WANDENDE_FUGE[f].name} (Anschlussfuge am Wandende)</span>`).join(''):'';
+  const blechEintraege = bstEintrag+bsoEintrag+basEintrag+bppEintrag+achEintrag+weEintrag;
   const alle=w?w.tension_columns.flatMap(c=>c.segments).flatMap(g=>g.stuecke||[]):[];
   // Ohne bestimmten Zuschnitt gibt es KEINE Zuschnittlegende — die Blecheintraege haengen
   // aber nicht an der Stangenzerlegung und laufen deshalb hier mit.
@@ -2417,8 +2435,8 @@ function ansichtSc(){ return ANSICHT_LAGE_PX/COURSE; }
 
 // ---- Spannachsen-Editor (Feature: manuelle Achsen für Sonderkonstruktionen) ----
 /** Zeigerposition -> Wandmillimeter waagerecht, auf die Wand geklemmt. */
-function pxToXmm(e){ const {pad,sc,L,back}=LASTDRAW; const {sx}=bildPunkt(e);
-  const xmm = back ? (L-(sx-pad)/sc) : ((sx-pad)/sc);
+function pxToXmm(e){ const {pad,sc,L,back}=LASTDRAW; const padL=LASTDRAW.padL!=null?LASTDRAW.padL:pad; const {sx}=bildPunkt(e);
+  const xmm = back ? (L-(sx-padL)/sc) : ((sx-padL)/sc);
   return Math.max(0, Math.min(L, xmm)); }
 function pxToK(e){ if(!LASTDRAW) return 0; const {N}=LASTDRAW;
   return Math.max(0, Math.min(N-1, Math.round((pxToXmm(e)-62.5)/125))); }

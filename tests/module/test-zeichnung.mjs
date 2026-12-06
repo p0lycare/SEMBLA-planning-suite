@@ -2339,7 +2339,8 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     && new RegExp(`data-fuge="brandschutz"[^>]*stroke="${AM.ANSCHLUSSFUGE.brandschutz.farbe}" stroke-width="0.7"`).test(z1.svg));
   ok("[D-11] Beschriftung liegt im Zeichnungsrand, ausserhalb der Wand",
     (() => { const xs = [...z1.svg.matchAll(/<text data-seite="(links|rechts)" x="([\d.]+)"/g)];
-      return xs.length === 2 && +xs[0][2] < Z.PAD_MM - 7 && +xs[1][2] > z1.breite_mm - 7; })());
+      const padL = Z.PAD_MM + Z.WE_MASS_VERSATZ_MM;
+      return xs.length === 2 && +xs[0][2] < padL - 7 && +xs[0][2] > 0 && +xs[1][2] > z1.breite_mm - 7; })());
   ok("[D-11] Brandschutzgruppe bleibt die letzte des Blattes",
     z1.inner.lastIndexOf('<g class="wandenden">') < z1.inner.lastIndexOf('<g class="brand"'));
   ok("[D-11] Legende (HTML und PDF) nennt die Fugenmarken nur, wenn sie im Blatt stehen",
@@ -2353,6 +2354,60 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   ok("[D-11] freies Wandende: nur Text, keine Fugenmarke; anderes Ende leer",
     /data-seite="rechts"[^>]*>freies Wandende</.test(z2) && !/data-fuge=/.test(z2)
     && !/data-seite="links"/.test(z2));
+  // ---- Nachtrag Felix 06.12.2026, 23:14: Fugenmarke gestrichelt, Hoehenkette weicht aus ----
+  ok("[D-11] Fugenmarken gestrichelt (beide Fugenarten)",
+    (z1.svg.match(/<line class="fuge" data-fuge="(stoss|brandschutz)"[^>]*stroke-dasharray="1\.6 1\.1"\/>/g) || []).length === 2
+    && !/<line class="fuge"(?![^>]*stroke-dasharray)[^>]*\/>/.test(z1.svg));
+  ok("[D-11] Legende zeigt die Fugenmarke gestrichelt (HTML-Klasse wef, PDF-Form strich)",
+    (Z.legendeHtml(w1).match(/<i class="wef" style="color:[^"]+"><\/i>[^<]*Anschlussfuge am Wandende/g) || []).length === 2
+    && /\.zlegende i\.wef\{[^}]*dashed/.test(Z.ZEICHNUNG_CSS)
+    && ZP.legendeWand(w1).filter(e => /Anschlussfuge am Wandende/.test(e.text)).every(e => e.form === "strich"));
+  // Hoehenkette: x der Masslinie (senkrechte Linie ueber die volle Wandhoehe) und ihrer Zahl.
+  const hoehe = (z, w) => {
+    const top = Z.PAD_MM, bot = Z.PAD_MM + w.height_mm / z.masstab;
+    const l = [...z.svg.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="#46505e"/g)]
+      .find(m => m[1] === m[3] && Math.abs(+m[2] - top) < 1e-3 && Math.abs(+m[4] - bot) < 1e-3);
+    const t = [...z.svg.matchAll(/<text x="([-\d.]+)" y="[-\d.]+" font-size="2\.4"[^>]*rotate\(-90[^>]*>([^<]+)<\/text>/g)]
+      .find(m => m[2] === String(w.height_mm).replace(".", ","));
+    return l && t ? { linie: +l[1], text: +t[1] } : null;
+  };
+  {
+    const h0 = hoehe(Z.zeichnungSvg(w0), w0), h1 = hoehe(z1, w1);
+    const xl = +z1.svg.match(/<text data-seite="links" x="([\d.]+)"/)[1];
+    // Ausdehnung (Papier-mm): Hinweis 2,2er-Schrift links der Grundlinie, Hoehenzahl 2,4er-Schrift,
+    // Teilstriche ±1,3 um die Masslinie.
+    ok("[D-11] Hoehenkette weicht der Beschriftung links nach aussen aus (Abstand > 1 mm)",
+      !!h0 && !!h1
+      // relativ zur Wandkante um genau den Versatz weiter aussen
+      && Math.abs((h1.linie - (Z.PAD_MM + Z.WE_MASS_VERSATZ_MM)) - ((h0.linie - Z.PAD_MM) - Z.WE_MASS_VERSATZ_MM)) < 1e-6
+      && (xl - 2.2 * 0.8) - (h1.linie + 1.3) > 1
+      && h1.text - 2.4 * 0.8 > 0);
+    ok("[D-11] Beschriftung bleibt relativ zur Wand, wo sie war (Wandkante − 10,8 mm)",
+      Math.abs(xl - (Z.PAD_MM + Z.WE_MASS_VERSATZ_MM - Z.PAD_MM + 3.2)) < 1e-6);
+  }
+  // Nur rechts beschriftet: links nichts zu verschieben — Blatt bis auf die Wandenden-Gruppe
+  // zeichengleich zum Altbestand.
+  {
+    const wr = AN.anschlussAusSpeicher(null, null, { ...w0,
+      anschlussfugen: { links: "keine", rechts: "brandschutz" }, anschlussbauteile: { rechts: "rohbau" } });
+    const zr = Z.zeichnungSvg(wr);
+    ok("[D-11] Nur rechts beschriftet: Blatt ohne Wandenden-Gruppe bit-gleich (Bemassung unveraendert)",
+      zr.svg.replace(/<g class="wandenden">.*?<\/g>/, "") === roh && zr.breite_mm === Z.zeichnungSvg(w0).breite_mm);
+    const zm = Z.zeichnungSvg(w1, { masse: false });
+    ok("[D-11] Ohne Bemassung kein breiterer Rand", zm.breite_mm === Z.zeichnungSvg(w0, { masse: false }).breite_mm);
+  }
+  // Breiterer Rand geht in die Masstabswahl ein: nichts wird abgeschnitten.
+  {
+    const lang = buildWall("WL", 15750, 2400, []);
+    const zl0 = Z.zeichnungSvg(lang);
+    const zl1 = Z.zeichnungSvg(AN.anschlussAusSpeicher(null, null, { ...lang, anschlussbauteile: { links: "rohbau" } }));
+    ok("[D-11] Masstab rechnet den breiteren Rand mit (Blatt passt ins Feld, A3 und A4)",
+      zl0.masstab === 50 && zl1.masstab > zl0.masstab && zl1.breite_mm <= Z.BLATT.a3.feld_mm.w
+      && ["a3", "a4"].every(f => [2000, 6000, 15750].every(L => {
+        const wl = AN.anschlussAusSpeicher(null, null, { ...buildWall("WL", L, 2400, []), anschlussbauteile: { links: "tuer" } });
+        const z = Z.zeichnungSvg(wl, { format: f });
+        return z.breite_mm <= Z.BLATT[f].feld_mm.w + 1e-9 || z.masstab === Z.MASSSTAEBE[Z.MASSSTAEBE.length - 1]; })));
+  }
   ok("[D-11] Text wird maskiert (Wandname aus dem Geschoss)",
     /&lt;x&gt;/.test(Z.zeichnungSvg({ ...w0, anschluss_enden: { links: { text: "verzahnt · SEMBLA-Wand <x>", fuge: null } } }).svg));
 }

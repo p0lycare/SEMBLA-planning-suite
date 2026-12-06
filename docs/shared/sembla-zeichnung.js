@@ -194,10 +194,11 @@ export function optionenAusEingaben(eingaben) {
  * die fertige Zeichnung wirklich ins Feld. Sonst muesste der Browser sie im Druck
  * herunterskalieren und der angeschriebene Masstab waere falsch.
  * @param {number} L Wandlaenge mm @param {number} H Wandhoehe mm @param {'a3'|'a4'} [format]
+ * @param {number} [extraX] zusaetzlicher Rand in x (Papier-mm), z. B. `WE_MASS_VERSATZ_MM` ([D-11])
  */
-export function waehleMasstab(L, H, format = "a3") {
+export function waehleMasstab(L, H, format = "a3", extraX = 0) {
   const f = (BLATT[format] || BLATT.a3).feld_mm;
-  const nutzbarW = Math.max(1, f.w - RAND_X), nutzbarH = Math.max(1, f.h - RAND_Y);
+  const nutzbarW = Math.max(1, f.w - RAND_X - (extraX || 0)), nutzbarH = Math.max(1, f.h - RAND_Y);
   const need = Math.max(L / nutzbarW, H / nutzbarH);
   return MASSSTAEBE.find(s => s >= need) || MASSSTAEBE[MASSSTAEBE.length - 1];
 }
@@ -310,11 +311,30 @@ export const VERZAHNUNG = Object.freeze({
  * Kennfarben aus `WANDENDE_FUGE` (`sembla-anschluss.js`, = `ANSCHLUSSFUGE` des Geschoss- und
  * Lageplans: Stossfuge blau, Brandschutzfuge rot); die Brandschutzfuge ist breiter, damit beide
  * auch ohne Farbe unterscheidbar bleiben. Der Text nennt die Fuge ohnehin in Worten.
+ * Die Fugenmarke ist GESTRICHELT (Felix 06.12.2026, 23:14): eine durchgezogene Linie an der
+ * Stirnseite las sich wie eine Wandkante.
+ *
+ * Kollision mit der Hoehenkette (Felix 06.12.2026, 23:14): steht links eine Beschriftung und
+ * wird bemasst, wird der linke Zeichnungsrand um `WE_MASS_VERSATZ_MM` breiter und die
+ * Gesamthoehe um genau so viel nach aussen geschoben — die Beschriftung bleibt, wo sie war
+ * (relativ zur Wand), und liegt dann zwischen Reihennummern und Hoehenkette. Der Masstab
+ * rechnet den breiteren Rand mit (`waehleMasstab(…, extraX)`), abgeschnitten wird nichts.
+ * Ohne Beschriftung links bleibt das Blatt zeichengleich. Rechts steht keine Gesamthoehe (die
+ * Ausgleichslagen-Kette liegt mit Abstand innen), dort bleibt es beim bisherigen Rand.
  */
 /** Strichbreite der Fugenmarke (Papier-mm); die Brandschutzfuge ist breiter. */
 const WE_FUGE_LW = Object.freeze({ stoss: 0.35, brandschutz: 0.7 });
+/** Strichmuster der Fugenmarke (Papier-mm) — dasselbe wie die anderen Strichlinien des Blattes. */
+export const WE_FUGE_DASH = "1.6 1.1";
 /** Schriftgroesse und Abstand der Wandenden-Beschriftung vom Blattrand (Papier-mm). */
 const WE_FS_MM = 2.2, WE_RAND_MM = 3.2;
+/** Zusaetzlicher linker Rand und Versatz der Gesamthoehe bei Beschriftung links (Papier-mm). */
+export const WE_MASS_VERSATZ_MM = 8;
+
+/** Steht am linken Ende eine Beschriftung (dann weicht die Hoehenkette aus)? @param {any} w */
+export function wandendeLinksBeschriftet(w) {
+  return wandendenKennzeichnung(w).some((e) => e.seite === "links");
+}
 
 /** Die gekennzeichneten Wandenden (`[]` ohne Sicht). @param {any} w */
 export function wandendenKennzeichnung(w) {
@@ -347,9 +367,10 @@ function _wandendenSvg(w, X, Y, vbW, L, zLinks, zRechts) {
       const f = WANDENDE_FUGE[e.fuge], xm = xe + (links ? -0.6 : 0.6);
       const lw = WE_FUGE_LW[e.fuge];
       s += `<line class="fuge" data-fuge="${e.fuge}" x1="${_n(xm)}" y1="${_n(Y(0))}" x2="${_n(xm)}" y2="${_n(Y(z))}" `
-        + `stroke="${f.farbe}" stroke-width="${_n(lw)}"/>`;
+        + `stroke="${f.farbe}" stroke-width="${_n(lw)}" stroke-dasharray="${WE_FUGE_DASH}"/>`;
     }
-    const xt = links ? WE_RAND_MM : vbW - WE_RAND_MM + WE_FS_MM * 0.75;
+    // Links relativ zur Wandkante (bei breiterem Rand wandert die Beschriftung mit der Wand).
+    const xt = links ? xe - PAD_MM + WE_RAND_MM : vbW - WE_RAND_MM + WE_FS_MM * 0.75;
     const farbe = e.fuge && WANDENDE_FUGE[e.fuge] ? WANDENDE_FUGE[e.fuge].farbe : FARBE.mass;
     s += `<text data-seite="${e.seite}" x="${_n(xt)}" y="${_n(ym)}" font-size="${_n(WE_FS_MM)}" fill="${farbe}" `
       + `text-anchor="middle" transform="rotate(-90 ${_n(xt)} ${_n(ym)})">${_esc(e.text)}</text>`;
@@ -528,7 +549,7 @@ function _verzahnungSvg(w, X, Y, sc, tl, G, KA, OK, LF) {
  * Staffelungsmasse ALLE als reine Millimeterzahl ([D-3]). Es gibt genau eine
  * Einheit, sie steht einmal im Schriftfeld — nicht an jeder Masszahl.
  */
-function _bemassung(w, X, Y, pad, wPx, hPx, sc, L, H, openings, kanten = null) {
+function _bemassung(w, X, Y, pad, wPx, hPx, sc, L, H, openings, kanten = null, hoeheVersatz = 0) {
   const C = FARBE.mass, A = FARBE.oeffnung, STP = FARBE.staffel;
   const T = 1.3, F = 2.4, LW = 0.3;
   const tk = (x, y, v) => v
@@ -546,11 +567,13 @@ function _bemassung(w, X, Y, pad, wPx, hPx, sc, L, H, openings, kanten = null) {
       + `<text x="${_n(xp - 1)}" y="${_n(m + 1)}" font-size="${F}" fill="${cc}" text-anchor="middle" transform="rotate(-90 ${_n(xp - 1)} ${_n(m + 1)})">${t}</text>`;
   };
   let s = "";
+  // `pad` ist hier der LINKE Rand (Wandkante links); oben/unten kommen aus `Y`.
   const left0 = pad, right0 = pad + wPx, bot0 = Y(0), top0 = Y(H);
   s += hD(left0, right0, bot0 + 7, _mm(L));
   // Gesamthoehe: `H` ist die REALE Zielhoehe des Wandelements — bei freier Wandhoehe also
   // z. B. 2570 und nicht die regulaere Lagensumme 2400 (#136).
-  s += vD(top0, bot0, left0 - 7, _mm(H));
+  // [D-11] Mit Beschriftung am linken Wandende um `hoeheVersatz` nach aussen (sonst 0).
+  s += vD(top0, bot0, left0 - 7 - hoeheVersatz, _mm(H));
   // Hoehe der oberen Ausgleichslage (#136): eigene Massketten-Angabe RECHTS der Wand, damit
   // sie die Gesamthoehe links nicht beruehrt. Sie entsteht NUR, wenn der Rechenkern an genau
   // einer Lage `ausgleich: true` gesetzt hat; eine reine 200-mm-Wand bleibt zeichengleich.
@@ -688,10 +711,12 @@ export function zeichnungTitel(w, masstab, planinhalt = "Wandabwicklung") {
 export function zeichnungSvg(w, opts = {}) {
   const o = normOptionen(opts);
   const G = _grid(w), C = _course(w), L = w.length_mm, H = w.height_mm;
-  const masstab = waehleMasstab(L, H, o.format);
-  const sc = 1 / masstab, pad = PAD_MM;              // sc: Papier-mm je Wand-mm
-  const wPx = L * sc, hPx = H * sc, vbW = wPx + 2 * pad, vbH = hPx + 2 * pad + 4;
-  const X = x => pad + x * sc, Y = y => pad + (hPx - y * sc);
+  // [D-11] Beschriftung am linken Wandende + Bemassung: linker Rand breiter, Hoehenkette aussen.
+  const weV = o.masse && wandendeLinksBeschriftet(w) ? WE_MASS_VERSATZ_MM : 0;
+  const masstab = waehleMasstab(L, H, o.format, weV);
+  const sc = 1 / masstab, pad = PAD_MM, padL = pad + weV;   // sc: Papier-mm je Wand-mm
+  const wPx = L * sc, hPx = H * sc, vbW = wPx + padL + pad, vbH = hPx + 2 * pad + 4;
+  const X = x => padL + x * sc, Y = y => pad + (hPx - y * sc);
   // `LF` ist eine SCHRIFTGROESSE des Blattes, keine Geometrie: sie haengt bewusst weiter an der
   // REGULAEREN Lagenhoehe, damit die Beschriftung ueber das ganze Blatt gleich gross bleibt. Ob
   // ein Text in eine Lage passt, wird dagegen an deren REALER Hoehe entschieden (s. u., #136).
@@ -1045,7 +1070,7 @@ export function zeichnungSvg(w, opts = {}) {
   // Bemassung + Steinreihen-Nummerierung
   if (o.masse) {
     const ops = (w.openings || []).map(op => ({ x0: op.g0 * G, x1: op.g1 * G, y0: OK(op.l0), y1: OK(op.l1) }));
-    s += _bemassung(w, X, Y, pad, wPx, hPx, sc, L, H, ops, KANTEN);
+    s += _bemassung(w, X, Y, padL, wPx, hPx, sc, L, H, ops, KANTEN, weV);
     // Bodenblech-Masskette (Entscheid 2026-10-07): welches Stuecklistenblech wo liegt. Sie
     // gehoert zur Bemassung und folgt deshalb derselben Option; Vorschau, Druck-HTML,
     // SVG-Datei und das Zeichnungs-PDF (bettet dieses SVG ein) tragen dieselbe Zeichenkette.
@@ -1055,7 +1080,7 @@ export function zeichnungSvg(w, opts = {}) {
   // damit ihre eigene fortlaufende Nummer an ihrer tatsaechlichen Hoehe (#136).
   for (let r = 0; r < _lagen(w); r++) {
     const kr = KA(r), yc = Y(kr.unterkante_mm + kr.hoehe_mm / 2);
-    s += `<text x="${_n(pad - 3)}" y="${_n(yc + 1)}" font-size="${_n(Math.min(3, LF))}" fill="${FARBE.reihe}" text-anchor="end">${r + 1}</text>`;
+    s += `<text x="${_n(padL - 3)}" y="${_n(yc + 1)}" font-size="${_n(Math.min(3, LF))}" fill="${FARBE.reihe}" text-anchor="end">${r + 1}</text>`;
   }
 
   // Wandenden-Kennzeichnung ([D-11]): Beschriftung im aeusseren Rand, vor der Brandschutzgruppe.
@@ -1480,7 +1505,8 @@ export function legendeHtml(w, opts = {}) {
           + ` ${VERZAHNUNG.name}</span>`
         : "")
     // [D-11] Fugenmarken an den Wandenden — nur, wenn sie im Blatt stehen.
-    + wandendenLegende(w).map(e => `<span>${i(e.farbe)}${_esc(e.text)}</span>`).join("")
+    // Gestrichelt wie im Blatt (Felix 06.12.2026, 23:14).
+    + wandendenLegende(w).map(e => `<span><i class="wef" style="color:${e.farbe}"></i>${_esc(e.text)}</span>`).join("")
     + `</div>`
     // [P-19] Der Kennzeichnungsschluessel der Einbauteile steht ausdruecklich MIT Symbolen
     // dabei: Farbe allein waere im Schwarz-Weiss-Druck keine Kennzeichnung.
@@ -1614,6 +1640,8 @@ ${FORMATE.map(f => `  .zsheet.fmt-${f}{width:${blattInnen(f).w}mm;height:${blatt
      Kreuz — dort liegt ein Blech, nur nicht das dieser Wand. */
   .zlegende i.bpp{height:9px;width:13px;border-radius:0;border:1px dashed currentColor;
                   background:rgba(91,102,115,.35)}
+  /* Fugenmarke am Wandende ([D-11]): gestrichelter Strich in der Kennfarbe, wie im Blatt. */
+  .zlegende i.wef{background:none;height:0;width:14px;border-radius:0;border-top:2px dashed currentColor}
   /* Angedeutete Spannachse der Partnerwand ([A-33]): senkrechter, gestrichelter, blasser Strich. */
   .zlegende i.ach{width:0;height:11px;border-radius:0;background:none;
                   border-left:2px dashed currentColor;opacity:.6;margin:0 5px}

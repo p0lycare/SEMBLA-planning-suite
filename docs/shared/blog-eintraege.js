@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261206-03",
+    datum: "2026-12-06",
+    typ: "fix",
+    issue: 36,
+    titel: "Wandenden: Fugenmarke gestrichelt, Höhenbemaßung liegt nicht mehr auf der Beschriftung",
+    testbitte: "Modul 1: linkes Ende Brandschutzfuge + Rohbau — rote Marke gestrichelt, „3,00 m“ steht links "
+      + "außerhalb von „BS-Fuge 15 mm F30 · …“; dasselbe im Zeichnungsblatt (Modul 7) und im Zeichnungs-PDF",
+  },
+  {
     id: "chg-20261206-02",
     datum: "2026-12-06",
     typ: "fix",
