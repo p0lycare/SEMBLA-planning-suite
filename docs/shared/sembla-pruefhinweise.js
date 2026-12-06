@@ -51,6 +51,8 @@ export const HINWEIS_ARTEN = Object.freeze([
   // [A-26] Kurze Wand unter 3 Feldern (Fassung 2026-11-10): genau ein Anschluss in Feld 1.
   { art: "a26_deckenanschluss_kurzwand", regel: "A-26", daten: v => v.deckenanschluss_kurzwand || [] },
   { art: "a26_deckenanschluss_luecken", regel: "A-26", daten: v => v.deckenanschluss_luecken || [] },
+  // [A-26] Zwei Anschlüsse näher als 750 mm (Fassung 2026-12-06) — nur in Modul 1, nicht auf dem Blatt.
+  { art: "a26_deckenanschluss_abstand", regel: "A-26", daten: v => v.deckenanschluss_abstand || [] },
   // [A-34] Override am oben offenen Durchbruch: Punkt darunter / Abstand über 1125 mm darüber.
   { art: "a34_deckenanschluss_durchbruch", regel: "A-34", daten: v => v.deckenanschluss_durchbruch || [] },
   { art: "a30_aussparung", regel: "A-30", daten: v => v.aussparung_fehler || [] },

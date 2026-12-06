@@ -1075,12 +1075,17 @@ class TestLagenkanten(unittest.TestCase):
     # was aus ihnen folgt (Segmente, Mengen, Ausgleichs-/Deckenanschlusspunkte), haben sich
     # GEWOLLT geaendert. Dass der Verband dabei unberuehrt blieb, haelt VERBAND_VOR_V12 fest —
     # dessen Hashes stammen unveraendert aus dem Stand davor.
+    # Fortgeschrieben am 06.12.2026 fuer [A-26] (Felix, Todoist „Fehler Deckenanschluss"): erst
+    # die Randpunkte, dann gleichmaessig dazwischen, Mindestabstand 750 mm. Geaendert haben sich
+    # GEWOLLT nur `deckenanschlusspunkte` (ref2/ref3/staffel/zuschnitt) und der neue Pruefhinweis
+    # `validation.deckenanschluss_abstand` (ref1/ref2/ref3/zuschnitt, unvermeidbar bei 1–2 m);
+    # Verband, Achsen und BOM sind unveraendert.
     STRUKTUR_VOR_136 = {
-        "ref1_glatte_wand": "150ebbdca713ef5306a9feafbedf42b147c1217cc433bfe78d1eae2b10f340ed",
-        "ref2_wand_tuer": "d572a3255f3dfe6c16568d7680a6cbe828e191af92b4a080c25adb8b3d2cd52e",
-        "ref3_wand_fenster": "79cf4101c90e6a0f774526c5f92347afe5eda7e8791b8ab8bf2932ad18fb069b",
-        "staffel": "b53ff403291129cfcae8fb558fae9fe6bedc390a7cd5e08eeb107b864fc87667",
-        "zuschnitt": "7af6dc01c397e0721a70001f7c6e31547973e89640647a7e6fbdde90e6d6014b",
+        "ref1_glatte_wand": "7da8ca9d7313bb6fcfc14fcd78600427c0856af84255bd3ab14e507fa0500ac8",
+        "ref2_wand_tuer": "18d1311c08affeafb51b43ce214cb0cdf336a6dd440592d1f367205fd3df48ae",
+        "ref3_wand_fenster": "68699c79fc91c3467c92fe2766bebebfb188191d01008055395f529269f49157",
+        "staffel": "3c394b0f7fc50b4d4c7c182dbb0989c6863b66b0f407223eb36b98e8921620b1",
+        "zuschnitt": "08ca21a981644794491775444bbd6d9db7116aded8964adf4681199dea514e38",
     }
 
     @staticmethod

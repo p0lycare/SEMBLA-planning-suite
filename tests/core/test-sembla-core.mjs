@@ -15,7 +15,7 @@ import {
   lagenKanten, wandLagenKanten, hoehenZerlegung, AUSGLEICH_KONFLIKT,
   AUSGLEICH_ACHSVERSATZ, AUSGLEICH_DICHTE_JE_M, verteileAusgleichspunkte, normAusgleichspunkte,
   DECKENANSCHLUSS_MAX_MM, verteileDeckenanschluss, deckenanschlussLuecken, normDeckenanschluss,
-  DECKENANSCHLUSS_RANDFELD, deckenanschlussRand,
+  DECKENANSCHLUSS_RANDFELD, deckenanschlussRand, DECKENANSCHLUSS_MIN_MM, deckenanschlussAbstand,
   DECKENANSCHLUSS_DA3_AB_FELDERN, deckenanschlussKurzwand, istTAnschluss,
 } from "../../docs/shared/sembla-core.js";
 // Der Auslegungsadapter gehoert zum Paritaetsvertrag: `psOf()` ist eine WHITELIST, und ein
@@ -1474,7 +1474,7 @@ from sembla_core import build_wall, Opening
 a = json.loads(sys.argv[1])
 ops = [Opening(*o) for o in a["openings"]]
 print(json.dumps(build_wall(a["name"], a["length_mm"], a["height_mm"], ops, None, a["prestress"],
-                            a.get("steps"), None, a.get("ausgleich", False))))
+                            a.get("steps"), a.get("interlocks"), a.get("ausgleich", False))))
 `;
 const orakelRand = (arg) =>
   JSON.parse(execFileSync("python3", ["-c", PY_RAND, JSON.stringify(arg)], { encoding: "utf8" }));
@@ -1753,7 +1753,9 @@ t("[A-26] je Wandende Feld 2–3, nie Feld 1, dazwischen hoechstens 1125 mm (Cor
 t("[A-26] Achse in Feld 1 wird uebergangen, die in Feld 3 genommen (beliebige Achslagen)", () => {
   // Doppelte Spannung im ersten i3 in Feld 1 UND 3 (AP 3): der Anschluss sitzt in Feld 3.
   // Reine Funktion mit willkuerlichen Achslagen — die Achsverteilung wird nicht beruehrt.
-  deepEqual(verteileDeckenanschluss([0, 2, 5, 8, 11, 13, 15], 16), [2, 11, 13]);
+  // Fassung 2026-12-06: dazwischen moeglichst gleichmaessig (Sollage 7,5 -> Achse 8), nicht mehr
+  // die entfernteste Achse (vorher [2, 11, 13] — 11/13 waeren Nachbarachsen, 250 mm).
+  deepEqual(verteileDeckenanschluss([0, 2, 5, 8, 11, 13, 15], 16), [2, 8, 13]);
   // Gleiche Punktzahl: die AEUSSERE Achse (Feld 2) schlaegt Feld 3, an beiden Enden.
   deepEqual(verteileDeckenanschluss([1, 2, 6, 9, 10], 11), [1, 9]);
   deepEqual(verteileDeckenanschluss([1, 2, 5, 8, 9], 11), [1, 9]);
@@ -1771,19 +1773,20 @@ t("[A-26] Achse in Feld 1 wird uebergangen, die in Feld 3 genommen (beliebige Ac
   const js = buildWall(arg.name, arg.length_mm, arg.height_mm, [], null, arg.prestress);
   const py = orakelRand(arg);
   deepEqual(js.deckenanschlusspunkte, py.deckenanschlusspunkte);
-  deepEqual(js.deckenanschlusspunkte.map((p) => p.k), [2, 11, 13]);
+  deepEqual(js.deckenanschlusspunkte.map((p) => p.k), [2, 8, 13]);
   assert(!("deckenanschluss_rand" in js.validation), "unerwarteter Randbefund");
 });
 
 t("[A-26] keine Achse in Feld 2–3: naechste zulaessige Achse, sichtbar gemeldet (Core == Orakel)", () => {
   // Links steht die erste Achse ausser Feld 1 erst in Feld 5 (k=4), rechts in Feld 4 (k=15
-  // bei N=19). Genommen wird die naechste vorhandene Achse — erfunden wird keine.
+  // bei N=19). Genommen wird die naechste vorhandene Achse — erfunden wird keine. Dazwischen
+  // seit 2026-12-06 gleichmaessig (Sollage 9,5 -> Achse 10; vorher 13, 250 mm neben 15).
   const arg = { name: "dcRand", length_mm: 19 * GRID, height_mm: 2600, openings: [],
     prestress: { columns_grid: [0, 4, 7, 10, 13, 15, 18] } };
   const js = buildWall(arg.name, arg.length_mm, arg.height_mm, [], null, arg.prestress);
   const py = orakelRand(arg);
   deepEqual(js.deckenanschlusspunkte, py.deckenanschlusspunkte);
-  deepEqual(js.deckenanschlusspunkte.map((p) => p.k), [4, 13, 15]);
+  deepEqual(js.deckenanschlusspunkte.map((p) => p.k), [4, 10, 15]);
   deepEqual(js.validation.deckenanschluss_rand, [
     { ende: "links", grund: "fehlt_feld_2_3", k: 4, feld: 5 },
     { ende: "rechts", grund: "fehlt_feld_2_3", k: 15, feld: 4 }]);
@@ -1893,6 +1896,76 @@ t("[A-26]/[A-27] Randbefund ist eine reine Pruefung — beide Grundtypen, nichts
   deepEqual(deckenanschlussRand([], 26), [
     { ende: "links", grund: "fehlt_feld_2_3", k: null, feld: null },
     { ende: "rechts", grund: "fehlt_feld_2_3", k: null, feld: null }]);
+});
+
+t("[A-26] 2026-12-06: erst Randpunkte, dann gleichmaessig — 5,25-m-Wand ohne Nachbarachsen (Core == Orakel)", () => {
+  // Nachbau des Falls aus Todoist „Fehler Deckenanschluss" (Felix Bauroth, 06.12.2026, keine
+  // Kundendaten): 5250 x 3000 mm, Spannplatte oben, Achsen wie im Fall. Vorher setzte die
+  // Kette erst im 1125-mm-Takt und haengte dann den Randpunkt an: k 2/10/19/28/37/40 — die
+  // letzten beiden nur 375 mm auseinander. Jetzt: Randpunkte 2 und 40 zuerst, dazwischen die
+  // kleinste Punktzahl mit moeglichst gleichen Abstaenden (Sollagen 9,6/17,2/24,8/32,4).
+  assert(DECKENANSCHLUSS_MIN_MM === 750, "Mindestabstand");
+  const xs = [62.5, 312.5, 562.5, 937.5, 1312.5, 1687.5, 2062.5, 2437.5, 2812.5, 3187.5, 3562.5,
+    3812.5, 4062.5, 4312.5, 4687.5, 5062.5];
+  const achsenK = xs.map((x) => (x - 62.5) / GRID);
+  deepEqual(verteileDeckenanschluss(achsenK, 42), [2, 10, 16, 25, 32, 40]);
+  const arg = { name: "dc525", length_mm: 5250, height_mm: 3000, openings: [],
+    prestress: { max_span_grid: 3, top_connection: "spannplatte", columns_grid: achsenK },
+    interlocks: [{ g0: 30, g1: 31, start_parity: 0 }] };
+  const js = buildWall(arg.name, arg.length_mm, arg.height_mm, [], null, arg.prestress, [], arg.interlocks);
+  const py = orakelRand(arg);
+  deepEqual(js.tension_columns.map((c) => c.x_mm), xs);   // Testvoraussetzung: Achsen wie im Fall
+  deepEqual(js.deckenanschlusspunkte, py.deckenanschlusspunkte);
+  deepEqual(js.deckenanschlusspunkte.map((p) => p.x_mm), [312.5, 1312.5, 2062.5, 3187.5, 4062.5, 5062.5]);
+  assert(js.deckenanschlusspunkte.every((p) => p.art === "auto"), "art");
+  const pk = js.deckenanschlusspunkte.map((p) => p.k);
+  for (let i = 1; i < pk.length; i++) {
+    const d = (pk[i] - pk[i - 1]) * GRID;
+    assert(d >= 750 && d <= 1125, `Abstand ${d} mm`);
+    assert(achsenK.indexOf(pk[i]) - achsenK.indexOf(pk[i - 1]) > 1, "Nachbarachsen");
+  }
+  for (const k of ["deckenanschluss_abstand", "deckenanschluss_luecken", "deckenanschluss_rand"])
+    assert(!(k in js.validation) && !(k in py.validation), k);
+  // Manuell gesetzte Punkte bleiben unveraendert ([A-27]) — auch die alte, zu enge Verteilung;
+  // der Abstand wird benannt (Modul 1), nichts verschoben.
+  const man = { ...arg, prestress: { ...arg.prestress, deckenanschluss_grid: [2, 10, 19, 28, 37, 40] } };
+  const jsM = buildWall(man.name, man.length_mm, man.height_mm, [], null, man.prestress, [], man.interlocks);
+  const pyM = orakelRand(man);
+  deepEqual(jsM.deckenanschlusspunkte.map((p) => [p.k, p.art]),
+    [[2, "manuell"], [10, "manuell"], [19, "manuell"], [28, "manuell"], [37, "manuell"], [40, "manuell"]]);
+  deepEqual(jsM.validation.deckenanschluss_abstand, [{ von_k: 37, bis_k: 40, abstand_mm: 375 }]);
+  deepEqual(pyM.validation.deckenanschluss_abstand, jsM.validation.deckenanschluss_abstand);
+  deepEqual(pyM.deckenanschlusspunkte, jsM.deckenanschlusspunkte);
+});
+
+t("[A-26] Mindestabstand 750 mm: nur wo es nicht anders geht, dann benannt (Core == Orakel)", () => {
+  // Reine Funktion: erst ab drei Feldern, je zu nahes Paar ein Eintrag, nichts verschoben.
+  deepEqual(deckenanschlussAbstand([1, 6, 12], 14), [{ von_k: 1, bis_k: 6, abstand_mm: 625 }]);
+  deepEqual(deckenanschlussAbstand([2, 8, 14], 16), []);
+  deepEqual(deckenanschlussAbstand([0, 1], 2), []);   // kurze Wand: eigener Hinweis
+  // Wenn eine Wahl ohne zu kurzen Abstand existiert, wird sie genommen — auch gegen die
+  // aeusserere Randachse: links 1 oder 2, rechts 11; 1→11 braeuchte einen Zwischenpunkt mit
+  // einem Abstand unter 750 mm, 2→11 (1125 mm) nicht.
+  deepEqual(verteileDeckenanschluss([1, 2, 4, 7, 9, 11], 13), [2, 11]);
+  // Ueber alle Standardwaende 0,375–20 m: jeder Abstand >= 750 mm, ausser er ist benannt, und
+  // nie ein Abstand ueber 1125 mm.
+  for (let n = 3; n <= 160; n++) {
+    const w = buildWall("dcmin" + n, n * GRID, 2600, [], null, { max_span_grid: 3 });
+    const pk = w.deckenanschlusspunkte.map((p) => p.k);
+    const zuNah = [];
+    for (let i = 1; i < pk.length; i++) if ((pk[i] - pk[i - 1]) * GRID < 750) zuNah.push(pk[i - 1]);
+    deepEqual((w.validation.deckenanschluss_abstand || []).map((b) => b.von_k), zuNah);
+    for (let i = 1; i < pk.length; i++)
+      assert((pk[i] - pk[i - 1]) * GRID <= 1125, `N=${n}: Abstand > 1125 mm`);
+  }
+  for (const n of [14, 22, 42, 80]) {
+    const arg = { name: "dcm" + n, length_mm: n * GRID, height_mm: 2600, openings: [],
+      prestress: { max_span_grid: 3 } };
+    const js = buildWall(arg.name, arg.length_mm, arg.height_mm, [], null, arg.prestress);
+    const py = orakelRand(arg);
+    deepEqual(js.deckenanschlusspunkte, py.deckenanschlusspunkte);
+    deepEqual(js.validation.deckenanschluss_abstand || null, py.validation.deckenanschluss_abstand || null);
+  }
 });
 
 console.log("\nDECKENANSCHLUSS-OVERRIDE [A-27] (Paritaetsvertrag mit dem Python-Orakel):");
@@ -2150,12 +2223,14 @@ t("#136 ohne aktivierte Ausgleichslage bleibt die Wandhoehe ein Vielfaches der L
 // Fortgeschrieben am 29.10.2026 fuer [V-3]/[V-11]/[V-12] (Miro R01): Spannachsen und alles, was
 // aus ihnen folgt, haben sich GEWOLLT geaendert; dass der Verband unberuehrt blieb, haelt
 // test_sembla_core.py (VERBAND_VOR_V12) mit den unveraenderten Hashes von davor fest.
+// Fortgeschrieben am 06.12.2026 fuer [A-26] (erst Randpunkte, dann gleichmaessig, >= 750 mm):
+// gewollt geaendert sind nur `deckenanschlusspunkte` und `validation.deckenanschluss_abstand`.
 const STRUKTUR_VOR_136 = {
-  ref1_glatte_wand: "b883f857816bae2fb53e9cd89f32bf1a8b266450e573916c4ebe3cf91306da99",
-  ref2_wand_tuer: "cdcea41a8f7ca65ef9df2462d8a692afc853cc9e66934dc207650ff48e4fd9db",
-  ref3_wand_fenster: "df5a71291ef8ef36b3f97783b7a5ebc288b6f07b08e2362b0980f77eadbe645e",
-  staffel: "b6c0b6fa2d2dc4b2f73dcffe10b1e6b78acbcdb814666f5419120ef88661e4f9",
-  zuschnitt: "bc9babe38b621b09e2087c87b7710cd24d10ba60991724d697567fe48b09394e",
+  ref1_glatte_wand: "a7333e9bd3a2f4e06c7eedbb5b20e120d73a02ec6da3214a722ee324fe708455",
+  ref2_wand_tuer: "d5e6625ab5e8fe45a4fd6183d149601443ce304f203f76c48121a0a9cfb06f0d",
+  ref3_wand_fenster: "c388444a4232318dbf2f0bf7b4ddcc1a6ca5d8833032378611402eb4fe13e77f",
+  staffel: "d8fb42004698754375824803ed2fa51d003781e01ed5de3e96a4ce2efd812182",
+  zuschnitt: "b8d49a665ce284e312cee3eb02a43f3c18087392ca18bb3711a1e58f4e886acc",
 };
 const VERGLEICHSWAENDE = {
   ref1_glatte_wand: () => buildReference("ref1_glatte_wand"),
@@ -3073,7 +3148,8 @@ t("[V-13] Steg 3 Felder: genau eine Achse mittig, keine Randachse, Deckenanschlu
   deepEqual(imSteg, [10]);
   assert(!("durchbruch_stege" in w.validation) && w.validation.buildable, "kein Befund");
   assert(w.validation.ungehaltene_steine.length === 0 && w.validation.tension_span_ok, "[V-2]/[V-4]");
-  deepEqual(dcPunkte(w), [1, 10, 18, 22]);
+  // [A-26] 2026-12-06: gleichmaessig verteilt (vorher [1, 10, 18, 22]); 10 bleibt im Steg.
+  deepEqual(dcPunkte(w), [1, 10, 15, 22]);
 });
 t("[V-13] Steg 3 Felder, [V-4] verlangt weitere Achse => regulaer + Hinweis", () => {
   const w = dbWand([A_DB, [12, 15, 8, 10]], { prestress: { max_span_grid: 1 } });
@@ -3132,7 +3208,7 @@ t("[A-34]/[A-27] manueller Deckenanschluss unter Durchbruch: Punkt bleibt, benan
 t("[A-34] Tuer/Fenster oben offen: unveraendert (Achse darunter bleibt Kandidat, keine neuen Schluessel)", () => {
   for (const art of ["tuer", "fenster"]) {
     const w = dbWand([[6, 16, 8, 10]], { art });
-    deepEqual(dcPunkte(w), [1, 8, 16, 22]);
+    deepEqual(dcPunkte(w), [1, 8, 14, 22]);   // [A-26] 2026-12-06 gleichmaessig (vorher 16)
     for (const k of ["durchbruch_stege", "durchbruch_nicht_oben_offen", "deckenanschluss_durchbruch"])
       assert(!(k in w.validation), art + ": " + k);
   }

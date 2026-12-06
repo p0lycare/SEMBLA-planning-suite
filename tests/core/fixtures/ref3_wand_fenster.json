@@ -117,8 +117,8 @@
       "art": "auto"
     },
     {
-      "k": 10,
-      "x_mm": 1312.5,
+      "k": 8,
+      "x_mm": 1062.5,
       "art": "auto"
     },
     {
@@ -604,6 +604,13 @@
     "blech_konflikte": [],
     "ungehaltene_steine": [],
     "interlock_fehler": [],
+    "deckenanschluss_abstand": [
+      {
+        "von_k": 8,
+        "bis_k": 13,
+        "abstand_mm": 625
+      }
+    ],
     "interlock_invalid_segments": []
   },
   "courses": [

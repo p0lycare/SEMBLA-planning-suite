@@ -4796,8 +4796,10 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     // Farben von Fussschraube und Kopplungsmutter (#97, e9e364d); Lage und Masse unveraendert.
     // Erneut eingefroren am 2026-10-29 ([V-3]/[V-11]/[V-12], Miro R01): allein die Lage der
     // Spannachsen hat sich geaendert (oberste Lage als Bezug, Feld 1+3); Lagen und Masse gleich.
+    // Erneut eingefroren am 2026-12-06 ([A-26] erst Randpunkte, dann gleichmaessig, >= 750 mm):
+    // allein ein Deckenanschluss-Symbol (polyline.dcs) ist von x 751,25 nach 601,25 gewandert.
     ok('[#140] (Nicht-Ziel) die 200-mm-Referenzansicht bleibt zeichenkettengleich (eingefroren)',
-      hash140(svg140())==='8c324b5bcd51c766');
+      hash140(svg140())==='c779c9281b36864a');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.

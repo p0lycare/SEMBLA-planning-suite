@@ -2239,14 +2239,17 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   // 2026-10-29 ([V-3]/[V-11]/[V-12], Miro R01) alle vier neu eingefroren: allein die Achslage
   // hat sich geaendert — der alte Kern mit den neuen Achsen als manuelle Achsen ([V-9])
   // zeichnet das SVG zeichengleich.
+  // 2026-12-06 ([A-26] erst Randpunkte, dann gleichmaessig, >= 750 mm) alle vier neu
+  // eingefroren: allein die Deckenanschluss-Symbole sind gewandert (k 2/11/20/21 -> 2/9/15/21;
+  // vorher zwei Anschluesse auf Nachbarachsen 125 mm auseinander) — SVG und Blatt sonst gleich.
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand bleibt zeichenkettengleich (eingefroren)",
-    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "cde2c46ccd48e51b"
+    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "3bfd2f9a87a7889e"
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
     // kein Reststueck-Eintrag mehr, weil diese Wand keines hat). Das SVG ist unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "a32d137c418fd21c"
-    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "afbda36fb9232cbd"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "a04fc4054cf15853");
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "d498f3173856c98f"
+    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "7bfc637052eb4b01"
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "ba22adab59bac604");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 
