@@ -241,6 +241,15 @@ Wandkante, wo sie war (Modul 1 Wandkante − 36, Blatt − 10,8 mm). Ohne Beschr
 bit-gleich. Rechts steht keine Gesamthöhe ⇒ unverändert. Tests: `tests/module/test-anschluss.mjs`, Blöcke „[D-11]“ in
 `smoke_wp.mjs`, `test-zeichnung.mjs`, `test-zeichnungspdf.mjs`, `smoke_geschossplan.mjs`.
 
+**Öffnungsmaße in Modul 7 ([D-3], Felix Bauroth 06.12.2026).** Öffnungen (Tür/Fenster/Durchbruch)
+einheitlich Türkis `#14b8c6` (`FARBE.oeffnung`; gleicher Wert in Modul 1, 2 und 5 —
+Ereignislinien in Modul 5 behalten Orange als `FARBE.ereignis`). Breite über der Öffnung; Höhe und
+Brüstung als Kette(n) am linken Rand außerhalb der Gesamthöhe (`oeffnungsKetten()`: nicht
+überlappende Öffnungen teilen eine Kette, `OEFFNUNG_KETTE_MM` = 5 je Kette). Der Zusatzrand
+`extraL` geht in `waehleMasstab(…, zusatzX_mm)` ein; der Blattinhalt steckt dann in
+`<g class="rand-links" transform="translate(extraL 0)">`, innen bleiben X/Y/`PAD_MM` unverändert.
+Ohne Öffnungen (oder ohne Bemaßung) bit-gleich. Tests: Block „[Oeff]“ in `test-zeichnung.mjs`.
+
 **Verzahnungsbereiche (`wandelement.interlocks`, #82).** Mehrere rechtwinklige Einzelwände können
 konstruktiv ineinandergreifen. Die Verzahnungsbereiche werden in **Modul 1** je Wand festgelegt
 (beliebige Position im Steinverband, alternierende Aussparung je Lage). Für jeden Bereich wird

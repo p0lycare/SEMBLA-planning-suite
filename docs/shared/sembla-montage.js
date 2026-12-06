@@ -80,7 +80,7 @@ export const STANGEN_PALETTE = Object.freeze(["#1f6feb", "#3a9d23"]);
  * ist, sichert der Test gegen `FARBE` (Drift faellt dort auf).
  */
 const _FREMDE_KENNFARBEN = [
-  "#8b5cf6", "#c9461c", "#0a7f8c", "#0b7285", "#5b6673", "#3a4350", "#13202e", "#46505e",
+  "#8b5cf6", "#c9461c", "#14b8c6", "#0a7f8c", "#0b7285", "#5b6673", "#3a4350", "#13202e", "#46505e",
   "#e3e6ea", "#cbd0d6", "#9aa1a9", "#7c838c", "#8f96a0", "#cfd3d8", "#bcc2c9", "#7d848c",
   "#e9ebee", "#c3c8cf", "#8a93a0", "#6b7682", "#ffffff",
 ];
@@ -1752,7 +1752,9 @@ const FARBE = {
   stange: STUECK_FARBE.standard, stange_sonder: STUECK_FARBE.sonder, stange_rest: STUECK_FARBE.rest,
   stahl: "#5b6673", stahl_rand: "#3a4350",
   platte: SPANN_FARBE.platte, mutter: SPANN_FARBE.mutter, kontur: "#13202e",
-  raster: "#8a93a0", oeffnung: "#c9461c", text: "#6b7682",
+  raster: "#8a93a0", oeffnung: "#14b8c6", text: "#6b7682",
+  // Ereignishoehen (gestrichelte Linien) behalten das bisherige Orange — sie sind keine Oeffnung.
+  ereignis: "#c9461c",
 };
 
 /**
@@ -2126,11 +2128,11 @@ export function abschnittSvg(w, ab, vbW = 900, vbH = 430, opts = {}) {
   // Ereignishoehen als gestrichelte Linie mit Beschriftung
   for (const e of ab.ereignisse) {
     const y = Y(Math.min(e.z_mm, zTop));
-    s += `<line x1="${X(0) - 6}" y1="${y}" x2="${X(L) + 6}" y2="${y}" stroke="${FARBE.oeffnung}" `
+    s += `<line x1="${X(0) - 6}" y1="${y}" x2="${X(L) + 6}" y2="${y}" stroke="${FARBE.ereignis}" `
       + `stroke-width="0.8" stroke-dasharray="4 3" stroke-opacity="0.75"/>`;
     const t = _kurzEreignis(e);
     s += `<rect x="${X(L) + 6 - (t.length * 4.6 + 6)}" y="${y - 12}" width="${t.length * 4.6 + 6}" height="10.5" fill="#fff" fill-opacity="0.85"/>`
-      + `<text x="${X(L) + 4}" y="${y - 3.8}" font-size="8" fill="${FARBE.oeffnung}" text-anchor="end">${t}</text>`;
+      + `<text x="${X(L) + 4}" y="${y - 3.8}" font-size="8" fill="${FARBE.ereignis}" text-anchor="end">${t}</text>`;
   }
 
   // Zuschnitt-Legende — Teil des SVG, damit Vorschau (Modul 5) und Export garantiert

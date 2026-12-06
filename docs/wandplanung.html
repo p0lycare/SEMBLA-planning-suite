@@ -468,7 +468,7 @@ function dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,hoeheVersatz){
   if(padL==null) padL=pad; hoeheVersatz=hoeheVersatz||0;
   if(typeof OK!=='function') OK=n=>n*COURSE;
   if(!showDim && !showRaster) return '';
-  const C='#46505e', A='#c9461c', G='#9aa3ad', STP='#0a7f8c';
+  const C='#46505e', A='#14b8c6', G='#9aa3ad', STP='#0a7f8c';   // A: Öffnungen Türkis (= FARBE.oeffnung Modul 7)
   const mC=mm=>fmt(mm/10,(mm/10)%1!==0?1:0)+' cm';
   const mM=mm=>fmt(mm/1000,2)+' m';
   const tk=(x,y,v)=>v?`<line x1="${x-3}" y1="${y-3}" x2="${x+3}" y2="${y+3}" stroke="${C}" stroke-width="1"/>`
@@ -1087,8 +1087,8 @@ function draw(w){
       s+=`<rect x="${lx}" y="${Y(y1)}" width="${(st.x1-st.x0)*sc}" height="${hc*sc}" fill="${fill}" stroke="#aeb3ba" stroke-width="1"/>`;
       if((st.x1-st.x0)*sc>26&&hc*sc>13) s+=`<text x="${X((st.x0+st.x1)/2)}" y="${Y((y0+y1)/2)+3.5}" font-size="9.5" fill="#8f96a0" text-anchor="middle">${st.type}</text>`; } }
   for(const op of w.openings){ const ox=Math.min(X(op.g0*GRID),X(op.g1*GRID)), oy=Y(OK(op.l1)), ow=(op.g1-op.g0)*GRID*sc, oh=(OK(op.l1)-OK(op.l0))*sc;
-    s+=`<rect x="${ox}" y="${oy}" width="${ow}" height="${oh}" fill="#fff" stroke="#c9461c" stroke-width="1.5" stroke-dasharray="5 4"/>`;
-    s+=`<text x="${ox+ow/2}" y="${oy+oh/2+4}" font-size="11" fill="#c9461c" text-anchor="middle">${op.art==='fenster'?'Fenster':(op.art==='durchbruch'?'Durchbruch':'Tür')}</text>`; }
+    s+=`<rect x="${ox}" y="${oy}" width="${ow}" height="${oh}" fill="#fff" stroke="#14b8c6" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    s+=`<text x="${ox+ow/2}" y="${oy+oh/2+4}" font-size="11" fill="#14b8c6" text-anchor="middle">${op.art==='fenster'?'Fenster':(op.art==='durchbruch'?'Durchbruch':'Tür')}</text>`; }
   // gestufte Oberkante (je Rasterspalte lokale Höhe)
   const N2=w.length_mm/GRID;
   const topH=k=>{ const xc=(k+0.5)*GRID; for(const st of (w.steps||[])){ if(xc>=st.x0_mm && xc<st.x1_mm) return st.height_mm; } return H; };

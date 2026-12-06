@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261206-04",
+    datum: "2026-12-06",
+    typ: "feature",
+    issue: 36,
+    titel: "Öffnungen türkis; Höhe und Brüstung als Maßkette am linken Wandrand statt mitten in der Wand",
+    testbitte: "Modul 7 mit Tür und Fenster: Kette Wandunterkante → Brüstung → Oberkante links neben der Gesamthöhe, "
+      + "überlappende Öffnungen je eigene Kette; Breite über der Öffnung; Öffnungen auch in Modul 1/2/5 türkis",
+  },
+  {
     id: "chg-20261206-03",
     datum: "2026-12-06",
     typ: "fix",

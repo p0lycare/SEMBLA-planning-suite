@@ -132,7 +132,9 @@ for (const w of [W, WF, WL, buildWall("k", 1000, 1000, []), buildWall("g", 9000,
     const feld = Z.BLATT[f].feld_mm;
     if (z.breite_mm > feld.w + 1e-9 || z.hoehe_mm > feld.h + 1e-9) passtImmer = false;
     // Zeichenmass im SVG = Wandmass / Masstab + Rand
-    const sollB = w.length_mm / z.masstab + 2 * Z.PAD_MM;
+    // … plus je Hoehenkette der Oeffnungen ein Zusatzrand links (Felix 12/2026).
+    const ketten = (z.svg.match(/<g class="kette" /g) || []).length;
+    const sollB = w.length_mm / z.masstab + 2 * Z.PAD_MM + ketten * Z.OEFFNUNG_KETTE_MM;
     if (Math.abs(z.breite_mm - sollB) > 1e-6) masstabTreu = false;
     // Die SVG-Attribute sind auf 3 Dezimalen gekuerzt (stabile Zeichenkette).
     const mm = z.svg.match(/width="([\d.]+)mm" height="([\d.]+)mm"/);
@@ -1482,7 +1484,7 @@ console.log("\n[#79] Brandschutzklassifikation auf dem Zeichnungsblatt");
     y30 > 0 && y30 < Z.PAD_MM);
   // Zuletzt gezeichnet: nichts kann ihn ueberdecken.
   ok("[#79] die Kennzeichnung ist die letzte Gruppe des SVG",
-    svg30.endsWith(g30 + "</svg>"));
+    svg30.endsWith(g30 + "</svg>") || svg30.endsWith(g30 + "</g></svg>"));
 
   // Legende: BEIDE Klassen, jede mit ihrer Bedeutung in Worten.
   const leg = Z.legendeHtml();
@@ -2242,14 +2244,17 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   // 2026-12-06 ([A-26] erst Randpunkte, dann gleichmaessig, >= 750 mm) alle vier neu
   // eingefroren: allein die Deckenanschluss-Symbole sind gewandert (k 2/11/20/21 -> 2/9/15/21;
   // vorher zwei Anschluesse auf Nachbarachsen 125 mm auseinander) — SVG und Blatt sonst gleich.
+  // 2026-12-06 (Felix, Bemassung von Oeffnungen) alle vier neu eingefroren: Oeffnungsfarbe
+  // Tuerkis statt Orange, Hoehe/Bruestung der Tuer als Kette am linken Rand (Zusatzrand 5 mm,
+  // Inhalt in `<g class="rand-links">` verschoben) — Steine, Achsen und Bauteile unveraendert.
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand bleibt zeichenkettengleich (eingefroren)",
-    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "3bfd2f9a87a7889e"
+    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "f889df1afe1d9603"
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
     // kein Reststueck-Eintrag mehr, weil diese Wand keines hat). Das SVG ist unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "d498f3173856c98f"
-    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "7bfc637052eb4b01"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "ba22adab59bac604");
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "9932c732876d6dbd"
+    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "616eee6edb97bf3d"
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "c4f2b97d913de727");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 
@@ -2410,6 +2415,83 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   }
   ok("[D-11] Text wird maskiert (Wandname aus dem Geschoss)",
     /&lt;x&gt;/.test(Z.zeichnungSvg({ ...w0, anschluss_enden: { links: { text: "verzahnt · SEMBLA-Wand <x>", fuge: null } } }).svg));
+}
+
+// --- Bemassung von Oeffnungen (Felix Bauroth, 12/2026) ---------------------------------
+// Oeffnungen einheitlich Tuerkis; Hoehe/Bruestung als Kette(n) am LINKEN Rand ausserhalb der
+// Gesamthoehe; Ketten teilen sich eine Linie, wenn sich die Oeffnungen in der Hoehe nicht
+// ueberlappen; Breite bleibt ueber der Oeffnung.
+{
+  const TK = "#14b8c6";
+  ok("[Oeff] Oeffnungsfarbe ist Tuerkis, Staffelung bleibt", Z.FARBE.oeffnung === TK && Z.FARBE.staffel === "#0a7f8c");
+  // Ketten-Zuordnung (rein, Wand-mm)
+  const kA = Z.oeffnungsKetten([{ x0: 0, x1: 1, y0: 200, y1: 600 }, { x0: 2, x1: 3, y0: 1000, y1: 1800 }]);
+  ok("[Oeff] nicht ueberlappende Oeffnungen teilen eine Kette 0 -> Bruestung -> OK",
+    kA.length === 1 && JSON.stringify(kA[0].punkte) === "[0,200,600,1000,1800]");
+  const kB = Z.oeffnungsKetten([{ x0: 0, x1: 1, y0: 0, y1: 2000 }, { x0: 2, x1: 3, y0: 1000, y1: 1800 }]);
+  ok("[Oeff] ueberlappende Oeffnungen: je eine Kette",
+    kB.length === 2 && JSON.stringify(kB[0].punkte) === "[0,2000]" && JSON.stringify(kB[1].punkte) === "[0,1000,1800]");
+  const kC = Z.oeffnungsKetten([{ x0: 0, x1: 1, y0: 800, y1: 1800 }, { x0: 5, x1: 6, y0: 800, y1: 1800 }]);
+  ok("[Oeff] gleich hohe Oeffnungen teilen eine Kette", kC.length === 1 && kC[0].oeffnungen.length === 2);
+
+  const WO = buildWall("IW-OE", 4000, 2400, [new Opening(2, 8, 0, 10, "tuer"),
+    new Opening(12, 18, 5, 9, "fenster"), new Opening(22, 26, 1, 3, "durchbruch")], null, null);
+  for (const f of ["a3", "a4"]) {
+    const z = Z.zeichnungSvg(WO, { format: f }), svg = z.svg, sc = 1 / z.masstab;
+    const X = x => Z.PAD_MM + x * sc, Y = y => Z.PAD_MM + (WO.height_mm - y) * sc;
+    const ketten = (svg.match(/<g class="kette" /g) || []).length;
+    ok(`[Oeff] ${f}: zwei Ketten (Tuer ueberlappt Fenster und Durchbruch, die teilen sich eine)`,
+      ketten === 2 && /data-ketten="2"/.test(svg));
+    ok(`[Oeff] ${f}: Blatt um 2 x ${Z.OEFFNUNG_KETTE_MM} mm breiter, Inhalt nach rechts verschoben, passt ins Feld`,
+      Math.abs(z.breite_mm - (WO.length_mm * sc + 2 * Z.PAD_MM + 2 * Z.OEFFNUNG_KETTE_MM)) < 1e-6
+      && svg.includes(`<g class="rand-links" transform="translate(${2 * Z.OEFFNUNG_KETTE_MM} 0)">`)
+      && z.breite_mm <= Z.BLATT[f].feld_mm.w + 1e-9 && z.hoehe_mm <= Z.BLATT[f].feld_mm.h + 1e-9);
+    // Alle senkrechten Kettenlinien links ausserhalb der Gesamthoehe (x = PAD-7) und innerhalb des Blattes.
+    const grp = (/<g class="oeffnung-hoehen"[\s\S]*?<\/g><\/g>/.exec(svg) || [""])[0];
+    const vert = [...grp.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="#14b8c6" stroke-width="0.3"/g)]
+      .map(m => m.slice(1).map(Number)).filter(l => Math.abs(l[0] - l[2]) < 1e-9 && Math.abs(l[1] - l[3]) > 2);
+    const xs = [...new Set(vert.map(l => l[0]))].sort((a, b) => b - a);
+    ok(`[Oeff] ${f}: Ketten bei PAD-12 und PAD-17, gestaffelt nach aussen, im Blatt`,
+      xs.length === 2 && Math.abs(xs[0] - (Z.PAD_MM - 12)) < 1e-9 && Math.abs(xs[1] - (Z.PAD_MM - 17)) < 1e-9
+      && xs[1] - 3 > -2 * Z.OEFFNUNG_KETTE_MM);
+    const texte = [...grp.matchAll(/>(\d+)<\/text>/g)].map(m => +m[1]);
+    ok(`[Oeff] ${f}: Kettenmasse 2000 | 200, 400, 400, 800 (Durchbruch + Fenster)`,
+      JSON.stringify(texte.slice().sort((a, b) => a - b)) === "[200,400,400,800,2000]");
+    ok(`[Oeff] ${f}: Hilfslinien vom Oeffnungsrand zur Kette (ohne Wandunterkante)`,
+      (grp.match(/class="hilfslinie"/g) || []).length === 5
+      && new RegExp(`class="hilfslinie" x1="${Z.PAD_MM - 18}" y1="[\\d.]+" x2="${+X(12 * 125).toFixed(3)}"`).test(grp));
+    // Keine senkrechte Oeffnungsmasslinie mehr in der Wandflaeche
+    const inWand = [...svg.matchAll(/<line x1="([-\d.]+)" y1="[-\d.]+" x2="([-\d.]+)" y2="[-\d.]+" stroke="#14b8c6" stroke-width="0.3"/g)]
+      .some(m => +m[1] === +m[2] && +m[1] > Z.PAD_MM);
+    ok(`[Oeff] ${f}: keine Hoehenmasse mehr mitten in der Wand, Breite bleibt ueber der Oeffnung`, !inWand
+      && new RegExp(`<line x1="${+X(2 * 125).toFixed(3)}" y1="${+(Y(2000) - 2).toFixed(3)}" x2="${+X(8 * 125).toFixed(3)}"[^>]*stroke="#14b8c6"`).test(svg));
+    ok(`[Oeff] ${f}: Umriss und Beschriftung Tuerkis, kein altes Orange`,
+      /stroke="#14b8c6" stroke-width="[\d.]+" stroke-dasharray="1.6 1.1"/.test(svg) && /fill="#14b8c6" text-anchor="middle">Fenster</.test(svg)
+      && !svg.includes("#c9461c"));
+  }
+  const W0 = buildWall("IW-OHNE", 4000, 2400, [], null, null), z0 = Z.zeichnungSvg(W0, {});
+  ok("[Oeff] ohne Oeffnungen: kein Zusatzrand, keine Kettengruppe",
+    !z0.svg.includes("rand-links") && !z0.svg.includes("oeffnung-hoehen")
+    && Math.abs(z0.breite_mm - (W0.length_mm / z0.masstab + 2 * Z.PAD_MM)) < 1e-6);
+  // Zusammen mit der Wandenden-Beschriftung links ([D-11], Gesamthoehe um WE_MASS_VERSATZ_MM
+  // nach aussen): Reihenfolge von der Wand nach aussen Reihennummern -> Beschriftung ->
+  // Gesamthoehe -> Oeffnungsketten; Blatt passt weiter ins Feld.
+  {
+    const WE = { ...WO, anschluss_enden: { links: { text: "Fuge 7,5 mm · Rohbau", fuge: "stoss" } } };
+    const z = Z.zeichnungSvg(WE, { format: "a3" }), padL = Z.PAD_MM + Z.WE_MASS_VERSATZ_MM;
+    const grp = (/<g class="oeffnung-hoehen"[\s\S]*?<\/g><\/g>/.exec(z.svg) || [""])[0];
+    const xs = [...new Set([...grp.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="\1" y2="([-\d.]+)" stroke="#14b8c6" stroke-width="0.3"/g)]
+      .map(m => +m[1]))].sort((a, b) => b - a);
+    const gesamt = padL - 7 - Z.WE_MASS_VERSATZ_MM;
+    const xt = +(/<text data-seite="links" x="([-\d.]+)"/.exec(z.svg) || [])[1];
+    ok("[Oeff]+[D-11] Ketten aussen neben der verschobenen Gesamthoehe, Beschriftung innen",
+      xs.length === 2 && Math.abs(xs[0] - (gesamt - 5)) < 1e-9 && Math.abs(xs[1] - (gesamt - 10)) < 1e-9
+      && xt > gesamt + 2 && xt < padL - 3
+      && Math.abs(z.breite_mm - (WE.length_mm / z.masstab + 2 * Z.PAD_MM + Z.WE_MASS_VERSATZ_MM + 10)) < 1e-6
+      && z.breite_mm <= Z.BLATT.a3.feld_mm.w + 1e-9);
+  }
+  ok("[Oeff] Bemassung aus: kein Zusatzrand",
+    !Z.zeichnungSvg(WO, { masse: false }).svg.includes("rand-links"));
 }
 
 let fail = 0;

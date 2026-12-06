@@ -343,8 +343,8 @@ function draw(R){
     for(let k=0;k<N2;k++) if(th(k)>=y-1e-6) s+=`<line x1="${X(k*gcm)}" y1="${Y(y)}" x2="${X((k+1)*gcm)}" y2="${Y(y)}" stroke="#c2ccd6" stroke-width="0.8" stroke-dasharray="4 3"/>`; }
   if($('showNut').checked) for(const n of (R.nutRaster||[])){ const cont=n.status==='cont';
     s+=`<line x1="${X(n.x_cm)}" y1="${Y(0)}" x2="${X(n.x_cm)}" y2="${Y(topX(n.x_cm))}" stroke="${cont?'#1f6feb':'#e8702a'}" stroke-width="${cont?1.1:0.9}" stroke-opacity="${cont?0.45:0.5}"${cont?'':' stroke-dasharray="3 3"'}/>`; }
-  for(const o of layout.openings_cm){ s+=`<rect x="${X(o.x0)}" y="${Y(o.y1)}" width="${(o.x1-o.x0)*sc}" height="${(o.y1-o.y0)*sc}" fill="#fff" stroke="#c9461c" stroke-width="1.2" stroke-dasharray="5 4"/>`;
-    s+=`<text x="${X((o.x0+o.x1)/2)}" y="${Y((o.y0+o.y1)/2)+4}" font-size="11" fill="#c9461c" text-anchor="middle">${o.art==='fenster'?'Fenster':(o.art==='durchbruch'?'Durchbruch':'Tür')}</text>`; }
+  for(const o of layout.openings_cm){ s+=`<rect x="${X(o.x0)}" y="${Y(o.y1)}" width="${(o.x1-o.x0)*sc}" height="${(o.y1-o.y0)*sc}" fill="#fff" stroke="#14b8c6" stroke-width="1.2" stroke-dasharray="5 4"/>`;
+    s+=`<text x="${X((o.x0+o.x1)/2)}" y="${Y((o.y0+o.y1)/2)+4}" font-size="11" fill="#14b8c6" text-anchor="middle">${o.art==='fenster'?'Fenster':(o.art==='durchbruch'?'Durchbruch':'Tür')}</text>`; }
   // Latten: Standardmass durchgezogen, Sonderzuschnitt gestrichelt
   for(const ax of R.batt.axes) for(const sg of ax.segments) s+=`<line x1="${X(ax.x_cm)}" y1="${Y(sg.y0_cm)}" x2="${X(ax.x_cm)}" y2="${Y(sg.y1_cm)}" stroke="#8a5a2b" stroke-width="3" stroke-opacity="0.55"${sg.art==='standard'?'':' stroke-dasharray="6 2"'}/>`;
   for(const p of pts) s+=`<circle cx="${X(p.x_cm)}" cy="${Y(p.y_cm)}" r="3.4" fill="${p.type==='C'?'#1f6feb':'#e8702a'}"/>`;

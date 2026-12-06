@@ -4901,7 +4901,7 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
         q=>Math.abs(q.y-r.y)<1e-12 && Math.abs(q.h-r.h)<1e-12)); })());
     ok('[#140] (Nicht-Ziel) die Oeffnung steht exakt auf der alten Lagenrechnung', (()=>{
       const op=WR.openings[0];
-      const m=/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)" fill="#fff" stroke="#c9461c"/.exec(t);
+      const m=/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)" fill="#fff" stroke="#14b8c6"/.exec(t);
       return !!m && Math.abs(+m[2]-YR(op.l1*COURSE))<1e-12
         && Math.abs(+m[4]-(op.l1-op.l0)*COURSE*SCR)<1e-12; })());
     ok('[#140] (Nicht-Ziel) die Reihennummern stehen exakt auf der alten Lagenmitte', (()=>{
@@ -4933,8 +4933,10 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     // Spannachsen hat sich geaendert (oberste Lage als Bezug, Feld 1+3); Lagen und Masse gleich.
     // Erneut eingefroren am 2026-12-06 ([A-26] erst Randpunkte, dann gleichmaessig, >= 750 mm):
     // allein ein Deckenanschluss-Symbol (polyline.dcs) ist von x 751,25 nach 601,25 gewandert.
+    // Erneut eingefroren am 2026-12-06 (Felix, Oeffnungen tuerkis): allein die Oeffnungsfarbe
+    // #c9461c -> #14b8c6; mit der alten Farbe zurueckgetauscht ergibt sich exakt c779c9281b36864a.
     ok('[#140] (Nicht-Ziel) die 200-mm-Referenzansicht bleibt zeichenkettengleich (eingefroren)',
-      hash140(svg140())==='c779c9281b36864a');
+      hash140(svg140())==='8bf5c43f5f113b1f');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.

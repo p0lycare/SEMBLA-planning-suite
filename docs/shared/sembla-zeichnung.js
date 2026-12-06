@@ -194,11 +194,12 @@ export function optionenAusEingaben(eingaben) {
  * die fertige Zeichnung wirklich ins Feld. Sonst muesste der Browser sie im Druck
  * herunterskalieren und der angeschriebene Masstab waere falsch.
  * @param {number} L Wandlaenge mm @param {number} H Wandhoehe mm @param {'a3'|'a4'} [format]
- * @param {number} [extraX] zusaetzlicher Rand in x (Papier-mm), z. B. `WE_MASS_VERSATZ_MM` ([D-11])
+ * @param {number} [extraX] zusaetzlicher Rand in x (Papier-mm): `WE_MASS_VERSATZ_MM` ([D-11]) und
+ *   die Hoehenketten der Oeffnungen (`OEFFNUNG_KETTE_MM` je Kette); ohne beides 0.
  */
 export function waehleMasstab(L, H, format = "a3", extraX = 0) {
   const f = (BLATT[format] || BLATT.a3).feld_mm;
-  const nutzbarW = Math.max(1, f.w - RAND_X - (extraX || 0)), nutzbarH = Math.max(1, f.h - RAND_Y);
+  const nutzbarW = Math.max(1, f.w - RAND_X - (extraX > 0 ? extraX : 0)), nutzbarH = Math.max(1, f.h - RAND_Y);
   const need = Math.max(L / nutzbarW, H / nutzbarH);
   return MASSSTAEBE.find(s => s >= need) || MASSSTAEBE[MASSSTAEBE.length - 1];
 }
@@ -212,12 +213,14 @@ export function waehleMasstab(L, H, format = "a3", extraX = 0) {
  */
 export const FARBE = {
   i3: "#e3e6ea", i2: "#cbd0d6", stein_rand: "#9aa1a9", stein_text: "#7c838c",
-  oeffnung: "#c9461c", kontur: "#13202e", stahl: "#5b6673", stahl_rand: "#3a4350",
+  oeffnung: "#14b8c6", kontur: "#13202e", stahl: "#5b6673", stahl_rand: "#3a4350",
   stange: STUECK_FARBE.standard, stange_sonder: STUECK_FARBE.sonder, stange_rest: STUECK_FARBE.rest,
   // #110: Kennfarben der Spannkomponenten kommen — wie die Stangenfarben — aus
   // sembla-montage.js; die WERTE sind unveraendert.
   platte: SPANN_FARBE.platte, mutter: SPANN_FARBE.mutter,
   schraube: SPANN_FARBE.schraube, kupplung: SPANN_FARBE.kupplung,
+  // Oeffnungen (Tuer, Fenster, Durchbruch) einheitlich Tuerkis — Umriss, Beschriftung und
+  // alle Oeffnungsmasse (Felix Bauroth 12/2026); Modul 1 zeigt denselben Wert.
   mass: "#46505e", staffel: "#0a7f8c", reihe: "#8f96a0",
   // Verzahnung (#82): bewusst NICHT die Oeffnungsfarbe — ein Verzahnungsbereich ist
   // keine Oeffnung und kein Durchbruch ([G-10]) und darf mit ihnen nicht verwechselt
@@ -544,12 +547,43 @@ function _verzahnungSvg(w, X, Y, sc, tl, G, KA, OK, LF) {
   return s + `</g>`;
 }
 
+/** Abstand der Hoehenketten der Oeffnungen am linken Rand (Papier-mm je Kette). */
+export const OEFFNUNG_KETTE_MM = 5;
+
+/**
+ * Senkrechte Massketten der Oeffnungen (Felix Bauroth 12/2026): je Kette die Punkte
+ * Wandunterkante -> Bruestung -> Oberkante Oeffnung (Wand-mm). Oeffnungen, die sich in der Hoehe
+ * nicht ueberlappen, teilen sich eine Kette; sonst bekommt jede eine eigene, weiter aussen.
+ * Oeffnungen mit identischer Hoehenlage teilen sich ebenfalls eine Kette (gleiche Masse).
+ * Reihenfolge: nach Unterkante, gierig in die innerste freie Kette.
+ * @param {Array<{x0:number,x1:number,y0:number,y1:number}>} ops
+ * @returns {Array<{punkte:number[], oeffnungen:Array<any>}>}
+ */
+export function oeffnungsKetten(ops) {
+  const sortiert = (ops || []).filter(o => o.y1 - o.y0 > 1e-6)
+    .slice().sort((a, b) => a.y0 - b.y0 || a.y1 - b.y1 || a.x0 - b.x0);
+  const gleich = (a, b) => Math.abs(a.y0 - b.y0) < 1e-6 && Math.abs(a.y1 - b.y1) < 1e-6;
+  const ueber = (a, b) => a.y0 < b.y1 - 1e-6 && b.y0 < a.y1 - 1e-6;
+  /** @type {Array<{oeffnungen:any[]}>} */
+  const ketten = [];
+  for (const op of sortiert) {
+    const k = ketten.find(k => k.oeffnungen.every(o => gleich(o, op) || !ueber(o, op)));
+    if (k) k.oeffnungen.push(op); else ketten.push({ oeffnungen: [op] });
+  }
+  return ketten.map(k => {
+    const p = [0];
+    for (const o of k.oeffnungen) for (const z of [o.y0, o.y1])
+      if (!p.some(q => Math.abs(q - z) < 1e-6)) p.push(z);
+    return { punkte: p.sort((a, b) => a - b), oeffnungen: k.oeffnungen };
+  });
+}
+
 /**
  * Bemassungsschicht (Papier-mm): Gesamt-, Oeffnungs-, Bruestungs- und
  * Staffelungsmasse ALLE als reine Millimeterzahl ([D-3]). Es gibt genau eine
  * Einheit, sie steht einmal im Schriftfeld — nicht an jeder Masszahl.
  */
-function _bemassung(w, X, Y, pad, wPx, hPx, sc, L, H, openings, kanten = null, hoeheVersatz = 0) {
+function _bemassung(w, X, Y, pad, wPx, hPx, sc, L, H, openings, kanten = null, hoeheVersatz = 0, ketten = []) {
   const C = FARBE.mass, A = FARBE.oeffnung, STP = FARBE.staffel;
   const T = 1.3, F = 2.4, LW = 0.3;
   const tk = (x, y, v) => v
@@ -587,11 +621,31 @@ function _bemassung(w, X, Y, pad, wPx, hPx, sc, L, H, openings, kanten = null, h
         + vD(Y(kag.oberkante_mm), Y(kag.unterkante_mm), right0 + 7, _mm(kag.hoehe_mm))
         + `</g>`;
   }
+  // Breite: direkt ueber der Oeffnung. Hoehe und Bruestung stehen seit Felix (12/2026) NICHT
+  // mehr mitten in der Wand, sondern als eigene Kette(n) am LINKEN Wandrand, ausserhalb der
+  // Gesamthoehe (s. `oeffnungsKetten`): Wandunterkante -> Bruestung -> Oberkante Oeffnung.
   for (const op of openings) {
-    const L_ = Math.min(X(op.x0), X(op.x1)), R_ = Math.max(X(op.x0), X(op.x1)), T_ = Y(op.y1), B_ = Y(op.y0);
+    const L_ = Math.min(X(op.x0), X(op.x1)), R_ = Math.max(X(op.x0), X(op.x1)), T_ = Y(op.y1);
     s += hD(L_, R_, T_ - 2, _mm(op.x1 - op.x0), A);
-    s += vD(T_, B_, L_ - 2, _mm(op.y1 - op.y0), A);
-    if (op.y0 > 1e-6) s += vD(B_, bot0, L_ - 2, _mm(op.y0), A);
+  }
+  if (ketten.length) {
+    s += `<g class="oeffnung-hoehen" data-ketten="${ketten.length}">`;
+    ketten.forEach((k, i) => {
+      const xk = left0 - 7 - hoeheVersatz - OEFFNUNG_KETTE_MM * (i + 1);
+      // Hilfslinien: vom linken Oeffnungsrand waagrecht bis knapp ueber die Kette hinaus
+      // (duenn, gestrichelt); die Wandunterkante ist schon die Wandkante selbst.
+      for (const op of k.oeffnungen)
+        for (const z of [op.y0, op.y1]) {
+          if (z <= 1e-6) continue;
+          s += `<line class="hilfslinie" x1="${_n(xk - 1)}" y1="${_n(Y(z))}" x2="${_n(Math.min(X(op.x0), X(op.x1)))}" y2="${_n(Y(z))}" `
+            + `stroke="${A}" stroke-width="0.15" stroke-dasharray="0.8 0.6"/>`;
+        }
+      s += `<g class="kette" data-kette="${i}">`;
+      for (let j = 1; j < k.punkte.length; j++)
+        s += vD(Y(k.punkte[j]), Y(k.punkte[j - 1]), xk, _mm(k.punkte[j] - k.punkte[j - 1]), A);
+      s += `</g>`;
+    });
+    s += `</g>`;
   }
   for (const st of (w.steps || [])) {
     const L_ = Math.min(X(st.x0_mm), X(st.x1_mm)), R_ = Math.max(X(st.x0_mm), X(st.x1_mm)), T_ = Y(st.height_mm);
@@ -713,14 +767,6 @@ export function zeichnungSvg(w, opts = {}) {
   const G = _grid(w), C = _course(w), L = w.length_mm, H = w.height_mm;
   // [D-11] Beschriftung am linken Wandende + Bemassung: linker Rand breiter, Hoehenkette aussen.
   const weV = o.masse && wandendeLinksBeschriftet(w) ? WE_MASS_VERSATZ_MM : 0;
-  const masstab = waehleMasstab(L, H, o.format, weV);
-  const sc = 1 / masstab, pad = PAD_MM, padL = pad + weV;   // sc: Papier-mm je Wand-mm
-  const wPx = L * sc, hPx = H * sc, vbW = wPx + padL + pad, vbH = hPx + 2 * pad + 4;
-  const X = x => padL + x * sc, Y = y => pad + (hPx - y * sc);
-  // `LF` ist eine SCHRIFTGROESSE des Blattes, keine Geometrie: sie haengt bewusst weiter an der
-  // REGULAEREN Lagenhoehe, damit die Beschriftung ueber das ganze Blatt gleich gross bleibt. Ob
-  // ein Text in eine Lage passt, wird dagegen an deren REALER Hoehe entschieden (s. u., #136).
-  const SW = 0.22, LF = Math.min(3.2, C * sc * 0.55);
   // #136 EINE Quelle fuer jede z-Koordinate einer Steinlage: die kanonischen Kanten des
   // Wandelements. `KA(li)` ist die Kante der Lage `li`, `OK(n)` die Oberkante nach `n` Lagen
   // (die Deutung der Konturwerte aus `topLagen()`). Fuer eine reine 200-mm-Wand liefern beide
@@ -728,6 +774,21 @@ export function zeichnungSvg(w, opts = {}) {
   const KANTEN = wandLagenKanten(w);
   const KA = li => KANTEN[li] || { unterkante_mm: 0, oberkante_mm: 0, hoehe_mm: 0 };
   const OK = n => lagenOberkanteMm(w, n, KANTEN);
+  // Oeffnungen in Wand-mm; ihre Hoehenketten liegen links ausserhalb der Gesamthoehe und
+  // verbreitern den linken Rand um `extraL` (nur mit Bemassung und Oeffnungen, sonst 0 ->
+  // Blatt bit-gleich). Der Masstab rechnet diesen Rand mit, damit das Blatt ins Feld passt.
+  const OPS = (w.openings || []).map(op => ({ x0: op.g0 * G, x1: op.g1 * G, y0: OK(op.l0), y1: OK(op.l1) }));
+  const KETTEN = o.masse ? oeffnungsKetten(OPS) : [];
+  const extraL = KETTEN.length * OEFFNUNG_KETTE_MM;
+  const masstab = waehleMasstab(L, H, o.format, weV + extraL);
+  const sc = 1 / masstab, pad = PAD_MM, padL = pad + weV;   // sc: Papier-mm je Wand-mm
+  // `vbW0`: Breite OHNE den Zusatzrand der Oeffnungsketten (der kommt per translate dazu, s. u.).
+  const wPx = L * sc, hPx = H * sc, vbW0 = wPx + padL + pad, vbW = vbW0 + extraL, vbH = hPx + 2 * pad + 4;
+  const X = x => padL + x * sc, Y = y => pad + (hPx - y * sc);
+  // `LF` ist eine SCHRIFTGROESSE des Blattes, keine Geometrie: sie haengt bewusst weiter an der
+  // REGULAEREN Lagenhoehe, damit die Beschriftung ueber das ganze Blatt gleich gross bleibt. Ob
+  // ein Text in eine Lage passt, wird dagegen an deren REALER Hoehe entschieden (s. u., #136).
+  const SW = 0.22, LF = Math.min(3.2, C * sc * 0.55);
   let s = "";
 
   // Steine je Lage — maßstäblich mit der REALEN Lagenhoehe und Lagenkante ([D-4]/#136).
@@ -1069,8 +1130,7 @@ export function zeichnungSvg(w, opts = {}) {
 
   // Bemassung + Steinreihen-Nummerierung
   if (o.masse) {
-    const ops = (w.openings || []).map(op => ({ x0: op.g0 * G, x1: op.g1 * G, y0: OK(op.l0), y1: OK(op.l1) }));
-    s += _bemassung(w, X, Y, padL, wPx, hPx, sc, L, H, ops, KANTEN, weV);
+    s += _bemassung(w, X, Y, padL, wPx, hPx, sc, L, H, OPS, KANTEN, weV, KETTEN);
     // Bodenblech-Masskette (Entscheid 2026-10-07): welches Stuecklistenblech wo liegt. Sie
     // gehoert zur Bemassung und folgt deshalb derselben Option; Vorschau, Druck-HTML,
     // SVG-Datei und das Zeichnungs-PDF (bettet dieses SVG ein) tragen dieselbe Zeichenkette.
@@ -1084,7 +1144,7 @@ export function zeichnungSvg(w, opts = {}) {
   }
 
   // Wandenden-Kennzeichnung ([D-11]): Beschriftung im aeusseren Rand, vor der Brandschutzgruppe.
-  s += _wandendenSvg(w, X, Y, vbW, L, N ? OK(tl[0]) : H, N ? OK(tl[N - 1]) : H);
+  s += _wandendenSvg(w, X, Y, vbW0, L, N ? OK(tl[0]) : H, N ? OK(tl[N - 1]) : H);
 
   // Brandschutzklassifikation (#79): eigene Gruppe ZULETZT — sie kann damit von
   // nichts ueberzeichnet werden und verdeckt selbst nichts, weil sie im freien
@@ -1096,12 +1156,15 @@ export function zeichnungSvg(w, opts = {}) {
   {
     const bk = BRANDKLASSE[normBrandklasse(w.brandklasse)];
     s += `<g class="brand" data-brandklasse="${bk.kuerzel}">`
-      + `<text x="${_n(vbW - BRAND_RAND_MM)}" y="${_n(BRAND_BASIS_MM)}" font-size="${_n(BRAND_FS_MM)}" `
+      + `<text x="${_n(vbW0 - BRAND_RAND_MM)}" y="${_n(BRAND_BASIS_MM)}" font-size="${_n(BRAND_FS_MM)}" `
       + `text-anchor="end" fill="${bk.farbe}">${BRAND_PRAEFIX}${bk.kuerzel}`
       + `<title>${_esc(bk.name)} — Planungskennzeichnung, kein Nachweis; `
       + `gewählt wird sie in Modul 1.</title></text></g>`;
   }
 
+  // Linker Zusatzrand der Oeffnungs-Hoehenketten: der ganze Inhalt rueckt um `extraL` nach
+  // rechts — innen bleiben alle Koordinaten (X/Y, PAD_MM) wie ohne Oeffnungen.
+  if (extraL > 0) s = `<g class="rand-links" transform="translate(${_n(extraL)} 0)">${s}</g>`;
   const viewBox = `0 0 ${_n(vbW)} ${_n(vbH)}`;
   // width/height in Papier-mm => im Druck exakt 1:masstab ([D-2])
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${_n(vbW)}mm" height="${_n(vbH)}mm" `
