@@ -4126,12 +4126,13 @@ store.setzeKatalog(KATALOG);
     JSON.stringify(store.aktivesWandelement().anschlussbauteile)==='{"links":"rohbau","rechts":"tuer"}'
     && !JSON.stringify(store.holeEingaben(idB)).includes('anschlussbauteile'));
   ok('[D-11] Länge, Lagen, Achsen und Stückliste unverändert', bar(store.aktivesWandelement())===vorher);
-  ok('[D-11] Beschriftung neben den Wandenden: „Fuge 7,5 mm · Rohbau“ / „ohne Fuge · Tür“',
+  ok('[D-11] Beschriftung neben den Wandenden: „Fuge 7,5 mm · Rohbau“ / Tür ohne Fuge = „freies Wandende“',
     /<text class="wandende" data-seite="links"[^>]*>Fuge 7,5 mm · Rohbau<\/text>/.test(svg())
-    && /<text class="wandende" data-seite="rechts"[^>]*>ohne Fuge · Tür<\/text>/.test(svg())
+    && /<text class="wandende" data-seite="rechts"[^>]*>freies Wandende<\/text>/.test(svg())
     && /class="fuge" data-fuge="stoss"/.test(svg()));
   ok('[D-11] Hinweis nennt beide Enden', /Links: Fuge 7,5 mm · Rohbau/.test($$('fugeHinweis').textContent)
-    && /Rechts: ohne Fuge · Tür/.test($$('fugeHinweis').textContent));
+    && /Rechts: freies Wandende \(Tür ohne Fuge und ohne anschließende SEMBLA-Wand gilt als freies Wandende\)/.test($$('fugeHinweis').textContent)
+    && !/ohne Fuge ·/.test($$('fugeHinweis').textContent+svg()));
   // freies Wandende -> keine Fuge, Fugenauswahl gesperrt
   fr.value='brandschutz'; fr.dispatch('change');
   br.value='frei'; br.dispatch('change');

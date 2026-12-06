@@ -216,8 +216,13 @@ Endes „keine“ (Auswahl gesperrt); verzahntes Ende ⇒ immer SEMBLA-Wand (Aus
 gespeichert). Die **Ableitung** liegt in `docs/shared/sembla-anschluss.js` (rein): `nachbarWaende`
 (Partnerwand der Verzahnung am Ende bzw. stumpf anschließende Wand ≤ 20 mm lichter Abstand, über
 `pruefeGeschoss`), `anschlussEnden` (Texte „Fuge 7,5 mm · Rohbau“, „BS-Fuge 15 mm F30 · Tür“,
-„verzahnt · SEMBLA-Wand Wand_EG-12“, „freies Wandende“; `nummer_fehlt`, wenn eine Wand in keinem
-Geschoss liegt), `mitAnschlussEnden` → lesende Sicht `anschluss_enden` (nie gespeichert; ohne
+„verzahnt · SEMBLA-Wand Wand_EG-12“, „SEMBLA-Wand Wand_EG-3“, „freies Wandende“; `nummer_fehlt`,
+wenn eine Wand in keinem Geschoss liegt). **Ohne Fuge** (Nachtrag Felix 06.12.2026 22:10) gibt es
+keinen Text „ohne Fuge · …“: stumpf anschließende SEMBLA-Wand erkannt ⇒ „SEMBLA-Wand <Name>“ (auch
+bei Rohbau/Tür), ausdrücklich SEMBLA-Wand ohne Erkennung ⇒ „SEMBLA-Wand“, Rohbau/Tür ohne erkannte
+Wand ⇒ **„freies Wandende“** (`bauteil: "frei"`, Angabe in `bauteil_angabe`; Modul 1 nennt den
+Grund im `fugeHinweis`). Weder Bauteil noch Fuge ⇒ keine Kennzeichnung, auch neben einer stumpf
+anschließenden Wand (Altbestand bit-gleich); `mitAnschlussEnden` → lesende Sicht `anschluss_enden` (nie gespeichert; ohne
 Kennzeichnung **dasselbe Objekt** ⇒ bit-gleich), `anschlussAusSpeicher` (Modul 1/7) und
 `mitAnschlussAusOrt` (Zeichnungs-PDF je Geschoss in `blaetterFuerGeschoss`). Gezeichnet wird
 **keine Nachbarwand**, nur die Beschriftung senkrecht im äußeren Zeichnungsrand plus Fugenmarke an

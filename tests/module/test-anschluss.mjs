@@ -40,13 +40,14 @@ const we = (x) => ({ length_mm: 2000, height_mm: 2400, ...x });
 {
   const e = AN.anschlussEnden(we({ anschlussbauteile: { links: "rohbau", rechts: "frei" },
     anschlussfugen: { rechts: "stoss" } }), null);
-  t("Bauteil ohne Fuge: „ohne Fuge · Rohbau“; freies Ende: nur „freies Wandende“, Fuge ignoriert",
-    e.links.text === "ohne Fuge · Rohbau" && e.rechts.text === "freies Wandende" && e.rechts.fuge === null);
+  t("Rohbau ohne Fuge, keine Wand erkannt: „freies Wandende“; freies Ende: „freies Wandende“, Fuge ignoriert",
+    e.links.text === "freies Wandende" && e.links.bauteil === "frei" && e.links.bauteil_angabe === "rohbau"
+    && e.rechts.text === "freies Wandende" && e.rechts.fuge === null);
 }
 {
   const e = AN.anschlussEnden(we({ anschlussbauteile: { links: "sembla" } }), null);
   t("SEMBLA-Wand ohne Geschoss: ohne Nummer, nummer_fehlt",
-    e.links.text === "ohne Fuge · SEMBLA-Wand" && e.links.nummer_fehlt === true);
+    e.links.text === "SEMBLA-Wand" && e.links.nummer_fehlt === true);
 }
 {
   const e = AN.anschlussEnden(we({ interlocks: [{ g0: 0, g1: 1, start_parity: 0 }],
@@ -96,7 +97,7 @@ const ort = (id) => ({ geschoss: gs, wand: waende.find((w) => w.id === id) });
 {
   const w = AN.mitAnschlussAusOrt(elemente.C.wandelement, ort("C"), "C", hole);
   t("C: stumpf links A (Abstand 0), rechts D im 15-mm-Abstand",
-    w.anschluss_enden.links.text === "ohne Fuge · SEMBLA-Wand Wand_EG-1"
+    w.anschluss_enden.links.text === "SEMBLA-Wand Wand_EG-1"
     && w.anschluss_enden.rechts.text === "BS-Fuge 15 mm F30 · SEMBLA-Wand Wand_EG-4");
 }
 {
@@ -123,6 +124,42 @@ const ort = (id) => ({ geschoss: gs, wand: waende.find((w) => w.id === id) });
   // Durchlaufende Wand mit Verzahnung in der MITTE: keine Wandenden-Kennzeichnung daraus.
   const e = AN.anschlussEnden(we({ interlocks: [{ g0: 7, g1: 8, start_parity: 0 }] }), null);
   t("Verzahnung mitten in der Wand: keine Kennzeichnung", e.links === null && e.rechts === null);
+}
+
+// --- Nachtrag Felix 06.12.2026 22:10: freies Wandende statt „ohne Fuge · …“ ---------------
+{
+  const e = AN.anschlussEnden(we({ anschlussbauteile: { links: "tuer" } }), null);
+  t("(a) Tür ohne Fuge, ohne Geschoss: „freies Wandende“, rechts ohne Angabe leer",
+    e.links.text === "freies Wandende" && e.links.fuge === null && e.rechts === null);
+}
+{
+  // (a) im Geschoss: C mit Rohbau links/Tür rechts, D > 20 mm entfernt, links aber A stumpf.
+  const gs2 = { ...gs, waende: waende.map((w) => w.id === "D" ? { ...w, lage: { ...w.lage, start_mm: { x: 3030, y: 1062.5 } } } : w) };
+  const weC = { length_mm: 1000, anschlussbauteile: { links: "rohbau", rechts: "tuer" } };
+  const w = AN.mitAnschlussAusOrt(weC, { geschoss: gs2, wand: gs2.waende[2] }, "C", hole);
+  t("(b) Rohbau ohne Fuge, SEMBLA-Wand stumpf erkannt: „SEMBLA-Wand Wand_EG-1“",
+    w.anschluss_enden.links.text === "SEMBLA-Wand Wand_EG-1" && w.anschluss_enden.links.partner_id === "A"
+    && w.anschluss_enden.links.bauteil === "sembla" && w.anschluss_enden.links.bauteil_angabe === "rohbau");
+  t("(a) Tür ohne Fuge, nächste Wand > 20 mm: „freies Wandende“",
+    w.anschluss_enden.rechts.text === "freies Wandende" && w.anschluss_enden.rechts.bauteil === "frei");
+}
+{
+  // (d) Altbestand ohne Angaben neben stumpf anschließender Wand: bit-gleich, keine Kennzeichnung.
+  const weC = { length_mm: 1000 };
+  const w = AN.mitAnschlussAusOrt(weC, ort("C"), "C", hole);
+  t("(d) ohne Bauteil und ohne Fuge, Wand stumpf daneben: dasselbe Objekt, keine Beschriftung", w === weC);
+}
+{
+  // Kein Text „ohne Fuge“ mehr, gleich welche Kombination.
+  const texte = [];
+  for (const b of [undefined, "rohbau", "tuer", "sembla", "frei"])
+    for (const f of [undefined, "keine", "stoss", "brandschutz"]) {
+      const e = AN.anschlussEnden(we({ anschlussbauteile: { links: b }, anschlussfugen: { links: f } }), null);
+      if (e.links) texte.push(e.links.text);
+      const g = AN.mitAnschlussAusOrt({ length_mm: 1000, anschlussbauteile: { links: b }, anschlussfugen: { links: f } }, ort("C"), "C", hole);
+      if (g.anschluss_enden && g.anschluss_enden.links) texte.push(g.anschluss_enden.links.text);
+    }
+  t("kein Text „ohne Fuge“ in keiner Kombination", texte.length > 0 && !texte.some((x) => /ohne Fuge/.test(x)));
 }
 
 console.log(`test-anschluss: ${pass} ok, ${fail} fehlgeschlagen`);

@@ -19,9 +19,14 @@
  *  - VERZAHNT (eigener Verzahnungsbereich am Ende, `verzahnteEnden`): immer „verzahnt ·
  *    SEMBLA-Wand <Nummer>“ — auch ohne gespeichertes Feld; keine Fuge.
  *  - „frei“: „freies Wandende“ (eine Fuge gibt es dort nicht).
- *  - sonst: Fuge (oder „ohne Fuge“) · Bauteil; bei „sembla“ mit der Nummer der stumpf
- *    anschließenden Wand, wenn sie im Geschoss ermittelbar ist.
- *  - weder Bauteil noch Fuge angegeben: KEINE Kennzeichnung (Altbestand bleibt bit-gleich).
+ *  - mit Fuge: „Fuge · Bauteil“; bei „sembla“ mit der Nummer der stumpf anschließenden Wand,
+ *    wenn sie im Geschoss ermittelbar ist.
+ *  - ohne Fuge (Nachtrag Felix 06.12.2026 22:10; einen Text „ohne Fuge · …“ gibt es nicht):
+ *    stumpf anschließende SEMBLA-Wand erkannt → „SEMBLA-Wand <Nummer>“; ausdrücklich
+ *    SEMBLA-Wand ohne Erkennung → „SEMBLA-Wand“; Rohbau/Tür ohne erkannte Wand → „freies
+ *    Wandende“ (ohne Fuge, ohne Wand, nicht verzahnt = frei).
+ *  - weder Bauteil noch Fuge angegeben: KEINE Kennzeichnung (Altbestand bleibt bit-gleich,
+ *    auch neben einer stumpf anschließenden Wand).
  *  Ist die Wand (oder die Partnerwand) in keinem Geschoss platziert, steht „SEMBLA-Wand“ ohne
  *  Nummer (`nummer_fehlt`).
  *
@@ -167,16 +172,33 @@ export function anschlussEnden(we, nachbarn) {
       return { fuge: null, bauteil, verzahnt: false, partner_id: null, partner_name: null,
         nummer_fehlt: false, text: ANSCHLUSSBAUTEIL_NAME.frei };
     const fuge = af[s] === "stoss" || af[s] === "brandschutz" ? af[s] : null;
+    // Weder Bauteil noch Fuge: keine Kennzeichnung — Altbestand bleibt bit-gleich, auch wenn
+    // im Geschoss eine Wand stumpf anschließt (Nachtrag Felix 06.12.: nicht ändern).
     if (!bauteil && !fuge) return null;
-    let bt = "", p = null;
-    if (bauteil === "sembla") {
-      p = nb && !nb.verzahnt ? nb : null;
-      bt = ANSCHLUSSBAUTEIL_NAME.sembla + (p ? " " + p.name : "");
-    } else if (bauteil) bt = ANSCHLUSSBAUTEIL_NAME[bauteil];
-    const ft = fuge ? FUGE_KURZ[fuge] : "ohne Fuge";
-    return { fuge, bauteil, verzahnt: false, partner_id: p ? p.id : null,
-      partner_name: p ? p.name : null, nummer_fehlt: bauteil === "sembla" && !p,
-      text: bt ? ft + " · " + bt : ft };
+    const stumpf = nb && !nb.verzahnt ? nb : null;
+    if (fuge) {
+      let bt = "", p = null;
+      if (bauteil === "sembla") {
+        p = stumpf;
+        bt = ANSCHLUSSBAUTEIL_NAME.sembla + (p ? " " + p.name : "");
+      } else if (bauteil) bt = ANSCHLUSSBAUTEIL_NAME[bauteil];
+      const ft = FUGE_KURZ[fuge];
+      return { fuge, bauteil, verzahnt: false, partner_id: p ? p.id : null,
+        partner_name: p ? p.name : null, nummer_fehlt: bauteil === "sembla" && !p,
+        text: bt ? ft + " · " + bt : ft };
+    }
+    // Ohne Fuge, Bauteil angegeben (Nachtrag Felix 06.12.2026 22:10, „ohne Fuge · …“ entfällt):
+    //  - SEMBLA-Wand stumpf erkannt (≤ STUMPF_TOLERANZ_MM) → „SEMBLA-Wand <Name>“ — auch wenn
+    //    Rohbau/Tür angegeben ist;
+    //  - ausdrücklich SEMBLA-Wand, aber keine erkannt → „SEMBLA-Wand“ ohne Nummer (nummer_fehlt);
+    //  - Rohbau/Tür ohne erkannte Wand → „freies Wandende“ (bauteil "frei", Angabe in bauteil_angabe).
+    if (stumpf || bauteil === "sembla")
+      return { fuge: null, bauteil: "sembla", verzahnt: false,
+        partner_id: stumpf ? stumpf.id : null, partner_name: stumpf ? stumpf.name : null,
+        nummer_fehlt: !stumpf, bauteil_angabe: bauteil,
+        text: ANSCHLUSSBAUTEIL_NAME.sembla + (stumpf ? " " + stumpf.name : "") };
+    return { fuge: null, bauteil: "frei", verzahnt: false, partner_id: null, partner_name: null,
+      nummer_fehlt: false, bauteil_angabe: bauteil, text: ANSCHLUSSBAUTEIL_NAME.frei };
   };
   return { links: ende("links"), rechts: ende("rechts") };
 }

@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261206-02",
+    datum: "2026-12-06",
+    typ: "fix",
+    issue: 36,
+    titel: "Wandenden: Rohbau/Tür ohne Fuge heißt jetzt „freies Wandende“, „ohne Fuge · …“ entfällt",
+    testbitte: "Modul 1: Bauteil Rohbau oder Tür, Fuge keine — Beschriftung „freies Wandende“; "
+      + "schließt im Geschoss eine SEMBLA-Wand stumpf an (≤ 20 mm): „SEMBLA-Wand Wand_…“ ohne „ohne Fuge“",
+  },
+  {
     id: "chg-20261206-01",
     datum: "2026-12-06",
     typ: "feature",
