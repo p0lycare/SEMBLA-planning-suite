@@ -30,6 +30,14 @@
   h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--sb-muted);margin:0 0 10px}
   .grp{margin-bottom:13px}
   .grp h3{font-size:12.5px;margin:0 0 6px;font-weight:650;border-bottom:1px solid var(--sb-line);padding-bottom:4px}
+  /* Einklappbare Panelbereiche (Felix 06.12.2026): Überschrift ist der Schalter. */
+  .psec{margin-top:6px}
+  .psec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;margin-bottom:10px}
+  .psec>summary::-webkit-details-marker{display:none}
+  .psec>summary h2{margin:0}
+  .psec>summary::before{content:'▸';color:var(--sb-muted);font-size:11px;width:10px}
+  .psec[open]>summary::before{content:'▾'}
+  .psec>summary:hover h2{color:var(--sb-ink,inherit)}
   label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0;font-size:13px}
   label small{color:var(--sb-muted);font-size:11px}
   input[type=number],input[type=text]{width:90px;padding:5px 7px;border:1px solid var(--sb-line);border-radius:6px;font-size:13px;text-align:right;background:#fff}
@@ -187,16 +195,6 @@
            ist die Ausgleichslage NICHT aktiviert, steht der benannte Konflikt sichtbar da. -->
       <label><span>Höhe</span><input type="number" id="hgt" value="2600" step="10" min="200"><small>mm · frei</small></label>
     </div>
-    <!-- #136 Ausgleichslage: genau EINE oberste Lage mit der Resthöhe, je Wand ausdrücklich zu
-         aktivieren. Das Flag lebt am Wandelement (`ausgleichslage_aktiv`) und ist EINGANG des
-         Rechenkerns — es reist über `vorgaben()` durch denselben Auslegungspfad wie jedes andere
-         Maß. Die Zerlegung darunter kommt AUS DEM CORE-ERGEBNIS (Lagen/Kantenfelder) und wird
-         hier nie selbst gerechnet. -->
-    <div class="grp"><h3>Ausgleichslage (oberste Lage)</h3>
-      <label><span>Ausgleichslage</span><select id="ausgleich"><option value="aus" selected>nicht aktiviert (Standard)</option><option value="an">aktiviert</option></select></label>
-      <div class="lockhint" id="zerlegung"></div>
-      <div class="lockhint" id="ausgleichHinweis"></div>
-    </div>
     <div class="grp"><h3>Öffnungen</h3>
       <div id="ops"></div>
       <div class="btnrow"><button class="mini" id="addTuer">+ Tür</button><button class="mini" id="addFenster">+ Fenster</button></div>
@@ -205,34 +203,6 @@
       <!-- [V-9] Gut sichtbarer Hinweis, sobald die Spannachsen manuell gesetzt sind (Felix Bauroth,
            29.10.2026): Quelle ist allein `prestress.columns_grid` des gerechneten Wandelements. -->
       <div class="achshinweis" id="achsHinweis" role="status" hidden></div>
-    </div>
-    <div class="grp"><h3>Zwischenspannpunkte (Einlegeblech)</h3>
-      <!-- [A-14]…[A-17]/#93: lagengenaue Punkte auf Steinlagen-Oberkanten. Ohne eigene Auswahl
-           leitet der Rechenkern je Spannachsensegment einen Punkt nahe der halben Segmenthöhe ab
-           ([A-15]); dieses Auto-Ergebnis wird NICHT gespeichert. Erst eine hier getroffene Wahl
-           ist ein gespeicherter Override — „Zurück zu Auto“ nimmt ihn wieder zurück. -->
-      <div class="btnrow"><button class="mini" id="zpTool" aria-pressed="false">Zwischenspannpunkte bearbeiten</button><button class="mini" id="zpDel">Punkt löschen</button><button class="mini" id="zpAuto">Zurück zu Auto</button></div>
-      <div id="zpHinweis" style="color:var(--sb-muted);font-size:12.5px;margin-top:6px"></div>
-    </div>
-    <div class="grp"><h3>Ausgleichspunkte (unter dem Bodenblech)</h3>
-      <!-- [A-20]…[A-24]/#96: Punkte längs der Wand am Fuß. Ohne eigene Auswahl verteilt der
-           Rechenkern sie deterministisch aus Wandlänge, Bodenblech-Stößen und Spannachsen
-           ([A-20]…[A-23]); dieses Ergebnis wird NICHT gespeichert. Erst eine hier getroffene
-           Wahl ist ein gespeicherter Override — sie SPERRT die Verteilung vollständig (nichts
-           wird aufgefüllt, kein Pflichtpunkt nachgeschoben), bis „Zurück zu Auto“ sie
-           zurücknimmt ([A-24]). -->
-      <div class="btnrow"><button class="mini" id="agTool" aria-pressed="false">Ausgleichspunkte bearbeiten</button><button class="mini" id="agDel">Punkt löschen</button><button class="mini" id="agAuto">Zurück zu Auto</button></div>
-      <div id="agHinweis" style="color:var(--sb-muted);font-size:12.5px;margin-top:6px"></div>
-    </div>
-    <div class="grp"><h3>Bodenblech-Aussparungen (125-mm-Raster)</h3>
-      <!-- [A-28]…[A-30]/#138: Bereiche der Wand OHNE Bodenblech. Gewählt wird ausschließlich
-           von Hand — je Klick genau EIN vollständiges 125-mm-Rasterfeld, einzeln, mehrfach oder
-           benachbart; der Rechenkern wählt nichts aus, füllt nichts auf und verschiebt nichts.
-           Aus der Wahl rechnet er die belegten Bereiche und zerlegt jeden UNABHÄNGIG ([A-29]);
-           ein zu kurzer Rest wird benannt statt überbrückt. „Alle zurücksetzen“ nimmt die Wahl
-           vollständig zurück — danach trägt das Wandelement wieder kein Feld. -->
-      <div class="btnrow"><button class="mini" id="asTool" aria-pressed="false">Bodenblech aussparen</button><button class="mini" id="asClear">Alle zurücksetzen</button></div>
-      <div id="asHinweis" style="color:var(--sb-muted);font-size:12.5px;margin-top:6px"></div>
     </div>
     <div class="grp"><h3>Deckenanschluss (obere Spannachse)</h3>
       <!-- [A-26]/[A-27]/#95: Anschlusspunkte liegen IMMER auf einer Spannachse; nicht jede
@@ -246,18 +216,17 @@
       <div class="btnrow"><button class="mini" id="dcTool" aria-pressed="false">Deckenanschluss bearbeiten</button><button class="mini" id="dcDel">Punkt löschen</button><button class="mini" id="dcAuto">Zurück zu Auto</button></div>
       <div id="dcHinweis" style="color:var(--sb-muted);font-size:12.5px;margin-top:6px"></div>
     </div>
-    <div class="grp"><h3>Staffelung (getreppter Aufbau)</h3>
-      <div id="stepsList"></div>
-      <div class="btnrow"><button class="mini" id="addStep">+ Stufe</button></div>
+    <div class="grp"><h3>Anschlussfugen (Wandenden)</h3>
+      <label><span>Links (Anfang)</span><select id="fugeLinks"><option value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
+      <label><span>Rechts (Ende)</span><select id="fugeRechts"><option value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
+      <label><span>Bauteil links</span><select id="bauteilLinks"><option value="" selected>nicht angegeben</option><option value="rohbau">Rohbau</option><option value="tuer">Tür</option><option value="sembla">SEMBLA-Wand</option><option value="frei">freies Wandende</option></select></label>
+      <label><span>Bauteil rechts</span><select id="bauteilRechts"><option value="" selected>nicht angegeben</option><option value="rohbau">Rohbau</option><option value="tuer">Tür</option><option value="sembla">SEMBLA-Wand</option><option value="frei">freies Wandende</option></select></label>
+      <div class="lockhint" id="fugeHinweis"></div>
     </div>
     <div class="grp"><h3>Verzahnung (Mauerwerksanschluss)</h3>
       <div id="interlockList"></div>
       <div class="btnrow"><button class="mini" id="addInterlock">+ Verzahnung</button></div>
       <div class="warns" id="interlockWarns" role="status" style="margin-top:6px"></div>
-    </div>
-    <div class="grp"><h3>Seiten (Funktion)</h3>
-      <label><span>Vorderseite</span><select id="sideVorne"><option value="fassade">Fassade</option><option value="innenausbau">Innenausbau</option><option value="sicht">Sichtfläche / roh</option><option value="installation">Installationsebene</option></select></label>
-      <label><span>Rückseite</span><select id="sideHinten"><option value="fassade">Fassade</option><option value="innenausbau" selected>Innenausbau</option><option value="sicht">Sichtfläche / roh</option><option value="installation">Installationsebene</option></select></label>
     </div>
     <div class="grp"><h3>Stoßfugen (Abdichtung)</h3>
       <label><span>Abdichtung</span><select id="abdichtung"><option value="nicht_abgedichtet" selected>nicht abgedichtet (Standard)</option><option value="abgedichtet">abgedichtet</option></select></label>
@@ -267,15 +236,59 @@
       <label><span>Klassifikation</span><select id="brandklasse"><option value="F0" selected>F0 (Standard)</option><option value="F30">F30</option></select></label>
       <div class="lockhint" id="brandHinweis"></div>
     </div>
-    <div class="grp"><h3>Anschlussfugen (Wandenden)</h3>
-      <label><span>Links (Anfang)</span><select id="fugeLinks"><option value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
-      <label><span>Rechts (Ende)</span><select id="fugeRechts"><option value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
-      <label><span>Bauteil links</span><select id="bauteilLinks"><option value="" selected>nicht angegeben</option><option value="rohbau">Rohbau</option><option value="tuer">Tür</option><option value="sembla">SEMBLA-Wand</option><option value="frei">freies Wandende</option></select></label>
-      <label><span>Bauteil rechts</span><select id="bauteilRechts"><option value="" selected>nicht angegeben</option><option value="rohbau">Rohbau</option><option value="tuer">Tür</option><option value="sembla">SEMBLA-Wand</option><option value="frei">freies Wandende</option></select></label>
-      <div class="lockhint" id="fugeHinweis"></div>
+    <!-- #136 Ausgleichslage: genau EINE oberste Lage mit der Resthöhe, je Wand ausdrücklich zu
+         aktivieren. Das Flag lebt am Wandelement (`ausgleichslage_aktiv`) und ist EINGANG des
+         Rechenkerns — es reist über `vorgaben()` durch denselben Auslegungspfad wie jedes andere
+         Maß. Die Zerlegung darunter kommt AUS DEM CORE-ERGEBNIS (Lagen/Kantenfelder) und wird
+         hier nie selbst gerechnet. -->
+    <div class="grp"><h3>Ausgleichslage (oberste Lage)</h3>
+      <label><span>Ausgleichslage</span><select id="ausgleich"><option value="aus" selected>nicht aktiviert (Standard)</option><option value="an">aktiviert</option></select></label>
+      <div class="lockhint" id="zerlegung"></div>
+      <div class="lockhint" id="ausgleichHinweis"></div>
+    </div>
+    <div class="grp"><h3>Seiten (Funktion)</h3>
+      <label><span>Vorderseite</span><select id="sideVorne"><option value="fassade">Fassade</option><option value="innenausbau">Innenausbau</option><option value="sicht">Sichtfläche / roh</option><option value="installation">Installationsebene</option></select></label>
+      <label><span>Rückseite</span><select id="sideHinten"><option value="fassade">Fassade</option><option value="innenausbau" selected>Innenausbau</option><option value="sicht">Sichtfläche / roh</option><option value="installation">Installationsebene</option></select></label>
+    </div>
+    <div class="grp"><h3>Bodenblech-Aussparungen (125-mm-Raster)</h3>
+      <!-- [A-28]…[A-30]/#138: Bereiche der Wand OHNE Bodenblech. Gewählt wird ausschließlich
+           von Hand — je Klick genau EIN vollständiges 125-mm-Rasterfeld, einzeln, mehrfach oder
+           benachbart; der Rechenkern wählt nichts aus, füllt nichts auf und verschiebt nichts.
+           Aus der Wahl rechnet er die belegten Bereiche und zerlegt jeden UNABHÄNGIG ([A-29]);
+           ein zu kurzer Rest wird benannt statt überbrückt. „Alle zurücksetzen“ nimmt die Wahl
+           vollständig zurück — danach trägt das Wandelement wieder kein Feld. -->
+      <div class="btnrow"><button class="mini" id="asTool" aria-pressed="false">Bodenblech aussparen</button><button class="mini" id="asClear">Alle zurücksetzen</button></div>
+      <div id="asHinweis" style="color:var(--sb-muted);font-size:12.5px;margin-top:6px"></div>
+    </div>
+    <div class="grp"><h3>Ausgleichspunkte (unter dem Bodenblech)</h3>
+      <!-- [A-20]…[A-24]/#96: Punkte längs der Wand am Fuß. Ohne eigene Auswahl verteilt der
+           Rechenkern sie deterministisch aus Wandlänge, Bodenblech-Stößen und Spannachsen
+           ([A-20]…[A-23]); dieses Ergebnis wird NICHT gespeichert. Erst eine hier getroffene
+           Wahl ist ein gespeicherter Override — sie SPERRT die Verteilung vollständig (nichts
+           wird aufgefüllt, kein Pflichtpunkt nachgeschoben), bis „Zurück zu Auto“ sie
+           zurücknimmt ([A-24]). -->
+      <div class="btnrow"><button class="mini" id="agTool" aria-pressed="false">Ausgleichspunkte bearbeiten</button><button class="mini" id="agDel">Punkt löschen</button><button class="mini" id="agAuto">Zurück zu Auto</button></div>
+      <div id="agHinweis" style="color:var(--sb-muted);font-size:12.5px;margin-top:6px"></div>
+    </div>
+    <div class="grp"><h3>Zwischenspannpunkte (Einlegeblech)</h3>
+      <!-- [A-14]…[A-17]/#93: lagengenaue Punkte auf Steinlagen-Oberkanten. Ohne eigene Auswahl
+           leitet der Rechenkern je Spannachsensegment einen Punkt nahe der halben Segmenthöhe ab
+           ([A-15]); dieses Auto-Ergebnis wird NICHT gespeichert. Erst eine hier getroffene Wahl
+           ist ein gespeicherter Override — „Zurück zu Auto“ nimmt ihn wieder zurück. -->
+      <div class="btnrow"><button class="mini" id="zpTool" aria-pressed="false">Zwischenspannpunkte bearbeiten</button><button class="mini" id="zpDel">Punkt löschen</button><button class="mini" id="zpAuto">Zurück zu Auto</button></div>
+      <div id="zpHinweis" style="color:var(--sb-muted);font-size:12.5px;margin-top:6px"></div>
+    </div>
+    <div class="grp"><h3>Staffelung (getreppter Aufbau)</h3>
+      <div id="stepsList"></div>
+      <div class="btnrow"><button class="mini" id="addStep">+ Stufe</button></div>
     </div>
 
-    <h2 style="margin-top:6px">2 · Auslegung</h2>
+    <!-- Felix 06.12.2026: „Auslegung" und „Produkte" sind einklappbar (Klick auf die Überschrift),
+         beim ersten Start zu; der Zustand ist eine Bedienvorliebe des Browsers
+         (`store.wandPanel`, `sembla:ui:wp-panel`). `<details>` lässt die Felder im DOM —
+         alles, was per ID gesucht wird, arbeitet unverändert weiter. -->
+    <details class="psec" data-psec="auslegung">
+    <summary><h2>2 · Auslegung</h2></summary>
     <div class="grp"><h3>Last (horizontal, Fläche)</h3>
       <label><span>q<sub>k</sub></span><input type="number" id="qk" value="1.00" step="0.25"><small>kN/m²</small></label>
       <label><span>γ<sub>Q</sub></span><input type="number" id="gammaQ" value="1.50" step="0.05"><small>–</small></label>
@@ -300,11 +313,14 @@
       <label><span>C<sub>f,d</sub></span><input type="number" id="cfd" value="0.60" step="0.05"><small>–</small></label>
       <label><span>ρ</span><input type="number" id="rho" value="14" step="0.5"><small>kN/m³</small></label>
     </div>
-    <h2 style="margin-top:6px">3 · Produkte (Bauteilkatalog)</h2>
+    </details>
+    <details class="psec" data-psec="produkte">
+    <summary><h2>3 · Produkte (Bauteilkatalog)</h2></summary>
     <div class="grp">
       <div class="prodinfo" id="prodInfo" role="status"></div>
       <div id="prodRollen"></div>
     </div>
+    </details>
 
     <button class="primary" id="run">Auslegen</button>
     <div class="savehint" id="saveHint" role="status"></div>
@@ -3149,6 +3165,14 @@ window.__wpInit=function(){
                     SPANN_FARBE, SPANN_EINHEIT, SPANN_MM,
                     mutterSvg, kopplungsmutterSvg,
                     spannplatteSvg, schraubeSvg };
+  // Felix 06.12.2026: Klappzustand der Panelbereiche aus der Bedienvorliebe; jedes Auf-/Zuklappen
+  // wird gemerkt. Reine Anzeige — die Felder bleiben im DOM.
+  { const stand = store.wandPanel();
+    for (const d of document.querySelectorAll('details[data-psec]')) {
+      const k = d.dataset.psec;
+      d.open = !!stand[k];
+      d.addEventListener('toggle', () => store.setzeWandPanel({ [k]: d.open }));
+    } }
   AX.stilEinhaengen();
   AX.tooltips();
   mountNavbar(1);

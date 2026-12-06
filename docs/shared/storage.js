@@ -93,6 +93,7 @@ const K_AKTIV_GS = "sembla:aktiv:geschoss";
 const K_UI_TOOLTIPS = "sembla:ui:tooltips";  // Bedienvorliebe (Tooltips an/aus), keine Planungsdaten
 const K_UI_PRUEFKUERZEL = "sembla:ui:pruefkuerzel";  // zuletzt benutztes Prueferkuerzel ([P-25]), Bedienvorliebe
 const K_UI_GP_ANSICHT = "sembla:ui:gp-ansicht";      // Ansichtsschalter des Geschossplans (Modul 0.5), Bedienvorliebe
+const K_UI_WP_PANEL = "sembla:ui:wp-panel";        // auf-/zugeklappte Bereiche im Bedienpanel von Modul 1, Bedienvorliebe
 
 /** Aktuelle Schema-Version des INTERNEN localStorage-Stands. Aeltere Staende
  *  werden beim Laden einmalig migriert.
@@ -2485,4 +2486,34 @@ if (typeof window !== "undefined") {
 // Beim Laden einmal migrieren.
 if (typeof localStorage !== "undefined") {
   try { migrieren(); } catch { /* ignore */ }
+}
+
+// ---------------------------------------------------------------------------
+// Bedienvorliebe: auf-/zugeklappte Bereiche im linken Panel von Modul 1 (Felix 06.12.2026)
+// ---------------------------------------------------------------------------
+// „Auslegung" und „Produkte" sind beim ersten Start eingeklappt; was der Nutzer auf- oder
+// zuklappt, merkt sich der BROWSER (projekt- und wandübergreifend). KEINE Planungsdaten:
+// nicht in Mappe, Wandelement, `eingaben` oder Export. Kaputter/gesperrter Speicher ⇒ Vorgaben.
+
+/** Vorgaben der Panelbereiche (true = aufgeklappt). */
+export const WAND_PANEL_STANDARD = Object.freeze({ auslegung: false, produkte: false });
+
+/** Gemerkter Klappzustand der Panelbereiche, stets vollständig (Vorgaben aufgefüllt). */
+export function wandPanel() {
+  const erg = { ...WAND_PANEL_STANDARD };
+  let roh = null;
+  try { roh = JSON.parse(localStorage.getItem(K_UI_WP_PANEL) || "null"); } catch { roh = null; }
+  if (roh && typeof roh === "object" && !Array.isArray(roh)) {
+    for (const k of Object.keys(erg)) if (typeof roh[k] === "boolean") erg[k] = roh[k];
+  }
+  return erg;
+}
+
+/** Klappzustand merken (Teilangaben werden mit dem gemerkten Stand zusammengeführt). */
+export function setzeWandPanel(werte) {
+  const erg = wandPanel();
+  for (const k of Object.keys(erg)) if (werte && typeof werte[k] === "boolean") erg[k] = werte[k];
+  try { localStorage.setItem(K_UI_WP_PANEL, JSON.stringify(erg)); }
+  catch { /* Vorliebe ist entbehrlich (z. B. gesperrter Speicher) */ }
+  return erg;
 }

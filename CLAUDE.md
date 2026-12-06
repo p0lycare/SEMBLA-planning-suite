@@ -492,6 +492,15 @@ Mitgeführt in Modul 1 (`aktPruefvermerke`), `rechneWandelement()` im Geschossed
 `tests/module/test-pruefvermerk.mjs`). Das zuletzt benutzte Kürzel ist eine Bedienvorliebe
 (`store.pruefKuerzel`, `sembla:ui:pruefkuerzel`), keine Planungsdaten.
 
+**Linkes Panel von Modul 1 (Felix 06.12.2026).** Bereich 1 „Wand“: Grunddaten (Länge/Höhe) ohne
+Überschrift oben, darunter Öffnungen, Deckenanschluss, Anschlussfugen, Verzahnung, Stoßfugen,
+Brandschutz, Ausgleichslage, Seiten, Bodenblech-Aussparungen, Ausgleichspunkte,
+Zwischenspannpunkte, Staffelung. Bereiche 2 „Auslegung“ und 3 „Produkte“ sind `<details
+class="psec">` (Überschrift = Schalter), beim ersten Start zu; der Klappzustand ist eine
+Bedienvorliebe (`store.wandPanel`/`setzeWandPanel`, `sembla:ui:wp-panel`). Die Felder bleiben im
+DOM, Zugriffe per ID unverändert. Tests: Blöcke „Panel 06.12.“ in `smoke_wp.mjs`, „WP-Panel“ in
+`smoke_storage.mjs`.
+
 **Grenzwerte für Durchbrüche ([G-20], Felix Bauroth 01.12.2026).** Regel an **einer** Stelle:
 `docs/shared/sembla-durchbruch.js` (rein; `durchbruchVerstoesse(liste, N)`, `durchbruchPruefung(w)`).
 Durchbruch = `openings`-Eintrag `art: 'durchbruch'` (umschließendes Rechteck aus `voidOpenings`);

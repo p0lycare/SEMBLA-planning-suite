@@ -2347,7 +2347,8 @@ ok('[#69] Materialwerte gehen unveraendert in die Vorgaben', (()=>{
   const m=WP.vorgaben().material;
   return m.fcd_Nmm2===20 && m.cfd===0.60 && m.rho===14; })());
 ok('[#69] Gruppenueberschriften und Bedienelemente bleiben in derselben Reihenfolge', (()=>{
-  const soll=['1 · Wand','Öffnungen','Staffelung (getreppter Aufbau)','Seiten (Funktion)',
+  // Reihenfolge seit Felix 06.12.2026 (Panel entschlackt): Seiten vor Staffelung.
+  const soll=['1 · Wand','Öffnungen','Seiten (Funktion)','Staffelung (getreppter Aufbau)',
     '2 · Auslegung','Last (horizontal, Fläche)','Modus','Vorspann-Hardware',
     'Materialannahmen','3 · Produkte (Bauteilkatalog)'];
   let pos=-1;
@@ -2356,6 +2357,27 @@ ok('[#69] Gruppenueberschriften und Bedienelemente bleiben in derselben Reihenfo
     'axisAuto','addStep','sideVorne','sideHinten','qk','gammaQ','modus','spacing','force',
     'blechCm','topConn','rodUeber','fcd','cfd','rho','prodRollen','run'];
   return felder.every(id=>LINKS.includes('id="'+id+'"')); })());
+ok('Panel 06.12.: Gruppen in Bereich 1 in der abgestimmten Reihenfolge', (()=>{
+  const w=LINKS.slice(0,LINKS.indexOf('>2 · Auslegung<'));
+  const soll=['Öffnungen','Deckenanschluss (obere Spannachse)','Anschlussfugen (Wandenden)',
+    'Verzahnung (Mauerwerksanschluss)','Stoßfugen (Abdichtung)','Brandschutz',
+    'Ausgleichslage (oberste Lage)','Seiten (Funktion)','Bodenblech-Aussparungen (125-mm-Raster)',
+    'Ausgleichspunkte (unter dem Bodenblech)','Zwischenspannpunkte (Einlegeblech)',
+    'Staffelung (getreppter Aufbau)'];
+  const h3=[...w.matchAll(/<h3>([^<]*)<\/h3>/g)].map(m=>m[1]);
+  // Grunddaten (Länge/Höhe) stehen vor der ersten Überschrift.
+  return JSON.stringify(h3)===JSON.stringify(soll) && w.indexOf('id="hgt"')<w.indexOf('<h3>'); })());
+ok('Panel 06.12.: Auslegung und Produkte sind einklappbare <details> mit der Überschrift als Schalter', (()=>{
+  const a=/<details class="psec" data-psec="auslegung">\s*<summary><h2>2 · Auslegung<\/h2><\/summary>([\s\S]*?)<\/details>/.exec(LINKS);
+  const p=/<details class="psec" data-psec="produkte">\s*<summary><h2>3 · Produkte \(Bauteilkatalog\)<\/h2><\/summary>([\s\S]*?)<\/details>/.exec(LINKS);
+  // Kein `open` im Markup (Start eingeklappt); die Felder bleiben im DOM.
+  return !!a && !!p && !/<details[^>]*\sopen/.test(LINKS)
+    && ['qk','gammaQ','modus','spacing','force','rodQuelle','blechCm','topConn','rodUeber',
+        'rodRestQuelle','einbauQuelle','fcd','cfd','rho'].every(id=>a[1].includes('id="'+id+'"'))
+    && ['prodInfo','prodRollen'].every(id=>p[1].includes('id="'+id+'"'))
+    && !a[1].includes('id="run"') && !p[1].includes('id="run"'); })());
+ok('Panel 06.12.: Klappzustand kommt aus der Bedienvorliebe und wird beim Umschalten gemerkt',
+  /store\.wandPanel\(\)/.test(html) && /addEventListener\('toggle',\s*\(\)\s*=>\s*store\.setzeWandPanel\(/.test(html));
 ok('[#69] dynamische Zustandsanzeigen bleiben im linken Bereich erhalten',
   ['rodQuelle','rodRestQuelle','prodInfo','prodRollen','saveHint']
     .every(id=>LINKS.includes('id="'+id+'"')));

@@ -1586,5 +1586,31 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   localStorage.removeItem(K);
 }
 
+// Bedienvorliebe: Klappzustand des Bedienpanels von Modul 1 (Felix 06.12.2026)
+{
+  const K = "sembla:ui:wp-panel";
+  const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  localStorage.removeItem(K);
+  t("WP-Panel: ohne gemerkten Stand sind Auslegung und Produkte eingeklappt",
+    gleich(store.wandPanel(), { auslegung: false, produkte: false }));
+  const elementeVor = localStorage.getItem("sembla:elemente");
+  store.setzeWandPanel({ auslegung: true });
+  t("WP-Panel: Teilangabe gemerkt, Rest bleibt",
+    gleich(JSON.parse(localStorage.getItem(K)), { auslegung: true, produkte: false })
+    && gleich(store.wandPanel(), { auslegung: true, produkte: false }));
+  t("WP-Panel: Wandspeicher nicht beruehrt", localStorage.getItem("sembla:elemente") === elementeVor);
+  localStorage.setItem(K, "{kaputt");
+  t("WP-Panel: kaputtes JSON ⇒ Vorgaben", gleich(store.wandPanel(), { auslegung: false, produkte: false }));
+  const echt = globalThis.localStorage;
+  globalThis.localStorage = { getItem(){ throw new Error("gesperrt"); },
+                              setItem(){ throw new Error("gesperrt"); }, removeItem(){} };
+  let wirft = false, gelesen = null;
+  try { gelesen = store.wandPanel(); store.setzeWandPanel({ produkte: true }); } catch { wirft = true; }
+  globalThis.localStorage = echt;
+  t("WP-Panel: gesperrter Speicher ⇒ Vorgaben, kein Fehler",
+    !wirft && gleich(gelesen, { auslegung: false, produkte: false }));
+  localStorage.removeItem(K);
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);
