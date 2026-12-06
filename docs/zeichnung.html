@@ -169,7 +169,7 @@ let WALL=null, EING={}, OPT=null, currentId=null, MASSSTAB=null;
 let _selfSave=false;
 // aus window.SEMBLA (in __zInit gebunden):
 let store, blattHtml, normOptionen, standardOptionen, druckCss, ZEICHNUNG_CSS, BLATT, blattInnen;
-let wandelementAktualisiert, STAND_GRUND, ENG, AX, stangenKatalogLaengen, geteiltAusSpeicher;
+let wandelementAktualisiert, STAND_GRUND, ENG, AX, stangenKatalogLaengen, geteiltAusSpeicher, anschlussAusSpeicher;
 /* CSS-Millimeter sind fest definiert (1 px = 1/96 Zoll) — das ist die Umrechnung des
    Bildschirmmassstabs, KEIN Papiermass. Die Papiermasse kommen ausschliesslich aus BLATT. */
 const PX_JE_MM = 96/25.4;
@@ -530,8 +530,13 @@ function aktuellerStand(we){
    der Wand, die dort das Bodenblech stellt; die Partnerwand zeigt sie nur angedeutet. Lesende
    Sicht aus Geschoss, Verzahnung und Partnerwand (sembla-wandanlage.js), nichts gespeichert. */
 function geteilt(we){
-  if(!we || !geteiltAusSpeicher || !store || !store.aktivId) return we;
-  try{ return geteiltAusSpeicher(store, store.aktivId(), we); }catch(e){ return we; }
+  if(!we || !store || !store.aktivId) return we;
+  let w=we;
+  if(geteiltAusSpeicher){ try{ w=geteiltAusSpeicher(store, store.aktivId(), w); }catch(e){ w=we; } }
+  // [D-11] Kennzeichnung der Wandenden (Fuge · anschließendes Bauteil, Nummer der anschließenden
+  // SEMBLA-Wand frisch aus dem Geschoss) — ebenfalls lesende Sicht, nie gespeichert.
+  if(anschlussAusSpeicher){ try{ w=anschlussAusSpeicher(store, store.aktivId(), w); }catch(e){} }
+  return w;
 }
 function standMelde(t){ const el=$('standmsg'); if(el) el.textContent=t||''; }
 
@@ -678,7 +683,7 @@ window.__zInit=function(){
   standardOptionen=S.standardOptionen; druckCss=S.druckCss;
   ZEICHNUNG_CSS=S.ZEICHNUNG_CSS; BLATT=S.BLATT; blattInnen=S.blattInnen;
   wandelementAktualisiert=S.wandelementAktualisiert; STAND_GRUND=S.STAND_GRUND; ENG=S.ENG;
-  geteiltAusSpeicher=S.geteiltAusSpeicher;
+  geteiltAusSpeicher=S.geteiltAusSpeicher; anschlussAusSpeicher=S.anschlussAusSpeicher;
   AX=S.AX; stangenKatalogLaengen=S.stangenKatalogLaengen;
   $('zcss').textContent=ZEICHNUNG_CSS;      // Blatt-CSS aus dem gemeinsamen Baustein
   axBenennen();
@@ -695,13 +700,14 @@ window.__zInit=function(){
   // #120: die eine lesende Neurechnung (sembla-wandanlage.js) und der Rechenkern dahinter
   // (sembla-engine.js) — dieselbe Engine, die Modul 1 und der Geschosseditor fahren.
   import { wandelementAktualisiert, STAND_GRUND, geteiltAusSpeicher } from './shared/sembla-wandanlage.js';
+  import { anschlussAusSpeicher } from './shared/sembla-anschluss.js';
   import { autoAuslegung, nachweisPruefen } from './shared/sembla-engine.js';
   import { stangenKatalogLaengen } from './shared/sembla-katalog.js';
   import { mountNavbar } from './shared/navbar.js';
   // #144/#145: der EINE Accessibility-Baustein der Suite — nichts davon wird hier nachgebaut.
   import * as AX from './shared/sembla-ax.js';
   window.SEMBLA = { store, blattHtml, normOptionen, standardOptionen, druckCss, ZEICHNUNG_CSS, BLATT, blattInnen,
-    wandelementAktualisiert, STAND_GRUND, geteiltAusSpeicher, ENG: { autoAuslegung, nachweisPruefen }, AX, stangenKatalogLaengen };
+    wandelementAktualisiert, STAND_GRUND, geteiltAusSpeicher, anschlussAusSpeicher, ENG: { autoAuslegung, nachweisPruefen }, AX, stangenKatalogLaengen };
   AX.stilEinhaengen();
   AX.tooltips();
   mountNavbar(7);

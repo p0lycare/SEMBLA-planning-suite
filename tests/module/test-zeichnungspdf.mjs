@@ -670,6 +670,31 @@ ok("ein PNG mit Alphakanal wird benannt abgewiesen statt halb gedeutet",
     } catch (e) { return /nicht direkt einbettbar/.test(String(e.message)); }
   })());
 
+// --- [D-11] Wandenden-Kennzeichnung im Wandblatt der gesammelten PDF ------------------
+// Zwei stumpf anschliessende Waende (15 mm Abstand); die Nummer der Nachbarwand kommt frisch
+// aus dem Geschoss dieses Blattes, eine Wand ohne Angabe bleibt zeichengleich.
+{
+  let k = MAPPE.leereMappe("Pruefprojekt D11", { gebaeude: "Haus", geschoss: "EG", hoehe_mm: 2600 });
+  const gs = k.gebaeude[0].geschosse[0].id;
+  k = MAPPE.setzeWand(k, gs, { id: "w-1", name: "x",
+    lage: { start_mm: { x: 0, y: 62.5 }, richtung: "x", laenge_grid: 8 } });
+  k = MAPPE.setzeWand(k, gs, { id: "w-2", name: "y",
+    lage: { start_mm: { x: 1015, y: 62.5 }, richtung: "x", laenge_grid: 8 } });
+  const n2 = MAPPE.findeWand(k, "w-2").wand.name;
+  const we1 = { ...buildWall("x", 1000, 2600, []), anschlussbauteile: { rechts: "sembla" },
+    anschlussfugen: { rechts: "brandschutz" } };
+  const we2 = buildWall("y", 1000, 2600, []);
+  const el = [{ id: "w-1", name: "x", wandelement: we1 }, { id: "w-2", name: "y", wandelement: we2 }];
+  const b = PDF.blaetterFuerGeschoss({ mappe: k, geschossId: gs, elemente: el, leseEingaben });
+  const s1 = b.seiten.find((x) => x.art === "wand" && / · x · /.test(x.titel));
+  const s2 = b.seiten.find((x) => x.art === "wand" && / · y · /.test(x.titel));
+  ok("[D-11] Wandblatt: „BS-Fuge 15 mm F30 · SEMBLA-Wand <Nummer der Nachbarwand>“",
+    !!s1 && s1.inhalt.includes(`BS-Fuge 15 mm F30 · SEMBLA-Wand ${n2}`) && n2 === "Wand_EG-2");
+  ok("[D-11] Wand ohne Angabe: keine Wandenden-Gruppe im Blatt",
+    !!s2 && !/class="wandenden"/.test(s2.inhalt));
+  ok("[D-11] gespeichertes Wandelement bleibt unberuehrt", !("anschluss_enden" in we1));
+}
+
 // --- Bericht ---------------------------------------------------------------
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? "  ok  " : "FAIL  ") + n); if (!c) fail++; }

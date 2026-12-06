@@ -556,6 +556,8 @@ export function wandelementAktualisiert(wandelement, eingaben, katalog, engine) 
   neu.brandklasse = we.brandklasse;    // #79: reine Planungskennzeichnung
   // Anschlussfugen je Wandende: reine Planungsangabe, nur mitgefuehrt (nur wenn vorhanden).
   if (we.anschlussfugen != null) neu.anschlussfugen = { ...we.anschlussfugen };
+  // [D-11] Anschließendes Bauteil je Wandende: ebenso nur mitgefuehrt (nur wenn vorhanden).
+  if (we.anschlussbauteile != null) neu.anschlussbauteile = { ...we.anschlussbauteile };
   // [P-25] Prüfvermerke reisen unverändert mit (nur wenn vorhanden) — damit jeder Leser der
   // frischen Sicht (Geschossplan) sie gegen den frischen Befund halten kann.
   if (we.pruefvermerke != null) neu.pruefvermerke = we.pruefvermerke;

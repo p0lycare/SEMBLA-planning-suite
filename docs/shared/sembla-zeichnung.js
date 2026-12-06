@@ -88,6 +88,8 @@ import { wandLagenKanten } from "./sembla-core.js";
 // storage.js, weil Modul 1 (der einzige Schreibweg) dieselbe Stelle nutzt; eine zweite
 // Werteliste hier waere genau die Drift, die das verhindert.
 import { normBrandklasse } from "./storage.js";
+// [D-11] Kennfarben der Fugenmarke an den Wandenden (dieselbe Quelle wie Geschoss-/Lageplan).
+import { WANDENDE_FUGE } from "./sembla-anschluss.js";
 
 const GRID_FALLBACK = 125, COURSE_FALLBACK = 200, ROD_FALLBACK = 1100;
 
@@ -295,6 +297,65 @@ export const VERZAHNUNG = Object.freeze({
   name: "Verzahnungsbereich — gestrichelt begrenzt, in jeder zweiten Lage schraffierte "
     + "Aussparung für den Anschluss einer rechtwinklig kreuzenden Wand",
 });
+
+/**
+ * Kennzeichnung der Wandenden ([D-11], Felix Bauroth 06.12.2026) — Darstellung, sonst nichts.
+ * Gelesen wird ausschliesslich die LESENDE Sicht `w.anschluss_enden` (`sembla-anschluss.js`:
+ * Fuge, anschliessendes Bauteil, Nummer der anschliessenden SEMBLA-Wand frisch aus dem
+ * Geschoss). Gezeichnet wird KEINE Nachbarwand, nur eine Beschriftung neben dem Wandende
+ * (senkrecht, im freien aeusseren Zeichnungsrand ausserhalb von Hoehenkette und
+ * Reihennummern) und bei einer Fuge eine kleine Fugenmarke an der Stirnseite. Fehlt die Sicht
+ * (Altbestand ohne Angabe), entsteht nichts — das Blatt bleibt zeichengleich.
+ *
+ * Kennfarben aus `WANDENDE_FUGE` (`sembla-anschluss.js`, = `ANSCHLUSSFUGE` des Geschoss- und
+ * Lageplans: Stossfuge blau, Brandschutzfuge rot); die Brandschutzfuge ist breiter, damit beide
+ * auch ohne Farbe unterscheidbar bleiben. Der Text nennt die Fuge ohnehin in Worten.
+ */
+/** Strichbreite der Fugenmarke (Papier-mm); die Brandschutzfuge ist breiter. */
+const WE_FUGE_LW = Object.freeze({ stoss: 0.35, brandschutz: 0.7 });
+/** Schriftgroesse und Abstand der Wandenden-Beschriftung vom Blattrand (Papier-mm). */
+const WE_FS_MM = 2.2, WE_RAND_MM = 3.2;
+
+/** Die gekennzeichneten Wandenden (`[]` ohne Sicht). @param {any} w */
+export function wandendenKennzeichnung(w) {
+  const ae = w && w.anschluss_enden;
+  if (!ae) return [];
+  return ["links", "rechts"].filter((s) => ae[s] && ae[s].text).map((s) => ({ seite: s, ...ae[s] }));
+}
+
+/**
+ * Legendeneintraege der Fugenmarken — nur die, die im Blatt auch stehen (HTML und PDF).
+ * @param {any} w @returns {Array<{fuge:'stoss'|'brandschutz', farbe:string, text:string}>}
+ */
+export function wandendenLegende(w) {
+  const da = new Set(wandendenKennzeichnung(w).map((e) => e.fuge).filter(Boolean));
+  return ["stoss", "brandschutz"].filter((f) => da.has(f))
+    .map((f) => ({ fuge: /** @type {'stoss'|'brandschutz'} */ (f), farbe: WANDENDE_FUGE[f].farbe,
+      text: `${WANDENDE_FUGE[f].name} (Anschlussfuge am Wandende)` }));
+}
+
+/** SVG der Wandenden-Kennzeichnung ([D-11]); `zLinks`/`zRechts`: Hoehe der Stirnseite (mm). */
+function _wandendenSvg(w, X, Y, vbW, L, zLinks, zRechts) {
+  const enden = wandendenKennzeichnung(w);
+  if (!enden.length) return "";
+  let s = `<g class="wandenden">`;
+  for (const e of enden) {
+    const links = e.seite === "links";
+    const z = links ? zLinks : zRechts;
+    const xe = X(links ? 0 : L), ym = Y(z / 2);
+    if (e.fuge && WANDENDE_FUGE[e.fuge]) {
+      const f = WANDENDE_FUGE[e.fuge], xm = xe + (links ? -0.6 : 0.6);
+      const lw = WE_FUGE_LW[e.fuge];
+      s += `<line class="fuge" data-fuge="${e.fuge}" x1="${_n(xm)}" y1="${_n(Y(0))}" x2="${_n(xm)}" y2="${_n(Y(z))}" `
+        + `stroke="${f.farbe}" stroke-width="${_n(lw)}"/>`;
+    }
+    const xt = links ? WE_RAND_MM : vbW - WE_RAND_MM + WE_FS_MM * 0.75;
+    const farbe = e.fuge && WANDENDE_FUGE[e.fuge] ? WANDENDE_FUGE[e.fuge].farbe : FARBE.mass;
+    s += `<text data-seite="${e.seite}" x="${_n(xt)}" y="${_n(ym)}" font-size="${_n(WE_FS_MM)}" fill="${farbe}" `
+      + `text-anchor="middle" transform="rotate(-90 ${_n(xt)} ${_n(ym)})">${_esc(e.text)}</text>`;
+  }
+  return s + `</g>`;
+}
 
 /** Schraffurabstand und Strichstaerken der Verzahnungskennzeichnung in PAPIER-mm. */
 const VZ_SCHRAFFUR_MM = 1.6, VZ_LW = 0.18, VZ_RAND_LW = 0.3;
@@ -997,6 +1058,9 @@ export function zeichnungSvg(w, opts = {}) {
     s += `<text x="${_n(pad - 3)}" y="${_n(yc + 1)}" font-size="${_n(Math.min(3, LF))}" fill="${FARBE.reihe}" text-anchor="end">${r + 1}</text>`;
   }
 
+  // Wandenden-Kennzeichnung ([D-11]): Beschriftung im aeusseren Rand, vor der Brandschutzgruppe.
+  s += _wandendenSvg(w, X, Y, vbW, L, N ? OK(tl[0]) : H, N ? OK(tl[N - 1]) : H);
+
   // Brandschutzklassifikation (#79): eigene Gruppe ZULETZT — sie kann damit von
   // nichts ueberzeichnet werden und verdeckt selbst nichts, weil sie im freien
   // oberen Zeichnungsrand steht (s. BRAND_*). Anders als im Lageplan gibt es keine
@@ -1415,6 +1479,8 @@ export function legendeHtml(w, opts = {}) {
         ? `<span><b style="color:${FARBE.verzahnung}">${VERZAHNUNG.kuerzel}</b>`
           + ` ${VERZAHNUNG.name}</span>`
         : "")
+    // [D-11] Fugenmarken an den Wandenden — nur, wenn sie im Blatt stehen.
+    + wandendenLegende(w).map(e => `<span>${i(e.farbe)}${_esc(e.text)}</span>`).join("")
     + `</div>`
     // [P-19] Der Kennzeichnungsschluessel der Einbauteile steht ausdruecklich MIT Symbolen
     // dabei: Farbe allein waere im Schwarz-Weiss-Druck keine Kennzeichnung.

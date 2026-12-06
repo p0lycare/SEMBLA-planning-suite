@@ -94,6 +94,8 @@ import { bodenblechStoesse, bodenblechTeile, STUECK_LABEL,
 // dieselbe Abfrage wie in `legendeHtml()`, damit der bedingte Eintrag gekoppelt bleibt.
 import { wirksameZwischenpunkte } from "./sembla-core.js";
 import * as MAPPE from "./sembla-projektmappe.js";
+// [D-11] Kennzeichnung der Wandenden: Nummer der anschliessenden Wand frisch aus dem Geschoss.
+import { mitAnschlussAusOrt } from "./sembla-anschluss.js";
 import {
   BLATT as BLATT_Z, blattInnen as blattInnenZ, bomZeilen, BRANDKLASSE as BRAND_Z,
   einbauteilZeilen, EINBAUTEIL_TITEL, FARBE as FARBE_Z, konfliktZeilen, MANGEL_TITEL,
@@ -101,6 +103,8 @@ import {
   VERZAHNUNG as VERZAHNUNG_Z, VERZAHNUNG_TITEL, vorspannZeilen, zeichnungSvg,
   // [A-33] Geteilter Spannpunkt an Verzahnungen — derselbe Kasten wie im HTML-Blatt.
   geteiltZeilen, GETEILT_TITEL,
+  // [D-11] Fugenmarken an den Wandenden (Legende).
+  wandendenLegende,
   zeichnungTitel, stangenLegendeZ,
 } from "./sembla-zeichnung.js";
 
@@ -703,6 +707,8 @@ export function legendeWand(w, opts = {}) {
     ...((el.interlocks || []).length
       ? [{ form: "kuerzel", kuerzel: VERZAHNUNG_Z.kuerzel, marke_farbe: FARBE_Z.verzahnung,
         text: VERZAHNUNG_Z.name }] : []),
+    // [D-11] Fugenmarken an den Wandenden — dieselbe Abfrage wie im HTML (`legendeHtml`).
+    ...wandendenLegende(el).map((e) => ({ form: "bar", marke_farbe: e.farbe, text: e.text })),
   ];
 }
 
@@ -1022,7 +1028,11 @@ export function blaetterFuerGeschoss(p) {
     try {
       // Die Katalog-Standardlaengen ([D-4]) reisen als Laufzeitangabe mit — sie sind keine
       // Darstellungswahl der Wand und stehen deshalb nicht in `eingaben.zeichnung`.
-      blatt = wandBlattInhalt(el.wandelement, eingaben, {
+      // [D-11] Lesende Sicht mit der Wandenden-Kennzeichnung (Geschoss dieses Blattes);
+      // ohne Angabe dasselbe Wandelement — das Blatt bleibt dann zeichengleich.
+      const weZ = mitAnschlussAusOrt(el.wandelement, { geschoss: gs, wand: w }, String(w.id),
+        (id) => nachId.get(String(id)) || null);
+      blatt = wandBlattInhalt(weZ, eingaben, {
         ...optionenAusEingaben(eingaben),
         ...(Array.isArray(p.stangen_laengen_mm) ? { stangen_laengen_mm: p.stangen_laengen_mm } : {}),
       });

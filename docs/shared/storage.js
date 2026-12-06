@@ -144,7 +144,7 @@ const K_UI_GP_ANSICHT = "sembla:ui:gp-ansicht";      // Ansichtsschalter des Ges
 export const SCHEMA_VERSION = 7;
 
 /** Version des OEFFENTLICHEN Projekt-Dateiformats (Export/Import).
- *  Bleibt 2: `wandtyp`, `abdichtung`, `brandklasse`, `anschlussfugen` und `pruefvermerke` ([P-25]) (alle am
+ *  Bleibt 2: `wandtyp`, `abdichtung`, `brandklasse`, `anschlussfugen`, `anschlussbauteile` ([D-11]) und `pruefvermerke` ([P-25]) (alle am
  *  Wandelement, alle
  *  OPTIONAL — eine Datei ohne sie wird beim Lesen normalisiert, nicht abgelehnt)
  *  sowie die Eingaben-Zusatzfelder `eingaben.katalog`,
@@ -291,6 +291,24 @@ export const ANSCHLUSSFUGE_MM = Object.freeze({ keine: 0, stoss: 7.5, brandschut
 /** Normalisiert die Anschlussfugen; liefert immer ein NEUES `{links, rechts}` mit gueltigem Typ. */
 export function normAnschlussfugen(x) {
   const t = v => (ANSCHLUSSFUGEN.includes(v) ? v : ANSCHLUSSFUGE_DEFAULT);
+  const o = x && typeof x === "object" ? x : {};
+  return { links: t(o.links), rechts: t(o.rechts) };
+}
+
+// --- Anschließendes Bauteil je Wandende ([D-11], Felix Bauroth 06.12.2026) ---
+// Woran das Wandende stößt: „rohbau“, „tuer“, „sembla“ (SEMBLA-Wand) oder „frei“ (freies
+// Wandende). Wie die Anschlussfuge eine reine PLANUNGSANGABE am Wandelement (nicht am Core,
+// nicht in `eingaben`). Fehlt der Wert, ist das Bauteil NICHT ANGEGEBEN (`null`) — Altbestand
+// ohne Feld zeigt nichts. Kein Alt-Feld ⇒ keine Migration, kein Versionssprung. Die Nummer
+// einer anschließenden SEMBLA-Wand wird NIE gespeichert, sondern bei jeder Ausgabe frisch aus
+// dem Geschoss abgeleitet (`sembla-anschluss.js`).
+
+/** @type {ReadonlyArray<'rohbau'|'tuer'|'sembla'|'frei'>} */
+export const ANSCHLUSSBAUTEILE = ["rohbau", "tuer", "sembla", "frei"];
+
+/** Normalisiert die anschließenden Bauteile; immer ein NEUES `{links, rechts}`, unbekannt/fehlend -> null. */
+export function normAnschlussbauteile(x) {
+  const t = v => (ANSCHLUSSBAUTEILE.includes(v) ? v : null);
   const o = x && typeof x === "object" ? x : {};
   return { links: t(o.links), rechts: t(o.rechts) };
 }

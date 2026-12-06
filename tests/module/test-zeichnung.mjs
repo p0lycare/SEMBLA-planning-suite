@@ -2315,6 +2315,48 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
         && !/op\.l1\*COURSE/.test(m1); })());
 }
 
+// ---- [D-11] Kennzeichnung der Wandenden (Felix Bauroth 06.12.2026) ----------------------
+{
+  const AN = await import("../../docs/shared/sembla-anschluss.js");
+  const AM = await import("../../docs/shared/sembla-automass.js");
+  const ZP = await import("../../docs/shared/sembla-zeichnungspdf.js");
+  const w0 = buildWall("WE", 2000, 2400, []);
+  const roh = Z.zeichnungSvg(w0).svg;
+  ok("[D-11] Altbestand ohne Angabe: Sicht ist dasselbe Objekt, Blatt ohne Wandenden-Gruppe",
+    AN.anschlussAusSpeicher(null, null, w0) === w0 && !/class="wandenden"/.test(roh)
+    && Z.zeichnungSvg(AN.anschlussAusSpeicher(null, null, w0)).svg === roh
+    && Z.wandendenLegende(w0).length === 0);
+  const w1 = AN.anschlussAusSpeicher(null, null, { ...w0,
+    anschlussfugen: { links: "stoss", rechts: "brandschutz" },
+    anschlussbauteile: { links: "rohbau", rechts: "tuer" } });
+  const z1 = Z.zeichnungSvg(w1);
+  ok("[D-11] Beschriftung links/rechts neben dem Wandende, keine Nachbarwand",
+    /<text data-seite="links"[^>]*>Fuge 7,5 mm · Rohbau<\/text>/.test(z1.svg)
+    && /<text data-seite="rechts"[^>]*>BS-Fuge 15 mm F30 · Tür<\/text>/.test(z1.svg)
+    && (z1.svg.match(/<rect /g) || []).length === (roh.match(/<rect /g) || []).length);
+  ok("[D-11] Fugenmarken in den Kennfarben des Geschoss-/Lageplans, Brandschutzfuge breiter",
+    new RegExp(`data-fuge="stoss"[^>]*stroke="${AM.ANSCHLUSSFUGE.stoss.farbe}" stroke-width="0.35"`).test(z1.svg)
+    && new RegExp(`data-fuge="brandschutz"[^>]*stroke="${AM.ANSCHLUSSFUGE.brandschutz.farbe}" stroke-width="0.7"`).test(z1.svg));
+  ok("[D-11] Beschriftung liegt im Zeichnungsrand, ausserhalb der Wand",
+    (() => { const xs = [...z1.svg.matchAll(/<text data-seite="(links|rechts)" x="([\d.]+)"/g)];
+      return xs.length === 2 && +xs[0][2] < Z.PAD_MM - 7 && +xs[1][2] > z1.breite_mm - 7; })());
+  ok("[D-11] Brandschutzgruppe bleibt die letzte des Blattes",
+    z1.inner.lastIndexOf('<g class="wandenden">') < z1.inner.lastIndexOf('<g class="brand"'));
+  ok("[D-11] Legende (HTML und PDF) nennt die Fugenmarken nur, wenn sie im Blatt stehen",
+    /Stoßfuge 7,5 mm \(Anschlussfuge am Wandende\)/.test(Z.legendeHtml(w1))
+    && /Brandschutzfuge 15 mm \(Anschlussfuge am Wandende\)/.test(Z.legendeHtml(w1))
+    && ZP.legendeWand(w1).filter(e => /Anschlussfuge am Wandende/.test(e.text)).length === 2
+    && !/Anschlussfuge am Wandende/.test(Z.legendeHtml(w0))
+    && !ZP.legendeWand(w0).some(e => /Anschlussfuge am Wandende/.test(e.text)));
+  const w2 = AN.anschlussAusSpeicher(null, null, { ...w0, anschlussbauteile: { rechts: "frei" } });
+  const z2 = Z.zeichnungSvg(w2).svg;
+  ok("[D-11] freies Wandende: nur Text, keine Fugenmarke; anderes Ende leer",
+    /data-seite="rechts"[^>]*>freies Wandende</.test(z2) && !/data-fuge=/.test(z2)
+    && !/data-seite="links"/.test(z2));
+  ok("[D-11] Text wird maskiert (Wandname aus dem Geschoss)",
+    /&lt;x&gt;/.test(Z.zeichnungSvg({ ...w0, anschluss_enden: { links: { text: "verzahnt · SEMBLA-Wand <x>", fuge: null } } }).svg));
+}
+
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? "  ok  " : "FAIL  ") + n); if (!c) fail++; }
 console.log(`\n${checks.length - fail}/${checks.length} ok`);

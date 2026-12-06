@@ -1,0 +1,129 @@
+// Logik-Test der Wandenden-Kennzeichnung `docs/shared/sembla-anschluss.js` ([D-11], Felix
+// Bauroth 06.12.2026): anschließendes Bauteil je Wandende, Nummer der anschließenden
+// SEMBLA-Wand frisch aus dem Geschoss (verzahnt und stumpf), Kopplung mit der Fuge.
+// Nachgebaute Wände, keine Kundendaten. Darstellung: Block „Wandenden“ in test-zeichnung.mjs
+// und smoke_wp.mjs.
+//
+// Aufruf:  node tests/module/test-anschluss.mjs
+
+const AN = await import("../../docs/shared/sembla-anschluss.js");
+const ST = await import("../../docs/shared/storage.js");
+
+let pass = 0, fail = 0;
+const t = (n, c) => { if (c) { pass++; } else { fail++; console.log("FAIL  " + n); } };
+
+// --- Normalisierer ---------------------------------------------------------
+t("normAnschlussbauteile: fehlend/unbekannt -> null, gültige Werte bleiben",
+  JSON.stringify(ST.normAnschlussbauteile(undefined)) === '{"links":null,"rechts":null}'
+  && JSON.stringify(ST.normAnschlussbauteile({ links: "tuer", rechts: "quatsch" })) === '{"links":"tuer","rechts":null}'
+  && ST.ANSCHLUSSBAUTEILE.join() === "rohbau,tuer,sembla,frei");
+
+// --- Texte ohne Geschoss ---------------------------------------------------
+const we = (x) => ({ length_mm: 2000, height_mm: 2400, ...x });
+{
+  const e = AN.anschlussEnden(we({}), null);
+  t("Altbestand ohne Feld: keine Kennzeichnung", e.links === null && e.rechts === null);
+  t("mitAnschlussEnden: ohne Kennzeichnung dasselbe Objekt", (() => { const w = we({}); return AN.mitAnschlussEnden(w, e) === w; })());
+}
+{
+  const e = AN.anschlussEnden(we({ anschlussfugen: { links: "stoss", rechts: "brandschutz" },
+    anschlussbauteile: { links: "rohbau", rechts: "tuer" } }), null);
+  t("Fuge + Bauteil: „Fuge 7,5 mm · Rohbau“ / „BS-Fuge 15 mm F30 · Tür“",
+    e.links.text === "Fuge 7,5 mm · Rohbau" && e.rechts.text === "BS-Fuge 15 mm F30 · Tür"
+    && e.links.fuge === "stoss" && e.rechts.fuge === "brandschutz");
+}
+{
+  const e = AN.anschlussEnden(we({ anschlussfugen: { links: "stoss" } }), null);
+  t("nur Fuge gesetzt (Altbestand mit Fuge): Fugentext ohne Bauteil, anderes Ende leer",
+    e.links.text === "Fuge 7,5 mm" && e.rechts === null);
+}
+{
+  const e = AN.anschlussEnden(we({ anschlussbauteile: { links: "rohbau", rechts: "frei" },
+    anschlussfugen: { rechts: "stoss" } }), null);
+  t("Bauteil ohne Fuge: „ohne Fuge · Rohbau“; freies Ende: nur „freies Wandende“, Fuge ignoriert",
+    e.links.text === "ohne Fuge · Rohbau" && e.rechts.text === "freies Wandende" && e.rechts.fuge === null);
+}
+{
+  const e = AN.anschlussEnden(we({ anschlussbauteile: { links: "sembla" } }), null);
+  t("SEMBLA-Wand ohne Geschoss: ohne Nummer, nummer_fehlt",
+    e.links.text === "ohne Fuge · SEMBLA-Wand" && e.links.nummer_fehlt === true);
+}
+{
+  const e = AN.anschlussEnden(we({ interlocks: [{ g0: 0, g1: 1, start_parity: 0 }],
+    anschlussbauteile: { links: "rohbau" }, anschlussfugen: { links: "stoss" } }), null);
+  t("verzahntes Ende: immer „verzahnt · SEMBLA-Wand“, gespeicherte Angaben wirkungslos",
+    e.links.text === "verzahnt · SEMBLA-Wand" && e.links.verzahnt && e.links.fuge === null && e.links.nummer_fehlt);
+}
+
+// --- Geschoss: Ecke (verzahnt) und stumpfer Anschluss ----------------------
+// A: x-Wand x[0…2000] y[1000…1125]; B: y-Wand x[0…125] y[1000…2000], Ecke verzahnt am
+// Anfang beider Wände. C: x-Wand stumpf am rechten Ende von A, x[2000…3000] (Fuge 0).
+// D: x-Wand x[3015…4000] — 15 mm Abstand zum rechten Ende von C (BS-Fuge).
+const waende = [
+  { id: "A", name: "Wand_EG-1", lage: { start_mm: { x: 0, y: 1062.5 }, richtung: "x", laenge_grid: 16 } },
+  { id: "B", name: "Wand_EG-2", lage: { start_mm: { x: 62.5, y: 1000 }, richtung: "y", laenge_grid: 8 } },
+  { id: "C", name: "Wand_EG-3", lage: { start_mm: { x: 2000, y: 1062.5 }, richtung: "x", laenge_grid: 8 } },
+  { id: "D", name: "Wand_EG-4", lage: { start_mm: { x: 3015, y: 1062.5 }, richtung: "x", laenge_grid: 8 } },
+];
+const gs = { id: "g", waende, bemassungen: [] };
+const elemente = {
+  A: { id: "A", name: "Wand_EG-1", wandelement: { length_mm: 2000, interlocks: [{ g0: 0, g1: 1, start_parity: 0 }],
+    anschlussbauteile: { rechts: "sembla" }, anschlussfugen: { rechts: "stoss" } } },
+  B: { id: "B", name: "Wand_EG-2", wandelement: { length_mm: 1000, interlocks: [{ g0: 0, g1: 1, start_parity: 1 }] } },
+  C: { id: "C", name: "Wand_EG-3", wandelement: { length_mm: 1000, anschlussbauteile: { links: "sembla", rechts: "sembla" },
+    anschlussfugen: { rechts: "brandschutz" } } },
+  D: { id: "D", name: "Wand_EG-4", wandelement: { length_mm: 1000 } },
+};
+const hole = (id) => elemente[id] || null;
+const ort = (id) => ({ geschoss: gs, wand: waende.find((w) => w.id === id) });
+{
+  const nb = AN.nachbarWaende(ort("A"), "A", hole);
+  t("Nachbarn A: links verzahnt B, rechts stumpf C",
+    nb.verortet && nb.links && nb.links.id === "B" && nb.links.verzahnt
+    && nb.rechts && nb.rechts.id === "C" && !nb.rechts.verzahnt);
+  const w = AN.mitAnschlussAusOrt(elemente.A.wandelement, ort("A"), "A", hole);
+  t("Kennzeichnung A: „verzahnt · SEMBLA-Wand Wand_EG-2“ / „Fuge 7,5 mm · SEMBLA-Wand Wand_EG-3“",
+    w.anschluss_enden.links.text === "verzahnt · SEMBLA-Wand Wand_EG-2"
+    && w.anschluss_enden.rechts.text === "Fuge 7,5 mm · SEMBLA-Wand Wand_EG-3"
+    && w.anschluss_enden.rechts.partner_id === "C");
+  t("gespeichertes Wandelement bleibt unberührt", !("anschluss_enden" in elemente.A.wandelement));
+}
+{
+  const w = AN.mitAnschlussAusOrt(elemente.B.wandelement, ort("B"), "B", hole);
+  t("Partnerwand B (ohne eigenes Feld): Anfang verzahnt mit A, Ende ohne Kennzeichnung",
+    w.anschluss_enden.links.text === "verzahnt · SEMBLA-Wand Wand_EG-1" && w.anschluss_enden.rechts === null);
+}
+{
+  const w = AN.mitAnschlussAusOrt(elemente.C.wandelement, ort("C"), "C", hole);
+  t("C: stumpf links A (Abstand 0), rechts D im 15-mm-Abstand",
+    w.anschluss_enden.links.text === "ohne Fuge · SEMBLA-Wand Wand_EG-1"
+    && w.anschluss_enden.rechts.text === "BS-Fuge 15 mm F30 · SEMBLA-Wand Wand_EG-4");
+}
+{
+  // D weiter weg (> 20 mm): keine Nummer mehr.
+  const gs2 = { ...gs, waende: waende.map((w) => w.id === "D" ? { ...w, lage: { ...w.lage, start_mm: { x: 3030, y: 1062.5 } } } : w) };
+  const w = AN.mitAnschlussAusOrt(elemente.C.wandelement, { geschoss: gs2, wand: gs2.waende[2] }, "C", hole);
+  t("Abstand > 20 mm: SEMBLA-Wand ohne Nummer", w.anschluss_enden.rechts.text === "BS-Fuge 15 mm F30 · SEMBLA-Wand"
+    && w.anschluss_enden.rechts.nummer_fehlt);
+}
+{
+  const w = AN.mitAnschlussAusOrt(elemente.A.wandelement, null, "A", hole);
+  t("unverortete Wand: verzahnt ohne Nummer, SEMBLA-Wand ohne Nummer",
+    w.anschluss_enden.links.text === "verzahnt · SEMBLA-Wand" && w.anschluss_enden.rechts.text === "Fuge 7,5 mm · SEMBLA-Wand");
+}
+{
+  // Speicherweg: wandVerortung + holeElement
+  const store = { wandVerortung: (id) => ort(id), holeElement: hole };
+  const w = AN.anschlussAusSpeicher(store, "A", elemente.A.wandelement);
+  t("anschlussAusSpeicher liefert dieselbe Kennzeichnung", w.anschluss_enden.links.text === "verzahnt · SEMBLA-Wand Wand_EG-2");
+  t("anschlussAusSpeicher ohne Store: nur Angaben ohne Nummer",
+    AN.anschlussAusSpeicher(null, "A", elemente.A.wandelement).anschluss_enden.rechts.text === "Fuge 7,5 mm · SEMBLA-Wand");
+}
+{
+  // Durchlaufende Wand mit Verzahnung in der MITTE: keine Wandenden-Kennzeichnung daraus.
+  const e = AN.anschlussEnden(we({ interlocks: [{ g0: 7, g1: 8, start_parity: 0 }] }), null);
+  t("Verzahnung mitten in der Wand: keine Kennzeichnung", e.links === null && e.rechts === null);
+}
+
+console.log(`test-anschluss: ${pass} ok, ${fail} fehlgeschlagen`);
+if (fail) process.exit(1);

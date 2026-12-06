@@ -87,6 +87,7 @@ const REP = await import("../../docs/shared/sembla-reparatur.js");
 // Farbschluessel des Zuschnitts ([D-4]): Modul 1 fuehrt keine eigenen Hex-Werte, sondern
 // bezieht ihn — wie Modul 5/7 — aus sembla-montage.js.
 const MONT = await import("../../docs/shared/sembla-montage.js");
+const AN = await import("../../docs/shared/sembla-anschluss.js");
 // Stuecklistenpositionen fuer den Realpfad-Nachweis der Bodenblech-Bepreisung ([A-10]/[P-14]).
 const BOM = await import("../../docs/shared/sembla-bom.js");
 // #130: die eine Rollenliste des Vorspann-Eingangssatzes — wie im Browser aus
@@ -120,6 +121,9 @@ globalThis.window.SEMBLA={ buildWall, Opening, GRID, COURSE, autoAuslegung, nach
   // [A-32]/R03: Blech der Partnerwand unter einer Verzahnung am Wandende.
   bodenblechLeereLuecken: MONT.bodenblechLeereLuecken, bodenblechVerzahnung: MONT.bodenblechVerzahnung,
   PARTNERBLECH: MONT.PARTNERBLECH,
+  // [D-11] Kennzeichnung der Wandenden — dieselbe Ableitung wie Modul 7.
+  anschlussAusSpeicher: AN.anschlussAusSpeicher, HINWEIS_NUMMER: AN.HINWEIS_NUMMER,
+  WANDENDE_FUGE: AN.WANDENDE_FUGE,
   // [A-14]/#93: Symbol, Kennfarbe und Klartext des Einlegeblechs kommen — wie der
   // Zuschnittschluessel — aus sembla-montage.js; die wirksamen Punkte aus dem Rechenkern.
   ZWISCHENPUNKT: MONT.ZWISCHENPUNKT, zwischenpunktSvg: MONT.zwischenpunktSvg,
@@ -4095,6 +4099,64 @@ store.setzeKatalog(KATALOG);
     !('anschlussfugen' in store.aktivesWandelement()));
   // Die DOM-Attrappe haengt bei jedem __wpInit() die Klick-Behandler erneut an; eine gerade
   // Zahl von Neuladungen haelt die spaeteren Umschalttests (#144, durchTool) unveraendert.
+  globalThis.window.__wpInit();
+  store.setzeAktiv(idA); globalThis.window.__wpInit();
+}
+
+// ---- [D-11] Anschließendes Bauteil je Wandende (Felix Bauroth 06.12.2026) -----------------
+{
+  const idB=store.speichere('Bauteil', buildWall('Bauteil',2000,2600,[]));
+  store.setzeAktiv(idB); globalThis.window.__wpInit();
+  const $$=id=>document.getElementById(id);
+  const bl=$$('bauteilLinks'), br=$$('bauteilRechts'), fl=$$('fugeLinks'), fr=$$('fugeRechts');
+  const svg=()=>$$('plan').innerHTML;
+  ok('[D-11] Auswahl je Ende: nicht angegeben / Rohbau / Tür / SEMBLA-Wand / freies Wandende',
+    /id="bauteilLinks"/.test(html) && /id="bauteilRechts"/.test(html)
+    && /value="rohbau">Rohbau/.test(html) && /value="tuer">Tür/.test(html)
+    && /value="sembla">SEMBLA-Wand/.test(html) && /value="frei">freies Wandende/.test(html));
+  ok('[D-11] Altbestand ohne Feld: nicht angegeben, kein Feld, keine Beschriftung',
+    bl.value==='' && br.value==='' && !('anschlussbauteile' in store.aktivesWandelement())
+    && !/class="wandenden"/.test(svg()));
+  const bar=x=>JSON.stringify({c:x.courses,t:x.tension_columns,b:x.bom,l:x.length_mm,h:x.height_mm});
+  const vorher=bar(store.aktivesWandelement());
+  fl.value='stoss'; fl.dispatch('change');
+  bl.value='rohbau'; bl.dispatch('change');
+  br.value='tuer'; br.dispatch('change');
+  ok('[D-11] Wahl steht am gespeicherten Wandelement, nicht in eingaben',
+    JSON.stringify(store.aktivesWandelement().anschlussbauteile)==='{"links":"rohbau","rechts":"tuer"}'
+    && !JSON.stringify(store.holeEingaben(idB)).includes('anschlussbauteile'));
+  ok('[D-11] Länge, Lagen, Achsen und Stückliste unverändert', bar(store.aktivesWandelement())===vorher);
+  ok('[D-11] Beschriftung neben den Wandenden: „Fuge 7,5 mm · Rohbau“ / „ohne Fuge · Tür“',
+    /<text class="wandende" data-seite="links"[^>]*>Fuge 7,5 mm · Rohbau<\/text>/.test(svg())
+    && /<text class="wandende" data-seite="rechts"[^>]*>ohne Fuge · Tür<\/text>/.test(svg())
+    && /class="fuge" data-fuge="stoss"/.test(svg()));
+  ok('[D-11] Hinweis nennt beide Enden', /Links: Fuge 7,5 mm · Rohbau/.test($$('fugeHinweis').textContent)
+    && /Rechts: ohne Fuge · Tür/.test($$('fugeHinweis').textContent));
+  // freies Wandende -> keine Fuge, Fugenauswahl gesperrt
+  fr.value='brandschutz'; fr.dispatch('change');
+  br.value='frei'; br.dispatch('change');
+  ok('[D-11] freies Wandende: Fuge „keine“ und gesperrt, Beschriftung „freies Wandende“',
+    fr.value==='keine' && fr.disabled===true
+    && store.aktivesWandelement().anschlussfugen.rechts==='keine'
+    && /data-seite="rechts"[^>]*>freies Wandende</.test(svg()));
+  // SEMBLA-Wand ohne Geschoss: ohne Nummer, Hinweis
+  bl.value='sembla'; bl.dispatch('change');
+  ok('[D-11] SEMBLA-Wand, Wand in keinem Geschoss: ohne Nummer + Hinweis',
+    /data-seite="links"[^>]*>Fuge 7,5 mm · SEMBLA-Wand</.test(svg())
+    && /Wand im Geschoss platzieren, dann erscheint die Nummer/.test($$('fugeHinweis').textContent));
+  // verzahntes Ende: automatisch SEMBLA-Wand, Auswahl gesperrt, nicht gespeichert
+  WP.interlocks.push({ g0:0, breite:1, start_parity:1 }); WP.renderInterlocks(); WP.run();
+  ok('[D-11] verzahntes Ende: SEMBLA-Wand, gesperrt, „verzahnt · SEMBLA-Wand“, nicht gespeichert',
+    bl.value==='sembla' && bl.disabled===true && br.disabled===false
+    && /data-seite="links"[^>]*>verzahnt · SEMBLA-Wand</.test(svg())
+    && store.aktivesWandelement().anschlussbauteile.links===null);
+  WP.interlocks.length=0; WP.renderInterlocks(); WP.run();
+  bl.value=''; bl.dispatch('change'); br.value=''; br.dispatch('change');
+  fl.value='keine'; fl.dispatch('change'); fr.value='keine'; fr.dispatch('change');
+  ok('[D-11] zurück auf „nicht angegeben“ entfernt das Feld und die Beschriftung',
+    !('anschlussbauteile' in store.aktivesWandelement()) && !/class="wandenden"/.test(svg()));
+  globalThis.window.__wpInit();
+  // Gerade Zahl von Neuladungen (s. Block „Anschlussfugen“): die Klick-Behandler der Attrappe.
   globalThis.window.__wpInit();
   store.setzeAktiv(idA); globalThis.window.__wpInit();
 }

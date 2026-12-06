@@ -268,6 +268,8 @@
     <div class="grp"><h3>Anschlussfugen (Wandenden)</h3>
       <label><span>Links (Anfang)</span><select id="fugeLinks"><option value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
       <label><span>Rechts (Ende)</span><select id="fugeRechts"><option value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
+      <label><span>Bauteil links</span><select id="bauteilLinks"><option value="" selected>nicht angegeben</option><option value="rohbau">Rohbau</option><option value="tuer">Tür</option><option value="sembla">SEMBLA-Wand</option><option value="frei">freies Wandende</option></select></label>
+      <label><span>Bauteil rechts</span><select id="bauteilRechts"><option value="" selected>nicht angegeben</option><option value="rohbau">Rohbau</option><option value="tuer">Tür</option><option value="sembla">SEMBLA-Wand</option><option value="frei">freies Wandende</option></select></label>
       <div class="lockhint" id="fugeHinweis"></div>
     </div>
 
@@ -436,6 +438,7 @@ let openings=[], stepsArr=[], interlocksArr=[], VIEW='vorne', RESULT=null;
 // [A-33] Lesende Sicht auf RESULT mit den geteilten Spannpunkten an Verzahnungen (aus Geschoss,
 // Verzahnung und Partnerwand abgeleitet). Nur Anzeige — gespeichert wird RESULT, nie die Sicht.
 let SICHT=null;
+let anschlussAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE;
 let geteiltAusSpeicher, ANGEDEUTETE_ACHSE, angedeuteteAchsen, angedeuteteAchseSvg, spannpunktHinweis;
 let showDim=true, showRaster=false;
 // ---- Bemaßungsschicht (SVG), einheitlich über die Module ----
@@ -521,6 +524,13 @@ function leseAnschlussfugen(){ const x={links:$('fugeLinks').value, rechts:$('fu
 function verzahnteEnden(w){ const N=Math.round((w.length_mm||0)/GRID); const il=w.interlocks||[];
   return { links: il.some(i=>i.g0===0), rechts: il.some(i=>i.g1===N) }; }
 const FUGE_TEXT={ keine:'keine', stoss:'Stoßfuge 7,5 mm', brandschutz:'Brandschutzfuge 15 mm' };
+// [D-11] Anschließendes Bauteil je Wandende (Rohbau, Tür, SEMBLA-Wand, freies Wandende) —
+// kanonisch über die Speicherschicht normalisiert; leer = nicht angegeben (`null`).
+function leseAnschlussbauteile(){ const x={links:$('bauteilLinks').value, rechts:$('bauteilRechts').value};
+  return store&&store.normAnschlussbauteile ? store.normAnschlussbauteile(x) : {links:null, rechts:null}; }
+// [D-11] Lesende Sicht der Wandenden-Kennzeichnung (Nummer der anschließenden Wand frisch aus
+// dem Geschoss) — gezeichnet in draw(), nie gespeichert.
+let ENDEN=null;
 // #136 Die HÖHE wird NICHT mehr ins Lagenraster gesnappt: eingegeben wird die freie Zielhöhe in
 // Millimetern, zerlegt wird sie ausschließlich im Rechenkern (`hoehenZerlegung`). Gerundet wird
 // hier nichts — eine nicht ins Raster passende Höhe ohne aktivierte Ausgleichslage ist ein
@@ -776,20 +786,37 @@ function run(){
   // Anschlussfugen je Wandende: reine Planungsangabe (Felix Bauroth) — Länge, Steinaufteilung
   // und Rasterlage bleiben unverändert. Geschrieben wird das Feld nur, wenn ein Ende eine Fuge
   // trägt; eine Wand ohne Fuge bleibt ohne Feld (bit-gleich zum Altbestand).
-  { const af=leseAnschlussfugen(), vz=verzahnteEnden(RESULT.wandelement);
+  { const vz=verzahnteEnden(RESULT.wandelement);
+    // [D-11] Anschließendes Bauteil: an einem verzahnten Ende automatisch SEMBLA-Wand (nicht
+    // gespeichert); „freies Wandende“ hat keine Fuge — die Fugenauswahl steht dort auf „keine“.
+    const ab=leseAnschlussbauteile();
+    for(const [s,id,fid] of [['links','bauteilLinks','fugeLinks'],['rechts','bauteilRechts','fugeRechts']]){
+      if(vz[s]){ ab[s]=null; $(id).value='sembla'; }
+      $(id).disabled=vz[s];
+      if(!vz[s]&&ab[s]==='frei') $(fid).value='keine';
+    }
+    if(ab.links||ab.rechts) RESULT.wandelement.anschlussbauteile=ab;
+    else delete RESULT.wandelement.anschlussbauteile;
+    const af=leseAnschlussfugen();
     if(af.links!=='keine'||af.rechts!=='keine') RESULT.wandelement.anschlussfugen=af;
     else delete RESULT.wandelement.anschlussfugen;
-    $('fugeLinks').disabled=vz.links; $('fugeRechts').disabled=vz.rechts;
+    $('fugeLinks').disabled=vz.links||ab.links==='frei'; $('fugeRechts').disabled=vz.rechts||ab.rechts==='frei';
+    ENDEN=null;
+    if(anschlussAusSpeicher){ try{ const sw=anschlussAusSpeicher(store, store&&store.aktivId?store.aktivId():null, RESULT.wandelement);
+      ENDEN=sw&&sw.anschluss_enden||null; }catch(e){ ENDEN=null; } }
     const teile=[];
     for(const [s,name] of [['links','Links'],['rechts','Rechts']]){
-      if(vz[s]) teile.push(name+': verzahnt — an diesem Ende gilt keine Anschlussfuge.');
-      else if(af[s]!=='keine') teile.push(name+': '+FUGE_TEXT[af[s]]+' (Planungsangabe, Wandlänge unverändert).');
+      const e=ENDEN&&ENDEN[s];
+      if(vz[s]) teile.push(name+': '+(e?e.text:'verzahnt · SEMBLA-Wand')+' — an diesem Ende gilt keine Anschlussfuge.');
+      else if(e) teile.push(name+': '+e.text+(af[s]!=='keine'?' (Planungsangabe, Wandlänge unverändert).':'.'));
     }
+    if(['links','rechts'].some(s=>ENDEN&&ENDEN[s]&&ENDEN[s].nummer_fehlt))
+      teile.push('Nummer der SEMBLA-Wand: '+(HINWEIS_NUMMER||'Wand im Geschoss platzieren, dann erscheint die Nummer')+'.');
     const offen=['links','rechts'].filter(s=>!vz[s]&&af[s]!=='brandschutz');
     if(leseBrandklasse()==='F30'&&offen.length)
       teile.push('⚠ F30: '+offen.map(s=>s==='links'?'linkes':'rechtes').join(' und ')
         +' Wandende ohne Brandschutzfuge (15 mm) — bitte prüfen.');
-    $('fugeHinweis').textContent=teile.length?teile.join(' '):'Keine Anschlussfugen angegeben.'; }
+    $('fugeHinweis').textContent=teile.length?teile.join(' '):'Keine Anschlussfugen und kein anschließendes Bauteil angegeben.'; }
   // Der statische Einzelnachweis ist aus Modul 1 entfernt (#78) — der Nachweis liegt allein in
   // Modul 3. Das Badge meldet nur noch den konstruktiven Zustand und behauptet keine Pruefung.
   const w=RESULT.wandelement, v=w.verification;
@@ -968,6 +995,26 @@ function renderIter(its){ const tb=$('itTable').querySelector('tbody'); tb.inner
   its.forEach((it,i)=>{ const tr=document.createElement('tr'); if(it.ok)tr.className='hit';
     tr.innerHTML=`<td>${i+1}</td><td>${it.max_span_grid} Raster</td><td>${it.strands}</td><td>${it.N!=null?fmt(it.N,0):'–'}</td><td>${it.util!=null?pct(it.util):'–'}</td><td><span class="pill ${it.ok?'ok':'no'}">${it.ok?'ok':'!'}</span></td>`; tb.appendChild(tr); }); }
 
+/**
+ * [D-11] Kennzeichnung der Wandenden in der Wandansicht: Beschriftung („Fuge 7,5 mm · Rohbau“,
+ * „verzahnt · SEMBLA-Wand Wand_EG-12“, „freies Wandende“) senkrecht im äußeren Rand neben dem
+ * Wandende, bei einer Fuge eine Fugenmarke an der Stirnseite. Keine gezeichnete Nachbarwand.
+ * Quelle ist allein die lesende Sicht `ENDEN` (sembla-anschluss.js) — dieselbe Ableitung wie
+ * Modul 7; ohne Angabe entsteht nichts. In der Rückansicht folgt die Beschriftung dem Ende.
+ */
+function wandendenSvg(X,Y,vbW,L,H,topH,N2){
+  if(!ENDEN) return '';
+  let s='';
+  for(const seite of ['links','rechts']){ const e=ENDEN[seite]; if(!e||!e.text) continue;
+    const xe=X(seite==='links'?0:L), z=Math.max(0,topH(seite==='links'?0:N2-1));
+    const aussenLinks = xe < vbW/2;                       // Rückansicht: Anfang liegt rechts
+    const f=e.fuge&&WANDENDE_FUGE?WANDENDE_FUGE[e.fuge]:null;
+    if(f){ const xm=xe+(aussenLinks?-2:2);
+      s+=`<line class="fuge" data-fuge="${e.fuge}" x1="${xm}" y1="${Y(0)}" x2="${xm}" y2="${Y(z)}" stroke="${f.farbe}" stroke-width="${e.fuge==='brandschutz'?3:1.8}"/>`; }
+    const xt=aussenLinks?10:vbW-4, ym=Y(z/2);
+    s+=`<text class="wandende" data-seite="${seite}" x="${xt}" y="${ym}" font-size="10" fill="${f?f.farbe:'#46505e'}" text-anchor="middle" transform="rotate(-90 ${xt} ${ym})">${String(e.text).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</text>`; }
+  return s?`<g class="wandenden">${s}</g>`:'';
+}
 function draw(w){
   // [A-33] Gezeichnet wird die Sicht mit den geteilten Spannpunkten: eine Achse, die die
   // Partnerwand führt, steht angedeutet statt durchgezogen. Im Spannachsen-Editor bleibt es bei
@@ -1399,6 +1446,7 @@ function draw(w){
       s+=`<circle cx="${x}" cy="${Y(H)-6}" r="6" fill="${on?'#c9461c':'#1f6feb'}" stroke="#fff" stroke-width="1.5" style="cursor:grab"/>`;
       s+=`<text x="${x}" y="${Y(H)-14}" font-size="9" fill="${on?'#c9461c':'#1f6feb'}" text-anchor="middle">${fmt(col.x_mm/10,1)}</text>`; } }
   s+=dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK);
+  s+=wandendenSvg(X,Y,vbW,L,H,topH,N2);
   svg.innerHTML=s;
   // Ganz zuletzt: ohne eigene Zoomwahl die Ansicht einpassen, damit die Wand VOLLSTAENDIG zu
   // sehen ist (#106). Erst hier stehen viewBox-Masse und Anzeigebreite fest.
@@ -1802,7 +1850,10 @@ function applyWand(w){
   $('brandklasse').value=(store&&store.normBrandklasse)?store.normBrandklasse(w.brandklasse):'F0';
   // Anschlussfugen: fehlendes Feld gilt beim Lesen als „keine“ — normalisiert, nicht zurückgeschrieben.
   { const af=(store&&store.normAnschlussfugen)?store.normAnschlussfugen(w.anschlussfugen):{links:'keine',rechts:'keine'};
-    $('fugeLinks').value=af.links; $('fugeRechts').value=af.rechts; }
+    $('fugeLinks').value=af.links; $('fugeRechts').value=af.rechts;
+    // [D-11] Anschließendes Bauteil: fehlendes Feld = nicht angegeben (leere Auswahl).
+    const ab=(store&&store.normAnschlussbauteile)?store.normAnschlussbauteile(w.anschlussbauteile):{links:null,rechts:null};
+    $('bauteilLinks').value=ab.links||''; $('bauteilRechts').value=ab.rechts||''; }
   // #136 Die Ausgleichslage ist ein Merkmal DIESER Wand; ein Element ohne das Feld (Altbestand,
   // frisch gezeichnete Wand) gilt beim Lesen als NICHT aktiviert — nur ein ausdrückliches `true`
   // aktiviert. Normalisiert, nicht zurückgeschrieben: bloßes Laden speichert nichts.
@@ -2715,6 +2766,18 @@ const AX_TEXTE = {
     + 'Reine Planungsangabe — Wandlänge, Steinaufteilung und Lage im Geschossplan bleiben '
     + 'unverändert. Im Geschossplan als farbige Linie am Wandende. An einem verzahnten '
     + 'Wandende gilt keine Fuge.'],
+  'bauteilLinks': ['Anschließendes Bauteil, linkes Wandende',
+    'Woran das Wandende stößt: Rohbau, Tür, SEMBLA-Wand oder freies Wandende. Reine '
+    + 'Planungsangabe — erscheint als Beschriftung neben dem Wandende in der Wandansicht und auf '
+    + 'dem Zeichnungsblatt. Bei einer SEMBLA-Wand steht deren Nummer dabei, wenn beide Wände im '
+    + 'Geschoss platziert sind. Ein verzahntes Ende ist immer SEMBLA-Wand; ein freies Wandende '
+    + 'hat keine Fuge.'],
+  'bauteilRechts': ['Anschließendes Bauteil, rechtes Wandende',
+    'Woran das Wandende stößt: Rohbau, Tür, SEMBLA-Wand oder freies Wandende. Reine '
+    + 'Planungsangabe — erscheint als Beschriftung neben dem Wandende in der Wandansicht und auf '
+    + 'dem Zeichnungsblatt. Bei einer SEMBLA-Wand steht deren Nummer dabei, wenn beide Wände im '
+    + 'Geschoss platziert sind. Ein verzahntes Ende ist immer SEMBLA-Wand; ein freies Wandende '
+    + 'hat keine Fuge.'],
   'qk': ['qk in Kilonewton je Quadratmeter',
     'Charakteristische horizontale Flächenlast, mit der ausgelegt wird.'],
   'gammaQ': ['γQ, Teilsicherheitsbeiwert der Last',
@@ -2773,7 +2836,8 @@ const AX_HAEKCHEN = { 'showDim': 'showDim-lab', 'showRaster': 'showRaster-lab' }
  * Erklärung aus `AX_TEXTE` bleibt daneben stehen, und es entsteht kein zweiter Text.
  */
 const AX_ZUSTAND = { 'ausgleich': 'zerlegung', 'abdichtung': 'abdichtHinweis',
-  'brandklasse': 'brandHinweis', 'fugeLinks': 'fugeHinweis', 'fugeRechts': 'fugeHinweis', 'zpTool': 'zpHinweis', 'agTool': 'agHinweis',
+  'brandklasse': 'brandHinweis', 'fugeLinks': 'fugeHinweis', 'fugeRechts': 'fugeHinweis',
+  'bauteilLinks': 'fugeHinweis', 'bauteilRechts': 'fugeHinweis', 'zpTool': 'zpHinweis', 'agTool': 'agHinweis',
   'dcTool': 'dcHinweis', 'asTool': 'asHinweis' };
 function axBenennen(){
   if (!AX) return;
@@ -2813,7 +2877,7 @@ function bindEvents(){
   // `len` steht bewusst NICHT in dieser Liste (Issue #56): das Feld ist nur Anzeige, und
   // es gibt hier keinen — auch keinen indirekten — Schreibweg fuer die Wandlaenge mehr.
   ['hgt','qk','gammaQ','fcd','cfd','rho','spacing','force','blechCm','rodUeber'].forEach(id=>$(id).addEventListener('input',run));
-  ['sideVorne','sideHinten','modus','topConn','abdichtung','brandklasse','fugeLinks','fugeRechts',
+  ['sideVorne','sideHinten','modus','topConn','abdichtung','brandklasse','fugeLinks','fugeRechts','bauteilLinks','bauteilRechts',
    // #136 Die Ausgleichslage ist ein Core-Eingang: jede Umschaltung rechnet die Wand über
    // denselben einen Auslegungspfad neu — es gibt keinen zweiten Schreibweg.
    'ausgleich'].forEach(id=>$(id).addEventListener('change',run));
@@ -2960,6 +3024,7 @@ window.__wpInit=function(){
   bodenblechLeereLuecken=S.bodenblechLeereLuecken; bodenblechVerzahnung=S.bodenblechVerzahnung;
   PARTNERBLECH=S.PARTNERBLECH;
   geteiltAusSpeicher=S.geteiltAusSpeicher; ANGEDEUTETE_ACHSE=S.ANGEDEUTETE_ACHSE;
+  anschlussAusSpeicher=S.anschlussAusSpeicher; HINWEIS_NUMMER=S.HINWEIS_NUMMER; WANDENDE_FUGE=S.WANDENDE_FUGE;
   angedeuteteAchsen=S.angedeuteteAchsen; angedeuteteAchseSvg=S.angedeuteteAchseSvg;
   spannpunktHinweis=S.spannpunktHinweis;
   DECKENANSCHLUSS=S.DECKENANSCHLUSS; deckenanschlussSvg=S.deckenanschlussSvg;
@@ -3034,6 +3099,8 @@ window.__wpInit=function(){
   // #136 `ausgleichSteinHoehen` ist der gemeinsame Baustein der Ausgleichsstein-Kataloghöhen
   // ([G-16]) — dieselbe Ableitung, die der Read-only-Frischpfad und der Sammel-Editor nutzen.
   import { ROLLE_RECHNUNG, ausgleichSteinHoehen, geteiltAusSpeicher } from './shared/sembla-wandanlage.js';
+  // [D-11] Kennzeichnung der Wandenden (dieselbe Ableitung wie Modul 7 und Zeichnungs-PDF).
+  import { anschlussAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE } from './shared/sembla-anschluss.js';
   import { mountNavbar } from './shared/navbar.js';
   // [P-25] Prüfhinweise und Prüfvermerke — der gemeinsame, DOM-freie Baustein.
   import * as PH from './shared/sembla-pruefhinweise.js';
@@ -3047,7 +3114,7 @@ window.__wpInit=function(){
                     bodenblechAussparungen, AUSSPARUNG,
                     bodenblechLeereLuecken, bodenblechVerzahnung, PARTNERBLECH,
                     geteiltAusSpeicher, ANGEDEUTETE_ACHSE, angedeuteteAchsen, angedeuteteAchseSvg,
-                    spannpunktHinweis,
+                    spannpunktHinweis, anschlussAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE,
                     ZWISCHENPUNKT, zwischenpunktSvg, wirksameZwischenpunkte,
                     DECKENANSCHLUSS, deckenanschlussSvg,
                     AUSGLEICHSPUNKT, ausgleichspunktSvg,

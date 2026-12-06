@@ -575,6 +575,35 @@
           <span class="sist">setzt linkes und rechtes Ende</span>
         </div>
         <div class="hint" id="gp-sammel-fugen-hinweis" role="status" style="margin-top:2px" hidden></div>
+        <!-- [D-11] Anschließendes Bauteil je Wandende (Felix Bauroth 06.12.2026): dieselben Werte
+             wie in Modul 1. Verzahnte Enden sind immer SEMBLA-Wand und werden übersprungen;
+             „freies Wandende“ setzt die Fuge dieses Endes auf „keine“. -->
+        <div class="sfeld">
+          <label class="chk" id="gp-sammel-bauteillinks-lab" for="gp-sammel-bauteillinks-an">
+            <input type="checkbox" id="gp-sammel-bauteillinks-an"><span>Bauteil linkes Ende ändern</span></label>
+          <select id="gp-sammel-bauteillinks" disabled>
+            <option value="" disabled hidden>– unterschiedlich –</option>
+            <option value="keine_angabe">nicht angegeben</option>
+            <option value="rohbau">Rohbau</option>
+            <option value="tuer">Tür</option>
+            <option value="sembla">SEMBLA-Wand</option>
+            <option value="frei">freies Wandende</option>
+          </select>
+          <span class="sist" id="gp-sammel-bauteillinks-ist">–</span>
+        </div>
+        <div class="sfeld">
+          <label class="chk" id="gp-sammel-bauteilrechts-lab" for="gp-sammel-bauteilrechts-an">
+            <input type="checkbox" id="gp-sammel-bauteilrechts-an"><span>Bauteil rechtes Ende ändern</span></label>
+          <select id="gp-sammel-bauteilrechts" disabled>
+            <option value="" disabled hidden>– unterschiedlich –</option>
+            <option value="keine_angabe">nicht angegeben</option>
+            <option value="rohbau">Rohbau</option>
+            <option value="tuer">Tür</option>
+            <option value="sembla">SEMBLA-Wand</option>
+            <option value="frei">freies Wandende</option>
+          </select>
+          <span class="sist" id="gp-sammel-bauteilrechts-ist">–</span>
+        </div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-vorne-lab" for="gp-sammel-vorne-an">
             <input type="checkbox" id="gp-sammel-vorne-an"><span>Funktion der Vorderseite ändern</span></label>
@@ -3087,6 +3116,32 @@ function setzeFuge(neu, seite, v){
   return true;
 }
 
+/** [D-11] Anzeige des anschließenden Bauteils im Sammel-Editor (wie Modul 1). */
+const BAUTEIL_TEXT = { keine_angabe: 'nicht angegeben', rohbau: 'Rohbau', tuer: 'Tür',
+                       sembla: 'SEMBLA-Wand', frei: 'freies Wandende', verzahnt: 'verzahnt (SEMBLA-Wand)' };
+
+/** [D-11] Ist-Wert des anschließenden Bauteils: verzahnt / gespeicherter Wert / nicht angegeben. */
+function bauteilIst(we, seite){
+  return AM.verzahnteEnden(we)[seite] ? 'verzahnt'
+    : (store.normAnschlussbauteile(we.anschlussbauteile)[seite] || 'keine_angabe');
+}
+
+/**
+ * [D-11] Anschließendes Bauteil am gerechneten Wandelement setzen — nur an einem nicht
+ * verzahnten Ende (dort ist es immer SEMBLA-Wand). „freies Wandende“ hat keine Fuge: die Fuge
+ * dieses Endes geht auf „keine“. Ohne Angabe an beiden Enden entfällt das Feld (bit-gleich).
+ * @param {any} neu @param {'links'|'rechts'} seite @param {string} v
+ */
+function setzeBauteil(neu, seite, v){
+  if (AM.verzahnteEnden(neu)[seite]) return false;
+  const ab = store.normAnschlussbauteile(neu.anschlussbauteile);
+  ab[seite] = v === 'keine_angabe' ? null : (store.normAnschlussbauteile({ [seite]: v })[seite]);
+  if (!ab.links && !ab.rechts) delete neu.anschlussbauteile;
+  else neu.anschlussbauteile = ab;
+  if (ab[seite] === 'frei') setzeFuge(neu, seite, 'keine');
+  return true;
+}
+
 /**
  * Was die Anschlussfugen-Felder des Sammel-Editors bewirken würden — gelesen aus dem
  * Bedienzustand (Häkchen + gültiger Wert) und dem Wandspeicher, ohne zu schreiben:
@@ -3260,6 +3315,30 @@ const SAMMEL_FELDER = [
     pruefe: wahlPruefung([], 'eine Anschlussfuge für das rechte Ende'),
     setze: (neu, v) => setzeFuge(neu, 'rechts', v) },
 
+  // [D-11] Anschließendes Bauteil je Wandende — NACH den Fugen, damit „freies Wandende“ die
+  // Fuge desselben Laufs auf „keine“ setzt. Reine Planungsangabe (`core: false`).
+  { id: 'bauteillinks', name: 'Bauteil linkes Ende', core: false, wahl: true,
+    einheit: null,
+    hinweis: 'Anschließendes Bauteil am linken Wandende: Rohbau, Tür, SEMBLA-Wand oder freies Wandende. '
+      + 'Reine Planungsangabe — erscheint als Beschriftung neben dem Wandende in Wandansicht und '
+      + 'Zeichnungsblatt. Verzahnte Enden sind immer SEMBLA-Wand und werden übersprungen; ein freies '
+      + 'Wandende bekommt keine Fuge.',
+    lies: we => bauteilIst(we, 'links'),
+    text: v => BAUTEIL_TEXT[v] || v,
+    pruefe: wahlPruefung([], 'ein Bauteil für das linke Ende'),
+    setze: (neu, v) => setzeBauteil(neu, 'links', v) },
+
+  { id: 'bauteilrechts', name: 'Bauteil rechtes Ende', core: false, wahl: true,
+    einheit: null,
+    hinweis: 'Anschließendes Bauteil am rechten Wandende: Rohbau, Tür, SEMBLA-Wand oder freies Wandende. '
+      + 'Reine Planungsangabe — erscheint als Beschriftung neben dem Wandende in Wandansicht und '
+      + 'Zeichnungsblatt. Verzahnte Enden sind immer SEMBLA-Wand und werden übersprungen; ein freies '
+      + 'Wandende bekommt keine Fuge.',
+    lies: we => bauteilIst(we, 'rechts'),
+    text: v => BAUTEIL_TEXT[v] || v,
+    pruefe: wahlPruefung([], 'ein Bauteil für das rechte Ende'),
+    setze: (neu, v) => setzeBauteil(neu, 'rechts', v) },
+
   { id: 'vorne', name: 'Funktion der Vorderseite', core: true, wahl: true,
     // #145 Einheit und Hinweis benennen das WERTFELD; das Häkchen daneben heißt
     // „<Merkmal> ändern“ — beide bekommen ihren eigenen Namen (`axSammelBenennen`).
@@ -3349,6 +3428,8 @@ function sammelPruefungen(){
   setz('abdicht', store.ABDICHTUNGEN, 'eine Abdichtung');
   setz('fugelinks', store.ANSCHLUSSFUGEN, 'eine Anschlussfuge für das linke Ende');
   setz('fugerechts', store.ANSCHLUSSFUGEN, 'eine Anschlussfuge für das rechte Ende');
+  setz('bauteillinks', ['keine_angabe', ...store.ANSCHLUSSBAUTEILE], 'ein Bauteil für das linke Ende');
+  setz('bauteilrechts', ['keine_angabe', ...store.ANSCHLUSSBAUTEILE], 'ein Bauteil für das rechte Ende');
 }
 
 /** Kennung eines Bedienfelds im Popup. */
@@ -5304,6 +5385,8 @@ function rechneWandelement(el, laengeGrid, hoeheMm, patch, prestressPatch, ausgl
   neu.brandklasse = we.brandklasse; // #79: reine Planungskennzeichnung
   // Anschlussfugen je Wandende: reine Planungsangabe, nur MITGEFÜHRT (gesetzt in Modul 1).
   if (we.anschlussfugen != null) neu.anschlussfugen = store.normAnschlussfugen(we.anschlussfugen);
+  // [D-11] Anschließendes Bauteil je Wandende: ebenso nur MITGEFÜHRT (gesetzt in Modul 1/Sammel-Editor).
+  if (we.anschlussbauteile != null) neu.anschlussbauteile = store.normAnschlussbauteile(we.anschlussbauteile);
   // [P-25] Prüfvermerke reisen unverändert mit (nur wenn vorhanden). Ändert die Neurechnung
   // Wand oder Befund, passt ihr Fingerabdruck nicht mehr und der Hinweis ist wieder aktiv.
   if (we.pruefvermerke != null) neu.pruefvermerke = we.pruefvermerke;

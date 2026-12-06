@@ -8368,7 +8368,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && blattS.includes('id="gp-sammel-fugebeide"')
     && blattS.includes('<span>Anschlussfuge linkes Ende ändern</span>')
     && blattS.includes('<span>Anschlussfuge rechtes Ende ändern</span>')
-    && (blattS.match(/– unterschiedlich –/g) || []).length === 2);
+    // [D-11] zwei weitere Felder (Bauteil links/rechts) tragen dieselbe Leerzeile.
+    && (blattS.match(/– unterschiedlich –/g) || []).length === 4);
   ok('Sammel-Fugen: Tooltips/Namen fuer Haekchen, Wertfelder und Schnellwahl',
     gp('ax', 'gp-sammel-fugelinks').name === 'Anschlussfuge linkes Ende'
     && gp('ax', 'gp-sammel-fugerechts').name === 'Anschlussfuge rechtes Ende'
@@ -8462,6 +8463,40 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   await warte();
   ok('Sammel-Fugen: Rueckgaengig stellt den Ausgangsstand her',
     idsS.every((id, i) => JSON.stringify(weS(id)) === JSON.stringify(vorS[i])));
+
+  // [D-11] Anschließendes Bauteil gemeinsam setzen (Felix Bauroth 06.12.2026): verzahnte
+  // Enden werden übersprungen, „freies Wandende“ setzt die Fuge dieses Endes auf „keine“.
+  ok('[D-11] Sammel-Bauteil: Felder links/rechts im Popup, Namen, Ist „nicht angegeben“/„verzahnt“',
+    ['bauteillinks', 'bauteilrechts'].every(m => blattS.includes(`id="gp-sammel-${m}-an"`)
+      && blattS.includes(`id="gp-sammel-${m}"`) && blattS.includes(`id="gp-sammel-${m}-ist"`))
+    && gp('ax', 'gp-sammel-bauteillinks').name === 'Bauteil linkes Ende'
+    && /nicht angegeben/.test($('gp-sammel-bauteillinks-ist').innerHTML)
+    && /verzahnt/.test($('gp-sammel-bauteilrechts-ist').innerHTML));
+  {
+    $('gp-sammel-bauteillinks-an').checked = true; $('gp-sammel-bauteillinks-an').dispatch('change');
+    $('gp-sammel-bauteillinks').value = 'frei'; $('gp-sammel-bauteillinks').dispatch('change');
+    $('gp-sammel-bauteilrechts-an').checked = true; $('gp-sammel-bauteilrechts-an').dispatch('change');
+    $('gp-sammel-bauteilrechts').value = 'sembla'; $('gp-sammel-bauteilrechts').dispatch('change');
+    const undoVor = GP.undoStand.undo;
+    $('gp-sammel-go').dispatch('click');
+    await warte();
+    ok('[D-11] Sammel-Bauteil: übernommen, verzahntes Ende übersprungen, freies Ende ohne Fuge',
+      JSON.stringify(weS(idSA).anschlussbauteile) === '{"links":"frei","rechts":"sembla"}'
+      && !('anschlussfugen' in weS(idSA))
+      && JSON.stringify(weS(idSB).anschlussbauteile) === '{"links":"frei","rechts":null}'
+      && JSON.stringify(weS(idSC).anschlussbauteile) === '{"links":"frei","rechts":"sembla"}'
+      && GP.undoStand.undo === undoVor + 1);
+    ok('[D-11] Sammel-Bauteil: Bestätigung nennt beide Enden',
+      /Bauteil linkes Ende → freies Wandende/.test(confirmTextS)
+      && /Bauteil rechtes Ende → SEMBLA-Wand/.test(confirmTextS));
+    GP.undo();
+    await warte();
+    ok('[D-11] Sammel-Bauteil: Rückgängig stellt den Ausgangsstand her',
+      idsS.every((id, i) => JSON.stringify(weS(id)) === JSON.stringify(vorS[i])));
+    for (const m of ['bauteillinks', 'bauteilrechts']) {
+      $('gp-sammel-' + m + '-an').checked = false; $('gp-sammel-' + m + '-an').dispatch('change');
+    }
+  }
   globalThis.confirm = confirmEchtS;
   $('gp-sammel-zu').dispatch('click');
 }

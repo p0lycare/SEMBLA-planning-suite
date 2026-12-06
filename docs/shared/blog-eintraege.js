@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261206-01",
+    datum: "2026-12-06",
+    typ: "feature",
+    issue: 36,
+    titel: "Wandenden: anschließendes Bauteil wählbar, Beschriftung neben dem Wandende in Wandansicht, Zeichnung und PDF",
+    testbitte: "Modul 1 › Anschlussfugen: Bauteil je Ende wählen (Rohbau/Tür/SEMBLA-Wand/frei) — Text neben dem Wandende; "
+      + "verzahnte Ecke im Geschoss: „verzahnt · SEMBLA-Wand Wand_…“ mit Nummer der Partnerwand, auch in Modul 7/PDF",
+  },
+  {
     id: "chg-20261203-04",
     datum: "2026-12-03",
     typ: "fix",

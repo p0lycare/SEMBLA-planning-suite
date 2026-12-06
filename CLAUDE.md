@@ -193,7 +193,8 @@ Auswahl gesperrt, im Geschossplan keine Linie. Hinweis (keine Automatik), wenn F
 verzahntes Ende keine Brandschutzfuge hat. Mitgeführt in `rechneWandelement()` und
 `wandelementAktualisiert()`. **Geschossplan**: Linie quer über die Wanddicke knapp vor der
 Stirnkante (`anschlussfugenSvg`, `class="fuge"`, Stoßfuge blau 1,5 px, Brandschutzfuge rot 2,2 px)
-+ Legende. Zeichnung (Modul 7), Lageplan und Stückliste lesen das Feld nicht. Tests: Blöcke
++ Legende. Lageplan und Stückliste lesen das Feld nicht; Zeichnung (Modul 7) seit [D-11] nur über die
+Wandenden-Beschriftung (s. u.). Tests: Blöcke
 „Anschlussfugen“ in `smoke_storage.mjs`, `smoke_wp.mjs`, `smoke_geschossplan.mjs`.
 **Gemeinsam gesetzt** (Felix 02.12.2026) im Sammel-Popup „Gemeinsam bearbeiten…“ des Geschoss-
 editors: zwei Merkmale `fugelinks`/`fugerechts` in `SAMMEL_FELDER` (`core: false`, keine Neurechnung,
@@ -204,6 +205,29 @@ in der Bestätigung und der Meldung benannt; ebenso F30 ohne Brandschutzfuge (nu
 Erkennung verzahnter Enden an EINER Stelle: `AM.verzahnteEnden` (`sembla-automass.js`, auch von
 `fugenEnden` benutzt; Modul 1 hat dieselbe Regel lokal). Tests: Block „Sammel-Fugen“ in
 `smoke_geschossplan.mjs`, „Verzahnte Enden“ in `test-automass.mjs`.
+
+**Anschließendes Bauteil und Wandenden-Kennzeichnung ([D-11], Felix Bauroth 06.12.2026).**
+`wandelement.anschlussbauteile` = `{ links, rechts }` mit `"rohbau"`/`"tuer"`/`"sembla"`/`"frei"`,
+fehlend = **nicht angegeben** (`null`, keine Anzeige). Kanonisch in `storage.js`
+(`ANSCHLUSSBAUTEILE`, `normAnschlussbauteile`); reine Planungsangabe wie die Fuge (nicht am Core,
+nicht in `eingaben`, kein Schema-/Formatsprung, geschrieben nur, wenn ein Ende eine Angabe trägt).
+Mitgeführt in `rechneWandelement()` und `wandelementAktualisiert()`. Kopplung: „frei“ ⇒ Fuge dieses
+Endes „keine“ (Auswahl gesperrt); verzahntes Ende ⇒ immer SEMBLA-Wand (Auswahl gesperrt, nicht
+gespeichert). Die **Ableitung** liegt in `docs/shared/sembla-anschluss.js` (rein): `nachbarWaende`
+(Partnerwand der Verzahnung am Ende bzw. stumpf anschließende Wand ≤ 20 mm lichter Abstand, über
+`pruefeGeschoss`), `anschlussEnden` (Texte „Fuge 7,5 mm · Rohbau“, „BS-Fuge 15 mm F30 · Tür“,
+„verzahnt · SEMBLA-Wand Wand_EG-12“, „freies Wandende“; `nummer_fehlt`, wenn eine Wand in keinem
+Geschoss liegt), `mitAnschlussEnden` → lesende Sicht `anschluss_enden` (nie gespeichert; ohne
+Kennzeichnung **dasselbe Objekt** ⇒ bit-gleich), `anschlussAusSpeicher` (Modul 1/7) und
+`mitAnschlussAusOrt` (Zeichnungs-PDF je Geschoss in `blaetterFuerGeschoss`). Gezeichnet wird
+**keine Nachbarwand**, nur die Beschriftung senkrecht im äußeren Zeichnungsrand plus Fugenmarke an
+der Stirnseite: Modul 1 `wandendenSvg()` (folgt in der Rückansicht dem Ende), Modul 7
+`_wandendenSvg()` in `zeichnungSvg` (Gruppe `wandenden` vor der Brandschutzgruppe), Legende
+`wandendenLegende()` (HTML + PDF, nur wenn eine Fugenmarke steht). Kennfarben `WANDENDE_FUGE` =
+`ANSCHLUSSFUGE` (sembla-automass.js). Lageplan und Geschossplan unverändert. Sammel-Popup:
+Merkmale `bauteillinks`/`bauteilrechts` (`core: false`, nach den Fugen, `setzeBauteil`, Wert
+`keine_angabe` = nicht angegeben). Tests: `tests/module/test-anschluss.mjs`, Blöcke „[D-11]“ in
+`smoke_wp.mjs`, `test-zeichnung.mjs`, `test-zeichnungspdf.mjs`, `smoke_geschossplan.mjs`.
 
 **Verzahnungsbereiche (`wandelement.interlocks`, #82).** Mehrere rechtwinklige Einzelwände können
 konstruktiv ineinandergreifen. Die Verzahnungsbereiche werden in **Modul 1** je Wand festgelegt
@@ -1574,6 +1598,11 @@ werden — in beide Richtungen —, aufzuzählen ist aber nichts, und das Weglas
      `durchbruchLaengs`) und Anschlussfugen-Enden (`fugenEnden`, `ANSCHLUSSFUGE`). Die **eine**
      Rechnung für Geschossplan und Lageplan; liest `wandLagenKanten` (Core) und aus `storage.js`
      nur `normAnschlussfugen`/`ANSCHLUSSFUGE_MM`. Rein/DOM-frei, Tests `tests/module/test-automass.mjs`.
+   - `sembla-anschluss.js` — **Wandenden-Kennzeichnung** ([D-11], 06.12.2026): anschließende Wände
+     aus dem Geschoss (`nachbarWaende`), Beschriftung je Ende (`anschlussEnden`), lesende Sicht
+     `anschluss_enden` (`mitAnschlussEnden`, `anschlussAusSpeicher`, `mitAnschlussAusOrt`). Liest
+     `pruefeGeschoss`, `verzahnteEnden`/`ANSCHLUSSFUGE` und die Normalisierer aus `storage.js`;
+     nie gespeichert. Leser: Modul 1, Modul 7, Zeichnungs-PDF. Tests `tests/module/test-anschluss.mjs`.
    - `sembla-lageplan.js` — **Lageplanblatt** (Modul 9, Kapitel 16.11, [N-1]…[N-9]):
      `lageplanDaten` (die eine frische Ableitung aus Mappe + Löserergebnis), `waehleMasstab`
      (eigene Reihe 50/100/200/250/500), `lageplanSvg`, `schriftfeldHtml` (aus
