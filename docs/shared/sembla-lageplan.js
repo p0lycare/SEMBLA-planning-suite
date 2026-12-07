@@ -86,8 +86,11 @@ import { tAnschlussFehler, tAnschlussFehlerText } from "./sembla-pruefhinweise.j
 // EINE Ableitung, die auch der Geschossplan zeichnet — hier wird davon nichts nachgerechnet.
 import {
   autoKetten, kettenZeilen, autoMassText, durchbruecheVon, durchbruchLaengs, durchbruchTitel,
-  fugenEnden, ANSCHLUSSFUGE, ANSCHLUSSFUGE_MM,
+  fugenEnden, ANSCHLUSSFUGE, ANSCHLUSSFUGE_MM, DECKENANSCHLUSS_PLAN, deckenanschlussOrt,
 } from "./sembla-automass.js";
+// Deckenanschluesse (Felix Bauroth 07.12.2026): GENAU die Punkte, die Modul 1 fuer die Wand
+// zeichnet (gespeichertes Wandelement samt [A-33]-Sicht) — dieselbe Funktion wie im Geschossplan.
+import { deckenanschlussPunkte } from "./sembla-wandanlage.js";
 // Kennfarbe der Oeffnungen — EINE Quelle fuer alle Module (Felix 07.12.2026).
 import { OEFFNUNG_FARBE } from "./sembla-oeffnung.js";
 
@@ -224,6 +227,8 @@ const KANTE_ANTEIL = 0.11, KANTE_MAX_MM = 0.25;
 const VERZ_ANTEIL = 0.10, VERZ_MAX_MM = 0.25;
 const UMRISS_ANTEIL = 0.06, UMRISS_MAX_MM = 0.15;
 const MITTEL_ANTEIL = 0.06, MITTEL_MAX_MM = 0.13;
+/** Strich des Deckenanschluss-Kreuzes als Vielfaches des Wandumrisses (Felix 07.12.2026). */
+const DECKEN_FAKTOR = 1.6;
 /** Anteil der Wanddicke auf dem Papier, begrenzt. @param {number} dicke @param {number} anteil @param {number} max */
 const _wandBreite = (dicke, anteil, max) => Math.min(max, Math.max(WAND_LINIE_MIN_MM, anteil * dicke));
 
@@ -519,8 +524,10 @@ export function standardOptionen() {
   // automatischen Massketten samt Fugen-Teilmass und Durchbruch-Textblock (Felix 02.12.2026).
   // `autoMasse` steht hier AUS, damit jeder bisherige Aufrufer bitgleich bleibt; Modul 9
   // setzt sein Haekchen sichtbar vorbelegt, der zentrale PDF-Export schaltet es ein.
+  // `decken` = Deckenanschluesse als rotes Kreuz je Punkt (Felix 07.12.2026) — Vorgabe AUS
+  // (Felix: im Lageplan-Export standardmaessig aus); Modul 9 hat dafuer ein eigenes Haekchen.
   return { format: "a3", masse: true, autoMasse: false, kennzeichnung: true, raster: false,
-    wasserzeichen: false, transparenz: TRANSPARENZ_STANDARD };
+    decken: false, wasserzeichen: false, transparenz: TRANSPARENZ_STANDARD };
 }
 
 /**
@@ -547,6 +554,7 @@ export function normOptionen(o) {
     autoMasse: z.autoMasse === undefined ? s.autoMasse : !!z.autoMasse,
     kennzeichnung: z.kennzeichnung === undefined ? s.kennzeichnung : !!z.kennzeichnung,
     raster: z.raster === undefined ? s.raster : !!z.raster,
+    decken: z.decken === undefined ? s.decken : !!z.decken,
     wasserzeichen: !!z.wasserzeichen,
     // #80/[N-9]: reine Darstellung, ganzzahlige Prozent, NIE gespeichert.
     transparenz: _prozent(z.transparenz, s.transparenz),
@@ -732,6 +740,12 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
       // wie im Geschossplan (`sembla-automass.js`). Unverortet oder verwaist: nichts.
       durchbrueche: rechteck && el ? durchbruecheVon(el, lage) : [],
       fugen: rechteck && we ? fugenEnden(we) : { links: null, rechts: null },
+      // Deckenanschluesse (Felix 07.12.2026): nur GELESEN, dieselben Punkte wie in Modul 1 und im
+      // Geschossplan; gezeichnet nur mit der Option `decken`. Unverortet oder verwaist: nichts.
+      decken: rechteck && we
+        ? deckenanschlussPunkte(geschoss, w.id, (x) => nachId.get(String(x)) || null, erg.verzahnungen || [])
+          .map((p) => ({ k: Number(p.k), x_mm: Number(p.x_mm), art: p.art || null }))
+        : [],
       rechteck,
       bestimmt,
       // [G-21] Ein Fehler am T-Anschluss faerbt die Wand wie eine Kollision ([N-7]).
@@ -1400,6 +1414,8 @@ export function lageplanSvg(daten, opts) {
   const KANTE_B = _wandBreite(DICKE, KANTE_ANTEIL, KANTE_MAX_MM);
   const VERZ_B = _wandBreite(DICKE, VERZ_ANTEIL, VERZ_MAX_MM);
   const UMRISS_B = _wandBreite(DICKE, UMRISS_ANTEIL, UMRISS_MAX_MM);
+  // Deckenanschluss-Kreuz (Felix 07.12.2026): etwas kraeftiger als der Wandumriss.
+  const DECKEN_B = DECKEN_FAKTOR * UMRISS_B;
   const MITTEL_B = _wandBreite(DICKE, MITTEL_ANTEIL, MITTEL_MAX_MM);
   const breite_mm = bW / masstab + RAND_X, hoehe_mm = bH / masstab + RAND_Y;
 
@@ -1767,6 +1783,22 @@ export function lageplanSvg(daten, opts) {
         + `<rect x="${_n(fx)}" y="${_n(fy)}" width="${_n(fw)}" height="${_n(fh)}"`
         + ` fill="${ANSCHLUSSFUGE[typ].farbe}" stroke="none"/></g>`);
     }
+    // Deckenanschluesse (Felix Bauroth 07.12.2026), nur mit der Option `decken`: ein ROTES
+    // Diagonalkreuz je Punkt, mittig in der Wanddicke und so gross wie sie, Strich etwas
+    // kraeftiger als der Wandumriss — als gefuellte Flaeche wie alle Linien des Blattes (gleich in
+    // jedem PDF-Betrachter). Ohne Masse und Nummern; liegt in der Wand, die Masse stehen aussen.
+    if (o.decken && w.decken && w.decken.length) {
+      const segs = [];
+      for (const p of w.decken) {
+        const ort = deckenanschlussOrt(w.rechteck, w.richtung === "x", p);
+        const cx = X(ort.x), cy = Y(ort.y), h = S(ort.halb);
+        segs.push([cx - h, cy - h, cx + h, cy + h], [cx + h, cy - h, cx - h, cy + h]);
+      }
+      teile.push(`<g class="lpdecken" data-wand="${_esc(w.id)}" data-anzahl="${w.decken.length}">`
+        + `<title>${_esc(w.name)}: ${w.decken.length === 1 ? "1 Deckenanschluss"
+          : `${w.decken.length} Deckenanschlüsse`} (aus Modul 1)</title>`
+        + _linienPfad(segs, DECKEN_B, DECKENANSCHLUSS_PLAN.farbe, "", { stumpf: true }) + `</g>`);
+    }
     if (o.kennzeichnung) {
       // Aussenliegende Nummernblase mit Fuehrungslinie (#73). Die kurze laufende
       // Nummer (#59) steht NICHT mehr im Wandrechteck — eine 125 mm breite Wand ist
@@ -2101,7 +2133,8 @@ export const ZUSATZ_LEGENDE_TITEL = "Maße, Fugen, Durchbrüche und Verzahnung";
  * Durchbruch, wenn eine Wand einen traegt, und die automatische Masskette nur mit `autoMasse`.
  * Gibt es nichts davon, ist die Liste leer und das Blatt bleibt bitgenau das bisherige.
  * @param {any} daten @param {any} [opts]
- * @returns {Array<{form:'bar'|'durchbruch', farbe:string, text:string}>}
+ * Seit 07.12.2026 auch der Deckenanschluss (`kreuz`), nur mit der Option `decken`.
+ * @returns {Array<{form:'bar'|'durchbruch'|'kreuz', farbe:string, text:string}>}
  */
 export function zusatzLegende(daten, opts) {
   const o = normOptionen(opts);
@@ -2124,6 +2157,12 @@ export function zusatzLegende(daten, opts) {
       + "Diagonalkreuz)" + (o.autoMasse ? " — Breitenmaß, B · H und UK in mm türkis, UK ab "
       + "Unterkante SEMBLA-Wand" : "") });
   }
+  // Deckenanschluss (Felix 07.12.2026): nur mit der Option und nur, wenn eine Wand einen traegt.
+  // Rot heisst im Blatt auch „Widerspruch/Kollision“ — der Eintrag nennt deshalb Form und „kein Fehler“.
+  if (o.decken && ws.some((w) => w.decken && w.decken.length)) {
+    aus.push({ form: "kreuz", farbe: DECKENANSCHLUSS_PLAN.farbe, text: `${DECKENANSCHLUSS_PLAN.name}: `
+      + "rotes Kreuz in der Wand je Anschlusspunkt (Lage aus Modul 1) — kein Fehler" });
+  }
   // 02.12.2026: zulaessige Verzahnung — gemeinsame gruene Mittellinie je Cluster (ohne Symbol).
   if ((daten.verzahnungen || []).length) {
     aus.push({ form: "bar", farbe: VERZAHNUNG.farbe, text: `${VERZAHNUNG.name}: `
@@ -2141,7 +2180,11 @@ export function zusatzLegendeHtml(daten, opts) {
   if (!liste.length) return "";
   const marke = (e) => (e.form === "durchbruch"
     ? `<i class="plate lpdb-marke" style="background:#fff;outline:1px solid ${e.farbe}"></i>`
-    : `<i style="background:${e.farbe}"></i>`);
+    : e.form === "kreuz"
+      ? `<i class="plate lpdc-marke" style="background:transparent;background-image:`
+        + `linear-gradient(45deg,transparent 40%,${e.farbe} 40% 60%,transparent 60%),`
+        + `linear-gradient(-45deg,transparent 40%,${e.farbe} 40% 60%,transparent 60%)"></i>`
+      : `<i style="background:${e.farbe}"></i>`);
   return `<div class="lpbox lpzusatz"><h4>${_esc(ZUSATZ_LEGENDE_TITEL)}</h4><div class="lplegende">`
     + liste.map((e) => `<span>${marke(e)}${_esc(e.text)}</span>`).join("")
     + `</div></div>`;

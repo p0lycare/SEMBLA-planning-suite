@@ -2463,7 +2463,8 @@ export function setzePruefKuerzel(k) {
 // Benachrichtigung: die Vorliebe aendert keine Anzeige anderer Module.
 
 /** Vorgaben der Ansichtsschalter (ohne gespeicherte Werte). */
-export const GESCHOSS_ANSICHT_STANDARD = Object.freeze({ fang: false, raster: true, masse: true, plan: true });
+// `decken` = Deckenanschlüsse einblenden (Felix 07.12.2026), Vorgabe an.
+export const GESCHOSS_ANSICHT_STANDARD = Object.freeze({ fang: false, raster: true, masse: true, plan: true, decken: true });
 
 /** Gemerkte Ansichtsschalter des Geschossplans, stets vollstaendig (Vorgaben aufgefuellt). */
 export function geschossAnsicht() {

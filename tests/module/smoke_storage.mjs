@@ -1550,7 +1550,7 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
 // Bedienvorliebe: Ansichtsschalter des Geschossplans (Modul 0.5, Felix 02.12.2026)
 {
   const K = "sembla:ui:gp-ansicht";
-  const STD = { fang: false, raster: true, masse: true, plan: true };
+  const STD = { fang: false, raster: true, masse: true, plan: true, decken: true };
   const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   localStorage.removeItem(K);
   t("GP-Ansicht: ohne gemerkten Stand gelten die Vorgaben (Fang aus, Rest an)",
@@ -1559,21 +1559,26 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   const elementeVor = localStorage.getItem("sembla:elemente");
   store.setzeGeschossAnsicht({ fang: true, raster: false, masse: false, plan: false });
   t("GP-Ansicht: gemerkt unter eigenem Schluessel und wieder gelesen",
-    gleich(JSON.parse(localStorage.getItem(K)), { fang: true, raster: false, masse: false, plan: false })
-    && gleich(store.geschossAnsicht(), { fang: true, raster: false, masse: false, plan: false }));
+    gleich(JSON.parse(localStorage.getItem(K)), { fang: true, raster: false, masse: false, plan: false, decken: true })
+    && gleich(store.geschossAnsicht(), { fang: true, raster: false, masse: false, plan: false, decken: true }));
   t("GP-Ansicht: weder Projektmappen noch Wandspeicher beruehrt",
     localStorage.getItem("sembla:projekte") === projekteVor
     && localStorage.getItem("sembla:elemente") === elementeVor);
+  // Deckenanschlüsse (Felix 07.12.2026): eigener Schalter, Vorgabe an, einzeln gemerkt.
+  store.setzeGeschossAnsicht({ decken: false });
+  t("GP-Ansicht: Deckenanschlüsse einzeln ausgeschaltet und gemerkt",
+    gleich(store.geschossAnsicht(), { fang: true, raster: false, masse: false, plan: false, decken: false }));
+  store.setzeGeschossAnsicht({ decken: true });
   store.setzeGeschossAnsicht({ raster: true });
   t("GP-Ansicht: Teilangabe aendert nur ihren Schalter",
-    gleich(store.geschossAnsicht(), { fang: true, raster: true, masse: false, plan: false }));
+    gleich(store.geschossAnsicht(), { fang: true, raster: true, masse: false, plan: false, decken: true }));
   localStorage.setItem(K, "{kaputt");
   t("GP-Ansicht: kaputtes JSON ⇒ Vorgaben", gleich(store.geschossAnsicht(), STD));
   localStorage.setItem(K, JSON.stringify([true]));
   t("GP-Ansicht: falscher Typ ⇒ Vorgaben", gleich(store.geschossAnsicht(), STD));
   localStorage.setItem(K, JSON.stringify({ fang: "ja", raster: false, plan: 1 }));
   t("GP-Ansicht: falsch getypte/fehlende Einzelwerte fallen einzeln auf die Vorgabe",
-    gleich(store.geschossAnsicht(), { fang: false, raster: false, masse: true, plan: true }));
+    gleich(store.geschossAnsicht(), { fang: false, raster: false, masse: true, plan: true, decken: true }));
   // Gesperrter Speicher (z. B. privater Modus): Lesen und Schreiben werfen nie.
   const echt = globalThis.localStorage;
   globalThis.localStorage = { getItem(){ throw new Error("gesperrt"); },

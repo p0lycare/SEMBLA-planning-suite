@@ -7249,7 +7249,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
         'gp-plan-entfernen', 'gp-kal-start', 'gp-kal-mm', 'gp-kal-go', 'gp-kal-abbruch',
         'gp-mmjepx', 'gp-vx', 'gp-vy', 'gp-plan-schieben', 'gp-plan-lock', 'gp-inline']
       .every(i => axIds.includes(i)));
-  const HAEKCHEN145 = ['gp-fang', 'gp-raster', 'gp-masse', 'gp-plan-an', 'gp-plan-lock'];
+  const HAEKCHEN145 = ['gp-fang', 'gp-raster', 'gp-masse', 'gp-plan-an', 'gp-plan-lock', 'gp-decken'];
   ok('#144 jedes davon hat am Element wirklich Name und verknuepfte Beschreibung — '
     + 'Haekchen bekommen ihren Namen von ihrer sichtbaren Beschriftung',
     axIds.every(i => {
@@ -8661,6 +8661,80 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   GP.redo(); await warte();
   ok('[L-3] Wiederholen rechnet wieder auf die Plan-Länge',
     store.holeElement(idL3).wandelement.length_mm === 3250);
+}
+
+// ==========================================================================
+//  Deckenanschlüsse im Geschossplan (Felix Bauroth 07.12.2026, Todoist „Deckenanschlüsse im
+//  Geschossplan darstellen“): rotes Kreuz je Anschlusspunkt mittig in der Wand, dieselben Punkte
+//  wie Modul 1; Häkchen „Deckenanschlüsse“ (Vorgabe an, im Browser gemerkt) und Legendeneintrag.
+//  Nachgebaut, keine Kundendaten.
+// ==========================================================================
+{
+  const prjDc = store.fuegeProjektHinzu('Decken-Pruefprojekt', { geschoss: 'EGDC', hoehe_mm: 2600 });
+  const gsDc = MAPPE.alleGeschosse(prjDc)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsDc);
+  await warte();
+  const idDx = store.speichere('Decken X', buildWall('Decken X', 2000, 2600, []));
+  store.verorteWand(idDx, gsDc, { name: 'Decken X',
+    lage: { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 16 } });
+  const idDy = store.speichere('Decken Y', buildWall('Decken Y', 1500, 2600, []));
+  store.verorteWand(idDy, gsDc, { name: 'Decken Y',
+    lage: { start_mm: { x: 3062.5, y: 0 }, richtung: 'y', laenge_grid: 12 } });
+  await warte();
+  $('gp-decken').checked = true; $('gp-decken').dispatch('change');
+  GP.werkzeug('auswahl'); GP.zeigeAlles(); GP.render();
+  const kreuz = (id) => {
+    const m = GP.svg.match(new RegExp(`<path class="decken-kreuz" data-decken-wand="${id}" data-anzahl="(\\d+)" d="([^"]+)" fill="none" stroke="([^"]+)" stroke-width="([-\\d.]+)"[^>]*pointer-events="none"/>`));
+    if (!m) return null;
+    const segs = [...m[2].matchAll(/M([-\d.]+) ([-\d.]+)L([-\d.]+) ([-\d.]+)/g)].map(x => x.slice(1).map(Number));
+    return { n: +m[1], segs, farbe: m[3], sw: +m[4] };
+  };
+  const pX = store.holeElement(idDx).wandelement.deckenanschlusspunkte;
+  const pY = store.holeElement(idDy).wandelement.deckenanschlusspunkte;
+  const kX = kreuz(idDx), kY = kreuz(idDy);
+  ok('Decken: Prüfwände tragen Deckenanschlüsse (aus dem Rechenkern)', pX.length > 0 && pY.length > 0);
+  ok('Decken: je Wand ein Kreuz je Punkt — genau die Punkte aus dem Wandelement (Modul 1)',
+    !!kX && !!kY && kX.n === pX.length && kY.n === pY.length
+    && kX.segs.length === 2 * pX.length && kY.segs.length === 2 * pY.length);
+  const mitte = (sg) => [(sg[0] + sg[2]) / 2, (sg[1] + sg[3]) / 2];
+  ok('Decken: Kreuz mittig in der Wanddicke am Achsort (x-Wand y = 62,5; y-Wand x = 3062,5)',
+    pX.every((p, i) => { const [cx, cy] = mitte(kX.segs[2 * i]); return Math.abs(cx - p.x_mm) < 0.01 && Math.abs(cy - 62.5) < 0.01; })
+    && pY.every((p, i) => { const [cx, cy] = mitte(kY.segs[2 * i]); return Math.abs(cx - 3062.5) < 0.01 && Math.abs(cy - p.x_mm) < 0.01; }));
+  ok('Decken: mindestens so groß wie die Wanddicke (Diagonale über ±62,5 mm)',
+    kX.segs.every(sg => Math.abs(sg[2] - sg[0]) >= 124.9 && Math.abs(sg[3] - sg[1]) >= 124.9));
+  const wandSw = +((GP.svg.split('<g class="wand').find(x => x.includes(`data-wand="${idDx}"`)) || '')
+    .match(/<rect[^>]*stroke-width="([-\d.]+)"/) || [0, 0])[1];
+  ok('Decken: Farbe = Rot des Z-Winkel-Symbols aus Modul 1, Strich kräftiger als die Wandkontur',
+    kX.farbe === '#c0392b' && kX.farbe === globalThis.window.SEMBLA.AM.DECKENANSCHLUSS_PLAN.farbe
+    && wandSw > 0 && kX.sw > wandSw);
+  ok('Decken: nur Symbol — keine Zahl/kein Text, nicht treffbar, Wand bleibt einmal adressierbar',
+    !/<g class="decken"[^>]*>[^]*?<text/.test((GP.svg.match(/<g class="decken"[^]*?<\/g>/) || [''])[0])
+    && /<g class="decken" pointer-events="none">/.test(GP.svg)
+    && (GP.svg.match(new RegExp(`data-wand="${idDx}"`, 'g')) || []).length === 1);
+  ok('Decken: Legendeneintrag benennt Deckenanschluss und „kein Fehler“ (Rot heißt sonst Fehler)',
+    /id="gp-leg-decken"[^>]*><i class="decken"><\/i><b>Deckenanschluss<\/b>&nbsp;— rotes Kreuz in der Wand \(kein Fehler\)/.test(html)
+    && /\.legende i\.decken\{[^}]*#c0392b/.test(html) && $('gp-leg-decken').hidden !== true);
+  ok('Decken: Häkchen „Deckenanschlüsse“ neben Raster/Bemaßungen, vorbelegt',
+    /<input type="checkbox" id="gp-decken" checked><span>Deckenanschlüsse<\/span>/.test(html)
+    && html.indexOf('id="gp-masse"') < html.indexOf('id="gp-decken"')
+    && html.indexOf('id="gp-decken"') < html.indexOf('id="gp-plan-an"'));
+  const mitSvg = GP.svg;
+  const mappeVor = localStorage.getItem('sembla:projekte'), elemVor = localStorage.getItem('sembla:elemente');
+  $('gp-decken').checked = false; $('gp-decken').dispatch('change');
+  ok('Decken: aus ⇒ keine Kreuze, Legendeneintrag ausgeblendet, im Browser gemerkt',
+    !/decken-kreuz/.test(GP.svg) && $('gp-leg-decken').hidden === true
+    && JSON.parse(localStorage.getItem('sembla:ui:gp-ansicht') || '{}').decken === false
+    && GP.zustand.deckenAn === false);
+  ok('Decken: reine Ansicht — Projektmappe und Wandspeicher unberührt',
+    localStorage.getItem('sembla:projekte') === mappeVor && localStorage.getItem('sembla:elemente') === elemVor);
+  globalThis.window.__gpInit();
+  await warte();
+  ok('Decken: nach dem Neuladen bleibt „aus“ (gemerkter Stand)',
+    GP.zustand.deckenAn === false && $('gp-decken').checked === false);
+  $('gp-decken').checked = true; $('gp-decken').dispatch('change');
+  GP.zeigeAlles(); GP.render();
+  ok('Decken: wieder an ⇒ dasselbe Bild wie vorher', GP.svg === mitSvg);
+  localStorage.removeItem('sembla:ui:gp-ansicht');
 }
 
 let fail = 0;

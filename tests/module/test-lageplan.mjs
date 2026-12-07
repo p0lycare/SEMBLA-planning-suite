@@ -2635,5 +2635,59 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     LP.blattHtml(dF).html.includes("kein Brückenstein möglich") && /fehlerhaft/.test(LP.blattHtml(dF).html));
 }
 
+// --- Deckenanschluesse (Felix Bauroth 07.12.2026) ------------------------------------------
+// Nachgebaute Waende (keine Kundendaten): x-Wand mit zwei, y-Wand mit einem Deckenanschluss.
+// Gezeichnet nur mit der Option `decken` (Vorgabe aus) — rotes Kreuz in der Wanddicke, dieselben
+// Punkte wie Modul 1, keine Masse/Nummern; Legende nennt es ausdruecklich „kein Fehler“.
+{
+  const AM = await import("../../docs/shared/sembla-automass.js");
+  const MON = await import("../../docs/shared/sembla-montage.js");
+  let m = MAPPE.leereMappe("Decken", { gebaeude: "Haus", geschoss: "EG", hoehe_mm: 2600 });
+  const gs = m.gebaeude[0].geschosse[0].id;
+  m = MAPPE.setzeWand(m, gs, { id: "dc-x", name: "X",
+    lage: { start_mm: { x: 0, y: 1062.5 }, richtung: "x", laenge_grid: 16 } });
+  m = MAPPE.setzeWand(m, gs, { id: "dc-y", name: "Y",
+    lage: { start_mm: { x: 3062.5, y: 0 }, richtung: "y", laenge_grid: 12 } });
+  const ELD = [
+    { id: "dc-x", name: "X", wandelement: { height_mm: 2600, wandtyp: "mit_wind", length_mm: 2000,
+      deckenanschlusspunkte: [{ k: 9, x_mm: 1187.5, art: "auto" }, { k: 1, x_mm: 187.5, art: "manuell" }] } },
+    { id: "dc-y", name: "Y", wandelement: { height_mm: 2600, wandtyp: "mit_wind", length_mm: 1500,
+      deckenanschlusspunkte: [{ k: 5, x_mm: 687.5, art: "auto" }] } },
+  ];
+  const d = LP.lageplanDaten({ mappe: m, geschossId: gs, elemente: ELD });
+  const wX = d.waende.find((w) => w.id === "dc-x"), wY = d.waende.find((w) => w.id === "dc-y");
+  t("Decken: Daten tragen die Punkte aus dem Wandelement, aufsteigend",
+    JSON.stringify(wX.decken.map((p) => p.k)) === "[1,9]" && JSON.stringify(wY.decken.map((p) => p.k)) === "[5]");
+  t("Decken: Option Vorgabe AUS (Lageplan-Export), normalisiert",
+    LP.standardOptionen().decken === false && LP.normOptionen({}).decken === false
+    && LP.normOptionen({ decken: 1 }).decken === true);
+  const aus = LP.lageplanSvg(d, { format: "a3" }), an = LP.lageplanSvg(d, { format: "a3", decken: true });
+  const zaehle = (str, re) => (str.match(re) || []).length;
+  t("Decken: Option aus ⇒ kein Kreuz, kein Legendeneintrag (Blatt bitgleich wie vorher)",
+    !/lpdecken/.test(aus.svg) && !LP.zusatzLegende(d, {}).some((e) => e.form === "kreuz")
+    && aus.svg === LP.lageplanSvg(d, { format: "a3", decken: false }).svg);
+  t("Decken: Option an ⇒ je Wand eine Gruppe mit Anzahl, Farbe = Z-Winkel-Rot aus Modul 1",
+    zaehle(an.svg, /<g class="lpdecken" /g) === 2
+    && /<g class="lpdecken" data-wand="dc-x" data-anzahl="2">/.test(an.svg)
+    && /<g class="lpdecken" data-wand="dc-y" data-anzahl="1">/.test(an.svg)
+    && AM.DECKENANSCHLUSS_PLAN.farbe === MON.DECKENANSCHLUSS.farbe
+    && /<g class="lpdecken"[^>]*>(?:<title>[^<]*<\/title>)<path d="[^"]+" fill="#c0392b" stroke="none"\/><\/g>/.test(an.svg));
+  t("Decken: Ort mittig in der Wanddicke am Achsort (x-Wand längs x, y-Wand längs y)",
+    JSON.stringify(AM.deckenanschlussOrt(wX.rechteck, true, { x_mm: 187.5 })) === JSON.stringify({ x: 187.5, y: 1062.5, halb: 62.5 })
+    && JSON.stringify(AM.deckenanschlussOrt(wY.rechteck, false, { x_mm: 687.5 })) === JSON.stringify({ x: 3062.5, y: 687.5, halb: 62.5 }));
+  t("Decken: nur Symbol — keine Zahlen/Texte in der Gruppe außer dem Tooltip",
+    !/<g class="lpdecken"[^>]*>(?:<title>[^<]*<\/title>)?[^]*?<text/.test(an.svg.match(/<g class="lpdecken"[^]*?<\/g>/)[0]));
+  const leg = LP.zusatzLegende(d, { decken: true }).find((e) => e.form === "kreuz");
+  t("Decken: Legendeneintrag nur mit Option, rot, als Deckenanschluss und „kein Fehler“ benannt",
+    !!leg && leg.farbe === "#c0392b" && /^Deckenanschluss: rotes Kreuz/.test(leg.text) && /kein Fehler/.test(leg.text)
+    && /lpdc-marke/.test(LP.zusatzLegendeHtml(d, { decken: true })));
+  t("Decken: Druck-/Export-Blatt folgt der Option (blattHtml/lageplanSvgDatei)",
+    /lpdecken/.test(LP.blattHtml(d, { decken: true }).html) && !/lpdecken/.test(LP.blattHtml(d, {}).html)
+    && /lpdecken/.test(LP.lageplanSvgDatei(d, { decken: true }).inhalt || JSON.stringify(LP.lageplanSvgDatei(d, { decken: true }))));
+  const ohneEl = LP.lageplanDaten({ mappe: m, geschossId: gs, elemente: [] });
+  t("Decken: verwaiste Wand (kein Wandelement) ⇒ keine Punkte",
+    ohneEl.waende.every((w) => w.decken.length === 0));
+}
+
 console.log(`\ntest-lageplan: ${pass} ok, ${fail} fehlgeschlagen`);
 process.exit(fail ? 1 : 0);

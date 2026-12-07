@@ -92,6 +92,10 @@
            flüchtig wie alle Darstellungsoptionen; Vorschau, Druck und Export folgen ihnen. -->
       <label class="f" title="Die im Geschossplaner gesetzten, treibenden Bemaßungen samt Startlagen-Kürzel L1/L2."><input type="checkbox" id="lp-masse" checked> Manuelle Maße darstellen</label>
       <label class="f" title="Automatische Maßketten je Wand (wie im Geschossplan): Wandlänge, Oberflächen verzahnter Wände, Durchbruchkanten, Anschlussfugen als Teilmaß — dazu Breite, Höhe und Unterkante der Durchbrüche. Reine Anzeige, keine Bemaßung."><input type="checkbox" id="lp-automasse" checked> Automatische Maße darstellen</label>
+      <!-- Deckenanschlüsse (Felix Bauroth 07.12.2026): rotes Kreuz je Anschlusspunkt in der Wand,
+           dieselben Punkte wie in Modul 1 und im Geschossplan. Vorgabe AUS; Vorschau, Druck und
+           Export folgen dem Häkchen. -->
+      <label class="f" title="Rotes Kreuz mittig in der Wand an jedem Deckenanschluss — dieselben Punkte wie in Modul 1 (Auto-Verteilung bzw. manuell gesetzt). Ohne Maße und Nummern; Rot kennzeichnet hier keinen Fehler."><input type="checkbox" id="lp-decken"> Deckenanschlüsse darstellen</label>
       <label class="f"><input type="checkbox" id="lp-kennz" checked> Wände kennzeichnen</label>
       <label class="f"><input type="checkbox" id="lp-raster"> 125-mm-Raster andeuten</label>
       <label class="f"><input type="checkbox" id="lp-wm"> Vorabzug (Wasserzeichen)</label>
@@ -232,6 +236,7 @@ function optionenAusUi(){
     masse: $('lp-masse').checked,
     autoMasse: $('lp-automasse').checked,
     kennzeichnung: $('lp-kennz').checked,
+    decken: $('lp-decken').checked,
     raster: $('lp-raster').checked,
     wasserzeichen: $('lp-wm').checked,
     transparenz: $('lp-trans').value,
@@ -760,7 +765,7 @@ function drucken(){
 function bindEvents(){
   $('lp-projekt').addEventListener('change', () => waehleProjekt($('lp-projekt').value));
   $('lp-geschoss').addEventListener('change', () => waehleGeschoss($('lp-geschoss').value));
-  for (const id of ['lp-fmt', 'lp-masse', 'lp-automasse', 'lp-kennz', 'lp-raster', 'lp-wm', 'lp-trans']) {
+  for (const id of ['lp-fmt', 'lp-masse', 'lp-automasse', 'lp-decken', 'lp-kennz', 'lp-raster', 'lp-wm', 'lp-trans']) {
     $(id).addEventListener('change', optionGeaendert);
   }
   // Der Schieber soll schon beim Ziehen wirken; `input` und `change` laufen durch

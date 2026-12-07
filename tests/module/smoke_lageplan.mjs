@@ -281,6 +281,35 @@ ok('Mass-Schalter: Markup fuehrt beide Haken, „Automatische Maße“ vorbelegt
     && lp.blatt.svg !== mitAuto);
 }
 
+// --- 5c) Deckenanschlüsse (Felix Bauroth 07.12.2026) am ECHTEN Pfad -------
+// Eigenes Häkchen, Vorgabe AUS; Vorschau, Druck und Export folgen demselben Optionssatz.
+ok('Decken-Schalter: Markup führt das Häkchen „Deckenanschlüsse darstellen“, nicht vorbelegt',
+  /<input type="checkbox" id="lp-decken"> Deckenanschlüsse darstellen/.test(html)
+  && $('lp-decken').checked === false && lp.optionen.decken === false
+  && !lp.blatt.svg.includes('class="lpdecken"'));
+{
+  const anzahl = lp.daten.waende.reduce((a, w) => a + (w.decken ? w.decken.length : 0), 0);
+  ok('Decken-Schalter: die Prüfwände tragen Deckenanschlüsse (aus ihren Wandelementen)', anzahl > 0);
+  $('lp-decken').checked = true; $('lp-decken').dispatch('change');
+  await warte();
+  const mitDecken = lp.blatt.svg;
+  ok('Decken-Schalter: ein ⇒ rote Kreuze im Blatt, Legende nennt „kein Fehler“',
+    lp.optionen.decken === true && mitDecken.includes('class="lpdecken"')
+    && LP.blattHtml(lp.daten, lp.optionen).html.includes('kein Fehler'));
+  $('lp-export').dispatch('click');
+  await warte();
+  const ein = Object.fromEntries((await ZIP.entpacke(letzterBlob.teile[0]))
+    .map(e => [e.name, new TextDecoder().decode(e.data)]));
+  const r = LP.dateiRumpf(lp.daten);
+  ok('Decken-Schalter: exportierte Bytes = DOM-freier Pfad mit denselben Optionen (inkl. Kreuze)',
+    ein[r + '.html'] === LP.lageplanDokument(lp.daten, lp.optionen)
+    && ein[r + '.svg'] === LP.lageplanSvgDatei(lp.daten, lp.optionen)
+    && ein[r + '.svg'].includes('class="lpdecken"'));
+  $('lp-decken').checked = false; $('lp-decken').dispatch('change');
+  await warte();
+  ok('Decken-Schalter: aus ⇒ keine Kreuze mehr', !lp.blatt.svg.includes('class="lpdecken"'));
+}
+
 // --- 5a) [#59] minimaler Zeichnungskopf am ECHTEN Pfad --------------------
 //
 // Geprueft wird an vier Stellen: sichtbare Vorschau (`lp-blatt`), `lp.blatt.html`

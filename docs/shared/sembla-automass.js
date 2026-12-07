@@ -25,6 +25,8 @@
 import { GRID_MM, normLage, wandRechteck, verzahnungsBereiche } from "./sembla-constraints.js";
 import { wandLagenKanten } from "./sembla-core.js";
 import { normAnschlussfugen, ANSCHLUSSFUGE_MM } from "./storage.js";
+// Kennfarbe des Deckenanschlusses — dieselbe wie das Z-Winkel-Symbol in Modul 1 ([D-4]).
+import { DECKENANSCHLUSS } from "./sembla-montage.js";
 
 // ------------------------------------------------------------------ Durchbrüche
 
@@ -310,3 +312,34 @@ export { ANSCHLUSSFUGE_MM };
 
 /** Kennfarbe der Oeffnungen (Durchbruch im Geschossplan), weitergereicht aus `sembla-oeffnung.js`. */
 export { OEFFNUNG_FARBE } from "./sembla-oeffnung.js";
+
+// ------------------------------------------------------------ Deckenanschlüsse
+
+/**
+ * Deckenanschlüsse im Grundriss (Felix Bauroth 07.12.2026, Todoist „Deckenanschlüsse im
+ * Geschossplan darstellen“) — REINE ANZEIGE zur Kontrolle der Lage. Die Punkte selbst kommen
+ * aus `deckenanschlussPunkte()` (`sembla-wandanlage.js`): dieselben, die Modul 1 zeichnet.
+ *
+ * Symbol (Felix 07.12.): ein Kreuz mittig in der Wanddicke, etwa so groß wie die Wanddicke, in
+ * der ROTEN Kennfarbe des Z-Winkel-Symbols aus Modul 1 (`DECKENANSCHLUSS.farbe`, sembla-montage.js
+ * — EINE Quelle, kein lokaler Hex-Wert), Strich etwas kräftiger als die Wandkontur; ohne Maße und
+ * Nummern. Weil Rot im Geschossplan auch „Fehler“ heißt, benennt die Legende es ausdrücklich.
+ */
+export const DECKENANSCHLUSS_PLAN = Object.freeze({
+  farbe: DECKENANSCHLUSS.farbe,
+  name: "Deckenanschluss",
+  legende: "Deckenanschluss — rotes Kreuz in der Wand (kein Fehler)",
+});
+
+/**
+ * Mittelpunkt (Welt-mm) eines Deckenanschlusses `p` (`{x_mm}` ab Wandanfang, wie in Modul 1)
+ * in der Wand `rect`: längs am Achsort, quer mittig in der Wanddicke. Derselbe Bezug wie
+ * `durchbruchLaengs` (Wandanfang = Min-Ende des Rechtecks). `halb` = halbe Wanddicke.
+ * @returns {{x:number, y:number, halb:number}}
+ */
+export function deckenanschlussOrt(rect, laengs, p) {
+  const a = (laengs ? rect.x_min : rect.y_min) + Number(p.x_mm);
+  const qm = laengs ? (rect.y_min + rect.y_max) / 2 : (rect.x_min + rect.x_max) / 2;
+  const halb = laengs ? (rect.y_max - rect.y_min) / 2 : (rect.x_max - rect.x_min) / 2;
+  return laengs ? { x: a, y: qm, halb } : { x: qm, y: a, halb };
+}

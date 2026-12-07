@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261207-03",
+    datum: "2026-12-07",
+    typ: "feature",
+    issue: 36,
+    titel: "Deckenanschlüsse im Geschossplan und (optional) im Lageplan: rotes Kreuz je Anschlusspunkt in der Wand",
+    testbitte: "Geschossplan: Häkchen „Deckenanschlüsse“ (an) – Kreuze an denselben Stellen wie die Z-Symbole in Modul 1? "
+      + "Lageplan: „Deckenanschlüsse darstellen“ (aus) einschalten, Vorschau/Druck/Export prüfen",
+  },
+  {
     id: "chg-20261207-02",
     datum: "2026-12-07",
     typ: "fix",

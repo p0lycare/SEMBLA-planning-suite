@@ -346,5 +346,43 @@ console.log("\nR03: L-Stoss A/B in beiden Orientierungen von B ([K-13.1]/[A-32]/
     && k3[0].meldung === "Wände „A“ und „B“ überlappen sich um 125 × 125 mm — [K-13].");
 }
 
+// ---------------------------------------------------------------------------------------------
+console.log("\nDECKENANSCHLÜSSE im Geschoss-/Lageplan: dieselben Punkte wie Modul 1 (Felix 07.12.2026):");
+{
+  const { deckenanschlussPunkte } = await import("../../docs/shared/sembla-wandanlage.js");
+  // Derselbe L-Stoss wie oben: beide Waende haben eine Achse im Eckfeld, B stellt das Blech.
+  // A traegt seinen Deckenanschluss MANUELL ([A-27]) auch an der Eckachse k0 — die [A-33]-Sicht
+  // nimmt ihn dort heraus (die Achse fuehrt B), genau wie Modul 1 es zeichnet.
+  const A = buildWall("A", 1250, H, [], null, { ...manuell(1250), deckenanschluss_grid: [0, 8] }, [], V(0, 1, 1));
+  const B = buildWall("B", 2000, H, [], null, manuell(2000), [], V(0, 1, 0));
+  const G = geschoss([{ id: "A", we: A, lage: lage(0, 62.5, "x", 10) },
+                      { id: "B", we: B, lage: lage(62.5, 0, "y", 16) }]);
+  const gsObj = MAPPE.findeGeschoss(G.mappe, G.geschossId).geschoss;
+  const erg = K.pruefeGeschoss([...gsObj.waende], [], null, { A: A.interlocks, B: B.interlocks });
+  const sA = geteiltAusSpeicher(G.store, "A", A), sB = geteiltAusSpeicher(G.store, "B", B);
+  const j = (x) => JSON.stringify(x);
+  const pA = deckenanschlussPunkte(gsObj, "A", G.store.holeElement);
+  const pB = deckenanschlussPunkte(gsObj, "B", G.store.holeElement);
+  ok("Deckenanschluss: A und B tragen Punkte (Ausgangslage)",
+    A.deckenanschlusspunkte.length > 0 && B.deckenanschlusspunkte.length > 0);
+  ok("Deckenanschluss: Punkte = Sicht von Modul 1 (geteiltAusSpeicher), für beide Wände",
+    j(pA) === j(sA.deckenanschlusspunkte) && j(pB) === j(sB.deckenanschlusspunkte));
+  ok("Deckenanschluss: mit schon gelösten Verzahnungen (Geschoss-/Lageplan) dasselbe Ergebnis",
+    j(deckenanschlussPunkte(gsObj, "A", G.store.holeElement, erg.verzahnungen)) === j(pA)
+    && j(deckenanschlussPunkte(gsObj, "B", G.store.holeElement, erg.verzahnungen)) === j(pB));
+  ok("Deckenanschluss [A-33]: A trägt den manuellen Punkt an k0 roh, in der Sicht nicht mehr (B führt die Achse)",
+    A.deckenanschlusspunkte.some((d) => d.k === 0) && !pA.some((d) => d.k === 0) && pA.some((d) => d.k === 8));
+  ok("Deckenanschluss: ohne Wandelement bzw. unbekannte Wand leer, ohne Geschoss das rohe Wandelement",
+    deckenanschlussPunkte(gsObj, "X", G.store.holeElement).length === 0
+    && j(deckenanschlussPunkte(null, "A", G.store.holeElement)) === j(A.deckenanschlusspunkte));
+  const d = lageplanDaten({ mappe: G.mappe, geschossId: G.geschossId, elemente: [...G.el.values()] });
+  const kx = (l) => j(l.map((p) => [p.k, p.x_mm]));
+  ok("Deckenanschluss: Lageplan-Daten tragen dieselben Punkte",
+    kx(d.waende.find((w) => w.id === "A").decken) === kx(pA)
+    && kx(d.waende.find((w) => w.id === "B").decken) === kx(pB));
+  ok("Deckenanschluss: gespeichertes Wandelement unverändert (Punkt k0 bleibt dort)",
+    A.deckenanschlusspunkte.some((x) => x.k === 0) && !("geteilte_spannpunkte" in A));
+}
+
 console.log(`\n${pass}/${pass + fail} ok`);
 if (fail) process.exit(1);

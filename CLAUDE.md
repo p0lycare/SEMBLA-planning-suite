@@ -284,6 +284,23 @@ die Wand bis 0,5 % aus dem Rahmen). Modul 7 unverändert: dort beginnt die Maßz
 Tests: Block „[Oeff]“ in `test-zeichnung.mjs`, Blöcke „[D-3] … Modul 1“ und „[D-3] untere Ketten“
 in `smoke_wp.mjs`.
 
+**Deckenanschlüsse im Geschoss- und Lageplan (Felix Bauroth 07.12.2026, reine Anzeige).** Je
+Deckenanschluss ein **rotes Diagonalkreuz** mittig in der Wanddicke, etwa so groß wie sie, ohne
+Maße/Nummern. Punkte: `deckenanschlussPunkte(geschoss, wandId, holeElement, verzahnungen?)`
+(`sembla-wandanlage.js`) = gespeicherte `deckenanschlusspunkte` samt [A-33]-Sicht
+(`mitGeteiltenSpannpunkten`) — genau das, was Modul 1 zeichnet, nichts nachgerechnet;
+`spannpunktStellen` nimmt dafür optional schon gelöste `verzahnungen` (kein zweites
+`pruefeGeschoss`). Ort/Farbe: `deckenanschlussOrt`/`DECKENANSCHLUSS_PLAN` (`sembla-automass.js`,
+Farbe = `DECKENANSCHLUSS.farbe` aus `sembla-montage.js`, Z-Winkel in Modul 1). **Geschossplan:**
+Häkchen „Deckenanschlüsse“ (`gp-decken`, `GP.deckenAn`, Vorgabe an, im Browser gemerkt als
+`decken` in `store.geschossAnsicht`), Ebene `.decken` nach den Wänden, vor den Maßen,
+`pointer-events="none"`, Strich 2,4 px (Wandkontur 1,6); Legendeneintrag „Deckenanschluss — rotes
+Kreuz in der Wand (kein Fehler)“, weil Rot dort auch Fehler heißt. **Lageplan:** Option `decken`
+(Vorgabe **aus**, Häkchen `lp-decken` „Deckenanschlüsse darstellen“), gilt für Vorschau, Druck und
+Export; `daten.waende[].decken`, Gruppe `.lpdecken` als gefüllte Fläche (Strich 1,6 × Umriss),
+Zusatzlegende Form `kreuz` (auch im Zeichnungs-PDF). Tests: Block „Deckenanschlüsse“ in
+`smoke_geschossplan.mjs`, `test-lageplan.mjs`, `smoke_lageplan.mjs`, `test-geteilter-spannpunkt.mjs`.
+
 **Verzahnungsbereiche (`wandelement.interlocks`, #82).** Mehrere rechtwinklige Einzelwände können
 konstruktiv ineinandergreifen. Die Verzahnungsbereiche werden in **Modul 1** je Wand festgelegt
 (beliebige Position im Steinverband, alternierende Aussparung je Lage). Für jeden Bereich wird

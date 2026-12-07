@@ -838,6 +838,10 @@ function _achsenK(we) {
  * @param {(id:string)=>any} holeElement Elementleser `{id,name,wandelement}` der Partnerwaende
  * @param {any} [eigenesElement] Wandelement dieser Wand, falls frischer als der Speicher
  *        (Modul 1 rechnet gerade) — sonst aus `holeElement`
+ * @param {any[]} [verzahnungen] schon geloeste Verzahnungsstellen des Geschosses
+ *        (`pruefeGeschoss(…).verzahnungen`), wenn der Aufrufer sie ohnehin hat (Geschoss-/
+ *        Lageplan) — dann wird das Geschoss hier NICHT ein zweites Mal geloest. Dieselbe
+ *        Funktion mit denselben Eingaben, also dasselbe Ergebnis.
  * @returns {{stellen:Array<{k:number,x_mm:number,partner_id:string,partner_name:string,
  *            partner_k:number,fuehrt:"selbst"|"partner"|null,eigene_achse:boolean,
  *            partner_achse:boolean,doppelt:boolean,partner_spalte:any,partner_dc:boolean}>,
@@ -845,7 +849,7 @@ function _achsenK(we) {
  *   `offen` = Spannachsen in einem eigenen Verzahnungsbereich ohne erkannte Partnerwand
  *   (neutraler Hinweis „Partnerwand nicht verortet").
  */
-export function spannpunktStellen(ort, wandId, holeElement, eigenesElement) {
+export function spannpunktStellen(ort, wandId, holeElement, eigenesElement, verzahnungen) {
   const id = String(wandId);
   const lies = (x) => { try { return holeElement ? holeElement(x) : null; } catch { return null; } };
   const weVon = (x) => {
@@ -865,8 +869,9 @@ export function spannpunktStellen(ort, wandId, holeElement, eigenesElement) {
       if (we && Array.isArray(we.interlocks) && we.interlocks.length) tabelle.set(String(w.id), we.interlocks);
     }
     if (tabelle.has(id)) {
-      const erg = pruefeGeschoss(waende, gs.bemassungen || [], ursprungPunkt(gs.ursprung_mm), tabelle);
-      const eigeneStellen = (erg.verzahnungen || []).filter((v) => v.a === id || v.b === id);
+      const alle = Array.isArray(verzahnungen) ? verzahnungen
+        : (pruefeGeschoss(waende, gs.bemassungen || [], ursprungPunkt(gs.ursprung_mm), tabelle).verzahnungen || []);
+      const eigeneStellen = alle.filter((v) => v.a === id || v.b === id);
       for (const g of geteilteSpannpunkte(eigeneStellen, (x) => _achsenK(weVon(x)))) {
         const ichA = g.a === id, pid = ichA ? g.b : g.a;
         const k = ichA ? g.raster.a : g.raster.b, pk = ichA ? g.raster.b : g.raster.a;
@@ -988,6 +993,37 @@ export function mitGeteiltenSpannpunkten(we, geteilt) {
   if (dc) out.deckenanschlusspunkte = dc;
   if (angedeutet.length) out.angedeutete_achsen = angedeutet;
   return out;
+}
+
+/**
+ * Deckenanschlusspunkte EINER Wand fuer Geschossplan und Lageplan (Felix Bauroth 07.12.2026,
+ * Todoist „Deckenanschlüsse im Geschossplan darstellen“) — GENAU die Punkte, die Modul 1 fuer
+ * die Wand zeichnet: `deckenanschlusspunkte` des gespeicherten Wandelements (Auto-Verteilung
+ * bzw. manuell gesetzt, [A-26]/[A-27]) mit der [A-33]-Sicht der geteilten Spannpunkte
+ * (`mitGeteiltenSpannpunkten`, wie `geteiltAusSpeicher` in Modul 1). Nichts wird nachgerechnet.
+ * Rein/DOM-frei; Geschoss und Elementleser werden hereingereicht.
+ *
+ * @param {any} geschoss Geschoss mit `waende`/`bemassungen`/`ursprung_mm` (Mappe bzw. Editorstand)
+ * @param {string} wandId
+ * @param {(id:string)=>any} holeElement Elementleser `{id,name,wandelement}`
+ * @param {any[]} [verzahnungen] schon geloeste Verzahnungsstellen (s. `spannpunktStellen`)
+ * @returns {Array<{k:number,x_mm:number,art:string}>} aufsteigend; ohne Wandelement leer
+ */
+export function deckenanschlussPunkte(geschoss, wandId, holeElement, verzahnungen) {
+  const id = String(wandId);
+  let el = null;
+  try { el = holeElement ? holeElement(id) : null; } catch { el = null; }
+  const we = el && el.wandelement;
+  if (!we || !Array.isArray(we.deckenanschlusspunkte)) return [];
+  const wand = geschoss && Array.isArray(geschoss.waende)
+    ? geschoss.waende.find((w) => String(w.id) === id) || null : null;
+  const ort = wand ? { geschoss, wand } : null;
+  let sicht = we;
+  try { sicht = mitGeteiltenSpannpunkten(we, spannpunktStellen(ort, id, holeElement, we, verzahnungen)); }
+  catch { sicht = we; }
+  return (sicht.deckenanschlusspunkte || [])
+    .filter((p) => p && Number.isFinite(Number(p.x_mm)))
+    .slice().sort((a, b) => Number(a.x_mm) - Number(b.x_mm));
 }
 
 /**

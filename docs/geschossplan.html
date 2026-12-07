@@ -176,6 +176,12 @@
   .legende i.durchbruch{background:#fff;border:1px solid #0e9aa7;border-radius:0;
       background-image:linear-gradient(45deg,transparent 46%,#0e9aa7 46% 54%,transparent 54%),
         linear-gradient(-45deg,transparent 46%,#0e9aa7 46% 54%,transparent 54%)}
+  /* Deckenanschluss (Felix Bauroth 07.12.2026): rotes Diagonalkreuz ohne Feld — Form statt
+     Fläche, damit es nicht mit dem roten Fehlerfeld verwechselt wird. Rot = DECKENANSCHLUSS.farbe
+     (shared/sembla-montage.js, Z-Winkel-Symbol in Modul 1); der Test prüft den Literalwert. */
+  .legende i.decken{background:transparent;border-radius:0;
+      background-image:linear-gradient(45deg,transparent 42%,#c0392b 42% 58%,transparent 58%),
+        linear-gradient(-45deg,transparent 42%,#c0392b 42% 58%,transparent 58%)}
 
   /* Gemeinsame Grundform der schwebenden Bereiche (#53). */
   .gp-leiste{position:absolute;background:rgba(255,255,255,.95);border:1px solid var(--sb-line);
@@ -397,6 +403,10 @@
           <input type="checkbox" id="gp-raster" checked><span>Raster</span></label>
         <label class="chk" id="gp-masse-lab">
           <input type="checkbox" id="gp-masse" checked><span>Bemaßungen</span></label>
+        <!-- Deckenanschlüsse (Felix Bauroth 07.12.2026): rotes Kreuz je Anschlusspunkt auf der
+             Wand, reine Ansicht wie Raster und Bemaßungen, nur im Browser gemerkt. -->
+        <label class="chk" id="gp-decken-lab">
+          <input type="checkbox" id="gp-decken" checked><span>Deckenanschlüsse</span></label>
         <!-- Planbild ein/aus (Felix Bauroth 01.12.2026): wie Raster und Bemaßungen reine
              Ansicht, nur im Browser gemerkt; ohne hinterlegten Plan gesperrt. -->
         <label class="chk" id="gp-plan-an-lab">
@@ -431,6 +441,9 @@
           <!-- Durchbruch (Felix Bauroth 01.12.2026): reine Anzeige aus dem Wandelement; das
                Rechteck immer, Beschriftung und Maßkette mit „Bemaßungen“. -->
           <span title="Durchbruch der Wand (in Modul 1 festgelegt, hier nur angezeigt): Rechteck über die Wanddicke, türkis wie alle Öffnungen. Mit „Bemaßungen“ zusätzlich „Breite × Höhe / UK“ in mm — UK ab Unterkante SEMBLA-Wand (Ebene, auf der SEMBLA steht, ohne Toleranzausgleich) inkl. Schraubenkopf und Spannblech — und eine Maßkette Wandanfang – Durchbruchkanten – Wandende. Türen und Fenster werden hier nicht dargestellt."><i class="durchbruch"></i><b>Durchbruch</b>&nbsp;— weißes Feld mit türkisem Kreuz, „B × H / UK“ mit Bemaßungen</span>
+          <!-- Deckenanschluss (Felix Bauroth 07.12.2026): rot wie das Z-Winkel-Symbol in Modul 1 —
+               weil Rot hier auch „Fehler“ heißt, nennt der Eintrag Form und „kein Fehler“. -->
+          <span id="gp-leg-decken" title="Deckenanschluss der Wand (Auto-Verteilung bzw. in Modul 1 gesetzt, hier nur angezeigt): rotes Kreuz mittig in der Wand an jedem Anschlusspunkt, in der Farbe des Z-Winkel-Symbols aus Modul 1. Es kennzeichnet KEINEN Fehler. Ein- und ausgeblendet mit „Deckenanschlüsse“."><i class="decken"></i><b>Deckenanschluss</b>&nbsp;— rotes Kreuz in der Wand (kein Fehler)</span>
         </div>
       </div>
 
@@ -882,6 +895,9 @@ const AX_TEXTE = {
   'gp-fang': ['Fang 125 mm',
     'Fängt Zeichnen, Verschieben und Größenziehen JEDER Wand auf das 125-mm-Raster. Aus '
     + 'rasten Positionen auf halbe Millimeter; die Länge bleibt immer im 125-mm-Raster.'],
+  'gp-decken': ['Deckenanschlüsse',
+    'Blendet die Deckenanschlüsse ein oder aus: ein rotes Kreuz mittig in der Wand an jedem '
+    + 'Anschlusspunkt — dieselben Punkte wie in Modul 1. Reine Ansicht; Rot bedeutet hier keinen Fehler.'],
   'gp-raster': ['Raster',
     'Blendet das 125-mm-Raster ein oder aus. Reine Ansicht — über einem unkalibrierten Plan '
     + 'bleibt es ohnehin aus.'],
@@ -951,6 +967,7 @@ const GP = {
   // nie in Mappe, Geschoss oder Export. Die Werte hier sind die Vorgaben ohne gemerkten Stand.
   rasterAn: true,             // 125-mm-Raster zeichnen
   masseAn: true,              // Bemaßungen zeichnen (und treffbar halten)
+  deckenAn: true,             // Deckenanschlüsse zeichnen (Felix 07.12.2026)
   // Planbild zeichnen (Felix Bauroth 01.12.2026). Nach Neuladen gilt der gemerkte Wert,
   // bei jedem Geschosswechsel wieder EIN; Kalibrieren, Plan verschieben und ein neues Bild
   // blenden es von selbst ein (`planEinblenden`) — man arbeitet nie an einem
@@ -2044,6 +2061,50 @@ function durchbruchMasseSvg(w, erg, liste, seite = 1){
   }
   teile.push('</g>');
   return teile.join('');
+}
+
+// ---------------------------------------------------------------------------
+//  Deckenanschlüsse im Grundriss (Felix Bauroth 07.12.2026, Todoist „Deckenanschlüsse
+//  im Geschossplan darstellen") — REINE ANZEIGE
+// ---------------------------------------------------------------------------
+/** Strichbreite des Kreuzes (Schirmpixel) — etwas kräftiger als die Wandkontur (1,6). */
+const DECKEN_STRICH_PX = 2.4;
+/** Mindest-Halbgröße des Kreuzes (Schirmpixel), damit es weit herausgezoomt sichtbar bleibt. */
+const DECKEN_HALB_MIN_PX = 4;
+
+/**
+ * Ein rotes Diagonalkreuz je Deckenanschluss jeder verorteten Wand, mittig in der Wanddicke
+ * und etwa so groß wie sie. Die Punkte sind GENAU die aus Modul 1 (`WA.deckenanschlussPunkte`:
+ * gespeichertes Wandelement samt [A-33]-Sicht der geteilten Spannpunkte), Ort und Farbe aus
+ * `sembla-automass.js` — dieselbe Ableitung wie im Lageplan. Ohne Maße und Nummern, nicht
+ * treffbar (`pointer-events="none"`), die Auswahl der Wand bleibt ungestört.
+ */
+function deckenanschluesseSvg(erg, els, verz){
+  if (!WA || !WA.deckenanschlussPunkte || !els) return '';
+  const gs = geschoss();
+  const hole = id => els.get(id) || null;
+  const farbe = AM.DECKENANSCHLUSS_PLAN.farbe;
+  const sw = r2(strich(DECKEN_STRICH_PX));
+  const teile = [];
+  for (const w of waende()) {
+    const rect = CON.wandRechteck(w.lage, position(w.id, erg));
+    if (!rect || !els.get(w.id)) continue;
+    let punkte = [];
+    try { punkte = WA.deckenanschlussPunkte(gs, w.id, hole, verz); } catch { punkte = []; }
+    if (!punkte.length) continue;
+    const laengs = CON.normLage(w.lage).richtung === 'x';
+    const pfad = [];
+    for (const p of punkte) {
+      const o = AM.deckenanschlussOrt(rect, laengs, p);
+      const h = Math.max(o.halb, DECKEN_HALB_MIN_PX * V.mm);
+      pfad.push(`M${r2(o.x - h)} ${r2(o.y - h)}L${r2(o.x + h)} ${r2(o.y + h)}`
+        + `M${r2(o.x + h)} ${r2(o.y - h)}L${r2(o.x - h)} ${r2(o.y + h)}`);
+    }
+    teile.push(`<path class="decken-kreuz" data-decken-wand="${esc(w.id)}" data-anzahl="${punkte.length}"`
+      + ` d="${pfad.join('')}" fill="none" stroke="${farbe}" stroke-width="${sw}"`
+      + ` stroke-linecap="square" pointer-events="none"/>`);
+  }
+  return teile.length ? `<g class="decken" pointer-events="none">${teile.join('')}</g>` : '';
 }
 
 // ---------------------------------------------------------------------------
@@ -4456,6 +4517,9 @@ function render(){
     if (liste.length) durch.set(w.id, liste);
   }
   for (const w of waende()) teile.push(wandSvg(w, erg, koll, els, verzMap, startlagen, durch));
+  // Deckenanschlüsse (Felix 07.12.2026): NACH allen Wänden (keine Nachbarwand deckt sie zu) und
+  // VOR allen Maßen — sie liegen in der Wand, die Maße außen; nicht treffbar.
+  if (GP.deckenAn) teile.push(deckenanschluesseSvg(erg, els, verz));
   // Automatische Bemaßung aller Wände (Felix 01.12.2026): wie die Durchbruch-Beschriftung nur bei
   // „Bemaßungen“, eigene nicht treffbare Ebene, nicht in `bemLayout()`. Die Beschriftung der
   // Durchbrüche steht gegenüber der Kette der Wand.
@@ -4728,6 +4792,8 @@ function kopfSync(){
   // an unsichtbaren Maßen arbeitet; der Schalter ist dann gesperrt und sagt warum.
   const massPflicht = GP.werkzeug === 'bemassen';
   $('gp-raster').checked = GP.rasterAn;
+  $('gp-decken').checked = GP.deckenAn;
+  { const lg = $('gp-leg-decken'); if (lg) lg.hidden = !GP.deckenAn; }
   $('gp-masse').checked = GP.masseAn;
   $('gp-masse').disabled = massPflicht;
   // Der GRUND der Sperre gehört in die Beschreibung, nicht in den Namen (#144).
@@ -6639,6 +6705,7 @@ function axBenennen(){
   if (!AX) return;
   const HAEKCHEN = { 'gp-fang': 'gp-fang-lab', 'gp-raster': 'gp-raster-lab',
                      'gp-masse': 'gp-masse-lab', 'gp-plan-an': 'gp-plan-an-lab',
+                     'gp-decken': 'gp-decken-lab',
                      'gp-plan-lock': 'gp-plan-lock-lab' };
   for (const id of Object.keys(AX_TEXTE)) {
     const el = $(id);
@@ -6839,6 +6906,13 @@ function binde(){
     zeige(GP.planAn ? 'Plan eingeblendet.'
       : 'Plan ausgeblendet — reine Ansicht; Maßstab, Versatz und Wandlagen bleiben unberührt. '
         + 'Kalibrieren, Plan verschieben oder ein neues Bild blenden ihn wieder ein.', true);
+    render();
+  });
+  $('gp-decken').addEventListener('change', () => {
+    GP.deckenAn = !!$('gp-decken').checked;
+    ansichtMerken();
+    zeige(GP.deckenAn ? 'Deckenanschlüsse eingeblendet (rotes Kreuz je Anschlusspunkt, kein Fehler).'
+      : 'Deckenanschlüsse ausgeblendet — reine Ansicht; die Wandelemente bleiben unberührt.', true);
     render();
   });
   $('gp-masse').addEventListener('change', () => {
@@ -7204,9 +7278,11 @@ window.__gp = {
  * Plan hält danach `render()` im Einklang, den Fang nur dieser Weg und sein Behandler.
  */
 function ansichtLaden(){
-  let a = { fang: false, raster: true, masse: true, plan: true };
+  let a = { fang: false, raster: true, masse: true, plan: true, decken: true };
   try { if (store && store.geschossAnsicht) a = store.geschossAnsicht(); } catch { /* Vorgaben */ }
   GP.fang = a.fang; GP.rasterAn = a.raster; GP.masseAn = a.masse; GP.planAn = a.plan;
+  GP.deckenAn = a.decken !== false;
+  $('gp-decken').checked = GP.deckenAn;
   $('gp-fang').checked = GP.fang;
   $('gp-raster').checked = GP.rasterAn;
   $('gp-masse').checked = GP.masseAn;
@@ -7217,7 +7293,7 @@ function ansichtLaden(){
 function ansichtMerken(){
   try {
     if (store && store.setzeGeschossAnsicht) store.setzeGeschossAnsicht(
-      { fang: GP.fang, raster: GP.rasterAn, masse: GP.masseAn, plan: GP.planAn });
+      { fang: GP.fang, raster: GP.rasterAn, masse: GP.masseAn, plan: GP.planAn, decken: GP.deckenAn });
   } catch { /* Vorliebe ist entbehrlich */ }
 }
 

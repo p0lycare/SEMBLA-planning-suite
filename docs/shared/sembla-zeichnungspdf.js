@@ -315,6 +315,12 @@ function _marke(x, basis, fs, z) {
       + `<path d="M${_n(x)} ${_n(y0)}L${_n(x + w)} ${_n(y0 + h)}M${_n(x + w)} ${_n(y0)}L${_n(x)} ${_n(y0 + h)}"`
       + ` fill="none" stroke="${z.marke_farbe}" stroke-width="${_n(lw)}"/>`, breite: w + fs * 0.4 };
   }
+  // Deckenanschluss im Lageplan (Felix 07.12.2026): rotes Diagonalkreuz ohne Feld, wie im Blatt.
+  if (z.form === "kreuz") {
+    const w = _mmPx(9), y0 = basis - w * 0.85, lw = _mmPx(1.6);
+    return { svg: `<path d="M${_n(x)} ${_n(y0)}L${_n(x + w)} ${_n(y0 + w)}M${_n(x + w)} ${_n(y0)}L${_n(x)} ${_n(y0 + w)}"`
+      + ` fill="none" stroke="${z.marke_farbe}" stroke-width="${_n(lw)}"/>`, breite: w + fs * 0.4 };
+  }
   // [D-11] Fugenmarke am Wandende: gestrichelter Strich (14 breit), woertlich das
   // `<i class="wef">`-Kaestchen der HTML-Legende und die Strichelung im Blatt.
   if (z.form === "strich") {
