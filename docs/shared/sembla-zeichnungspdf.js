@@ -97,7 +97,7 @@ import * as MAPPE from "./sembla-projektmappe.js";
 // [D-11] Kennzeichnung der Wandenden: Nummer der anschliessenden Wand frisch aus dem Geschoss.
 import { mitAnschlussAusOrt } from "./sembla-anschluss.js";
 import {
-  BLATT as BLATT_Z, blattInnen as blattInnenZ, bomZeilen, BRANDKLASSE as BRAND_Z,
+  blattFuer as blattFuerZ, bomZeilen, BRANDKLASSE as BRAND_Z,
   einbauteilZeilen, EINBAUTEIL_TITEL, FARBE as FARBE_Z, konfliktZeilen, MANGEL_TITEL,
   normOptionen as normOptionenZ, optionenAusEingaben, verzahnungZeilen,
   VERZAHNUNG as VERZAHNUNG_Z, VERZAHNUNG_TITEL, vorspannZeilen, zeichnungSvg,
@@ -558,26 +558,41 @@ function _wasserzeichen(blatt) {
     + ` text-anchor="middle" fill="rgba(201,70,28,.14)">VORABZUG</text></g>`;
 }
 
-/** Die drei Felder des Blattes aus Blattmass und Schriftfeldhoehe. */
-function _blattfelder(blatt, kopfH) {
+/**
+ * Die drei Felder des Blattes aus Blattmass und Schriftfeldhoehe. `spalten` ist die Zahl
+ * der Tabellenspalten nebeneinander (Wandblatt: aus `blattFuer()`, [D-2]; sonst 1).
+ */
+function _blattfelder(blatt, kopfH, spalten = 1) {
   const innen = blatt.w - 2 * RAND_MM;
   const h = blatt.h - 2 * RAND_MM - LUECKE_MM - kopfH;
+  const sp = spalten * SPALTE_MM + (spalten - 1) * KASTEN_LUECKE;
   return {
-    zeichnung: { x: RAND_MM, y: RAND_MM, w: innen - SPALTE_MM - LUECKE_MM, h },
-    spalte: { x: RAND_MM + innen - SPALTE_MM, y: RAND_MM, w: SPALTE_MM, h },
+    zeichnung: { x: RAND_MM, y: RAND_MM, w: innen - sp - LUECKE_MM, h },
+    spalte: { x: RAND_MM + innen - sp, y: RAND_MM, w: sp, h },
     kopf: { x: RAND_MM, y: blatt.h - RAND_MM - kopfH, w: innen, h: kopfH },
   };
 }
 
-/** Die Kaesten der Seitenspalte stapeln — geklippt wie `overflow:hidden` im Blatt. */
+/**
+ * Die Kaesten der Seitenspalte stapeln — geklippt wie `overflow:hidden` im Blatt. Ist das
+ * Feld breiter als eine Spalte (Wandblatt mit mehreren Tabellenspalten, [D-2]), beginnt ein
+ * Kasten, der nicht mehr unter den vorigen passt, die naechste Spalte — wie `.zside` im
+ * HTML-Blatt. Ein einspaltiges Feld bleibt zeichengleich.
+ */
 function _seitenspalte(feld, kaesten) {
   let s = `<clipPath id="${CLIP_SPALTE}">`
     + _rect(feld.x, feld.y, feld.w, feld.h, { fuellung: "#000" }) + `</clipPath>`
     + `<g clip-path="url(#${CLIP_SPALTE})">`;
-  let y = feld.y;
+  const breite = Math.min(feld.w, SPALTE_MM);
+  let x = feld.x, y = feld.y;
   for (const k of kaesten) {
     if (!k) continue;
-    const box = _kasten(feld.x, y, feld.w, k.titel, k.zeilen, k);
+    let box = _kasten(x, y, breite, k.titel, k.zeilen, k);
+    if (y > feld.y && y + box.hoehe > feld.y + feld.h
+        && x + 2 * breite + KASTEN_LUECKE <= feld.x + feld.w + 1e-6) {
+      x += breite + KASTEN_LUECKE; y = feld.y;
+      box = _kasten(x, y, breite, k.titel, k.zeilen, k);
+    }
     s += box.svg;
     y += box.hoehe + KASTEN_LUECKE;
   }
@@ -827,7 +842,10 @@ export function lageplanBlattInhalt(daten, opts) {
 export function wandBlattInhalt(w, eingaben = {}, opts = {}) {
   const o = normOptionenZ(opts);
   const z = zeichnungSvg(w, o);
-  const blatt = blattInnenZ(/** @type {any} */ (o.format));
+  // [D-2] Das Blatt der Wand (fester Masstab 1:20, das Blatt waechst) — dieselbe Ableitung
+  // wie das HTML-Blatt von Modul 7: Papiermass, Rand, Innenflaeche, Tabellenspalten.
+  const B = blattFuerZ(w, o, z);
+  const blatt = B.innen_mm;
   const titel = zeichnungTitel(w, z.masstab, o.planinhalt);
 
   // Schriftfeld: GENAU die zwingenden Angaben ([D-8], #61). Ein leeres optionales
@@ -837,7 +855,8 @@ export function wandBlattInhalt(w, eingaben = {}, opts = {}) {
   const nurGesetzt = (arr) => arr.filter((f) => f.v !== undefined && f.v !== null && String(f.v) !== "");
   const kopf = _schriftfeld(blatt.w - 2 * RAND_MM, [
     { anteil: 2.2, felder: nurGesetzt([
-      { k: "Projekt", v: p.name || w.name }, { k: "Wand", v: (w.name || "") + " · " + dim }]) },
+      { k: "Projekt", v: p.name || w.name }, { k: "Wand", v: (w.name || "") + " · " + dim },
+      { k: "Blatt", v: B.label }]) },
     { anteil: 1.2, felder: nurGesetzt([
       { k: "Planinhalt", v: o.planinhalt }, { k: "Plan Nr.", v: p.plan_nr },
       { k: "Index", v: p.index }]) },
@@ -845,7 +864,7 @@ export function wandBlattInhalt(w, eingaben = {}, opts = {}) {
       { k: "Maßstab", v: `1 : ${z.masstab}` }, { k: "Einheit", v: "mm" },
       { k: "Gez.", v: p.gez }]) },
   ], _mmPx(96));
-  const f = _blattfelder(blatt, kopf.hoehe);
+  const f = _blattfelder(blatt, kopf.hoehe, B.spalten);
 
   const ids = einbauteilZeilen(w);
   const mangel = konfliktZeilen(w);
@@ -884,7 +903,8 @@ export function wandBlattInhalt(w, eingaben = {}, opts = {}) {
     ])
     + kopf.zeichne(f.kopf.x, f.kopf.y);
 
-  return { inhalt, titel, format: o.format, masstab: z.masstab, blatt_mm: blatt };
+  return { inhalt, titel, format: B.format, masstab: z.masstab, blatt_mm: blatt,
+    papier_mm: { ...B.papier_mm }, rand_mm: B.rand_mm, blatt: B };
 }
 
 /**
@@ -1037,8 +1057,9 @@ export function blaetterFuerGeschoss(p) {
     const eingaben = p.leseEingaben(String(w.id)) || {};
     // KEINE Formatvorgabe von aussen: `eingaben.zeichnung` ist die in Modul 7
     // getroffene Darstellungswahl dieser Wand ([D-7]). Die Seite ist damit
-    // buchstaeblich das Blatt, das Modul 7 druckt — auch wenn dadurch A3- und
-    // A4-Seiten in einer Datei stehen (PDF bemasst jede Seite fuer sich).
+    // buchstaeblich das Blatt, das Modul 7 druckt — auch wenn dadurch verschieden grosse
+    // Seiten in einer Datei stehen ([D-2]: 1:20, das Blatt waechst; PDF bemasst jede Seite
+    // fuer sich).
     let blatt;
     try {
       // Die Katalog-Standardlaengen ([D-4]) reisen als Laufzeitangabe mit — sie sind keine
@@ -1061,8 +1082,8 @@ export function blaetterFuerGeschoss(p) {
       titel: blatt.titel,
       inhalt: blatt.inhalt,
       format: blatt.format,
-      papier_mm: { ...BLATT_Z[blatt.format].papier_mm },
-      rand_mm: BLATT_Z[blatt.format].rand_mm,
+      papier_mm: blatt.papier_mm,
+      rand_mm: blatt.rand_mm,
       blatt_mm: blatt.blatt_mm,
     });
   }

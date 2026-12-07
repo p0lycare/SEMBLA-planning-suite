@@ -388,7 +388,7 @@ export const SPANN_FARBE = { platte: "#14559c", mutter: "#0b3a73", schraube: "#5
  *
  * WARUM NICHT MEHR "Vielfache der Lagenhoehe" (#110): die Lagenhoehe in Zeichenkoordinaten
  * haengt in BEIDEN Ausgaben an der Wandgroesse. Modul 1 rechnet `sc = (1000-2*pad)/L`, der
- * Maszstab folgt also allein der WANDLAENGE; Modul 7 waehlt mit `waehleMasstab(L,H,format)`
+ * Maszstab folgt also allein der WANDLAENGE; Modul 7 waehlte (bis 07.12.2026; seither fest 1:20, [D-2])
  * den Blattmasstab nach Wandlaenge und -hoehe. Eine 2-m-Wand bekam damit rund vierfach
  * groessere Muttern als eine 8-m-Wand — dasselbe Bauteil in derselben Ansicht in
  * verschiedenen Groessen. #110 wollte Zoom-Unabhaengigkeit erreichen und hat dafuer

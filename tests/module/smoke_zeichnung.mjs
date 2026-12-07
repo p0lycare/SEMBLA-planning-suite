@@ -209,8 +209,13 @@ ok("Vorschau ist genau blattHtml() des gemeinsamen Bausteins", $("blattwrap").in
 ok("Vorschau enthaelt die Zeichnung", /<svg/.test($("blattwrap").innerHTML) && /<rect/.test($("blattwrap").innerHTML));
 ok("Vorschau enthaelt das Schriftfeld", /ztitleblock/.test($("blattwrap").innerHTML));
 ok("Masstab angezeigt", $("ovScale").textContent === "1 : " + soll.masstab && Z.masstab === soll.masstab);
-ok("Blattgroesse angezeigt", /A3 quer/.test($("ovSheet").textContent));
-ok("Druck-CSS passt zum Format", $("pagestyle").textContent === druckCss("a3"));
+ok("[D-2] Masstab ist 1:20", soll.masstab === 20 && $("ovScale").textContent === "1 : 20");
+ok("Blattgroesse angezeigt (Blatt der Wand)", $("ovSheet").textContent === "A3 · Papier 420 × 297 mm"
+  && soll.blatt.label === "A3");
+ok("Druck-CSS passt zum Blatt der Wand", $("pagestyle").textContent === druckCss(soll.blatt)
+  && /^@page\{size:A3 landscape;margin:10mm\}/.test($("pagestyle").textContent));
+ok("[D-2] keine Formatwahl mehr im Modul (kein A4, kein Blattformat-Feld)",
+  !/id="fmt"/.test(html) && !/A4 quer/.test(html) && !/\$\('fmt'\)/.test(html));
 
 // --- 2b) #61 Vorschaugeometrie: echte Papiermasse, nur Bildschirmfaktor -----
 // Die Vorschau muss dieselbe Blattgeometrie zeigen wie der Druck. Geprueft wird der
@@ -264,7 +269,7 @@ fireFenster("resize");
 ok("Projekt-Kopfdaten des Projekts im Blatt", /Rettungswache/.test($("blattwrap").innerHTML) && /A-12/.test($("blattwrap").innerHTML));
 ok("kein Nachweis-Ergebnis im Blatt", !/bestanden/i.test($("blattwrap").innerHTML));
 
-// --- 2c) #61 Reduzierter Blattinhalt in Vorschau UND zentralem Export, A3 und A4 ----
+// --- 2c) #61 Reduzierter Blattinhalt in Vorschau UND zentralem Export ----
 // Geprueft wird beides am selben Text: was der Nutzer sieht ($('blattwrap')) und was der
 // zentrale Export schreibt (zeichnungHtml()) — dieselbe Ableitung, also derselbe Befund ([D-6]).
 /** Pflichtinhalt des reduzierten Blattes — Ausfuehrungsdaten, kein Erklaertext. */
@@ -285,8 +290,7 @@ const entfernt = (t) => !/nicht automatisch geprüft/.test(t) && !/Zielregel/.te
   && !/separat prüfen/.test(t) && !/nicht Bestandteil dieser Zeichnung/.test(t)
   && !/Bauherrenschaft/.test(t) && !/Planverfasser/.test(t) && !/>Phase</.test(t)
   && !/>Statik</.test(t) && !/<div class="v">–<\/div>/.test(t) && !t.includes("###");
-for (const f of ["a3", "a4"]) {
-  $("fmt").value = f; $("fmt").dispatch("change");            // echter Format-Handler
+for (const f of ["a3"]) {
   const sicht = $("blattwrap").innerHTML, exp = zeichnungHtml(W, eingIst());
   ok(`Vorschau ${f.toUpperCase()}: Pflichtinhalt vollstaendig`, pflicht(sicht));
   ok(`Vorschau ${f.toUpperCase()}: entfernte Text-/Verwaltungsbloecke fehlen`, entfernt(sicht));
@@ -300,36 +304,51 @@ $("print").dispatch("click");
 ok("#61 Druck bleibt window.print() auf genau die reduzierte Vorschau",
   globalThis.__printed === true && pflicht($("blattwrap").innerHTML)
   && entfernt($("blattwrap").innerHTML));
-$("fmt").value = "a3"; $("fmt").dispatch("change");
 
 // --- 3) Darstellungsoptionen: nur eigener Abschnitt wird geschrieben ([D-7]) ---
 // Statt eines Mock-Protokolls wird der ECHTE gespeicherte Eingabenstand vorher/nachher
 // verglichen — das ist die schaerfere Aussage: es zaehlt, was im Speicher steht.
 const vorFormat = eingStand(), kopfVorOptionen = JSON.stringify(kopfIst());
-$("fmt").value = "a4";
-$("fmt").dispatch("change");
+$("steintypen").checked = false;
+$("steintypen").dispatch("change");
 const nachFormat = eingStand();
-ok("Formatwechsel schreibt genau den Abschnitt eingaben.zeichnung",
+ok("Optionswechsel schreibt genau den Abschnitt eingaben.zeichnung",
   geaenderteAbschnitte(vorFormat, nachFormat).join(",") === "zeichnung");
-ok("gespeichert sind nur Darstellungsoptionen",
+ok("gespeichert sind nur Darstellungsoptionen (format bleibt als Altfeld immer a3)",
   Object.keys(nachFormat.zeichnung).sort().join(",") === "format,masse,planinhalt,steintypen,wasserzeichen"
-  && nachFormat.zeichnung.format === "a4");
-ok("ein Formatwechsel ruehrt die Projekt-Kopfdaten nicht an ([L-11])",
+  && nachFormat.zeichnung.format === "a3" && nachFormat.zeichnung.steintypen === false);
+ok("ein Optionswechsel ruehrt die Projekt-Kopfdaten nicht an ([L-11])",
   JSON.stringify(kopfIst()) === kopfVorOptionen);
-ok("A4 fuehrt zu gleichem oder groberem Masstab", Z.masstab >= soll.masstab);
-ok("Vorschau nach Formatwechsel neu gezeichnet", $("blattwrap").innerHTML === blattHtml(W, eingIst(), Z.opt).html);
-ok("Druck-CSS auf A4 umgestellt", $("pagestyle").textContent === druckCss("a4"));
-// #61: Der Formatwechsel fuehrt Blattbaustein, Vorschaugeometrie und Druck-CSS GEMEINSAM nach.
-const geoA4 = Z.blattgeometrie;
-ok("Formatwechsel fuehrt Blatt, Vorschaugeometrie und Druck-CSS gemeinsam nach",
-  $("blattwrap").innerHTML.includes('class="zsheet fmt-a4"')
-  && geoA4.format === "a4"
-  && geoA4.breite_mm === blattInnen("a4").w && geoA4.hoehe_mm === blattInnen("a4").h
-  && $("pagestyle").textContent === druckCss("a4"));
-ok("A3 und A4 unterscheiden sich in der Vorschau wie auf dem Papier",
-  geoA4.breite_mm !== blattInnen("a3").w
-  && Math.abs(parseFloat($("blattwrap").style.height)
-      - blattInnen("a4").h * PX_JE_MM * geoA4.skala) < 1e-9);
+ok("[D-2] der Masstab bleibt 1:20", Z.masstab === 20);
+ok("Vorschau nach Optionswechsel neu gezeichnet", $("blattwrap").innerHTML === blattHtml(W, eingIst(), Z.opt).html);
+$("steintypen").checked = true; $("steintypen").dispatch("change");
+
+// --- 3b) [D-2] Ansicht der Vorschau: einpassen oder fest (rollen) — reine Bildschirmsache ---
+{
+  const vorAnsicht = JSON.stringify(eingStand()), blattVor = $("blattwrap").innerHTML;
+  const innen = blattInnen(blattHtml(W, eingIst(), Z.opt).blatt);
+  $("blattwrap").clientWidth = 800;
+  $("zoom").value = "1"; $("zoom").dispatch("change");
+  const g1 = Z.blattgeometrie;
+  ok("[D-2] Ansicht 100 %: fester Faktor 1, unabhaengig von der Fensterbreite (Rahmen rollt)",
+    g1.skala === 1 && g1.ansicht === "1" && $("blattwrap").style["--zskala"] === "1"
+    && Math.abs(parseFloat($("blattwrap").style.height) - (innen.h * PX_JE_MM + 20)) < 1e-9);
+  $("zoom").value = "0.5"; $("zoom").dispatch("change");
+  const g5 = Z.blattgeometrie;
+  ok("[D-2] Ansicht 50 %: Faktor 0,5; Layoutflaeche auf die skalierte Groesse zurueckgenommen",
+    g5.skala === 0.5 && Math.abs(parseFloat($("blattwrap").style["--zmr"]) + 0.5 * innen.w * PX_JE_MM) < 1e-9
+    && Math.abs(parseFloat($("blattwrap").style["--zmb"]) + 0.5 * innen.h * PX_JE_MM) < 1e-9);
+  $("zoom").value = "fit"; $("zoom").dispatch("change");
+  const gf = Z.blattgeometrie;
+  ok("[D-2] Ansicht „Ganzes Blatt“: wieder auf die Breite eingepasst",
+    gf.ansicht === "fit" && Math.abs(gf.skala - 800 / (innen.w * PX_JE_MM)) < 1e-12
+    && Math.abs(parseFloat($("blattwrap").style.height) - innen.h * PX_JE_MM * gf.skala) < 1e-9);
+  ok("[D-2] die Ansicht ist keine Darstellungsoption: nichts gespeichert, Blatt unveraendert",
+    JSON.stringify(eingStand()) === vorAnsicht && $("blattwrap").innerHTML === blattVor);
+  ok("[D-2] der Vorschaurahmen rollt (overflow:auto), im Druck gilt die Papiergroesse",
+    /#blattwrap\{[^}]*overflow:auto/.test(html)
+    && /#blattwrap \.zsheet\{box-shadow:none;transform:none;margin:0\}/.test(html));
+}
 
 $("masse").checked = false; $("masse").dispatch("change");
 ok("Bemassung abschaltbar", Z.opt.masse === false && !/ m<\/text>/.test($("blattwrap").innerHTML));
@@ -339,7 +358,6 @@ ok("Wasserzeichen zuschaltbar", Z.opt.wasserzeichen === true && /Vorabzug/.test(
 $("wm").checked = false; $("wm").dispatch("change");
 $("planinhalt").value = "Ausführungsplan Wand"; $("planinhalt").dispatch("change");
 ok("Planinhalt wirkt im Blatt", /Ausführungsplan Wand/.test($("blattwrap").innerHTML));
-$("fmt").value = "a3"; $("fmt").dispatch("change");
 ok("kein Schreibzugriff auf einen fremden Abschnitt",
   geaenderteAbschnitte(vorFormat, eingStand()).join(",") === "zeichnung");
 
@@ -359,7 +377,23 @@ const idW2 = stelleAktiv(W2, { zeichnung: { format: "a4" } });
 ok("externer Wechsel laedt das neue Wandelement",
   JSON.stringify(Z.wall) === JSON.stringify(W2) && W2.name !== W.name
   && $("wandinfo").kinder[0]?.textContent === W2.name);
-ok("Optionen des neuen Elements uebernommen", Z.opt.format === "a4" && $("fmt").value === "a4");
+// [D-2] Altbestand `format: "a4"` wird toleriert; die 6-m-Wand bekommt bei 1:20 ein in der
+// Breite verlaengertes A3-Blatt — Vorschaugeometrie, Anzeige und @page folgen DIESEM Blatt.
+{
+  const b2 = blattHtml(W2, eingIst(), Z.opt), g2 = Z.blattgeometrie;
+  ok("[D-2] altes a4 in den Eingaben wird toleriert (Option ist a3, nichts bricht)", Z.opt.format === "a3");
+  ok("[D-2] lange Wand: 1:20 auf verlaengertem A3 (Breite in 210-mm-Schritten)",
+    b2.masstab === 20 && Z.masstab === 20 && b2.blatt.format === "a3" && b2.blatt.verlaengert
+    && b2.papier_mm.h === 297 && b2.papier_mm.w > 420 && b2.papier_mm.w % 210 === 0);
+  ok("[D-2] Vorschau zeigt dasselbe (breitere) Blatt wie der Export",
+    g2.breite_mm === b2.papier_mm.w - 20 && g2.hoehe_mm === 277 && g2.label === b2.blatt.label
+    && zeichnungHtml(W2, eingIst()).includes($("blattwrap").innerHTML)
+    && $("ovSheet").textContent === b2.blatt.label + " · Papier " + b2.papier_mm.w + " × 297 mm");
+  ok("[D-2] @page folgt dem tatsaechlichen Blatt (Druck bleibt echt 1:20)",
+    $("pagestyle").textContent === druckCss(b2.blatt)
+    && $("pagestyle").textContent.startsWith(`@page{size:${b2.papier_mm.w}mm 297mm;margin:10mm}`)
+    && zeichnungHtml(W2, eingIst()).includes(druckCss(b2.blatt)));
+}
 ok("Vorschau zeigt das neue Element", $("blattwrap").innerHTML === blattHtml(W2, eingIst(), Z.opt).html);
 
 // --- 5b) Regression: schaedlicher Wandelementname wird nie als Markup gesetzt ---
@@ -414,12 +448,12 @@ ok("Blatt der Vorschau steckt identisch im Export-Dokument", exportDok.includes(
 // #61: Gedruckt wird genau die sichtbare Vorschau — dieselbe Blattgeometrie, dieselbe
 // CSS-Basis, dasselbe @page. Vom Papier weicht allein der Bildschirmfaktor ab.
 ok("gedruckte Blattgeometrie ist die der Vorschau",
-  Z.blattgeometrie.format === Z.opt.format
-  && Z.blattgeometrie.breite_mm === blattInnen(Z.opt.format).w
-  && Z.blattgeometrie.hoehe_mm === blattInnen(Z.opt.format).h);
+  Z.blattgeometrie.format === blattHtml(W, eingIst(), Z.opt).blatt.format
+  && Z.blattgeometrie.breite_mm === blattInnen(blattHtml(W, eingIst(), Z.opt).blatt).w
+  && Z.blattgeometrie.hoehe_mm === blattInnen(blattHtml(W, eingIst(), Z.opt).blatt).h);
 ok("Export-Dokument nutzt dieselbe CSS-Basis und dasselbe @page wie die Vorschau",
-  exportDok.includes(ZEICHNUNG_CSS) && exportDok.includes(druckCss(Z.opt.format))
-  && $("pagestyle").textContent === druckCss(Z.opt.format));
+  exportDok.includes(ZEICHNUNG_CSS) && exportDok.includes(druckCss(blattHtml(W, eingIst(), Z.opt).blatt))
+  && $("pagestyle").textContent === druckCss(blattHtml(W, eingIst(), Z.opt).blatt));
 ok("Export-SVG ist die Zeichnung dieses Blattes",
   zeichnungSvgText(W, eingIst()).includes(blattHtml(W, eingIst(), Z.opt).svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "")));
 
@@ -740,12 +774,12 @@ store.setzeAktiv(idW);
 {
   const W109 = buildWall("IW-109", 3000, 2600, []);
   const id109 = stelleAktiv(W109);
-  // Darstellungsoptionen ueber die ECHTEN Bedienelemente setzen (nicht Standard: A4 + Wasserzeichen).
-  $("fmt").value = "a4"; $("fmt").dispatch("change");
+  // Darstellungsoptionen ueber die ECHTEN Bedienelemente setzen (nicht Standard: Steintypen aus + Wasserzeichen).
+  $("steintypen").checked = false; $("steintypen").dispatch("change");
   $("wm").checked = true; $("wm").dispatch("change");
   const optVor = JSON.stringify(Z.opt);
   ok("[#109] Voraussetzung: abweichende Darstellungsoptionen gesetzt",
-    Z.opt.format === "a4" && Z.opt.wasserzeichen === true);
+    Z.opt.steintypen === false && Z.opt.wasserzeichen === true);
 
   // Dieselbe Wand, neu gerechnet: nur die Hoehe ist anders (2600 -> 3400 mm = 17 Steinreihen).
   // Modul 1 baut sie unter dem Namen, den die Wand traegt — seit dem Eintragen der
@@ -771,9 +805,9 @@ store.setzeAktiv(idW);
   ok("[#109] Masstab und Druck-CSS sind gemeinsam nachgefuehrt",
     Z.masstab === blattHtml(W109neu, eingIst(), Z.opt).masstab
     && $("ovScale").textContent === "1 : " + Z.masstab
-    && $("pagestyle").textContent === druckCss(Z.opt.format));
+    && $("pagestyle").textContent === druckCss(blattHtml(W109neu, eingIst(), Z.opt).blatt));
   ok("[#109] die gesetzten Darstellungsoptionen stehen unveraendert (kein Rueckfall auf Standard)",
-    JSON.stringify(Z.opt) === optVor && $("fmt").value === "a4" && $("wm").checked === true
+    JSON.stringify(Z.opt) === optVor && $("steintypen").checked === false && $("wm").checked === true
     && JSON.stringify(Z.opt) !== JSON.stringify(standardOptionen()));
   ok("[#109] der Wandname wird frisch gelesen", $("wandinfo").kinder[0]?.textContent === W109.name);
   ok("[#109] der Neuaufbau schreibt nichts zurueck",
@@ -1096,7 +1130,7 @@ ok("Modul verweist fuer Dateien auf den zentralen Export", /zentralen Export/.te
   // (a) Akzeptanztest 1: jedes feste Bedienelement hat Name UND eigene Beschreibung.
   const tabelle = (html.match(/const AX_TEXTE = \{[\s\S]*?\n\};/) || [""])[0];
   const axIds = [...tabelle.matchAll(/\n  '([\w-]+)':/g)].map(m => m[1]);
-  const PFLICHT = ["fmt", "planinhalt", "masse", "steintypen", "wm",
+  const PFLICHT = ["zoom", "planinhalt", "masse", "steintypen", "wm",
     "kd-planverfasser", "kd-phase", "kd-plannr", "kd-index", "kd-gez", "print"];
   const HAEKCHEN = ["masse", "steintypen", "wm"];
   ok("[#144] die Namenstabelle deckt alle festen Bedienelemente von Modul 7 ab",
@@ -1134,13 +1168,14 @@ ok("Modul verweist fuer Dateien auf den zentralen Export", /zentralen Export/.te
     ["kd-plannr", "kd-index", "kd-gez"].every(i => /Schriftfeld/i.test(ax(i).beschreibung))
     && !["kd-plannr", "kd-index", "kd-gez"].some(i => /keinem Blatt/i.test(ax(i).beschreibung)));
 
-  // (d) Muss 4: Blattwahl und Darstellungsoptionen melden ihren Zustand semantisch — die
-  //     Blattwahl zusaetzlich ueber die sichtbare Blattgroessenzeile der Uebersicht.
-  ok("[#145] die Blattwahl traegt einen eigenen Namen und meldet ihren Zustand ueber die "
+  // (d) Muss 4: Ansichtswahl und Darstellungsoptionen melden ihren Zustand semantisch — die
+  //     Ansichtswahl zusaetzlich ueber die sichtbare Blattgroessenzeile der Uebersicht
+  //     (eine Blattwahl gibt es seit [D-2] 07.12.2026 nicht mehr: das Blatt folgt der Wand).
+  ok("[#145] die Ansichtswahl traegt einen eigenen Namen und meldet ihren Zustand ueber die "
     + "sichtbare Blattgroesse",
-    /^Blattformat/.test(ax("fmt").name || "")
-    && ax("fmt").beschreibungIds.length === 2 && ax("fmt").beschreibungIds[1] === "ovSheet"
-    && /A\d quer/.test($("ovSheet").textContent));
+    /^Ansicht/.test(ax("zoom").name || "")
+    && ax("zoom").beschreibungIds.length === 2 && ax("zoom").beschreibungIds[1] === "ovSheet"
+    && /^(A\d|Sonderformat)/.test($("ovSheet").textContent));
   ok("[#145] die Darstellungsoptionen sind echte Haekchen und melden ihren Zustand selbst",
     HAEKCHEN.every(i => new RegExp('<input type="checkbox" id="' + i + '"').test(html)));
   ok("[#145] die fuenf Plankopffelder melden den Pflegezustand ueber die sichtbare Statuszeile",

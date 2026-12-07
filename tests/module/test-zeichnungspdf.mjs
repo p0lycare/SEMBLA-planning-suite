@@ -491,6 +491,39 @@ ok("A3 ist 420 × 297 mm Papier mit 400 × 277 mm Blatt",
   egA.seiten[0].papier_mm.w === 420 && egA.seiten[0].papier_mm.h === 297
   && egA.seiten[0].blatt_mm.w === 400 && egA.seiten[0].blatt_mm.h === 277);
 
+// [D-2] (Felix Bauroth 07.12.2026): Wandblaetter stehen IMMER in 1:20 — das Blatt waechst mit
+// der Wand. Das PDF uebernimmt Papiermass, Rand und Tabellenspalten aus derselben Ableitung
+// wie das HTML-Blatt (`blattFuer()`), nichts wird verkleinert oder abgeschnitten.
+{
+  let gleichesBlatt = true, unverkleinert = true, nichtsAbgeschnitten = true, benannt = true;
+  for (const [L, H] of [[1000, 1000], [3000, 2600], [7000, 2600], [15750, 2600], [3000, 4200]]) {
+    const we = buildWall("PDF-1zu20", L, H, []);
+    const b = PDF.wandBlattInhalt(we, EINGABEN, { format: "a4" });       // altes Format: toleriert
+    const h = Z.blattHtml(we, EINGABEN, {}), z = Z.zeichnungSvg(we, {});
+    if (b.masstab !== 20 || b.format !== h.blatt.format || b.rand_mm !== h.rand_mm
+      || b.papier_mm.w !== h.papier_mm.w || b.papier_mm.h !== h.papier_mm.h
+      || b.blatt_mm.w !== h.papier_mm.w - 2 * h.rand_mm || b.blatt_mm.h !== h.papier_mm.h - 2 * h.rand_mm)
+      gleichesBlatt = false;
+    const m = /<svg x="[-\d.]+" y="[-\d.]+" width="([-\d.]+)" height="([-\d.]+)" viewBox="0 0 ([-\d.]+) ([-\d.]+)"/.exec(b.inhalt);
+    if (!m || +m[1] !== +m[3] || +m[2] !== +m[4] || Math.abs(+m[1] - z.breite_mm) > 1e-3) unverkleinert = false;
+    // Tabellenkaesten (Breite einer Spalte = 300 px) liegen vollstaendig im Spaltenfeld (Clip).
+    const clip = /<clipPath id="zpdf-spalte"><rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/.exec(b.inhalt);
+    const kaesten = [...b.inhalt.slice(b.inhalt.indexOf('clip-path="url(#zpdf-spalte)"'))
+      .matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="79.375" height="([-\d.]+)"/g)];
+    if (!clip || kaesten.length < 3 || kaesten.some((k) => +k[1] + 79.375 > +clip[1] + +clip[3] + 1e-3
+      || +k[2] + +k[3] > +clip[2] + +clip[4] + 1e-3)) nichtsAbgeschnitten = false;
+    if (!b.inhalt.includes(">" + h.blatt.label + "<") || !b.inhalt.includes(">1 : 20<")) benannt = false;
+  }
+  ok("[D-2] Wand-PDF: 1:20 und dasselbe Blatt (Papier, Rand, Format) wie das HTML-Blatt von Modul 7", gleichesBlatt);
+  ok("[D-2] Wand-PDF: die Zeichnung ist auf jedem Blatt unverkleinert eingebettet", unverkleinert);
+  ok("[D-2] Wand-PDF: alle Tabellenkaesten liegen im Blatt (bei Bedarf in mehreren Spalten)", nichtsAbgeschnitten);
+  ok("[D-2] Wand-PDF: Schriftfeld nennt Massstab 1 : 20 und das Blattformat", benannt);
+  const lang = PDF.wandBlattInhalt(buildWall("PDF-lang", 9000, 2600, []), EINGABEN, {});
+  ok("[D-2] Wand-PDF: lange Wand bekommt ein verlaengertes A3-Blatt (297 hoch, Breite n × 210)",
+    lang.papier_mm.h === 297 && lang.papier_mm.w > 420 && lang.papier_mm.w % 210 === 0
+    && lang.blatt.verlaengert === true);
+}
+
 // --- 4) Dateinamen: verstaendlich und kollisionsfrei ----------------------
 
 const plan = PDF.blaetterProjekt({ mappe: m, elemente: ELEMENTE, leseEingaben,

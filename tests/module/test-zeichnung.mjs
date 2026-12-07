@@ -113,24 +113,100 @@ ok("standardEingaben() enthaelt den Zeichnungsabschnitt mit denselben Werten",
   JSON.stringify(standardEingaben().zeichnung) === JSON.stringify(std));
 ok("eingaben.zeichnung enthaelt NUR Darstellungsoptionen (keine Geometrie/Statik/Produkte)",
   Object.keys(std).sort().join(",") === "format,masse,planinhalt,steintypen,wasserzeichen");
-ok("unbekanntes Format faellt auf A3 zurueck", Z.normOptionen({ format: "a0" }).format === "a3");
+ok("Format ist keine Wahl mehr: jedes gespeicherte Format wird zu a3 (Grundformat)",
+  ["a0", "a4", "a3", undefined, 7].every(f => Z.normOptionen({ format: f }).format === "a3"));
 ok("leerer Planinhalt faellt auf den Standard zurueck", Z.normOptionen({ planinhalt: "" }).planinhalt === "Wandabwicklung");
 ok("Altprojekt ohne eingaben.zeichnung liefert die Standardoptionen",
   JSON.stringify(Z.optionenAusEingaben({})) === JSON.stringify(std));
 ok("gespeicherte Optionen werden uebernommen",
-  Z.optionenAusEingaben({ zeichnung: { format: "a4", masse: false } }).format === "a4"
+  Z.optionenAusEingaben({ zeichnung: { planinhalt: "Ansicht Nord", masse: false } }).planinhalt === "Ansicht Nord"
   && Z.optionenAusEingaben({ zeichnung: { format: "a4", masse: false } }).masse === false);
+// Altbestand: `format: "a4"` (bis 07.12.2026 waehlbar) wird tolerant gelesen — kein Fehler,
+// kein Schema-/Formatsprung, und das Blatt ist dasselbe wie ohne die Angabe.
+ok("[D-2] altes eingaben.zeichnung.format \"a4\" wird toleriert und wirkt wie der Standard",
+  Z.optionenAusEingaben({ zeichnung: { format: "a4" } }).format === "a3"
+  && Z.blattHtml(W, {}, Z.optionenAusEingaben({ zeichnung: { format: "a4" } })).html === Z.blattHtml(W, {}, {}).html
+  && Z.zeichnungSvg(W, { format: "a4" }).svg === Z.zeichnungSvg(W, {}).svg);
 
-// --- 2) [D-2] Masstab: Normreihe, groesster passender, Blattfeld eingehalten ---
-ok("Masstab kommt aus der Normreihe", Z.MASSSTAEBE.includes(Z.waehleMasstab(3000, 2600, "a3")));
-const mA3 = Z.waehleMasstab(3000, 2600, "a3"), mA4 = Z.waehleMasstab(3000, 2600, "a4");
-ok("A4 braucht einen gleichen oder groberen Masstab als A3", mA4 >= mA3);
-ok("laengere Wand -> grober Masstab", Z.waehleMasstab(12000, 4000, "a3") > mA3);
+// --- 2) [D-2] Masstab: AUSNAHMSLOS 1:20 — das Blatt waechst, nie der Masstab ---
+// (Felix Bauroth 07.12.2026, Todoist „Wandplaene immer im Massstab 1:20")
+ok("[D-2] Masstab ist fest 1:20", Z.MASSTAB === 20 && Z.MASSSTAEBE.length === 1 && Z.MASSSTAEBE[0] === 20);
+ok("[D-2] waehleMasstab() liefert unabhaengig von Wand und Format 20",
+  [[1000, 1000], [3000, 2600], [12000, 4000], [40000, 9000]].every(([l, h]) =>
+    Z.waehleMasstab(l, h, "a3") === 20 && Z.waehleMasstab(l, h, "a4") === 20 && Z.waehleMasstab(l, h) === 20));
+{
+  const DINQ = { a3: [420, 297], a2: [594, 420], a1: [841, 594], a0: [1189, 841] };
+  const B = (L, H, o) => Z.blattHtml(buildWall("B", L, H, []), {}, o || {});
+  // kurze Wand: kein groesserer Masstab mehr (frueher 1:10/1:15) — A3, 1:20
+  const kurz = B(1000, 1000);
+  ok("[D-2] kurze Wand: 1:20 auf A3 (kein 1:10/1:15 mehr)",
+    kurz.masstab === 20 && kurz.blatt.format === "a3" && !kurz.blatt.verlaengert && kurz.blatt.label === "A3"
+    && kurz.papier_mm.w === 420 && kurz.papier_mm.h === 297 && kurz.rand_mm === 10);
+  // lange, niedrige Wand: A3-Hoehe, Breite in A4-Faltfeldern verlaengert
+  const lang = B(7000, 2600), sehrLang = B(15750, 2600);
+  ok("[D-2] lange Wand (> 6,3 m): 1:20, A3-Hoehe, Breite verlaengert in 210-mm-Schritten",
+    lang.masstab === 20 && lang.blatt.format === "a3" && lang.blatt.verlaengert
+    && lang.papier_mm.h === 297 && lang.papier_mm.w > 420 && lang.papier_mm.w % 210 === 0
+    && lang.blatt.label === `A3 verlängert 297 × ${lang.papier_mm.w}`);
+  ok("[D-2] sehr lange Wand: Blatt waechst weiter, Masstab bleibt",
+    sehrLang.masstab === 20 && sehrLang.papier_mm.w > lang.papier_mm.w && sehrLang.papier_mm.w % 210 === 0);
+  // hohe Wand: naechste Hoehe der A-Reihe
+  const hoch = B(3000, 4200), sehrHoch = B(3000, 8000), riesig = B(4000, 17000);
+  ok("[D-2] hohe Wand (> 3,4 m): 1:20 auf A2, noch hoeher auf A1",
+    hoch.masstab === 20 && hoch.blatt.format === "a2" && hoch.blatt.label === "A2"
+    && hoch.papier_mm.w === 594 && hoch.papier_mm.h === 420
+    && sehrHoch.masstab === 20 && sehrHoch.blatt.format === "a1" && sehrHoch.papier_mm.h === 594);
+  ok("[D-2] reicht selbst A0-Hoehe nicht: Hoehe waechst in 297-mm-Schritten, Masstab bleibt 1:20",
+    riesig.masstab === 20 && riesig.blatt.format === "sonder" && riesig.papier_mm.h > 841
+    && (riesig.papier_mm.h - 841) % 297 === 0 && /^Sonderformat \d+ × \d+$/.test(riesig.blatt.label));
+  // Fuer JEDE Wand: Zeichnung passt unverkleinert ins Zeichenfeld ihres Blattes, das Blatt ist
+  // das kleinste der Regel, und Blatt, Schriftfeld und @page nennen dasselbe Papier.
+  let passt = true, hoeheMinimal = true, normOderFaltfeld = true, einheitlich = true;
+  for (const [L, H] of [[500, 600], [1000, 1000], [3000, 2600], [5500, 2600], [6000, 2600], [6500, 2600],
+    [9000, 3400], [12000, 3000], [15750, 2400], [25000, 2600], [3000, 3600], [3000, 4200], [2000, 8000],
+    [30000, 9000], [4000, 17000]]) {
+    for (const o of [{}, { masse: false }]) {
+      const w = buildWall("B", L, H, L > 2500 ? [new Opening(6, 12, 0, 10, "tuer")] : []);
+      const b = Z.blattHtml(w, {}, o), z = Z.zeichnungSvg(w, o), feld = Z.blattFeld(b.blatt);
+      if (b.masstab !== 20 || z.masstab !== 20) passt = false;
+      if (z.breite_mm > feld.w + 1e-9 || z.hoehe_mm > feld.h + 1e-9) passt = false;
+      const i = Z.FORMATE.indexOf(b.blatt.format);
+      if (i > 0) {                                  // das naechstkleinere Format haette nicht gereicht …
+        const kl = Z.BLATT[Z.FORMATE[i - 1]], platzH = Z.blattFeld({ ...kl, spalten: 1 }).h;
+        const kaestenZuHoch = b.blatt.spalten >= 1 && z.hoehe_mm <= platzH;   // … oder ein Kasten war zu hoch
+        if (z.hoehe_mm + 10 <= platzH && !kaestenZuHoch) hoeheMinimal = false;
+      }
+      const norm = DINQ[b.blatt.format];
+      if (norm && b.papier_mm.h !== norm[1]) normOderFaltfeld = false;
+      if (norm && !(b.papier_mm.w === norm[0] || (b.blatt.verlaengert && b.papier_mm.w > norm[0] && b.papier_mm.w % 210 === 0)))
+        normOderFaltfeld = false;
+      if (b.blatt.verlaengert) {                    // genau so breit wie noetig: ein Faltfeld weniger reicht nicht
+        const enger = Z.blattFeld({ ...b.blatt, papier_mm: { w: b.papier_mm.w - 210, h: b.papier_mm.h } });
+        if (z.breite_mm + 1 <= enger.w && b.papier_mm.w - 210 >= (norm ? norm[0] : 1189)) normOderFaltfeld = false;
+      }
+      const dok = Z.zeichnungDokument(w, {}, o);
+      const seite = (b.papier_mm.w === 420 && b.papier_mm.h === 297) ? "A3 landscape" : `${b.papier_mm.w}mm ${b.papier_mm.h}mm`;
+      if (!dok.includes(`@page{size:${seite};margin:10mm}`)
+        || !b.html.includes(`style="width:${b.papier_mm.w - 20}mm;height:${b.papier_mm.h - 20}mm;`)
+        || !b.html.includes(`<div class="k">Blatt</div><div class="v">${b.blatt.label}</div>`)
+        || !b.html.includes(`<div class="k">Maßstab</div><div class="v">1 : 20</div>`)) einheitlich = false;
+    }
+  }
+  ok("[D-2] jede Wand: 1:20 und die Zeichnung passt unverkleinert ins Zeichenfeld ihres Blattes", passt);
+  ok("[D-2] Blatthoehe ist die kleinste der A-Reihe, die reicht", hoeheMinimal);
+  ok("[D-2] Blatt ist Normformat oder in A4-Faltfeldern (210 mm) verlaengert — nie breiter als noetig", normOderFaltfeld);
+  ok("[D-2] Blattgroesse am Blatt, Schriftfeld (Blatt/Massstab) und @page nennen dasselbe Papier", einheitlich);
+  // Tabellen: passen sie nicht untereinander, stehen sie in Spalten nebeneinander
+  const b3 = B(3000, 2600);
+  ok("[D-2] Tabellenspalten: Blatt reserviert die Spaltenbreite (grid-template-columns)",
+    b3.blatt.spalten >= 1 && b3.html.includes(`grid-template-columns:1fr ${b3.blatt.spalten * 300 + (b3.blatt.spalten - 1) * 8}px`)
+    && /\.zside\{[^}]*flex-wrap:wrap/.test(Z.ZEICHNUNG_CSS));
+}
 let passtImmer = true, masstabTreu = true;
 for (const w of [W, WF, WL, buildWall("k", 1000, 1000, []), buildWall("g", 9000, 3400, [])]) {
   for (const f of ["a3", "a4"]) {
     const z = Z.zeichnungSvg(w, { format: f });
-    const feld = Z.BLATT[f].feld_mm;
+    const feld = Z.blattFeld(Z.blattFuer(w, { format: f }));
     if (z.breite_mm > feld.w + 1e-9 || z.hoehe_mm > feld.h + 1e-9) passtImmer = false;
     // Zeichenmass im SVG = Wandmass / Masstab + Rand
     // … plus je Hoehenkette der Oeffnungen ein Zusatzrand links (Felix 12/2026).
@@ -273,8 +349,10 @@ ok("[#110] keine Kreis- oder Sechseckdarstellung der Spannkomponenten im Blatt",
     const klein = Z.zeichnungSvg(buildWall("IW-K1", 2000, 2200, [], null, null), { format: "a3" });
     const gross = Z.zeichnungSvg(buildWall("IW-K2", 9000, 3000, [], null, null), { format: "a3" });
     const h = z => [...z.svg.matchAll(RE_MUTTER)].map(m => +m[1]);
-    ok("[#106] verschiedene Wandgroessen fuehren zu verschiedenen Blattmasstaeben",
-      klein.masstab !== gross.masstab);
+    // Seit 07.12.2026 ist der Masstab fest 1:20 ([D-2]) — die Wandgroesse aendert ihn nicht
+    // mehr; die Gleichheit der Symbolgroessen unten gilt damit erst recht.
+    ok("[#106]/[D-2] verschiedene Wandgroessen, derselbe Blattmasstab 1:20",
+      klein.masstab === 20 && gross.masstab === 20);
     ok("[#106] dasselbe Bauteil ist auf beiden Blaettern GLEICH GROSS (keine Wandabhaengigkeit)",
       h(klein).length > 0 && h(gross).length > 0
       && new Set([...h(klein), ...h(gross)].map(v => rnd(v))).size
@@ -1373,7 +1451,7 @@ ok("auch das Export-Blatt traegt keine Regeltexte", (() => {
 const feldNamen = [...blatt.html.matchAll(/<div class="ztb-row"><div class="k">([^<]*)<\/div>/g)]
   .map(m => m[1]);
 ok("Schriftfeld fuehrt GENAU die festgelegten Felder in dieser Reihenfolge",
-  feldNamen.join("|") === "Projekt|Wand|Planinhalt|Plan Nr.|Index|Maßstab|Einheit|Gez.");
+  feldNamen.join("|") === "Projekt|Wand|Blatt|Planinhalt|Plan Nr.|Index|Maßstab|Einheit|Gez.");
 ok("Schriftfeld nutzt die Projekt-Kopfdaten aus Modul 0",
   blatt.html.includes("Rettungswache") && blatt.html.includes("A-12")
   && blatt.html.includes("TB"));
@@ -1386,7 +1464,7 @@ ok("Verwaltungsangaben stehen nicht mehr auf dem Blatt (am Projekt gepflegt, [L-
   const leer = Z.blattHtml(W, {}, {}).html;
   const namenLeer = [...leer.matchAll(/<div class="ztb-row"><div class="k">([^<]*)<\/div>/g)].map(m => m[1]);
   ok("ohne Kopfdaten entfallen die optionalen Zeilen ganz",
-    namenLeer.join("|") === "Projekt|Wand|Planinhalt|Maßstab|Einheit"
+    namenLeer.join("|") === "Projekt|Wand|Blatt|Planinhalt|Maßstab|Einheit"
     && !/Plan Nr\./.test(leer) && !/>Index</.test(leer) && !/>Gez\.</.test(leer));
   ok("kein Platzhaltertext im Schriftfeld",
     !/<div class="v">–<\/div>/.test(leer) && !leer.includes("###")
@@ -1417,10 +1495,16 @@ ok("Wasserzeichen standardmaessig aus", !/Vorabzug/.test(blatt.html));
 ok("Wasserzeichen zuschaltbar", /Vorabzug/.test(Z.blattHtml(W, eingaben, { wasserzeichen: true }).html));
 
 // --- 6) Dokument + SVG-Datei ----------------------------------------------
-const dok = Z.zeichnungDokument(W, eingaben, { format: "a4" });
+const dok = Z.zeichnungDokument(W, eingaben, { format: "a4" });   // altes Format: toleriert
 ok("Dokument ist selbsttragendes HTML", /^<!DOCTYPE html>/.test(dok) && /<\/html>$/.test(dok.trim()));
 ok("Dokument bringt das Blatt-CSS mit", dok.includes(".ztitleblock"));
-ok("Dokument setzt @page auf das gewaehlte Format", /@page\{size:A4 landscape/.test(dok));
+ok("Dokument setzt @page auf das Blatt der Wand (A4 gibt es nicht mehr)", /@page\{size:A3 landscape/.test(dok) && !/A4/.test(dok));
+{
+  const wl = buildWall("lang", 9000, 2600, []), bl = Z.blattHtml(wl, eingaben, {});
+  ok("[D-2] lange Wand: @page traegt das verlaengerte Papiermass in mm",
+    Z.zeichnungDokument(wl, eingaben, {}).includes(`@page{size:${bl.papier_mm.w}mm 297mm;margin:10mm}`)
+    && Z.druckCss(bl.blatt).startsWith(`@page{size:${bl.papier_mm.w}mm 297mm;margin:10mm}`));
+}
 ok("A3 setzt @page auf A3 landscape", /@page\{size:A3 landscape/.test(Z.zeichnungDokument(W, eingaben, { format: "a3" })));
 // Keine Fremd-Lib und kein CDN im Betrieb: weder Nutzung noch Ladeadresse (Erwaehnung in
 // einem erklaerenden Kommentar ist erlaubt, ein Aufruf/eine URL nicht).
@@ -1539,7 +1623,7 @@ console.log("\n[#79] Brandschutzklassifikation auf dem Zeichnungsblatt");
     const felder = t => [...t.matchAll(/<div class="ztb-row"><div class="k">([^<]*)<\/div>/g)]
       .map(m => m[1]).join("|");
     return felder(blatt30) === felder(Z.blattHtml(W79ohne, eingaben, { format: "a3" }).html)
-      && felder(blatt30) === "Projekt|Wand|Planinhalt|Plan Nr.|Index|Maßstab|Einheit|Gez.";
+      && felder(blatt30) === "Projekt|Wand|Blatt|Planinhalt|Plan Nr.|Index|Maßstab|Einheit|Gez.";
   })());
   ok("[#79] die Klassifikation steht NICHT im Schriftfeld", (() => {
     const tb = (blatt30.match(/<div class="ztitleblock">[\s\S]*?$/) || [""])[0];
@@ -1596,18 +1680,18 @@ console.log("\n[#79] Brandschutzklassifikation auf dem Zeichnungsblatt");
 // Die Vorschau darf nicht das aeussere Papierverhaeltnis zeigen, waehrend gedruckt der
 // Innenbereich ausgegeben wird — und die Blattgroesse darf nur EINMAL definiert sein.
 // Referenz sind hier die echten DIN-Querformatmasse, nicht der Code selbst.
-const DIN = { a3: { w: 420, h: 297 }, a4: { w: 297, h: 210 } };
-let papierEcht = true, cssMass = true, druckOhneGeometrie = true, seitenverhaeltnis = true;
+const DIN = { a3: { w: 420, h: 297 }, a2: { w: 594, h: 420 }, a1: { w: 841, h: 594 }, a0: { w: 1189, h: 841 } };
+let papierEcht = true, druckOhneGeometrie = true, seitenverhaeltnis = true;
+ok("Grundformate: A3 bis A0 quer, kein A4 mehr", Z.FORMATE.join(",") === "a3,a2,a1,a0" && !("a4" in Z.BLATT));
 for (const f of Z.FORMATE) {
   const b = Z.BLATT[f], i = Z.blattInnen(f);
   if (b.papier_mm.w !== DIN[f].w || b.papier_mm.h !== DIN[f].h) papierEcht = false;
   // Innenflaeche = Papier abzueglich des Randes, den druckCss() als @page-margin setzt
   if (i.w !== DIN[f].w - 2 * b.rand_mm || i.h !== DIN[f].h - 2 * b.rand_mm) papierEcht = false;
-  // Vorschau-Basisgeometrie: feste Papier-mm in der gemeinsamen CSS-Basis
-  if (!new RegExp(`\\.zsheet\\.fmt-${f}\\{width:${i.w}mm;height:${i.h}mm\\}`).test(Z.ZEICHNUNG_CSS)) cssMass = false;
-  // Druck-CSS: @page passt zu BLATT und definiert KEINE zweite Blattgeometrie
-  const d = Z.druckCss(f);
-  if (!d.startsWith(`@page{size:${b.seite};margin:${b.rand_mm}mm}`)) druckOhneGeometrie = false;
+  // Druck-CSS: @page passt zum Blatt und definiert KEINE zweite Blattgeometrie
+  const d = Z.druckCss(b);
+  const seite = f === "a3" ? "A3 landscape" : `${DIN[f].w}mm ${DIN[f].h}mm`;
+  if (!d.startsWith(`@page{size:${seite};margin:${b.rand_mm}mm}`)) druckOhneGeometrie = false;
   const regel = (d.match(/\.zsheet\{([^}]*)\}/) || [])[1] || "";
   if (/width|height|aspect-ratio/.test(regel)) druckOhneGeometrie = false;
   // Seitenverhaeltnis Vorschau == Druck (beide sind die druckbare Innenflaeche)
@@ -1615,13 +1699,20 @@ for (const f of Z.FORMATE) {
   if (Math.abs(cssV - druckV) > 1e-12) seitenverhaeltnis = false;
 }
 ok("BLATT fuehrt das reale Papiermass; die Innenflaeche wird daraus gerechnet", papierEcht);
-ok("Vorschau-Basisgeometrie steht in Papier-mm in ZEICHNUNG_CSS", cssMass);
+ok("blattInnen() nimmt auch das Blatt einer Wand (Papiermass abzueglich Rand)",
+  (() => { const b = Z.blattFuer(buildWall("x", 9000, 2600, []));
+    const i = Z.blattInnen(b); return i.w === b.papier_mm.w - 20 && i.h === 277 && i.w === b.innen_mm.w; })());
 ok("druckCss() setzt nur @page — keine zweite Blattgeometrie", druckOhneGeometrie);
-ok("A3 und A4: Vorschau und Druck haben dasselbe Seitenverhaeltnis", seitenverhaeltnis);
+ok("druckCss() ohne Blatt faellt auf A3 zurueck", Z.druckCss().startsWith("@page{size:A3 landscape;margin:10mm}")
+  && Z.druckCss("a4") === Z.druckCss());
+ok("Vorschau und Druck haben dasselbe Seitenverhaeltnis", seitenverhaeltnis);
 ok("kein aeusseres Papierverhaeltnis mehr in der Blatt-CSS-Basis", !/aspect-ratio/.test(Z.ZEICHNUNG_CSS));
-ok("die Blattgroesse ist genau einmal definiert (nur in ZEICHNUNG_CSS)",
-  (Z.ZEICHNUNG_CSS.match(/\.zsheet\.fmt-\w+\{width:/g) || []).length === Z.FORMATE.length
-  && !/\.zsheet\.fmt-/.test(Z.druckCss("a3")) && !/\.zsheet\.fmt-/.test(Z.druckCss("a4")));
+// Die Blattgroesse ist je Wand verschieden ([D-2]) und steht deshalb genau EINMAL: am Blatt
+// selbst (style in Papier-mm) — nicht im gemeinsamen CSS und nicht im Druck-CSS.
+ok("die Blattgroesse ist genau einmal definiert (am Blatt selbst, nicht im CSS)",
+  !/\.zsheet\.fmt-/.test(Z.ZEICHNUNG_CSS) && !/\.zsheet\{[^}]*(width|height):\d/.test(Z.ZEICHNUNG_CSS)
+  && (blatt.html.match(/style="width:[\d.]+mm;height:[\d.]+mm;/g) || []).length === 1
+  && !/\.zsheet\.fmt-/.test(Z.druckCss(blatt.blatt)));
 // Der Rahmen der Vorschau darf die Boxgeometrie nicht veraendern (sonst waere das
 // gedruckte Blatt um die Rahmenstaerke anders proportioniert als die Vorschau).
 ok("Blattrahmen liegt ausserhalb der Boxgeometrie (outline, box-sizing)",
@@ -1631,7 +1722,9 @@ ok("Blattrahmen liegt ausserhalb der Boxgeometrie (outline, box-sizing)",
 // Das Blatt selbst bleibt derselbe eine Inhaltsbaustein
 ok("blattHtml() traegt weiterhin genau die Formatklasse des Blattes",
   Z.blattHtml(W, eingaben, { format: "a3" }).html.includes('class="zsheet fmt-a3"')
-  && Z.blattHtml(W, eingaben, { format: "a4" }).html.includes('class="zsheet fmt-a4"'));
+  && Z.blattHtml(W, eingaben, { format: "a4" }).html.includes('class="zsheet fmt-a3"')
+  && Z.blattHtml(buildWall("h", 3000, 4200, []), eingaben, {}).html.includes('class="zsheet fmt-a2"')
+  && Z.blattHtml(buildWall("l", 9000, 2600, []), eingaben, {}).html.includes('class="zsheet fmt-a3 lang"'));
 
 // --- 7) [D-6] Eine Ableitung: Export == Modulbaustein ---------------------
 ok("zeichnungHtml() des Exports ist genau zeichnungDokument() mit den Eingaben-Optionen",
@@ -1639,7 +1732,9 @@ ok("zeichnungHtml() des Exports ist genau zeichnungDokument() mit den Eingaben-O
 ok("zeichnungSvgText() des Exports ist genau zeichnungSvgDatei()",
   zeichnungSvgText(W, eingaben) === Z.zeichnungSvgDatei(W, eingaben, Z.optionenAusEingaben(eingaben)));
 const eingA4 = JSON.parse(JSON.stringify(eingaben)); eingA4.zeichnung = { format: "a4" };
-ok("gespeicherte Optionen wirken im zentralen Export", /@page\{size:A4 landscape/.test(zeichnungHtml(W, eingA4)));
+eingA4.zeichnung.wasserzeichen = true;
+ok("gespeicherte Optionen wirken im zentralen Export; altes a4 wird toleriert (Blatt der Wand)",
+  /Vorabzug/.test(zeichnungHtml(W, eingA4)) && /@page\{size:A3 landscape/.test(zeichnungHtml(W, eingA4)));
 const exportSrc = readFileSync(new URL("../../docs/shared/sembla-export.js", import.meta.url), "utf8");
 ok("sembla-export.js delegiert an sembla-zeichnung.js (keine eigene Zeichenlogik)",
   /from "\.\/sembla-zeichnung\.js"/.test(exportSrc) && !/<polyline|<rect x=/.test(exportSrc));
@@ -1936,16 +2031,17 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
       zB.masstab === Z.zeichnungSvg(WBAk, { format: "a3" }).masstab
       && zB.hoehe_mm === Z.zeichnungSvg(WBAk, { format: "a3" }).hoehe_mm
       && zB.breite_mm === Z.zeichnungSvg(WBAk, { format: "a3" }).breite_mm);
-    // (v) kurze Bleche bei grobem Masstab: Zahlen weichen aus und ueberlappen sich nie
+    // (v) kurze Bleche: seit dem festen Masstab 1:20 ([D-2]) ist ein 250-mm-Blech 12,5 mm lang —
+    // jede Zahl passt ueber die Linie, nichts ueberlappt (frueher 1:50/1:75 mit Ausweichreihe).
     const WK = buildWall("Blech-kurz", 12000, 2600, [], null, { blech_lengths_mm: [250] });
     const zK = Z.zeichnungSvg(WK, { format: "a4" }), kK = kette(zK.svg);
     const ueberlapp = (ks) => ks.some((a, i) => ks.some((b, j) => j > i
       && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
-    ok("[Masskette] kurze Bleche (250 mm, A4 1:" + zK.masstab + "): jede Zahl lesbar, keine Ueberdeckung",
-      zK.masstab >= 50 && kK.glieder.length === 48 && kK.texte.length === 48
+    ok("[Masskette] kurze Bleche (250 mm, 1:" + zK.masstab + "): jede Zahl lesbar, keine Ueberdeckung",
+      zK.masstab === 20 && kK.glieder.length === 48 && kK.texte.length === 48
       && kK.texte.every(t => t.t === "250") && !ueberlapp(kK.kaesten)
       && kK.kaesten.every(k => k.x >= 0 && k.x + k.w <= zK.breite_mm && k.y + k.h <= zK.hoehe_mm)
-      && new Set(kK.texte.map(t => t.y)).size >= 2);
+      && new Set(kK.texte.map(t => t.y)).size >= 1);
     ok("[Masskette] passende Zahlen stehen ueber der Linie zwischen den eigenen Teilstrichen",
       kM.texte.every((t, i) => t.y < kM.glieder[i].y
         && kM.kaesten[i].x >= kM.glieder[i].x1 && kM.kaesten[i].x + kM.kaesten[i].w <= kM.glieder[i].x2));
@@ -2259,14 +2355,18 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   // 2026-12-07 (Felix, einheitliches Tuerkis) alle vier neu eingefroren: allein die Farben —
   // Oeffnung #14b8c6 -> #0e9aa7 und Staffelungsmasse #0a7f8c -> Massgrau #46505e (gegen den
   // Stand davor Element fuer Element verglichen, keine Koordinate geaendert).
+  // 2026-12-07 (Felix, Wandplaene immer 1:20, [D-2]) die zwei Blatt-HTML-Hashes neu eingefroren:
+  // das Blatt traegt seine Groesse jetzt selbst (`style`/`data-blatt` am `.zsheet`) und das
+  // Schriftfeld die Zeile „Blatt" — sonst zeichengleich; das SVG ist unveraendert (die Wand
+  // lag schon bei 1:20).
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand bleibt zeichenkettengleich (eingefroren)",
     kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "5bda8485d6fc59e0"
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
     // kein Reststueck-Eintrag mehr, weil diese Wand keines hat). Das SVG ist unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "0328b9d7b23f4e25"
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "50c61948432a6799"
     && kurz(Z.zeichnungSvg(W136r, {}).svg) === "35f4ca156cd770be"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "ecd6acd2c5f80265");
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "69d4e512cfe24441");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 
@@ -2413,17 +2513,17 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     const zm = Z.zeichnungSvg(w1, { masse: false });
     ok("[D-11] Ohne Bemassung kein breiterer Rand", zm.breite_mm === Z.zeichnungSvg(w0, { masse: false }).breite_mm);
   }
-  // Breiterer Rand geht in die Masstabswahl ein: nichts wird abgeschnitten.
+  // Breiterer Rand geht in die BLATTGROESSE ein ([D-2]: Masstab fest 1:20): nichts wird abgeschnitten.
   {
     const lang = buildWall("WL", 15750, 2400, []);
-    const zl0 = Z.zeichnungSvg(lang);
-    const zl1 = Z.zeichnungSvg(AN.anschlussAusSpeicher(null, null, { ...lang, anschlussbauteile: { links: "rohbau" } }));
-    ok("[D-11] Masstab rechnet den breiteren Rand mit (Blatt passt ins Feld, A3 und A4)",
-      zl0.masstab === 50 && zl1.masstab > zl0.masstab && zl1.breite_mm <= Z.BLATT.a3.feld_mm.w
-      && ["a3", "a4"].every(f => [2000, 6000, 15750].every(L => {
+    const mit = AN.anschlussAusSpeicher(null, null, { ...lang, anschlussbauteile: { links: "rohbau" } });
+    const zl0 = Z.zeichnungSvg(lang), zl1 = Z.zeichnungSvg(mit);
+    ok("[D-11] Blatt rechnet den breiteren Rand mit (1:20 bleibt, Zeichnung passt ins Zeichenfeld)",
+      zl0.masstab === 20 && zl1.masstab === 20 && zl1.breite_mm === zl0.breite_mm + Z.WE_MASS_VERSATZ_MM
+      && [2000, 5500, 6000, 15750].every(L => {
         const wl = AN.anschlussAusSpeicher(null, null, { ...buildWall("WL", L, 2400, []), anschlussbauteile: { links: "tuer" } });
-        const z = Z.zeichnungSvg(wl, { format: f });
-        return z.breite_mm <= Z.BLATT[f].feld_mm.w + 1e-9 || z.masstab === Z.MASSSTAEBE[Z.MASSSTAEBE.length - 1]; })));
+        const z = Z.zeichnungSvg(wl), b = Z.blattFuer(wl);
+        return z.masstab === 20 && z.breite_mm <= Z.blattFeld(b).w + 1e-9 && z.hoehe_mm <= Z.blattFeld(b).h + 1e-9; }));
   }
   ok("[D-11] Text wird maskiert (Wandname aus dem Geschoss)",
     /&lt;x&gt;/.test(Z.zeichnungSvg({ ...w0, anschluss_enden: { links: { text: "verzahnt · SEMBLA-Wand <x>", fuge: null } } }).svg));
@@ -2491,7 +2591,8 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     ok(`[Oeff] ${f}: Blatt um 2 x ${Z.OEFFNUNG_KETTE_MM} mm breiter, Inhalt nach rechts verschoben, passt ins Feld`,
       Math.abs(z.breite_mm - (WO.length_mm * sc + 2 * Z.PAD_MM + 2 * Z.OEFFNUNG_KETTE_MM)) < 1e-6
       && svg.includes(`<g class="rand-links" transform="translate(${2 * Z.OEFFNUNG_KETTE_MM} 0)">`)
-      && z.breite_mm <= Z.BLATT[f].feld_mm.w + 1e-9 && z.hoehe_mm <= Z.BLATT[f].feld_mm.h + 1e-9);
+      && z.breite_mm <= Z.blattFeld(Z.blattFuer(WO, { format: f })).w + 1e-9
+      && z.hoehe_mm <= Z.blattFeld(Z.blattFuer(WO, { format: f })).h + 1e-9);
     // Alle senkrechten Kettenlinien links ausserhalb der Gesamthoehe (x = PAD-7) und innerhalb des Blattes.
     const grp = (/<g class="oeffnung-hoehen"[\s\S]*?<\/g><\/g>/.exec(svg) || [""])[0];
     const vert = [...grp.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="#0e9aa7" stroke-width="0.3"/g)]
@@ -2534,7 +2635,7 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
       xs.length === 2 && Math.abs(xs[0] - (gesamt - 5)) < 1e-9 && Math.abs(xs[1] - (gesamt - 10)) < 1e-9
       && xt > gesamt + 2 && xt < padL - 3
       && Math.abs(z.breite_mm - (WE.length_mm / z.masstab + 2 * Z.PAD_MM + Z.WE_MASS_VERSATZ_MM + 10)) < 1e-6
-      && z.breite_mm <= Z.BLATT.a3.feld_mm.w + 1e-9);
+      && z.breite_mm <= Z.blattFeld(Z.blattFuer(WE)).w + 1e-9);
   }
   ok("[Oeff] Bemassung aus: kein Zusatzrand",
     !Z.zeichnungSvg(WO, { masse: false }).svg.includes("rand-links"));

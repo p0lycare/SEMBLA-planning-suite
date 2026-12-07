@@ -28,13 +28,20 @@
   .hint{color:var(--sb-muted);font-size:12.5px}
   /* Blattvorschau: das Blatt selbst wird von sembla-zeichnung.js (ZEICHNUNG_CSS) gestaltet und
      hat dort seine ECHTE Papiergroesse in mm. Hier wird ausschliesslich der Bildschirmmassstab
-     angelegt: das vollstaendige Blatt wird gleichmaessig verkleinert (--zskala, aus BLATT
+     angelegt: das vollstaendige Blatt wird gleichmaessig verkleinert (--zskala, aus dem Blatt der Wand
      gerechnet in setzeVorschauMassstab()) — kein eigenes Papiermass, kein Umbruch einzelner
      Bereiche. Weil `transform` die Layouthoehe nicht mitnimmt, setzt die Logik die Hoehe des
      Rahmens auf die skalierte Blatthoehe. */
-  #blattwrap{max-width:100%;overflow:hidden}
+  /* Das Blatt waechst mit der Wand (Massstab fest 1:20) und kann sehr breit werden: der Rahmen
+     rollt deshalb, sobald die gewaehlte Ansicht groesser ist als der Platz. Die negativen
+     Aussenraender nehmen die Layoutflaeche auf die skalierte Groesse zurueck, sonst rollte
+     der Rahmen ueber leere Flaeche. */
+  #blattwrap{max-width:100%;overflow:auto}
   #blattwrap .zsheet{box-shadow:0 3px 18px rgba(20,32,46,.10);
-                     transform:scale(var(--zskala,1));transform-origin:top left}
+                     transform:scale(var(--zskala,1));transform-origin:top left;
+                     margin-right:var(--zmr,0);margin-bottom:var(--zmb,0)}
+  .stagekopf{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .stagekopf label{font-size:12.5px;color:var(--sb-muted);display:flex;align-items:center;gap:6px}
   /* Druck: nur das Blatt (dieselbe Ableitung wie der zentrale Export). Die Kopfleiste aus
      navbar.js (.sb-nav, sticky) MUSS ausgeblendet werden, sonst schwebt sie über dem PDF.
      Das @page-Format kommt aus druckCss() und wird in #pagestyle eingehängt. */
@@ -48,7 +55,8 @@
     .stage h2{display:none}
     /* Auf Papier gilt die Papiergroesse selbst — der Bildschirmmassstab wird zurueckgenommen. */
     #blattwrap{overflow:visible;height:auto!important}
-    #blattwrap .zsheet{box-shadow:none;transform:none}
+    #blattwrap .zsheet{box-shadow:none;transform:none;margin:0}
+    .stagekopf label{display:none}
     input,select,textarea,button{display:none!important}
   }
 </style>
@@ -62,12 +70,8 @@
     <div id="wandinfo" class="hint" style="margin-top:8px">–</div>
 
     <div style="margin-top:16px"><h2>Blatt &amp; Darstellung</h2>
-      <label class="feld">Blattformat
-        <select id="fmt">
-          <option value="a3">A3 quer</option>
-          <option value="a4">A4 quer</option>
-        </select>
-      </label>
+      <div class="hint" style="margin:6px 0 10px">Maßstab immer <b>1 : 20</b>. Das Blatt richtet sich nach
+        der Wand: A3 quer, bei langen Wänden verlängert (Faltung auf A4), bei hohen Wänden A2 bis A0.</div>
       <label class="feld">Planinhalt
         <input type="text" id="planinhalt" placeholder="Wandabwicklung">
       </label>
@@ -140,7 +144,15 @@
   </div>
 
   <div class="panel stage">
-    <h2>Blattvorschau</h2>
+    <div class="stagekopf"><h2>Blattvorschau</h2>
+      <label>Ansicht
+        <select id="zoom">
+          <option value="fit">Ganzes Blatt</option>
+          <option value="0.5">50 %</option>
+          <option value="1">100 % (Papiergröße)</option>
+        </select>
+      </label>
+    </div>
     <div id="blattwrap"></div>
     <p class="hint" id="leer" style="display:none">Kein aktives Wandelement — in „Start" anlegen oder wählen.</p>
   </div>
@@ -171,9 +183,12 @@ let _selfSave=false;
 let store, blattHtml, normOptionen, standardOptionen, druckCss, ZEICHNUNG_CSS, BLATT, blattInnen;
 let wandelementAktualisiert, STAND_GRUND, ENG, AX, stangenKatalogLaengen, geteiltAusSpeicher, anschlussAusSpeicher;
 /* CSS-Millimeter sind fest definiert (1 px = 1/96 Zoll) — das ist die Umrechnung des
-   Bildschirmmassstabs, KEIN Papiermass. Die Papiermasse kommen ausschliesslich aus BLATT. */
+   Bildschirmmassstabs, KEIN Papiermass. Die Papiermasse kommen ausschliesslich aus dem Blatt
+   (blattHtml().blatt, sembla-zeichnung.js). */
 const PX_JE_MM = 96/25.4;
-// zuletzt gesetzte Vorschaugeometrie (Papier-mm aus BLATT + reiner Bildschirmfaktor)
+// Das Blatt der aktuellen Wand (aus blattHtml().blatt: Format, Papiermaß, Rand) — null ohne Wand.
+let BLATT_AKT=null;
+// zuletzt gesetzte Vorschaugeometrie (Papier-mm des Blattes + reiner Bildschirmfaktor)
 let GEO={format:'a3',breite_mm:0,hoehe_mm:0,skala:1};
 
 /* ---- Zugänglichkeit: Namen, Beschreibungen, Zustände (#144/#145) ---------------------------
@@ -187,9 +202,9 @@ let GEO={format:'a3',breite_mm:0,hoehe_mm:0,skala:1};
  * Bedientexte, keine Quellenangaben.
  */
 const AX_TEXTE = {
-  'fmt': ['Blattformat',
-    'Wählt das Papierformat von Vorschau und Druck — A3 quer oder A4 quer. Der Maßstab wird '
-    + 'für das gewählte Format neu bestimmt; am Blattinhalt ändert sich nichts.'],
+  'zoom': ['Ansicht der Blattvorschau',
+    'Zeigt das ganze Blatt eingepasst oder vergrößert zum Rollen. Betrifft nur den Bildschirm — '
+    + 'Blatt, Maßstab 1 : 20 und Druck bleiben gleich.'],
   'planinhalt': ['Planinhalt (Titel im Schriftfeld)',
     'Kurzer Titel dieser Zeichnung. Er steht im Schriftfeld des Blattes; bleibt das Feld leer, '
     + 'gilt „Wandabwicklung“.'],
@@ -237,7 +252,7 @@ const AX_HAEKCHEN = { 'masse':'lbl-masse', 'steintypen':'lbl-steintypen', 'wm':'
  * welchem Projekt gepflegt wird — oder warum gerade nicht). Sie werden ERGÄNZEND verknüpft;
  * die dauerhafte Erklärung bleibt daneben stehen, und es entsteht kein zweiter Text.
  */
-const AX_ZUSTAND = { 'fmt':'ovSheet', 'kd-planverfasser':'kd-status', 'kd-phase':'kd-status',
+const AX_ZUSTAND = { 'zoom':'ovSheet', 'kd-planverfasser':'kd-status', 'kd-phase':'kd-status',
   'kd-plannr':'kd-status', 'kd-index':'kd-status', 'kd-gez':'kd-status' };
 function axBenennen(){
   if(!AX) return;
@@ -263,7 +278,6 @@ function axUngueltig(el, ja){ if(AX&&el) AX.ungueltig(el, ja?$('kd-msg'):null); 
 /** Darstellungsoptionen aus den Bedienelementen lesen (normalisiert). */
 function optionenAusUi(){
   return normOptionen({
-    format: $('fmt').value,
     masse: $('masse').checked,
     steintypen: $('steintypen').checked,
     planinhalt: $('planinhalt').value,
@@ -273,7 +287,6 @@ function optionenAusUi(){
 
 /** Bedienelemente aus den Optionen setzen (beim Laden/Elementwechsel). */
 function uiAusOptionen(o){
-  $('fmt').value=o.format;
   $('masse').checked=o.masse;
   $('steintypen').checked=o.steintypen;
   $('planinhalt').value=o.planinhalt;
@@ -282,40 +295,49 @@ function uiAusOptionen(o){
 
 /**
  * Bildschirmmassstab der Vorschau setzen — das EINZIGE, was hier von der Papiergroesse
- * abweichen darf ([D-6], #61). Das Blatt hat aus ZEICHNUNG_CSS bereits seine echte
- * Papiergroesse; es wird nur vollstaendig und gleichmaessig auf die verfuegbare Breite
- * verkleinert (nie vergroessert). Ist die Breite unbekannt (kein Layout), bleibt der
- * Faktor deterministisch 1 — es wird nichts geraten.
+ * abweichen darf ([D-6], #61). Das Blatt traegt seine echte Papiergroesse selbst (je Wand
+ * verschieden: Massstab fest 1:20, das Blatt waechst — [D-2]). Ansicht „Ganzes Blatt": es wird
+ * vollstaendig und gleichmaessig auf die verfuegbare Breite verkleinert (nie vergroessert);
+ * ist die Breite unbekannt (kein Layout), bleibt der Faktor deterministisch 1. Ansicht 50 % /
+ * 100 %: fester Faktor, der Rahmen rollt — so bleibt auch ein sehr breites Blatt lesbar.
  */
 function setzeVorschauMassstab(){
-  const innen=blattInnen(OPT?OPT.format:'a3');
+  const innen=blattInnen(BLATT_AKT||'a3');
   const wrap=$('blattwrap');
   const verf=wrap.clientWidth||0;
-  const skala=verf>0?Math.min(1,verf/(innen.w*PX_JE_MM)):1;
-  GEO={format:OPT?OPT.format:'a3',breite_mm:innen.w,hoehe_mm:innen.h,skala};
-  if(wrap.style.setProperty) wrap.style.setProperty('--zskala',String(skala));
-  // `transform` traegt keine Layouthoehe — der Rahmen bekommt die skalierte Blatthoehe.
-  wrap.style.height=WALL?(innen.h*PX_JE_MM*skala)+'px':'';
+  const zoomEl=$('zoom'), wahl=zoomEl?zoomEl.value:'fit';
+  const fest=(wahl==='0.5'||wahl==='1')?Number(wahl):0;
+  const skala=fest?fest:(verf>0?Math.min(1,verf/(innen.w*PX_JE_MM)):1);
+  GEO={format:BLATT_AKT?BLATT_AKT.format:'a3',label:BLATT_AKT?BLATT_AKT.label:'',
+       breite_mm:innen.w,hoehe_mm:innen.h,skala,ansicht:fest?wahl:'fit'};
+  if(wrap.style.setProperty){
+    wrap.style.setProperty('--zskala',String(skala));
+    // Layoutflaeche auf die skalierte Groesse zuruecknehmen (transform traegt kein Layout).
+    wrap.style.setProperty('--zmr',(-(1-skala)*innen.w*PX_JE_MM)+'px');
+    wrap.style.setProperty('--zmb',(-(1-skala)*innen.h*PX_JE_MM)+'px');
+  }
+  // Der Rahmen bekommt die skalierte Blatthoehe; rollt er (feste Ansicht), kommt Platz fuer
+  // die Rollleiste dazu.
+  wrap.style.height=WALL?(innen.h*PX_JE_MM*skala+(fest?20:0))+'px':'';
   return GEO;
 }
 
 /** Blatt neu zeichnen — Vorschau UND Druck sind dasselbe Blatt (kein zweites Rendering). */
 function render(){
-  if(!WALL){ $('blattwrap').innerHTML=''; setzeVorschauMassstab(); return; }
+  if(!WALL){ BLATT_AKT=null; $('blattwrap').innerHTML=''; setzeVorschauMassstab(); return; }
   // Rangfolge der Stangenfarben ([D-4]): die Standardlängen des zugeordneten Katalogs als
   // Laufzeitangabe — sie gehört nicht zu den gespeicherten Darstellungsoptionen (OPT).
   const kat=(store&&store.holeKatalog)?store.holeKatalog():null;
   const sl=(kat&&stangenKatalogLaengen)?stangenKatalogLaengen(kat):[];
   const b=blattHtml(WALL,EING,sl.length?{...OPT,stangen_laengen_mm:sl}:OPT);
   MASSSTAB=b.masstab;
+  BLATT_AKT=b.blatt;
   $('blattwrap').innerHTML=b.html;
-  $('pagestyle').textContent=druckCss(OPT.format);
+  // @page folgt dem tatsächlichen Blatt dieser Wand — der Druck bleibt echt 1:20 ([D-2]).
+  $('pagestyle').textContent=druckCss(b.blatt);
   setzeVorschauMassstab();
   $('ovScale').textContent='1 : '+b.masstab;
-  const bl=BLATT[OPT.format]||BLATT.a3;
-  const innen=blattInnen(OPT.format);
-  $('ovSheet').textContent=bl.label+' · Blatt '+innen.w+' × '+innen.h+' mm'
-    +' · Feld '+bl.feld_mm.w+' × '+bl.feld_mm.h+' mm';
+  $('ovSheet').textContent=b.blatt.label+' · Papier '+b.blatt.papier_mm.w+' × '+b.blatt.papier_mm.h+' mm';
 }
 
 /* Brandschutzklassifikation (#79) — NUR ANZEIGE. Gewählt wird sie ausschließlich in
@@ -567,7 +589,7 @@ function loadFromStore(we,label){
 // Anzeige leeren, wenn kein aktives Wandelement vorliegt — kein Demo-/Platzhalter-Wandelement.
 function clearWall(){
   WALL=null; MASSSTAB=null;
-  $('blattwrap').innerHTML=''; setzeVorschauMassstab(); $('leer').style.display='';
+  BLATT_AKT=null; $('blattwrap').innerHTML=''; setzeVorschauMassstab(); $('leer').style.display='';
   $('ovDim').textContent='—'; $('ovGrid').textContent='—'; $('ovCols').textContent='—';
   $('ovScale').textContent='—'; $('ovSheet').textContent='—'; $('ovBrand').textContent='—';
   $('ovVerzahnung').textContent='—'; $('ovStangen').textContent='—';
@@ -662,7 +684,8 @@ function drucken(){
 }
 
 function bindEvents(){
-  $('fmt').addEventListener('change',optionGeaendert);
+  // Reine Bildschirmansicht — keine Darstellungsoption, wird nicht gespeichert.
+  $('zoom').addEventListener('change',setzeVorschauMassstab);
   $('masse').addEventListener('change',optionGeaendert);
   $('steintypen').addEventListener('change',optionGeaendert);
   $('wm').addEventListener('change',optionGeaendert);

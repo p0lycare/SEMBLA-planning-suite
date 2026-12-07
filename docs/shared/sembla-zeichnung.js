@@ -31,8 +31,9 @@
  * gewaehlt wird sie in Modul 1 —, ist eine reine Planungskennzeichnung und veraendert
  * an dieser Zeichnung nichts (kein Masstab, keine Geometrie, keine Menge).
  *
- * Masstab: `waehleMasstab()` waehlt aus der Normreihe den GROESSTEN Masstab, bei dem
- * die Wand ins nutzbare Zeichenfeld des Blattformats passt. Das SVG traegt
+ * Masstab: ausnahmslos 1:20 (`MASSTAB`, Felix Bauroth 07.12.2026). Passt die Wand nicht
+ * aufs Blatt, waechst das BLATT (`blattFuer()`: Hoehe aus der A-Reihe quer, Breite bei
+ * Bedarf in A4-Faltfeldern verlaengert) — der Masstab aendert sich nie. Das SVG traegt
  * `width`/`height` in Papier-mm, ist also im Druck masstabsgetreu ([D-2]).
  *
  * Rein/DOM-frei (Rueckgabe sind SVG-/HTML-Zeichenketten). Eigene Datei nach der
@@ -115,63 +116,120 @@ const _mm = v => (Math.round((isFinite(v) ? v : 0) * 10) / 10).toString().replac
 
 // ------------------------------------------------------------ Blatt & Masstab
 
-/** Norm-Masstabsreihe (Zeichnung ist immer 1:x mit x aus dieser Reihe, [D-2]). */
-export const MASSSTAEBE = [5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200];
+/**
+ * DER Masstab der Wandzeichnung: ausnahmslos 1:20 ([D-2], Felix Bauroth 07.12.2026,
+ * Todoist „Wandpläne immer im Maßstab 1:20"). Er haengt weder an der Wandlaenge noch an
+ * der Wandhoehe noch an einem Blattformat — passt die Wand nicht aufs Blatt, WAECHST DAS
+ * BLATT (`blattFuer()`), der Masstab aendert sich nie.
+ */
+export const MASSTAB = 20;
+
+/** Masstabsreihe der Wandzeichnung — seit 07.12.2026 genau ein Wert ([D-2]). */
+export const MASSSTAEBE = [MASSTAB];
 
 /**
- * Blattformate (quer). `papier_mm` = reales Papiermass, `rand_mm` = Druckrand
- * (`@page margin`), `feld_mm` = nutzbares Zeichenfeld nach Abzug von Rand,
- * Seitenspalte (Tabellen) und Schriftfeld.
+ * Grundformate der Wandzeichnung (A-Reihe quer, DIN EN ISO 216). `papier_mm` = reales
+ * Papiermass, `rand_mm` = Druckrand (`@page margin`). A4 gibt es seit 07.12.2026 nicht mehr.
  *
- * Die druckbare Innenflaeche steht NICHT als eigenes Feld daneben, sondern wird
- * ueber `blattInnen()` aus Papiermass und Rand gerechnet: sonst gaebe es zwei
- * Wahrheiten fuer dieselbe Groesse (frueher `druckhoehe_mm`), und genau daran ist
- * die Vorschau auseinandergelaufen (#61).
+ * Das TATSAECHLICHE Blatt einer Wand steht nicht hier, sondern kommt aus `blattFuer()`:
+ * Hoehe aus dieser Reihe, Breite bei Bedarf verlaengert. Die druckbare Innenflaeche wird
+ * ueber `blattInnen()` aus Papiermass und Rand gerechnet — sonst gaebe es zwei Wahrheiten
+ * fuer dieselbe Groesse (#61).
  */
 export const BLATT = {
-  a3: { label: "A3 quer", seite: "A3 landscape", papier_mm: { w: 420, h: 297 }, rand_mm: 10, feld_mm: { w: 345, h: 200 } },
-  a4: { label: "A4 quer", seite: "A4 landscape", papier_mm: { w: 297, h: 210 }, rand_mm: 8, feld_mm: { w: 195, h: 135 } },
+  a3: { label: "A3", papier_mm: { w: 420, h: 297 }, rand_mm: 10 },
+  a2: { label: "A2", papier_mm: { w: 594, h: 420 }, rand_mm: 10 },
+  a1: { label: "A1", papier_mm: { w: 841, h: 594 }, rand_mm: 10 },
+  a0: { label: "A0", papier_mm: { w: 1189, h: 841 }, rand_mm: 10 },
 };
 
-/** @type {ReadonlyArray<'a3'|'a4'>} */
-export const FORMATE = ["a3", "a4"];
+/** Grundformate in aufsteigender Hoehe. @type {ReadonlyArray<'a3'|'a2'|'a1'|'a0'>} */
+export const FORMATE = ["a3", "a2", "a1", "a0"];
 
 /**
- * Druckbare Innenflaeche des Blattes in Papier-mm (Papiermass abzueglich Rand) —
- * die kanonische Blattgeometrie fuer Bildschirm UND Druck ([D-6]).
- *
- * `ZEICHNUNG_CSS` gibt `.zsheet` genau dieses Mass; damit ist das Blatt in der
- * Vorschau dieselbe Box wie auf dem Papier und die Pixelmasse im Blattinneren
- * (Seitenspalte, Raender, Schriftgroessen) stehen in beiden Medien zu derselben
- * Bezugsbreite. Der Bildschirm skaliert das fertige Blatt nur noch gleichmaessig.
- * @param {'a3'|'a4'} [format] @returns {{w:number,h:number}}
+ * A4-Faltfeld (DIN 824): ein verlaengertes Blatt waechst in der Breite in Schritten von
+ * 210 mm und (nur wenn selbst A0-Hoehe nicht reicht) in der Hoehe in Schritten von 297 mm —
+ * es laesst sich damit ohne Rest auf A4 falten, das Schriftfeld unten rechts liegt obenauf.
  */
-export function blattInnen(format = "a3") {
-  const b = BLATT[FORMATE.includes(/** @type {any} */ (format)) ? format : "a3"];
+export const FALTFELD_MM = { w: 210, h: 297 };
+
+/** CSS-Pixel in Papier-mm (96 px je Zoll) — die Blattaufteilung in `ZEICHNUNG_CSS` steht in px. */
+const MM_JE_PX = 25.4 / 96;
+
+/**
+ * Blattaufteilung in CSS-px — die EINE Quelle fuer `ZEICHNUNG_CSS` UND fuer die
+ * Blattgroessenrechnung in `blattFuer()`. Zwei Wertelisten liefen auseinander, und dann
+ * muesste der Browser die Zeichnung im Druck verkleinern: der angeschriebene Masstab waere
+ * falsch.
+ */
+const LAYOUT_PX = Object.freeze({
+  rand: 14,          // .zsheet padding
+  luecke: 10,        // .zsheet gap
+  spalte: 300,       // Breite EINER Tabellenspalte (.zside)
+  kasten_luecke: 8,  // .zside gap (zwischen Kaesten und zwischen Tabellenspalten)
+  feld_rahmen: 14,   // .zdraw border (2 x 1) + .zsvg padding (2 x 6)
+  titelzeile: 29,    // .zcap: 12 px Schrift + 10 px padding + Linie, grosszuegig
+  kopf_zeile: 25,    // .ztb-row: 11 px Schrift + 8 px padding + Linie
+});
+
+/** Luft der Blattrechnung (Papier-mm): Rundung in x, umbrechende Schriftfeldzeilen in y. */
+const LUFT_X_MM = 1, LUFT_Y_MM = 10;
+
+/**
+ * Druckbare Innenflaeche eines Blattes in Papier-mm (Papiermass abzueglich Rand) —
+ * die kanonische Blattgeometrie fuer Bildschirm UND Druck ([D-6]). `.zsheet` bekommt genau
+ * dieses Mass; der Bildschirm skaliert das fertige Blatt nur noch gleichmaessig.
+ * @param {any} [blatt] Blatt aus `blattFuer()`/`blattHtml().blatt` oder Schluessel eines
+ *   Grundformats (`'a3'` …); unbekannt/fehlend -> A3
+ * @returns {{w:number,h:number}}
+ */
+export function blattInnen(blatt = "a3") {
+  const b = (blatt && typeof blatt === "object" && blatt.papier_mm) ? blatt
+    : BLATT[FORMATE.includes(/** @type {any} */ (blatt)) ? blatt : "a3"];
   return { w: b.papier_mm.w - 2 * b.rand_mm, h: b.papier_mm.h - 2 * b.rand_mm };
+}
+
+/**
+ * Zeichenfeld eines Blattes in Papier-mm: die Flaeche, die der Zeichnung (SVG) im Blatt
+ * wirklich bleibt — Innenflaeche abzueglich Blattrand, Tabellenspalten, Titelzeile und
+ * Schriftfeld (drei Zeilen). `blattFuer()` waehlt das Blatt so, dass die Zeichnung in 1:20
+ * hineinpasst; hier steht dieselbe Aufteilung als pruefbare Groesse.
+ * @param {any} blatt Blatt aus `blattFuer()` @returns {{w:number,h:number}}
+ */
+export function blattFeld(blatt) {
+  const i = blattInnen(blatt), P = LAYOUT_PX, k = Math.max(1, (blatt && blatt.spalten) || 1);
+  return {
+    w: i.w - (2 * P.rand + P.luecke + P.feld_rahmen + k * P.spalte + (k - 1) * P.kasten_luecke) * MM_JE_PX,
+    h: i.h - (2 * P.rand + P.luecke + 3 + 3 * P.kopf_zeile + P.titelzeile + P.feld_rahmen) * MM_JE_PX,
+  };
 }
 
 /** Zeichnungsrand (Papier-mm) fuer Masse, Reihennummern und Beschriftung. */
 export const PAD_MM = 14;
 
-/** Vom Zeichenfeld durch den Rand belegte Papier-mm (x / y; y zusaetzlich fuer die untere Masskette). */
-const RAND_X = 2 * PAD_MM, RAND_Y = 2 * PAD_MM + 4;
-
 /**
  * Standard-Darstellungsoptionen des Zeichnungsmoduls. Das sind AUSSCHLIESSLICH
  * Darstellungsoptionen — keine Geometrie-, Statik- oder Produktwerte; nichts
  * davon wird aus dem Wandelement kopiert ([D-7]).
+ *
+ * `format` ist seit 07.12.2026 KEINE Wahl mehr: das Feld bleibt nur, damit gespeicherte
+ * Eingaben ohne Schema-/Formatsprung gueltig bleiben, und ist immer `"a3"` (das kleinste
+ * Grundformat). Das tatsaechliche Blatt bestimmt allein `blattFuer()`.
  */
 export function standardOptionen() {
   return { format: "a3", masse: true, steintypen: true, planinhalt: "Wandabwicklung", wasserzeichen: false };
 }
 
-/** Optionen normalisieren (unbekannt/fehlend -> Standard). */
+/**
+ * Optionen normalisieren (unbekannt/fehlend -> Standard). Ein gespeichertes `format`
+ * (auch das fruehere `"a4"`) wird tolerant gelesen und ist danach immer `"a3"` — die
+ * Blattgroesse ist keine Wahl mehr ([D-2]).
+ */
 export function normOptionen(o) {
   const s = standardOptionen();
   const z = o || {};
   return {
-    format: FORMATE.includes(z.format) ? z.format : s.format,
+    format: s.format,
     masse: z.masse === undefined ? s.masse : !!z.masse,
     steintypen: z.steintypen === undefined ? s.steintypen : !!z.steintypen,
     planinhalt: (z.planinhalt === undefined || z.planinhalt === null || z.planinhalt === "") ? s.planinhalt : String(z.planinhalt),
@@ -189,21 +247,98 @@ export function optionenAusEingaben(eingaben) {
 }
 
 /**
- * Groesster Norm-Masstab, bei dem die Wand (mm) ins Zeichenfeld (Papier-mm) passt.
- * Passt sie in keinen, gilt der groebste der Reihe ([D-2]).
- *
- * Der Zeichnungsrand (Masse/Reihennummern, `PAD_MM`) wird MITGERECHNET: nur so passt
- * die fertige Zeichnung wirklich ins Feld. Sonst muesste der Browser sie im Druck
- * herunterskalieren und der angeschriebene Masstab waere falsch.
- * @param {number} L Wandlaenge mm @param {number} H Wandhoehe mm @param {'a3'|'a4'} [format]
- * @param {number} [extraX] zusaetzlicher Rand in x (Papier-mm): `WE_MASS_VERSATZ_MM` ([D-11]) und
- *   die Hoehenketten der Oeffnungen (`OEFFNUNG_KETTE_MM` je Kette); ohne beides 0.
+ * Masstab der Wandzeichnung — immer `MASSTAB` (1:20), unabhaengig von Wandmassen und
+ * Blatt ([D-2]). Die Funktion bleibt als benannte Stelle fuer Aufrufer und Tests; die
+ * Argumente werden nicht mehr gelesen.
+ * @param {number} [_L] @param {number} [_H] @param {string} [_format] @param {number} [_extraX]
  */
-export function waehleMasstab(L, H, format = "a3", extraX = 0) {
-  const f = (BLATT[format] || BLATT.a3).feld_mm;
-  const nutzbarW = Math.max(1, f.w - RAND_X - (extraX > 0 ? extraX : 0)), nutzbarH = Math.max(1, f.h - RAND_Y);
-  const need = Math.max(L / nutzbarW, H / nutzbarH);
-  return MASSSTAEBE.find(s => s >= need) || MASSSTAEBE[MASSSTAEBE.length - 1];
+export function waehleMasstab(_L, _H, _format, _extraX) {
+  return MASSTAB;
+}
+
+/**
+ * Tabellenspalten des Blattes aus den geschaetzten Kastenhoehen: dieselbe Reihenfolge wie
+ * der Spaltenumbruch im Blatt (`.zside`, `flex-wrap`) — ein Kasten, der nicht mehr unter den
+ * vorigen passt, beginnt die naechste Spalte. `null`, wenn EIN Kasten allein hoeher ist als
+ * die Spalte (dann braucht es ein hoeheres Blatt).
+ * @param {number[]} hoehen_px @param {number} platz_px @returns {number|null}
+ */
+function _tabellenSpalten(hoehen_px, platz_px) {
+  let spalten = 1, y = 0;
+  for (const h of hoehen_px) {
+    if (h > platz_px) return null;
+    if (y > 0 && y + LAYOUT_PX.kasten_luecke + h > platz_px) { spalten++; y = h; }
+    else y += (y > 0 ? LAYOUT_PX.kasten_luecke : 0) + h;
+  }
+  return spalten;
+}
+
+/**
+ * Das Blatt einer Wandzeichnung im festen Masstab 1:20 ([D-2], Felix Bauroth 07.12.2026).
+ * Der Masstab steht fest, also richtet sich das BLATT nach der Wand:
+ *
+ *   1. HOEHE: die kleinste Hoehe der A-Reihe quer (297 / 420 / 594 / 841 mm), in die die
+ *      Zeichnung samt Druckrand, Titelzeile, Schriftfeld und Tabellen passt.
+ *   2. BREITE: die Normbreite dieses Formats (420 / 594 / 841 / 1189 mm), solange sie
+ *      reicht — sonst ein VERLAENGERTES Format: die Breite ist das naechste Vielfache des
+ *      A4-Faltfelds von 210 mm (630, 840, 1050 …; Faltung auf A4 nach DIN 824). Eine
+ *      niedrige, lange Wand bekommt so einen langen Streifen in A3-Hoehe statt eines
+ *      unnoetig hohen Blattes.
+ *   3. Passen die Tabellen nicht untereinander, stehen sie in mehreren Spalten
+ *      nebeneinander (`spalten`), das Blatt wird entsprechend breiter. Erst wenn ein
+ *      einzelner Kasten hoeher ist als die Spalte, gilt die naechste Blatthoehe.
+ *   4. Reicht selbst 841 mm Hoehe nicht, waechst die Hoehe in Schritten von 297 mm.
+ *
+ * Abgeschnitten oder verkleinert wird nichts. Die Kastenhoehen sind eine Schaetzung (das
+ * Modul ist DOM-frei) — bewusst reichlich, damit im Zweifel eine Spalte mehr entsteht.
+ *
+ * @param {object} w Wandelement @param {object} [opts] Darstellungsoptionen
+ * @param {{breite_mm:number,hoehe_mm:number}} [z] bereits abgeleitete Zeichnung (spart die
+ *   zweite Ableitung; ohne Angabe wird sie hier gerechnet)
+ * @returns {{format:string, label:string, verlaengert:boolean, papier_mm:{w:number,h:number},
+ *   rand_mm:number, innen_mm:{w:number,h:number}, spalten:number, masstab:number}}
+ */
+export function blattFuer(w, opts = {}, z) {
+  const o = normOptionen(opts);
+  const zz = z || zeichnungSvg(w, o);
+  const P = LAYOUT_PX;
+  const hoehen = _seitenKaesten(w, o).map(k => k.hoehe_px);
+  const kopf_px = 3 + P.kopf_zeile * 3;     // Schriftfeld: hoechstens drei Zeilen je Spalte
+  // Was das Blattinnere ausser Zeichnung bzw. Tabellen in der Hoehe traegt (px):
+  const fest_px = 2 * P.rand + P.luecke + kopf_px;
+  const brauchtH = zz.hoehe_mm + (fest_px + P.titelzeile + P.feld_rahmen) * MM_JE_PX + LUFT_Y_MM;
+  const brauchtW = k => zz.breite_mm + LUFT_X_MM
+    + (2 * P.rand + P.luecke + P.feld_rahmen + k * P.spalte + (k - 1) * P.kasten_luecke) * MM_JE_PX;
+
+  const kandidaten = FORMATE.map(f => ({ format: f, ...BLATT[f] }));
+  const a0 = BLATT.a0;
+  for (let n = 1; n <= 40; n++)
+    kandidaten.push({ format: "sonder", label: "Sonderformat", rand_mm: a0.rand_mm,
+      papier_mm: { w: a0.papier_mm.w, h: a0.papier_mm.h + n * FALTFELD_MM.h } });
+
+  let wahl = null;
+  for (const [i, k] of kandidaten.entries()) {
+    const innenH = k.papier_mm.h - 2 * k.rand_mm;
+    if (innenH < brauchtH && i < kandidaten.length - 1) continue;
+    const platz_px = (innenH - LUFT_Y_MM) / MM_JE_PX - fest_px;
+    let spalten = _tabellenSpalten(hoehen, platz_px);
+    if (spalten === null) {
+      if (i < kandidaten.length - 1) continue;
+      spalten = hoehen.length || 1;          // letzter Ausweg: jeder Kasten eine Spalte
+    }
+    wahl = { k, spalten };
+    break;
+  }
+  const { k, spalten } = /** @type {any} */ (wahl);
+  const nenn = k.papier_mm.w, bedarf = brauchtW(spalten) + 2 * k.rand_mm;
+  const breite = bedarf <= nenn ? nenn : Math.ceil(bedarf / FALTFELD_MM.w) * FALTFELD_MM.w;
+  const verlaengert = breite !== nenn;
+  const papier_mm = { w: breite, h: k.papier_mm.h };
+  const label = k.format === "sonder" ? `Sonderformat ${papier_mm.h} × ${papier_mm.w}`
+    : (verlaengert ? `${k.label} verlängert ${papier_mm.h} × ${papier_mm.w}` : k.label);
+  return { format: k.format, label, verlaengert, papier_mm, rand_mm: k.rand_mm,
+    innen_mm: { w: papier_mm.w - 2 * k.rand_mm, h: papier_mm.h - 2 * k.rand_mm },
+    spalten, masstab: MASSTAB };
 }
 
 // ------------------------------------------------------------------- Farben
@@ -272,9 +407,8 @@ export const BRAND_PRAEFIX = "Brandschutz ";
  * Grundlinie von oben, Schriftgroesse. Er sitzt im ohnehin vorhandenen
  * Zeichnungsrand (`PAD_MM`) UEBER der Wandoberkante — die einzige nachweislich
  * freie Zone: unten liegt die Gesamtlaengenkette, links Hoehenkette und
- * Reihennummern, in der Flaeche die Wand selbst. `PAD_MM`, `RAND_X`/`RAND_Y` und
- * `waehleMasstab()` bleiben damit unberuehrt — die Angabe kostet keinen Millimeter
- * Zeichenfeld und verschiebt den Masstab nicht.
+ * Reihennummern, in der Flaeche die Wand selbst. `PAD_MM` bleibt damit unberuehrt — die Angabe kostet keinen
+ * Millimeter Zeichenfeld und vergroessert das Blatt nicht.
  */
 const BRAND_RAND_MM = 1, BRAND_BASIS_MM = 3.4, BRAND_FS_MM = 3;
 
@@ -324,8 +458,8 @@ export const VERZAHNUNG = Object.freeze({
  * Kollision mit der Hoehenkette (Felix 06.12.2026, 23:14): steht links eine Beschriftung und
  * wird bemasst, wird der linke Zeichnungsrand um `WE_MASS_VERSATZ_MM` breiter und die
  * Gesamthoehe um genau so viel nach aussen geschoben — die Beschriftung bleibt, wo sie war
- * (relativ zur Wand), und liegt dann zwischen Reihennummern und Hoehenkette. Der Masstab
- * rechnet den breiteren Rand mit (`waehleMasstab(…, extraX)`), abgeschnitten wird nichts.
+ * (relativ zur Wand), und liegt dann zwischen Reihennummern und Hoehenkette. Das Blatt
+ * rechnet den breiteren Rand mit (`blattFuer()`), abgeschnitten wird nichts.
  * Ohne Beschriftung links bleibt das Blatt zeichengleich. Rechts steht keine Gesamthoehe (die
  * Ausgleichslagen-Kette liegt mit Abstand innen), dort bleibt es beim bisherigen Rand.
  */
@@ -755,12 +889,12 @@ export function zeichnungSvg(w, opts = {}) {
   const KA = li => KANTEN[li] || { unterkante_mm: 0, oberkante_mm: 0, hoehe_mm: 0 };
   const OK = n => lagenOberkanteMm(w, n, KANTEN);
   // Oeffnungen in Wand-mm; ihre Hoehenketten liegen links ausserhalb der Gesamthoehe und
-  // verbreitern den linken Rand um `extraL` (nur mit Bemassung und Oeffnungen, sonst 0 ->
-  // Blatt bit-gleich). Der Masstab rechnet diesen Rand mit, damit das Blatt ins Feld passt.
+  // verbreitern den linken Rand um `extraL` (nur mit Bemassung und Oeffnungen, sonst 0).
+  // Die Blattgroesse rechnet diesen Rand mit (`blattFuer()` liest `breite_mm`).
   const OPS = (w.openings || []).map(op => ({ x0: op.g0 * G, x1: op.g1 * G, y0: OK(op.l0), y1: OK(op.l1) }));
   const KETTEN = o.masse ? oeffnungsKetten(OPS) : [];
   const extraL = KETTEN.length * OEFFNUNG_KETTE_MM;
-  const masstab = waehleMasstab(L, H, o.format, weV + extraL);
+  const masstab = MASSTAB;                       // [D-2]: immer 1:20, das Blatt waechst
   const sc = 1 / masstab, pad = PAD_MM, padL = pad + weV;   // sc: Papier-mm je Wand-mm
   // `vbW0`: Breite OHNE den Zusatzrand der Oeffnungsketten (der kommt per translate dazu, s. u.).
   const wPx = L * sc, hPx = H * sc, vbW0 = wPx + padL + pad, vbW = vbW0 + extraL, vbH = hPx + 2 * pad + 4;
@@ -1415,14 +1549,17 @@ const _tab = rows => `<table class="ztab"><tbody>`
  * Eine FEHLENDE optionale Angabe erzeugt keine Zeile (kein „–", kein „###"): ein
  * Platzhalter liest sich wie eine gepflegte Angabe, die es nicht gibt.
  */
-export function schriftfeldHtml(w, eingaben = {}, masstab = 25, opts = {}) {
+export function schriftfeldHtml(w, eingaben = {}, masstab = MASSTAB, opts = {}, blatt = null) {
   const o = normOptionen(opts);
   const p = (eingaben && eingaben.projekt) || {};
   const dim = _mm(w.length_mm) + " × " + _mm(w.height_mm);   // reine mm-Werte (#64)
   const row = (k, v) => (v === undefined || v === null || String(v) === "")
     ? "" : `<div class="ztb-row"><div class="k">${k}</div><div class="v">${_esc(v)}</div></div>`;
   return `<div class="ztitleblock">`
-    + `<div class="col">${row("Projekt", p.name || w.name)}${row("Wand", (w.name || "") + " · " + dim)}</div>`
+    + `<div class="col">${row("Projekt", p.name || w.name)}${row("Wand", (w.name || "") + " · " + dim)}`
+    // Blattformat ([D-2]): wer das Blatt druckt oder faltet, liest hier, welches Papier es
+    // braucht („A3", „A3 verlängert 297 × 840", „A2") — der Masstab ist immer 1:20.
+    + `${row("Blatt", blatt && blatt.label)}</div>`
     + `<div class="col">${row("Planinhalt", o.planinhalt)}${row("Plan Nr.", p.plan_nr)}${row("Index", p.index)}</div>`
     + `<div class="col">`
     + `<div class="ztb-row"><div class="k">Maßstab</div><div class="v">1 : ${masstab}</div></div>`
@@ -1563,53 +1700,132 @@ export function legendeHtml(w, opts = {}) {
     + `dieselben IDs führt die Baustellenstückliste (Modul 4).</div>`;
 }
 
+/** Sichtbarer Text eines HTML-Bausteins (fuer die Hoehenschaetzung der Kaesten). */
+const _klartext = h => String(h == null ? "" : h).replace(/<[^>]*>/g, "").replace(/&[a-z]+;/g, "x");
+
+/**
+ * Hoehenschaetzung der Blattkaesten in CSS-px — das Modul ist DOM-frei, die Blattgroesse
+ * muss aber VOR dem Layout feststehen (`blattFuer()`). Gerechnet wird mit den Schriftgroessen
+ * aus `ZEICHNUNG_CSS`, einer mittleren Zeichenbreite und reichlicher Zeilenhoehe: lieber
+ * eine Tabellenspalte zu viel als ein abgeschnittener Kasten.
+ */
+const SCHAETZ = Object.freeze({ zeichen: 0.53, zeile: 1.36, innen: LAYOUT_PX.spalte - 20 });
+const _zeilen = (zeichen, fs, breite) => Math.max(1, Math.ceil(zeichen * fs * SCHAETZ.zeichen / Math.max(20, breite)));
+/** Tabelle `.ztab` (11 px; Einbauteil-IDs 9 px mit umbrechender Wertspalte). */
+function _hoeheTab(rows, fs, wertUmbricht) {
+  let h = 0;
+  for (const r of rows) {
+    const l = _klartext(r.label).length, v = String(r.wert !== undefined ? r.wert : r.menge).length;
+    const n = wertUmbricht
+      ? _zeilen(v, fs, SCHAETZ.innen - Math.min(120, 8 + l * fs * SCHAETZ.zeichen))
+      : _zeilen(l + v + 3, fs, SCHAETZ.innen);
+    h += n * fs * SCHAETZ.zeile + 3;
+  }
+  return h;
+}
+/** Mangel-/Hinweisblock `.zmangel` (10 px) samt Fusstext `.zfuss` (9,5 px). */
+function _hoeheMangel(html) {
+  const [liste, fuss] = String(html).split('<div class="zfuss">');
+  let h = 0;
+  for (const m of liste.matchAll(/<div><span class="chip"><\/span>(.*?)<\/div>/g))
+    h += _zeilen(_klartext(m[1]).length, 10, SCHAETZ.innen - 16) * 14 + 6;
+  if (fuss) h += _zeilen(_klartext(fuss).length, 9.5, SCHAETZ.innen) * 13.3 + 4;
+  return h;
+}
+/** Legende `.zlegende` (10 px, umbrechende Eintraege) samt Fusstext. */
+function _hoeheLegende(html) {
+  const [liste, fuss] = String(html).split('<div class="zfuss">');
+  let h = 0, x = 0, zeilen = 0;
+  for (const m of liste.matchAll(/<span>(.*?)<\/span>/g)) {
+    const b = 20 + _klartext(m[1]).length * 10 * SCHAETZ.zeichen;
+    if (b > SCHAETZ.innen) {                       // langer Eintrag: eigener, umbrechender Block
+      if (x > 0) { zeilen++; x = 0; }
+      zeilen += Math.ceil(b / (SCHAETZ.innen - 20));
+      continue;
+    }
+    if (x > 0 && x + 10 + b > SCHAETZ.innen) { zeilen++; x = b; }
+    else x += (x > 0 ? 10 : 0) + b;
+  }
+  if (x > 0) zeilen++;
+  h += zeilen * (10 * SCHAETZ.zeile + 3);
+  if (fuss) h += _zeilen(_klartext(fuss).length, 9.5, SCHAETZ.innen) * 13.3 + 4;
+  return h;
+}
+
+/**
+ * Die Kaesten der Tabellenspalte in Blattreihenfolge — EINE Liste fuer das Blatt
+ * (`blattHtml()`) und fuer die Blattgroesse (`blattFuer()`), damit beide dieselben Kaesten
+ * kennen. `hoehe_px` ist die Schaetzung des fertigen Kastens (Rahmen, Innenabstand, Titel).
+ * @returns {Array<{klasse:string,titel:string,inhalt:string,hoehe_px:number}>}
+ */
+function _seitenKaesten(w, o) {
+  const k = [];
+  const kasten = (klasse, titel, inhalt, h) => k.push({ klasse, titel, inhalt,
+    hoehe_px: Math.ceil(16 + _zeilen(titel.length, 10.8, SCHAETZ.innen) * 14 + 5 + h) });
+  const bom = bomZeilen(w), ids = einbauteilZeilen(w), vs = vorspannZeilen(w);
+  kasten("zbox", "Baustellenstückliste (Mengen)", _tab(bom), _hoeheTab(bom, 11, false));
+  // [P-19] Konkrete Einbauteil-IDs je Spannachse — Liste und Zeichnung benennen dieselben
+  // Stücke. Leer (kein Kasten), wenn die Wand keine bestückte Spannachse hat.
+  if (ids.length) kasten("zbox zids", EINBAUTEIL_TITEL, _tab(ids), _hoeheTab(ids, 9, true));
+  kasten("zbox", "Vorspannung", _tab(vs), _hoeheTab(vs, 11, false));
+  // [A-33] Geteilte Spannpunkte an Verzahnungen: welche Wand die Achse fuehrt — kein Mangel.
+  const gt = geteiltHtml(w);
+  if (gt) kasten("zbox", GETEILT_TITEL, gt, _hoeheMangel(gt));
+  // [Z-5]/[Z-6] Zuschnittkonflikte stehen VOR der Legende und nur, wenn es welche gibt:
+  // ein unvollstaendiger Zuschnitt darf auf dem Blatt nicht als vollstaendig erscheinen.
+  const mg = maengelHtml(w);
+  if (mg) kasten("zbox mangel", MANGEL_TITEL, mg, _hoeheMangel(mg));
+  // [G-10]/[G-12] Regelwidrige Verzahnungsbereiche und die dadurch nicht mehr baubaren
+  // Restbreiten stehen als EIGENER Kasten daneben (#82) — sie sind kein Zuschnittkonflikt
+  // und ausdruecklich kein Baubarkeitsausschluss; ohne Befund gibt es keinen Kasten.
+  const vz = verzahnungMaengelHtml(w);
+  if (vz) kasten("zbox mangel", VERZAHNUNG_TITEL, vz, _hoeheMangel(vz));
+  // Der Darstellungsschluessel bleibt — ohne ihn sind Stueckart und Einbauteil-ID am
+  // Blatt nicht lesbar ([D-4]/[P-19]). Regellisten stehen hier NICHT mehr (#61, s. o.).
+  const lg = legendeHtml(w, o);
+  kasten("zbox", "Darstellung", lg, _hoeheLegende(lg));
+  return k;
+}
+
 /**
  * Das komplette Zeichnungsblatt als HTML-Baustein (Zeichnung + Tabellen + Legende
  * + Schriftfeld). Vorschau (Modul 7) und zentraler Export nutzen GENAU
  * diese Funktion — es gibt keine zweite Blatt-/Zeichenlogik ([D-6]).
  *
+ * Das Blatt traegt seine Groesse selbst (`style` in Papier-mm aus `blattFuer()`): sie ist
+ * je Wand verschieden, weil der Masstab fest 1:20 ist ([D-2]). `blatt` nennt Format,
+ * Papiermass, Rand und Innenflaeche fuer Vorschau, Druck (`druckCss(blatt)`) und PDF.
+ *
  * @param {object} w @param {object} [eingaben] @param {object} [opts]
- * @returns {{html:string,masstab:number,format:string,svg:string}}
+ * @returns {{html:string,masstab:number,format:string,svg:string,
+ *   blatt:ReturnType<typeof blattFuer>,papier_mm:{w:number,h:number},rand_mm:number}}
  */
 export function blattHtml(w, eingaben = {}, opts = {}) {
   const o = normOptionen(opts);
   const z = zeichnungSvg(w, o);
-  const html = `<div class="zsheet fmt-${o.format}${o.wasserzeichen ? " wm" : ""}">`
+  const blatt = blattFuer(w, o, z);
+  const P = LAYOUT_PX;
+  const spalteB = blatt.spalten * P.spalte + (blatt.spalten - 1) * P.kasten_luecke;
+  const html = `<div class="zsheet fmt-${blatt.format}${blatt.verlaengert ? " lang" : ""}${o.wasserzeichen ? " wm" : ""}" `
+    + `style="width:${_n(blatt.innen_mm.w)}mm;height:${_n(blatt.innen_mm.h)}mm;`
+    + `grid-template-columns:1fr ${spalteB}px" data-blatt="${_esc(blatt.label)}">`
     + (o.wasserzeichen ? `<div class="zwm"><span>Vorabzug</span></div>` : "")
     + `<div class="zdraw"><div class="zcap">${_esc(zeichnungTitel(w, z.masstab, o.planinhalt))}</div>`
     + `<div class="zsvg">${z.svg}</div></div>`
     + `<aside class="zside">`
-    + `<div class="zbox"><h4>Baustellenstückliste (Mengen)</h4>${_tab(bomZeilen(w))}</div>`
-    // [P-19] Konkrete Einbauteil-IDs je Spannachse — Liste und Zeichnung benennen dieselben
-    // Stücke. Leer (kein Kasten), wenn die Wand keine bestückte Spannachse hat.
-    + (einbauteilZeilen(w).length
-        ? `<div class="zbox zids"><h4>${EINBAUTEIL_TITEL}</h4>${_tab(einbauteilZeilen(w))}</div>` : "")
-    + `<div class="zbox"><h4>Vorspannung</h4>${_tab(vorspannZeilen(w))}</div>`
-    // [A-33] Geteilte Spannpunkte an Verzahnungen: welche Wand die Achse fuehrt — kein Mangel.
-    + (geteiltHtml(w) ? `<div class="zbox"><h4>${GETEILT_TITEL}</h4>${geteiltHtml(w)}</div>` : "")
-    // [Z-5]/[Z-6] Zuschnittkonflikte stehen VOR der Legende und nur, wenn es welche gibt:
-    // ein unvollstaendiger Zuschnitt darf auf dem Blatt nicht als vollstaendig erscheinen.
-    + (maengelHtml(w) ? `<div class="zbox mangel"><h4>${MANGEL_TITEL}</h4>${maengelHtml(w)}</div>` : "")
-    // [G-10]/[G-12] Regelwidrige Verzahnungsbereiche und die dadurch nicht mehr baubaren
-    // Restbreiten stehen als EIGENER Kasten daneben (#82) — sie sind kein Zuschnittkonflikt
-    // und ausdruecklich kein Baubarkeitsausschluss; ohne Befund gibt es keinen Kasten.
-    + (verzahnungMaengelHtml(w)
-        ? `<div class="zbox mangel"><h4>${VERZAHNUNG_TITEL}</h4>${verzahnungMaengelHtml(w)}</div>` : "")
-    // Der Darstellungsschluessel bleibt — ohne ihn sind Stueckart und Einbauteil-ID am
-    // Blatt nicht lesbar ([D-4]/[P-19]). Regellisten stehen hier NICHT mehr (#61, s. o.);
-    // die frei werdende Flaeche bleibt der Zeichnung und wird nicht neu belegt.
-    + `<div class="zbox"><h4>Darstellung</h4>${legendeHtml(w, o)}</div>`
+    + _seitenKaesten(w, o).map(k => `<div class="${k.klasse}"><h4>${k.titel}</h4>${k.inhalt}</div>`).join("")
     + `</aside>`
-    + schriftfeldHtml(w, eingaben, z.masstab, o)
+    + schriftfeldHtml(w, eingaben, z.masstab, o, blatt)
     + `</div>`;
-  return { html, masstab: z.masstab, format: o.format, svg: z.svg };
+  return { html, masstab: z.masstab, format: blatt.format, svg: z.svg, blatt,
+    papier_mm: { ...blatt.papier_mm }, rand_mm: blatt.rand_mm };
 }
 
 /**
  * CSS des Blattes — von Vorschau (Modul 7) und Export-Dokument gemeinsam genutzt.
  *
- * Die Blattgroesse steht hier FEST in Papier-mm (aus `blattInnen()`) statt als
- * Seitenverhaeltnis: eine nur bildschirmbreite Box haette dieselben Pixelmasse im
+ * Die Blattgroesse steht FEST in Papier-mm am Blatt selbst (`style` aus `blattFuer()`,
+ * je Wand verschieden — der Masstab ist fest 1:20, [D-2]) statt als Seitenverhaeltnis: eine nur bildschirmbreite Box haette dieselben Pixelmasse im
  * Blattinneren (Seitenspalte 300px, Raender, Schriftgroessen) zu einer ganz anderen
  * Bezugsbreite gestellt als der Druck — die Vorschau haette also umbrochen statt
  * skaliert (#61). Der Rahmen ist bewusst `outline`, weil er die Boxgeometrie nicht
@@ -1618,9 +1834,8 @@ export function blattHtml(w, eingaben = {}, opts = {}) {
 export const ZEICHNUNG_CSS = `
   .zsheet{position:relative;box-sizing:border-box;background:#fff;color:#1c2430;
           font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-          outline:1px solid #b9c0c8;padding:14px;display:grid;
-          grid-template-columns:1fr 300px;grid-template-rows:1fr auto;gap:10px;overflow:hidden}
-${FORMATE.map(f => `  .zsheet.fmt-${f}{width:${blattInnen(f).w}mm;height:${blattInnen(f).h}mm}`).join("\n")}
+          outline:1px solid #b9c0c8;padding:${LAYOUT_PX.rand}px;display:grid;
+          grid-template-columns:1fr ${LAYOUT_PX.spalte}px;grid-template-rows:1fr auto;gap:${LAYOUT_PX.luecke}px;overflow:hidden}
   .zwm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
        pointer-events:none;z-index:20;overflow:hidden}
   .zwm span{transform:rotate(-32deg);font-size:150px;font-weight:800;letter-spacing:8px;
@@ -1631,8 +1846,11 @@ ${FORMATE.map(f => `  .zsheet.fmt-${f}{width:${blattInnen(f).w}mm;height:${blatt
   .zcap{font-size:12px;font-weight:600;padding:5px 8px;border-bottom:1px solid #dfe3e8;color:#33414f;flex:0 0 auto}
   .zsvg{flex:1;display:flex;align-items:center;justify-content:center;padding:6px;min-height:0}
   .zsvg svg{max-width:100%;max-height:100%;width:auto;height:auto;display:block}
-  .zside{grid-column:2;grid-row:1;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
-  .zbox{border:1px solid #dfe3e8;border-radius:3px;padding:7px 9px}
+  /* Tabellen: Kaesten untereinander; passen sie nicht, beginnt die naechste Spalte
+     (blattFuer() hat das Blatt dafuer breiter gemacht) — abgeschnitten wird nichts. */
+  .zside{grid-column:2;grid-row:1;display:flex;flex-direction:column;flex-wrap:wrap;
+         align-content:flex-start;gap:${LAYOUT_PX.kasten_luecke}px;min-height:0;overflow:hidden}
+  .zbox{box-sizing:border-box;width:${LAYOUT_PX.spalte}px;border:1px solid #dfe3e8;border-radius:3px;padding:7px 9px}
   .zbox h4{margin:0 0 5px;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:#6b7682}
   table.ztab{width:100%;border-collapse:collapse;font-size:11px}
   table.ztab td{padding:1.5px 2px;vertical-align:top}
@@ -1702,16 +1920,20 @@ ${FORMATE.map(f => `  .zsheet.fmt-${f}{width:${blattInnen(f).w}mm;height:${blatt
 `;
 
 /**
- * Druck-CSS je Blattformat (eine Seite, quer) — `@page` aus denselben `BLATT`-Daten.
+ * Druck-CSS des Blattes (eine Seite) — `@page` aus dem TATSAECHLICHEN Blatt der Wand
+ * (`blattHtml().blatt`), damit der Druck echt 1:20 bleibt ([D-2]). Nur A3 traegt den
+ * Formatnamen (den der Druckdialog kennt); jedes andere Blatt — A2 … A0, verlaengert —
+ * steht mit seinen Papiermassen in mm da.
  *
- * Die Blattgeometrie steht ausschliesslich in `ZEICHNUNG_CSS`; hier wird sie NICHT
- * noch einmal gesetzt. Eine nur im Druck wirksame Hoehenkorrektur haette Vorschau
- * und Ausgabe wieder verschieden proportioniert (#61) — uebrig bleiben Seitenformat,
- * Rand und die reine Druckkosmetik.
+ * Die Blattgeometrie selbst steht am Blatt; hier wird sie NICHT noch einmal gesetzt (#61) —
+ * uebrig bleiben Seitenformat, Rand und die reine Druckkosmetik.
+ * @param {any} [blatt] Blatt aus `blattFuer()`/`blattHtml().blatt`; fehlend/unbekannt -> A3
  */
-export function druckCss(format = "a3") {
-  const b = BLATT[FORMATE.includes(format) ? format : "a3"];
-  return `@page{size:${b.seite};margin:${b.rand_mm}mm}`
+export function druckCss(blatt) {
+  const b = (blatt && typeof blatt === "object" && blatt.papier_mm) ? blatt : BLATT.a3;
+  const p = b.papier_mm;
+  const seite = (p.w === 420 && p.h === 297) ? "A3 landscape" : `${p.w}mm ${p.h}mm`;
+  return `@page{size:${seite};margin:${b.rand_mm}mm}`
     + `@media print{html,body{background:#fff;margin:0;padding:0}`
     + `.zsheet{outline:none;box-shadow:none}`
     + `.zwm span{color:rgba(201,70,28,.22)}}`;
@@ -1719,13 +1941,13 @@ export function druckCss(format = "a3") {
 
 /**
  * Vollstaendiges, selbsttragendes Zeichnungsblatt als HTML-Dokument (druckbar,
- * „Als PDF speichern" liefert das A3-/A4-Blatt). Kein Fremd-Lib, kein jsPDF.
+ * „Als PDF speichern" liefert das Blatt in seiner Papiergroesse). Kein Fremd-Lib, kein jsPDF.
  */
 export function zeichnungDokument(w, eingaben = {}, opts = {}) {
   const b = blattHtml(w, eingaben, opts);
   const titel = "SEMBLA Zeichnung — " + (w.name || "Wandelement");
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${_esc(titel)}</title>`
-    + `<style>body{margin:0;padding:8mm;background:#eceef1}${ZEICHNUNG_CSS}${druckCss(b.format)}</style>`
+    + `<style>body{margin:0;padding:8mm;background:#eceef1}${ZEICHNUNG_CSS}${druckCss(b.blatt)}</style>`
     + `</head><body>${b.html}</body></html>`;
 }
 
