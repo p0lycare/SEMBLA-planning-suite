@@ -3502,7 +3502,7 @@ const SAMMEL_FELDER = [
     // #145 Einheit und Hinweis benennen das WERTFELD; das Häkchen daneben heißt
     // „<Merkmal> ändern“ — beide bekommen ihren eigenen Namen (`axSammelBenennen`).
     einheit: 'mm',
-    hinweis: 'Überstand des Reststücks über die Wandoberkante: ganze Zahl ab 0. Ein unzulässiger Wert wird benannt abgewiesen, nie gerundet.',
+    hinweis: 'Überstand des Reststücks (Spannstücks) über die Oberkante der Spannmutter, bei Kopfblech über die Wandoberkante: ganze Zahl ab 0. Ein unzulässiger Wert wird benannt abgewiesen, nie gerundet.',
     lies: we => {
       const v = (we.prestress || {}).rod_overhang_mm;
       return (v != null && +v >= 0) ? +v : UEBERSTAND_STD;

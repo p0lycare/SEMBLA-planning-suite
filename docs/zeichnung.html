@@ -342,7 +342,8 @@ function verzahnungText(w){
    von Hand geprüft werden kann — die Zeichnung zeigt dort die Kombination aus den
    Standardlängen. */
 const STANGEN_GRUND={ mindestmass:'Zuschnitt unter 200 mm',
-  stoss_auf_zwischenpunkt:'Stoß auf einem Zwischenspannpunkt' };
+  stoss_auf_zwischenpunkt:'Stoß auf einem Zwischenspannpunkt',
+  spannstueck_passt_nicht:'Segment unter Durchbruch zu kurz für das Spannstück' };
 function stangenText(w){
   const segs=((w&&w.tension_columns)||[]).flatMap(c=>c.segments.map(s=>({k:c.k,s})))
     .filter(e=>e.s.stangenschema);

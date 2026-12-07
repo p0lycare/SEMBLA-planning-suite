@@ -989,6 +989,88 @@ print(json.dumps([kombiniere_stangenschema(u, [1050, 820], 200, sp) for u, sp in
   deepEqual(js, py);
 });
 
+// [Z-8]/[Z-9] Fassung 07.12.2026 (Felix Bauroth): Spannmutterhoehe im Bedarf, ungeschnittene
+// Standardlaenge innerhalb der Toleranz, Spannstueck auch unter einem Durchbruch. Nachgebaute
+// Waende (keine Kundendaten); jede laeuft gegen das ECHTE Python-Orakel.
+const PY_ORAKEL_Z9 = `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(PYDIR)})
+from sembla_core import build_wall, Opening, kombiniere_stangenschema, kombiniere_segment
+a = json.loads(sys.argv[1])
+out = {"waende": [], "schema": [], "segment": []}
+for w in a["waende"]:
+    ops = [Opening(o[0], o[1], o[2], o[3], o[4]) for o in w.get("ops", [])]
+    out["waende"].append(build_wall(w["name"], w["l"], w["h"], ops, None, w["ps"], None, None,
+                                    w.get("ausgleich", False)))
+for u, sp, tol in a["schema"]:
+    out["schema"].append(kombiniere_stangenschema(u, [1050, 820], 200, sp) if tol is None
+                         else kombiniere_stangenschema(u, [1050, 820], 200, sp, tol))
+for h, sp, mu in a["segment"]:
+    out["segment"].append(kombiniere_segment(h, [1050, 820], True, 100, 10, sp, 200, 15, 10, mu))
+print(json.dumps(out))
+`;
+t("[Z-8]/[Z-9] Fassung 07.12.: Mutterhoehe, ungeschnittene Standardlaenge und Durchbruch py/mjs bit-gleich", () => {
+  const ps = { rod_lengths_mm: [1050, 820], rod_rest_mm: 100, rod_overhang_mm: 10,
+    top_connection: "spannplatte", rod_fuss_offset_mm: 15, rod_kopf_zuschlag_mm: 10,
+    spannmutter_h_mm: 10 };
+  const waende = [
+    { name: "a", l: 2000, h: 3000, ps },                                        // 820 ungeschnitten
+    { name: "b", l: 2000, h: 2800, ps },                                        // Zuschnitt 615
+    { name: "c", l: 2000, h: 2950, ps, ausgleich: true },                       // Ausgleichslage
+    { name: "d", l: 3000, h: 3000, ps, ops: [[8, 14, 13, 15, "durchbruch"]] },  // unter Durchbruch
+    { name: "e", l: 2000, h: 2200, ps },                                        // Rueckfall
+    { name: "f", l: 3000, h: 3000, ps, ops: [[8, 14, 13, 15, "fenster"]] },     // Fenster unveraendert
+    { name: "g", l: 3000, h: 3000, ps, ops: [[8, 14, 1, 15, "durchbruch"]] },   // Segment zu kurz
+    { name: "h", l: 3000, h: 3000, ps, ops: [[8, 14, 6, 9, "durchbruch"]] },    // Durchbruch mit Sturz
+    { name: "i", l: 2000, h: 3000, ps: { ...ps, top_connection: "blech" } },    // Kopfblech
+    { name: "j", l: 3000, h: 3000, ps: { ...ps, rod_rest_mm: 0 }, ops: [[8, 14, 13, 15, "durchbruch"]] },
+    { name: "k", l: 2000, h: 3000, ps: { ...ps, zwischenpunkte_mm: [1400] } },
+  ];
+  const schema = [[2915, null, null], [2910, null, null], [2909, null, null], [2920, null, null],
+    [2915, [2920], null], [2915, [2915], null], [2915, null, 0], [2095, null, null], [15, null, null]];
+  const segment = [[3000, null, 10], [2800, null, 10], [2200, null, 10], [3000, null, 0], [3000, [1050], 10]];
+  const py = JSON.parse(execFileSync("python3", ["-c", PY_ORAKEL_Z9,
+    JSON.stringify({ waende, schema, segment })], { encoding: "utf8", maxBuffer: 1 << 28 }));
+  const W = {};
+  waende.forEach((w, i) => {
+    const js = buildWall(w.name, w.l, w.h, (w.ops || []).map(o => new Opening(...o)), null, w.ps,
+      [], null, w.ausgleich === true);
+    deepEqual(js, py.waende[i], "Wand " + w.name);
+    W[w.name] = js;
+  });
+  deepEqual(schema.map(([u, sp, tol]) => tol == null ? kombiniereStangenschema(u, [1050, 820], 200, sp)
+    : kombiniereStangenschema(u, [1050, 820], 200, sp, tol)), py.schema);
+  deepEqual(segment.map(([h, sp, mu]) => kombiniereSegment(h, [1050, 820], true, 100, 10, sp, 200, 15, 10, mu)),
+    py.segment);
+  const kurz = (sg) => sg.stuecke.map(x => x.len_mm + x.art[0]).join("+");
+  const alle = (w) => w.tension_columns.flatMap(c => c.segments);
+  assert(alle(W.a).every(sg => kurz(sg) === "1050s+1050s+820s+100r" && sg.bedarf_mm === 3020
+    && sg.ueberstand_mm === 35 && sg.verschnitt_mm === 0 && sg.stangenschema === "fest"), "(a) " + kurz(alle(W.a)[0]));
+  assert(alle(W.b).every(sg => kurz(sg) === "1050s+1050s+615s+100r" && sg.stuecke[2].art === "sonder"
+    && sg.stuecke[2].quelle_mm === 820), "(b) " + kurz(alle(W.b)[0]));
+  assert(alle(W.c).every(sg => kurz(sg) === "1050s+1050s+765s+100r" && sg.ueberstand_mm === 30), "(c) " + kurz(alle(W.c)[0]));
+  const unterD = alle(W.d).filter(sg => sg.z1_mm === 2600);
+  assert(unterD.length > 0 && unterD.every(sg => kurz(sg) === "1050s+1050s+415s+100r"
+    && sg.stangenschema === "fest" && sg.anker_oben === "spannplatte"), "(d) " + unterD.map(kurz));
+  assert(alle(W.e).every(sg => sg.stangenschema === "rueckfall" && sg.stangenschema_grund === "mindestmass"
+    && sg.stuecke.at(-1).art === "rest") && W.e.validation.stangenschema_rueckfall.length === W.e.tension_columns.length,
+    "(e) " + kurz(alle(W.e)[0]));
+  const bru = alle(W.f).filter(sg => sg.z1_mm === 2600);
+  assert(bru.length > 0 && bru.every(sg => kurz(sg) === "1050s+1050s+485s" && !("stangenschema" in sg)),
+    "Fenster unveraendert: " + bru.map(kurz));
+  const zuKurz = alle(W.g).filter(sg => sg.z1_mm === 200);
+  assert(zuKurz.length > 0 && zuKurz.every(sg => kurz(sg) === "185s" && sg.stangenschema === "rueckfall"
+    && sg.stangenschema_grund === "spannstueck_passt_nicht"), "zu kurz: " + zuKurz.map(kurz));
+  const unterSturz = alle(W.h).filter(sg => sg.z1_mm === 1200);
+  assert(unterSturz.length > 0 && unterSturz.every(sg => sg.stuecke.at(-1).art === "rest"),
+    "Durchbruch mit Sturz: " + unterSturz.map(kurz));
+  assert(alle(W.i).every(sg => sg.anker_oben === "kopfblech" && sg.bedarf_mm === 3000 - 15 + 10),
+    "Kopfblech ohne Mutterhoehe: " + alle(W.i)[0].bedarf_mm);
+  const ohneRest = alle(W.j).filter(sg => sg.z1_mm === 2600);
+  assert(ohneRest.length > 0 && ohneRest.every(sg => sg.zuschnitt_konflikt === "kein_reststueck"
+    && !("stangenschema" in sg)), "ohne Spannstueck unter Durchbruch: benannt");
+});
+
 t("#92 [Z-8] Kopfblech bekommt keinen Plattenzuschlag (kein Ersatzmass, [A-2])", () => {
   const w = buildWall(WAND92.name, WAND92.length_mm, WAND92.height_mm, [], null,
     { ...PS92, top_connection: "blech", rod_fuss_offset_mm: 0 });
@@ -1158,14 +1240,16 @@ t("#97 Die Schluesselweite reist durch psOf() (Auslegung und Nachweis)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// EINBAUHOEHE UND SCHLUESSELWEITE DER SPANNMUTTER (#97) — reine DURCHREICHE
+// EINBAUHOEHE UND SCHLUESSELWEITE DER SPANNMUTTER (#97) — Durchreiche; die HOEHE rechnet mit
 // ---------------------------------------------------------------------------
 // Modul 1 leitet `spannmutter_h_mm`/`spannmutter_sw_mm` aus dem gewaehlten Katalogprodukt ab;
 // der Kern reicht beide unveraendert durch, damit die Ausgaben die Mutter spaeter masstaeblich
-// zeichnen koennen, ohne den Katalog zu lesen ([D-1]). GERECHNET wird damit nichts — genau das
-// halten die Tests fest: das Wandelement ist mit und ohne die Felder bis auf diese Schluessel
-// bit-gleich. Gefahren wird derselbe `orakel()`-Weg wie bei #92 und der Kopplungsmutter: das
-// ECHTE Python-Orakel als Unterprozess, damit "beide Kerne bit-gleich" belegt ist.
+// zeichnen koennen, ohne den Katalog zu lesen ([D-1]). Die SCHLUESSELWEITE rechnet nicht mit.
+// Die HOEHE ist seit 07.12.2026 (Felix Bauroth, [Z-8]) ein Rechenwert: ueber einer Spannplatte
+// geht sie in den Stangenbedarf ein, weil der Ueberstand ab Oberkante Spannmutter zaehlt —
+// unter einem Kopfblech nicht. Gefahren wird derselbe `orakel()`-Weg wie bei #92 und der
+// Kopplungsmutter: das ECHTE Python-Orakel als Unterprozess, damit "beide Kerne bit-gleich"
+// belegt ist.
 const PS97SM = { rod_lengths_mm: [1000, 500], rod_rest_mm: 210, rod_overhang_mm: 10,
   top_connection: "spannplatte", spannmutter_h_mm: 10, spannmutter_sw_mm: 17 };
 const WAND97SM = { name: "spannmutter", length_mm: 6 * GRID, height_mm: 2000 };
@@ -1176,11 +1260,19 @@ t("#97 Beide Spannmuttermasse reisen durch den Kern und sind py/mjs bit-gleich (
   assert(js.prestress.spannmutter_h_mm === 10, "Einbauhoehe: " + js.prestress.spannmutter_h_mm);
   assert(js.prestress.spannmutter_sw_mm === 17, "Schluesselweite: " + js.prestress.spannmutter_sw_mm);
   deepEqual(js, orakel({ ...WAND97SM, prestress: PS97SM }));   // bit-genau, ganzes Wandelement
-  // Ein zweites Produkt mit anderen Massen ergibt andere Werte — und aendert sonst NICHTS.
+  // Eine andere SCHLUESSELWEITE ergibt einen anderen Wert — und aendert sonst NICHTS.
+  const jsSw = bau97sm({ ...PS97SM, spannmutter_sw_mm: 13 });
+  assert(jsSw.prestress.spannmutter_sw_mm === 13, "zweite Schluesselweite: " + jsSw.prestress.spannmutter_sw_mm);
+  deepEqual({ ...jsSw, prestress: { ...jsSw.prestress, spannmutter_sw_mm: 17 } }, js);
+  // Eine andere HOEHE verschiebt den Bedarf je Segment um genau die Differenz ([Z-8]).
   const js2 = bau97sm({ ...PS97SM, spannmutter_h_mm: 8, spannmutter_sw_mm: 13 });
   assert(js2.prestress.spannmutter_h_mm === 8 && js2.prestress.spannmutter_sw_mm === 13,
     "zweites Produkt: " + js2.prestress.spannmutter_h_mm + "/" + js2.prestress.spannmutter_sw_mm);
-  deepEqual({ ...js2, prestress: { ...js2.prestress, spannmutter_h_mm: 10, spannmutter_sw_mm: 17 } }, js);
+  js.tension_columns.forEach((c, i) => c.segments.forEach((sg, j) => {
+    const sg2 = js2.tension_columns[i].segments[j];
+    assert(sg.bedarf_mm - sg2.bedarf_mm === 2 && sg.ueberstand_mm - sg2.ueberstand_mm === 2,
+      "Bedarf folgt der Mutterhoehe: " + sg.bedarf_mm + " / " + sg2.bedarf_mm);
+  }));
   deepEqual(js2, orakel({ ...WAND97SM, prestress: { ...PS97SM, spannmutter_h_mm: 8, spannmutter_sw_mm: 13 } }));
 });
 
@@ -1195,15 +1287,31 @@ t("#97 Ohne Spannmuttermass ist das Ergebnis bit-genau der Altstand", () => {
   // Auch der Kern ohne Angabe ist py/mjs bit-gleich — das Ausbleiben des Schluessels ebenso.
   deepEqual(a, orakel({ ...WAND97SM, prestress: ohne }));
   // Die beiden Masse sind UNABHAENGIG: eine gepflegte Hoehe ohne Schluesselweite ergibt genau
-  // ein Feld, und die Rechnung bleibt dieselbe.
+  // ein Feld.
   const nurH = bau97sm({ ...ohne, spannmutter_h_mm: 10 });
   assert(nurH.prestress.spannmutter_h_mm === 10 && !("spannmutter_sw_mm" in nurH.prestress),
     "nur die Hoehe: " + Object.keys(nurH.prestress).join(","));
   deepEqual(nurH, orakel({ ...WAND97SM, prestress: { ...ohne, spannmutter_h_mm: 10 } }));
-  // Und die Nullwirkung gegen den gesetzten Fall: nur diese Schluessel kommen hinzu.
+  // Die SCHLUESSELWEITE allein hat Nullwirkung: nur dieser Schluessel kommt hinzu.
+  const nurSw = bau97sm({ ...ohne, spannmutter_sw_mm: 17 });
+  delete nurSw.prestress.spannmutter_sw_mm;
+  deepEqual(nurSw, a);
+  // Die HOEHE rechnet ueber der Spannplatte mit ([Z-8], 07.12.2026): je Segment genau +10 mm
+  // Bedarf und Ueberstand gegenueber dem Stand ohne Mass — sonst aendert sich an Geometrie,
+  // Achsen und Ankern nichts.
   const mit = bau97sm(PS97SM);
-  delete mit.prestress.spannmutter_h_mm; delete mit.prestress.spannmutter_sw_mm;
-  deepEqual(mit, a);
+  mit.tension_columns.forEach((c, i) => c.segments.forEach((sg, j) => {
+    const alt = a.tension_columns[i].segments[j];
+    assert(sg.anker_oben === "spannplatte" && sg.bedarf_mm === alt.bedarf_mm + 10
+      && sg.ueberstand_mm === alt.ueberstand_mm + 10,
+      "Bedarf +Mutterhoehe: " + sg.bedarf_mm + " / " + alt.bedarf_mm);
+  }));
+  deepEqual(mit.tension_columns.map(c => c.k), a.tension_columns.map(c => c.k));
+  // Unter einem KOPFBLECH rechnet sie nicht mit: dort bleibt der Bedarf bit-genau der bisherige.
+  const kb = bau97sm({ ...PS97SM, top_connection: "blech" });
+  const kbOhne = bau97sm({ ...ohne, top_connection: "blech" });
+  delete kb.prestress.spannmutter_h_mm; delete kb.prestress.spannmutter_sw_mm;
+  deepEqual(kb, kbOhne);
 });
 
 t("#97 Beide Spannmuttermasse reisen durch psOf() (Auslegung und Nachweis)", () => {
@@ -1219,14 +1327,20 @@ t("#97 Beide Spannmuttermasse reisen durch psOf() (Auslegung und Nachweis)", () 
     prestress: { ...PS97SM, max_span_grid: 3, force_kN: 60 } }).wandelement;
   assert(nw.prestress.spannmutter_h_mm === 10 && nw.prestress.spannmutter_sw_mm === 17,
     "im Nachweis-Modus: " + nw.prestress.spannmutter_h_mm + "/" + nw.prestress.spannmutter_sw_mm);
-  // Und auch hier: die Auslegung selbst bleibt bit-genau der Altstand.
-  const { spannmutter_h_mm, spannmutter_sw_mm, ...ohne } = PS97SM;   // eslint-disable-line no-unused-vars
-  const b = autoAuslegung({ ...ENGINE_BASE, height_mm: 2000, prestress: ohne, load: last });
-  delete auto.wandelement.prestress.spannmutter_h_mm;
+  // Die Mutterhoehe rechnet auch auf dem Engine-Weg mit ([Z-8]): Bedarf = 2000 + 10 + 10.
+  assert(auto.wandelement.tension_columns[0].segments[0].bedarf_mm === 2020,
+    "Bedarf nach der Auslegung: " + auto.wandelement.tension_columns[0].segments[0].bedarf_mm);
+  assert(nw.tension_columns[0].segments[0].bedarf_mm === 2020,
+    "Bedarf im Nachweis-Modus: " + nw.tension_columns[0].segments[0].bedarf_mm);
+  // Die SCHLUESSELWEITE bleibt reine Durchreiche: mit und ohne sie dieselbe Auslegung.
+  const { spannmutter_sw_mm, ...ohneSw } = PS97SM;                    // eslint-disable-line no-unused-vars
+  const b = autoAuslegung({ ...ENGINE_BASE, height_mm: 2000, prestress: ohneSw, load: last });
   delete auto.wandelement.prestress.spannmutter_sw_mm;
   deepEqual(auto.wandelement, b.wandelement);
-  assert(!("spannmutter_h_mm" in b.wandelement.prestress)
-    && !("spannmutter_sw_mm" in b.wandelement.prestress), "kein Schluessel ohne Angabe");
+  const { spannmutter_h_mm, ...ohne } = ohneSw;                       // eslint-disable-line no-unused-vars
+  const c = autoAuslegung({ ...ENGINE_BASE, height_mm: 2000, prestress: ohne, load: last });
+  assert(!("spannmutter_h_mm" in c.wandelement.prestress)
+    && !("spannmutter_sw_mm" in c.wandelement.prestress), "kein Schluessel ohne Angabe");
 });
 
 // ---------------------------------------------------------------------------
@@ -3128,6 +3242,11 @@ function dbWand(ops, { art = "durchbruch", prestress = null, interlocks = null, 
   return js;
 }
 const achsen = (w) => w.tension_columns.map(c => c.k);
+/** Achsen samt Segmentgrenzen und Ankern — OHNE Stueckelung. Unter einem Durchbruch wird seit
+ *  07.12.2026 mit Spannstueck zerlegt ([Z-6]/[Z-9]); Achslage und Segmente bleiben dabei die
+ *  einer gleich grossen Fensteroeffnung. */
+const achsBild = (w) => w.tension_columns.map(c => ({ k: c.k, durchgehend: c.durchgehend,
+  segments: c.segments.map(sg => [sg.z0_mm, sg.z1_mm, sg.anker_unten, sg.anker_oben]) }));
 const dcPunkte = (w) => w.deckenanschlusspunkte.map(p => p.k);
 const A_DB = [6, 9, 8, 10];
 
@@ -3169,12 +3288,12 @@ t("[G-22] Steg 5 Felder: Pruefhinweis, Achsen regulaer (wie Fenster gleicher Lag
   const w = dbWand([A_DB, [14, 17, 8, 10]]);
   deepEqual(w.validation.durchbruch_stege.map(b => b.grund), ["fuenf_felder"]);
   assert(w.validation.buildable, "baubar");
-  deepEqual(w.tension_columns, dbWand([A_DB, [14, 17, 8, 10]], { art: "fenster" }).tension_columns);
+  deepEqual(achsBild(w), achsBild(dbWand([A_DB, [14, 17, 8, 10]], { art: "fenster" })));
 });
 t("[G-22] versetzte Unterkante: regulaer + Pruefhinweis", () => {
   const w = dbWand([A_DB, [12, 15, 9, 10]]);
   deepEqual(w.validation.durchbruch_stege.map(b => b.grund), ["versetzt"]);
-  deepEqual(w.tension_columns, dbWand([A_DB, [12, 15, 9, 10]], { art: "fenster" }).tension_columns);
+  deepEqual(achsBild(w), achsBild(dbWand([A_DB, [12, 15, 9, 10]], { art: "fenster" })));
 });
 t("[G-22] Durchbruch mit Sturz (Steine darueber): bisherige Regeln + Hinweis „nicht oben offen“", () => {
   const w = dbWand([[6, 9, 6, 8]]);

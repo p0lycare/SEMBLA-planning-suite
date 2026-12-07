@@ -26,6 +26,12 @@ export const MAX_SPAN_GRID = 3;         // Vorspannung max. alle 3 Raster (375mm
 export const FORBIDDEN_N = new Set([1, 4]);
 export const MIN_FERTIGMASS_MM = 200;   // kleinstes einbaubares Fertigmass eines Zuschnitts ([Z-5])
 export const ROD_OVERHANG = 10;         // Ueberstand des Reststuecks ueber die Wandoberkante ([Z-6])
+// [Z-9] Toleranz „ungeschnitten statt Zuschnitt“: ist eine gewaehlte Standardlaenge hoechstens
+// um diesen Betrag LAENGER als das rechnerisch noetige variable Stueck, wird sie ungeschnitten
+// verbaut — der Mehrbetrag ist Mehrueberstand ueber der Spannmutter, kein Verschnitt.
+// ⚠ ANNAHME KIRA 07.12.2026, von Felix Bauroth zu bestaetigen (Fachvorgabe: bei 3,0 m die
+// ungeschnittene 820 statt eines Zuschnitts). Der Wert steht GENAU HIER und im Python-Orakel.
+export const STANGE_UNGESCHNITTEN_TOLERANZ_MM = 10;
 // Ausgleichspunkte unter dem Bodenblech ([A-20]…[A-23]): der Bodenanschluss wird mit Laser
 // nivelliert, unter die Bodenbleche kommen kleine Ausgleichsbleche. Beide Parameter stehen
 // GENAU HIER — der Achsversatz ist ausdruecklich variabel gehalten ([A-23]).
@@ -246,6 +252,13 @@ export function kombiniereLaengen(bedarfMm, laengenMm, minMm = MIN_FERTIGMASS_MM
 // der grossen Stuecke ist die groesste, bei der noch ein Rest > 0 fuer das variable Stueck
 // bleibt; das variable Stueck ist damit nie laenger als die groesste Standardlaenge.
 //
+// Teilregel „ungeschnitten statt Zuschnitt“ (Felix Bauroth, 07.12.2026): ist eine gewaehlte
+// Standardlaenge hoechstens `STANGE_UNGESCHNITTEN_TOLERANZ_MM` laenger als das rechnerisch
+// noetige variable Stueck, wird SIE verbaut — ungeschnitten, `art: "standard"`. Der Mehrbetrag
+// (`mehr_mm`) ragt als Mehrueberstand ueber die Spannmutter hinaus: eingebautes Material, kein
+// Verschnitt. Gewaehlt wird die KLEINSTE solche Laenge (die exakt passende hat Mehrbetrag 0 und
+// gewinnt damit immer). Standardkatalog v6, Wand 3,0 m: noetig 815 -> 820 ungeschnitten.
+//
 // [Z-5] und [Z-7] stehen als Baubarkeitsregeln UEBER [Z-9]: verletzt die feste Folge eine
 // davon, gilt unveraendert [Z-2] als Rueckfall, und der Grund wird SICHTBAR benannt — nie wird
 // die feste Folge still verbogen und nie ein Mass erfunden ([P-9]).
@@ -256,29 +269,43 @@ export function kombiniereLaengen(bedarfMm, laengenMm, minMm = MIN_FERTIGMASS_MM
  * @param {number[]} laengenMm ausgewaehlte Standardlaengen
  * @param {number} [minMm] Mindest-Fertigmass ([Z-5])
  * @param {number[]|null} [sperrenMm] Hoehen ueber dem Stangenfuss ohne Stoss ([Z-7])
+ * @param {number} [toleranzMm] Toleranz „ungeschnitten statt Zuschnitt“ ([Z-9])
  * @returns {{stuecke:Array<{len_mm:number,art:"standard"|"sonder",quelle_mm:number}>|null,
- *            grund:string|null}} `stuecke` null = Schema nicht anwendbar; `grund` benennt
- *          warum (null nur, wenn gar keine Standardlaenge gewaehlt ist)
+ *            grund:string|null, mehr_mm?:number}} `stuecke` null = Schema nicht anwendbar;
+ *          `grund` benennt warum (null nur, wenn gar keine Standardlaenge gewaehlt ist);
+ *          `mehr_mm` = Betrag, um den die Folge laenger ist als `untenMm` (0 ohne Teilregel)
  */
 export function kombiniereStangenschema(untenMm, laengenMm, minMm = MIN_FERTIGMASS_MM,
-                                        sperrenMm = null) {
+                                        sperrenMm = null,
+                                        toleranzMm = STANGE_UNGESCHNITTEN_TOLERANZ_MM) {
   const L = normLaengen(laengenMm);
   if (!L.length) return { stuecke: null, grund: null };
   const G = L[0], u = _mm(untenMm);
+  const T = (+toleranzMm > 0) ? _mm(+toleranzMm) : 0;
   let n = 0;
   while (_mm(u - (n + 1) * G) > 1e-9) n++;
   const r = _mm(u - n * G);
   const stuecke = [];
   for (let i = 0; i < n; i++) stuecke.push({ len_mm: G, art: "standard", quelle_mm: G });
-  if (L.some((l) => Math.abs(l - r) < 1e-9)) stuecke.push({ len_mm: r, art: "standard", quelle_mm: r });
-  else {
+  // Ungeschnittene Standardlaenge: die KLEINSTE gewaehlte, die das variable Stueck deckt und
+  // hoechstens T laenger ist (L ist absteigend sortiert -> der letzte Treffer ist der kleinste).
+  let std = null;
+  for (const l of L) if (l >= r - 1e-9 && l - r <= T + 1e-9) std = l;
+  let mehr = 0;
+  if (std != null) {
+    stuecke.push({ len_mm: std, art: "standard", quelle_mm: std });
+    mehr = Math.max(0, _mm(std - r));
+  } else {
     if (r < minMm - 1e-9) return { stuecke: null, grund: "mindestmass" };
     stuecke.push({ len_mm: r, art: "sonder", quelle_mm: quelleFuerMass(r, L) });
   }
   // Jedes Stueckende ist ein Stoss — auch das oberste: dort sitzt die Kopplung zum Spannstueck.
-  const SP = normSperren(sperrenMm, u, true);
-  if (_stossTrifft(stuecke, SP, u, true)) return { stuecke: null, grund: "stoss_auf_zwischenpunkt" };
-  return { stuecke, grund: null };
+  // Geprueft wird mit den REALEN Laengen: ein ungeschnitten verbautes Stueck hebt seinen
+  // oberen Stoss um den Mehrbetrag an.
+  const uReal = _mm(u + mehr);
+  const SP = normSperren(sperrenMm, uReal, true);
+  if (_stossTrifft(stuecke, SP, uReal, true)) return { stuecke: null, grund: "stoss_auf_zwischenpunkt" };
+  return { stuecke, grund: null, mehr_mm: mehr };
 }
 
 // ---------- Reststueck am oberen Wandabschluss ([Z-6]) ----------
@@ -286,10 +313,14 @@ export function kombiniereStangenschema(untenMm, laengenMm, minMm = MIN_FERTIGMA
 // Gewindestange einzufaedeln. Das OBERSTE Stueck eines Stranges, der an der Wandoberkante endet,
 // ist deshalb IMMER ein kurzes, im Katalog eigens als Reststueck gewaehltes Produkt.
 //
-// Geometrie: das Reststueck ragt um `ueberstandMm` ueber die Wandoberkante hinaus (Platz fuer
-// Kopfblech/Spannplatte + Spannmutter), sein unteres Ende liegt darunter. Zu bestuecken ist
-// also `h + ueberstand`, nicht `h`. Fuer Segmente, die NICHT an der Wandoberkante enden
-// (Bruestung/Sturz an einer Oeffnung), gilt die Regel nicht — dort ist der Einbau nicht beengt.
+// Geometrie: das Reststueck ragt ueber die Wandoberkante hinaus. Unter einer SPANNPLATTE liegen
+// ueber der Steinoberkante die Plattendicke, die Hoehe der Spannmutter und darueber der
+// Ueberstand `ueberstandMm` fuer das Spannwerkzeug (Felix Bauroth, 07.12.2026) — zu bestuecken
+// ist also `h + Platte + Mutter + Ueberstand`. Platte und Mutter zaehlen nur mit ihrem
+// KATALOGMASS; fehlt eines, entfaellt genau dieser Summand ([P-9]). Unter einem KOPFBLECH
+// bleibt es bei `h + ueberstand` (der Ueberstand deckt dort Blech und Mutter selbst ab).
+// Dasselbe gilt seit 07.12.2026 fuer ein Segment, das UNTER EINEM DURCHBRUCH an einer
+// Spannplatte endet (`buildWall`). Bruestung/Sturz an Tuer und Fenster bleiben ausgenommen.
 //
 // Hierarchie unterhalb des Reststuecks unveraendert ([Z-2]): von unten immer die groesste noch
 // passende Standardlaenge, dann kleinere, und erst wenn keine mehr passt genau EIN
@@ -307,14 +338,18 @@ export function kombiniereStangenschema(untenMm, laengenMm, minMm = MIN_FERTIGMA
  * @param {number} [fussOffsetMm] Fussoffset (#92): um so viel beginnt die Stange HOEHER als
  *        der Segmentfuss (halbe Kopplungsmutterhoehe)
  * @param {number} [kopfZuschlagMm] Spannplattendicke ueber der Steinoberkante (#92)
+ * @param {number} [mutterMm] Hoehe der Spannmutter auf der Spannplatte (Katalogmass); der
+ *        Ueberstand misst sich ab IHRER Oberkante. 0/fehlend = kein Summand
  * @returns {{stuecke:Array<{len_mm:number,art:"standard"|"sonder"|"rest",quelle_mm:number}>,
  *            konflikt:string|null, bedarf_mm:number,
  *            schema?:"fest"|"rueckfall", schema_grund?:string}} `schema` nur an Segmenten mit
- *          Oberkantenbezug und gewaehltem Reststueck ([Z-9])
+ *          Oberkantenbezug und gewaehltem Reststueck ([Z-9]). `bedarf_mm` ist die REAL
+ *          eingebaute Laenge: mit der Teilregel „ungeschnitten“ ([Z-9]) der rechnerische
+ *          Bedarf plus Mehrueberstand — damit bleibt Σ`stuecke` = `bedarf_mm`
  */
 export function kombiniereSegment(hMm, laengenMm, obenAnOk, restMm, ueberstandMm,
                                   sperrenMm = null, minMm = MIN_FERTIGMASS_MM,
-                                  fussOffsetMm = 0, kopfZuschlagMm = 0) {
+                                  fussOffsetMm = 0, kopfZuschlagMm = 0, mutterMm = 0) {
   const R = (+restMm > 0) ? _mm(+restMm) : 0;
   const UE = (+ueberstandMm > 0) ? _mm(+ueberstandMm) : 0;
   // #92 Der Fuss ist der REALE Stangenbeginn, nicht die Steinunterkante: die Sechskantschraube
@@ -343,7 +378,11 @@ export function kombiniereSegment(hMm, laengenMm, obenAnOk, restMm, ueberstandMm
   // Ueberstand — es gibt genau eine Bedarfsdefinition. Ohne Spannplatte (Kopfblech) ist der
   // Zuschlag 0; ein Kopfblechmass wird dafuer NIE ersatzweise herangezogen.
   const KZ = (+kopfZuschlagMm > 0) ? _mm(+kopfZuschlagMm) : 0;
-  const bedarf = _mm(hMm - FO + KZ + UE);
+  // Felix Bauroth, 07.12.2026: der Ueberstand misst sich ab OBERKANTE SPANNMUTTER — die Mutter
+  // sitzt auf der Platte, und erst darueber braucht das Spannwerkzeug freies Gewinde. Ihre
+  // Hoehe ist ein Katalogmass; fehlt es, bleibt der Bedarf bit-genau der bisherige ([P-9]).
+  const SM = (+mutterMm > 0) ? _mm(+mutterMm) : 0;
+  const bedarf = _mm(hMm - FO + KZ + SM + UE);
   const unten = _mm(bedarf - R);
   if (unten < -1e-9) return { stuecke: [], konflikt: "reststueck_zu_lang", bedarf_mm: bedarf };
   const restStueck = { len_mm: R, art: "rest", quelle_mm: R };
@@ -352,7 +391,10 @@ export function kombiniereSegment(hMm, laengenMm, obenAnOk, restMm, ueberstandMm
   // ein variables Stueck). Nur wenn sie [Z-5]/[Z-7] verletzt, gilt [Z-2] als Rueckfall — mit
   // benanntem Grund (`schema: "rueckfall"`), nie still.
   const s = kombiniereStangenschema(unten, laengenMm, minMm, sperrenMm);
-  if (s.stuecke) return { stuecke: [...s.stuecke, restStueck], konflikt: null, bedarf_mm: bedarf, schema: "fest" };
+  // Mit der Teilregel „ungeschnitten“ ist die Folge um `mehr_mm` laenger als gerechnet: das ist
+  // eingebautes Material (Mehrueberstand), also Teil des Bedarfs und kein Verschnitt.
+  if (s.stuecke) return { stuecke: [...s.stuecke, restStueck], konflikt: null,
+                          bedarf_mm: _mm(bedarf + (s.mehr_mm || 0)), schema: "fest" };
   const schema = s.grund ? { schema: "rueckfall", schema_grund: s.grund } : {};
   // Unterhalb des Reststuecks ist AUCH das obere Ende ein Stoss: die Kopplung zum Reststueck
   // ([Z-6]). Sie unterliegt der Sperre nach [Z-7] wie jede andere Kopplung.
@@ -1631,8 +1673,9 @@ function normPrestress(p) {
   const sa = (p && (p.start_axis_grid === 1 || p.start_axis_grid === "1")) ? 1 : 0;
   // Reststueck am oberen Wandabschluss ([Z-6]). `rod_rest_mm` ist das in Modul 1 als Reststueck
   // gewaehlte Katalogprodukt (genau eins); fehlt es, bleibt die Zerlegung wie bisher und der
-  // Konflikt wird je Segment sichtbar gemeldet. `rod_overhang_mm` ist der Ueberstand ueber die
-  // Wandoberkante — konfigurierbar, weil er von Kopfblech/Spannplatte + Spannmutter abhaengt.
+  // Konflikt wird je Segment sichtbar gemeldet. `rod_overhang_mm` ist der Ueberstand fuer das
+  // Spannwerkzeug: ueber einer Spannplatte ab Oberkante SPANNMUTTER (Plattendicke und
+  // Mutterhoehe kommen als Katalogmasse dazu), unter einem Kopfblech ab Wandoberkante.
   // Blechdicken ([A-1]): BAUTEILMASSE und damit ausschliesslich Katalogsache. Es gibt dafuer
   // KEINE Core-Konstante mehr (die frueheren 15 bzw. 10 mm in `BLECH_THICK` waren ein
   // hartkodiertes Produktmass an der falschen Stelle) und KEINEN Default. Beide Werte gehen in
@@ -1700,9 +1743,11 @@ function normPrestress(p) {
   if (sw > 0) out.kupplung_sw_mm = sw;
   // Einbauhoehe und Schluesselweite der SPANNMUTTER (#97) — die realen Masse des Bauteils, das
   // oben auf der Spannplatte sitzt, von Modul 1 aus dem gewaehlten Katalogprodukt abgeleitet.
-  // Auch sie gehen in KEINE Rechnung ein und werden hier nur DURCHGEREICHT, damit die Ausgaben
-  // die Mutter masstaeblich zeichnen koennen, ohne den Katalog zu lesen ([D-1]) — dieselbe
-  // reine Ausweisungsbahn wie `kupplung_sw_mm` und die Blechdicken ([A-1]). Kein Produktmass
+  // Die SCHLUESSELWEITE geht in keine Rechnung ein und wird nur DURCHGEREICHT, damit die
+  // Ausgaben die Mutter masstaeblich zeichnen koennen, ohne den Katalog zu lesen ([D-1]).
+  // Die HOEHE ist seit 07.12.2026 (Felix Bauroth) zusaetzlich ein RECHENWERT: ueber einer
+  // Spannplatte geht sie in den Stangenbedarf ein, weil der Ueberstand ab Oberkante
+  // Spannmutter zaehlt (`kombiniereSegment`, `mutterZuschlag` in `buildWall`). Kein Produktmass
   // darueber hinaus, keine Produkt-ID und kein Preis wandert dadurch ins Wandelement.
   //
   // Beide OPTIONAL und voneinander UNABHAENGIG: fehlt eines oder ist es ungueltig, entsteht
@@ -2433,7 +2478,10 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       // zwingend das Reststueck. Diese Stueckliste ist die KANONISCHE Ableitung — Stueckzahl,
       // Kopplungen (Montage) und Mengen (BOM) lesen ausschliesslich sie, es gibt keine zweite
       // Rechnung aus einer pauschalen Stangenlaenge. Nur SEGMENTE MIT OBERKANTENBEZUG erhalten
-      // Reststueck und Ueberstand — Bruestung/Sturz an einer Oeffnung bleiben unveraendert.
+      // Reststueck und Ueberstand — Bruestung/Sturz an Tuer und Fenster bleiben unveraendert.
+      // Felix Bauroth, 07.12.2026: ein Segment, das UNTER EINEM DURCHBRUCH an einer Spannplatte
+      // endet, wird dort gespannt wie an der Wandoberkante — es bekommt ebenfalls Spannstueck,
+      // Ueberstand und die feste Stangenfolge ([Z-6]/[Z-9]).
       // [A-14]/[A-15]/[Z-7] Wirksame Zwischenspannpunkte dieses Segments; ihre Hoehen sind fuer
       // Kopplungen gesperrt. Uebergeben werden sie RELATIV zum Segmentfuss, weil die Kombination
       // die Strecke rechnet und ihre absolute Lage nicht kennt.
@@ -2445,12 +2493,32 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       // keine Platte, und ein Kopfblechmass wird dafuer nicht ersatzweise genommen.
       const fussOffset = bottomBase ? (PS.rod_fuss_offset_mm || 0) : 0;
       const kopfZuschlag = (ankerOben === "spannplatte") ? (PS.rod_kopf_zuschlag_mm || 0) : 0;
+      // Die Spannmutterhoehe haengt am SELBEN Gate wie die Plattendicke: gerechnet wird sie nur
+      // ueber einer Spannplatte. Unter einem Kopfblech bleibt der Bedarf bit-genau der bisherige.
+      const mutterZuschlag = (ankerOben === "spannplatte") ? (PS.spannmutter_h_mm || 0) : 0;
+      // Endet das Segment unter einem DURCHBRUCH? Die Zelle direkt ueber dem Segment ist dann
+      // frei, weil genau diese Oeffnung sie ausspart (Tuer/Fenster zaehlen nicht).
+      const unterDurchbruch = !topReach && openings.some((op) => op.art === "durchbruch"
+        && op.g0 <= k && k < op.g1 && op.l0 <= r2 + 1 && r2 + 1 < op.l1);
       const zpSeg = zwischenpunkteSegment(z0, z1, ZP.punkte, KANTEN);
       // Die Sperren sind relativ zur bestueckten Strecke — also zum STANGENFUSS, nicht zum
       // Segmentfuss. Ohne den Offset wanderte jede [Z-7]-Sperre um genau diesen Betrag.
-      const kombi = kombiniereSegment(h, PS.rod_lengths_mm, topReach, PS.rod_rest_mm,
-        PS.rod_overhang_mm, zpSeg.map((z) => z - z0 - fussOffset), MIN_FERTIGMASS_MM,
-        fussOffset, kopfZuschlag);
+      const sperrenSeg = zpSeg.map((z) => z - z0 - fussOffset);
+      let kombi = kombiniereSegment(h, PS.rod_lengths_mm, topReach || unterDurchbruch,
+        PS.rod_rest_mm, PS.rod_overhang_mm, sperrenSeg, MIN_FERTIGMASS_MM,
+        fussOffset, kopfZuschlag, mutterZuschlag);
+      // Unter einem Durchbruch kann das Segment fuer Spannstueck + Mindestmass zu kurz sein.
+      // Dann gilt das BISHERIGE Verhalten (Zerlegung ohne Spannstueck, [Z-2]) — sichtbar benannt
+      // als Rueckfall mit eigenem Grund, nie ein leeres Segment und nie ein erfundenes Mass.
+      // „Zu kurz“ heisst genau: das Spannstueck ist laenger als die Strecke
+      // (`reststueck_zu_lang`) oder darunter bleibt kein einbaubares Stueck (`mindestmass`,
+      // [Z-5]). Jeder andere Konflikt (z. B. [Z-7], fehlende Auswahl) bleibt, was er ist.
+      if (unterDurchbruch && PS.rod_rest_mm > 0
+          && (kombi.konflikt === "reststueck_zu_lang" || kombi.konflikt === "mindestmass")) {
+        const alt = kombiniereSegment(h, PS.rod_lengths_mm, false, PS.rod_rest_mm,
+          PS.rod_overhang_mm, sperrenSeg, MIN_FERTIGMASS_MM, fussOffset, kopfZuschlag, mutterZuschlag);
+        kombi = { ...alt, schema: "rueckfall", schema_grund: "spannstueck_passt_nicht" };
+      }
       const stuecke = kombi.stuecke, stueck = stuecke.length;
       const quelleSumme = stuecke.reduce((a, s) => a + s.quelle_mm, 0);
       let segSenkkopf = 0, segSpannmutter = 0, segSpannplatten = 0;
@@ -2459,11 +2527,13 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       anchSenkkopf += segSenkkopf; anchSpannmutter += segSpannmutter; anchSpannplatten += segSpannplatten;
       segs.push({ z0_mm: z0, z1_mm: z1, lage0: r, lage1: r2 + 1, gewindestangen: stueck,
         stuecke, zuschnitt_konflikt: kombi.konflikt,
-        // `bedarf_mm` = tatsaechlich zu bestueckende Stanglaenge (an der Oberkante h + Ueberstand,
-        // sonst h). Der Verschnitt misst sich daran, damit der Ueberstand NICHT als Verschnitt
-        // erscheint — er ist eingebautes Material.
-        // `ueberstand_mm` misst weiterhin das Material UEBER der Steinoberkante (jetzt
-        // Spannplattendicke + Ueberstand) — der Fussoffset kuerzt unten und gehoert nicht hinein.
+        // `bedarf_mm` = tatsaechlich eingebaute Stanglaenge (mit Spannstueck h + Platte + Mutter
+        // + Ueberstand, sonst h). Der Verschnitt misst sich daran, damit der Ueberstand NICHT
+        // als Verschnitt erscheint — er ist eingebautes Material; das gilt auch fuer den
+        // Mehrueberstand einer ungeschnitten verbauten Standardlaenge ([Z-9]).
+        // `ueberstand_mm` misst das REALE Material UEBER der Steinoberkante (Spannplattendicke
+        // + Spannmutterhoehe + Ueberstand samt Mehrueberstand) — der Fussoffset kuerzt unten und
+        // gehoert nicht hinein.
         bedarf_mm: kombi.bedarf_mm, ueberstand_mm: kombi.bedarf_mm - h + fussOffset,
         letzte_stange_mm: stueck ? stuecke[stueck - 1].len_mm : h,
         // Ein Zuschnittkonflikt kann `stuecke` LEER lassen ([Z-6]: `reststueck_zu_lang`,
@@ -2474,7 +2544,8 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
         verbindungsmuttern: Math.max(0, stueck - 1), anker_unten: ankerUnten, anker_oben: ankerOben,
         senkkopfschrauben: segSenkkopf, spannplatten: segSpannplatten, spannmuttern: segSpannmutter,
         // [Z-9] Feste Stangenfolge angewandt oder Rueckfall auf [Z-2] (mit Grund). Das Feld gibt
-        // es NUR an Segmenten, fuer die die Regel zustaendig ist (Oberkante + Reststueck).
+        // es NUR an Segmenten, fuer die die Regel zustaendig ist (Oberkante oder Durchbruch,
+        // jeweils mit gewaehltem Reststueck).
         ...(kombi.schema ? { stangenschema: kombi.schema } : {}),
         ...(kombi.schema_grund ? { stangenschema_grund: kombi.schema_grund } : {}) });
       // `z0_mm` bleibt STEINGEOMETRIE (daran haengen Lagen, Belegung und die Zwischenpunkte).

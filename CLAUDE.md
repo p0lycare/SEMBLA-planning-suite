@@ -467,13 +467,24 @@ Tests: `tests/module/test-rollen-umstellung.mjs` (in `test:modul1`).
 unter der Decke lässt sich keine lange Gewindestange mehr einfädeln. Jedes Vorspannsegment, das an
 der **Wandoberkante** endet, schließt deshalb zwingend mit einem kurzen **Reststück** ab. Dessen
 Länge kommt **allein** aus dem Katalog (eigene Verwendungsrolle `rod_rest`, **genau ein** Produkt —
-mehrere ⇒ Länge bleibt offen, Konflikt benannt); konfigurierbar ist nur der **Überstand** über die
-Oberkante (`prestress.rod_overhang_mm`, Default `ROD_OVERHANG` = 10 mm, Feld in Modul 1). Zu
-bestücken ist also `h + Überstand`; der Überstand ist eingebautes Material und **kein** Verschnitt
-(`segment.bedarf_mm`/`ueberstand_mm`). Darunter gilt seit 29.10.2026 vorrangig [Z-9] (s. u.), als
-Rückfall [Z-2]: von unten die größte noch passende Standardlänge, dann kleinere, zuletzt **ein**
-Sonderzuschnitt direkt unter dem Reststück.
-Segmente **ohne** Oberkantenbezug (Brüstung/Sturz an einer Öffnung) sind ausgenommen und bleiben
+mehrere ⇒ Länge bleibt offen, Konflikt benannt); konfigurierbar ist nur der **Überstand** für das
+Spannwerkzeug (`prestress.rod_overhang_mm`, Default `ROD_OVERHANG` = 10 mm, Feld „Überstand über
+Spannmutter“ in Modul 1). **Bedarf (Fassung 07.12.2026, Felix Bauroth, [Z-8]):** unter einer
+Spannplatte `h − Fußoffset + Spannplattendicke + Spannmutterhöhe + Überstand` — der Überstand zählt
+ab **Oberkante Spannmutter**; Platte (`rod_kopf_zuschlag_mm`) und Mutter (`spannmutter_h_mm`) zählen
+nur mit ihrem Katalogmaß, fehlt eines, entfällt genau dieser Summand ([P-9]). Unter einem Kopfblech
+bleibt es bei `h − Fußoffset + Überstand`. `spannmutter_h_mm` ist damit **Zeichenmaß und Rechenwert**
+(Gate im Core: `ankerOben === "spannplatte"`); es steht weiter in `AUSWEISUNGS_FELDER`, damit der
+Rückfall „Produkt fehlt“ die Mutter maßstäblich zeichnet (dort wird nicht neu gerechnet). Der
+Überstand ist eingebautes Material und **kein** Verschnitt (`segment.bedarf_mm` = real eingebaute
+Länge, `ueberstand_mm` = reales Material über der Steinoberkante). Darunter gilt seit 29.10.2026
+vorrangig [Z-9] (s. u.), als Rückfall [Z-2]: von unten die größte noch passende Standardlänge, dann
+kleinere, zuletzt **ein** Sonderzuschnitt direkt unter dem Reststück.
+**Segmente unter einem Durchbruch** (`art: "durchbruch"`, Zelle über dem Segment von genau dieser
+Öffnung ausgespart) enden seit 07.12.2026 ebenfalls mit Reststück + Überstand + [Z-9]; ist das
+Segment dafür zu kurz (`reststueck_zu_lang`/`mindestmass`), gilt die bisherige Zerlegung ohne
+Reststück und das Segment trägt `stangenschema: "rueckfall"`, Grund `spannstueck_passt_nicht`.
+Segmente **ohne** Oberkantenbezug an **Tür/Fenster** (Brüstung/Sturz) sind ausgenommen und bleiben
 bit-genau wie zuvor. Gerechnet wird das in `kombiniereSegment()` (Core + Python-Orakel); fehlendes
 oder zu langes Reststück ⇒ `validation.zuschnitt_konflikte` (`kein_reststueck` /
 `reststueck_zu_lang`) — sichtbar gemeldet, **kein** Baubarkeitsausschluss, nie eine erfundene Länge.
@@ -484,17 +495,26 @@ In der Stückliste ist das Reststück eine **eigene Position** mit eigenem `mass
 (dem **Spannstück**) liegt je Segment mit Oberkantenbezug eine **feste** Folge: die **größte gewählte
 Standardlänge** so oft wie nötig (Standardkatalog: 1050 unten und in der Mitte), darüber **genau ein
 variables Stück** (Standardteil, wenn es exakt passt, sonst Sonderzuschnitt — nie länger als die
-größte Standardlänge), ganz oben das Spannstück (Standardkatalog: 100 mm). Längen nur aus dem
+größte Standardlänge), ganz oben das Spannstück (Standardkatalog: 100 mm). **Teilregel
+„ungeschnitten statt Zuschnitt“ (Felix Bauroth, 07.12.2026):** ist eine gewählte Standardlänge
+höchstens `STANGE_UNGESCHNITTEN_TOLERANZ_MM` (10 mm, **Annahme KIRA, von Felix zu bestätigen**)
+länger als das rechnerisch nötige variable Stück, wird sie ungeschnitten verbaut (`art: "standard"`);
+der Mehrbetrag ist Mehrüberstand — in `bedarf_mm`/`ueberstand_mm` enthalten, **kein** Verschnitt —,
+und [Z-7] prüft die realen Stoßhöhen. **Standard 3,0 m, Katalog v6: 1050 + 1050 + 820 + 100**
+(rechnerisch 815 → 820 ungeschnitten); 2,8 m → 1050 + 1050 + 615 Zuschnitt + 100. Längen nur aus dem
 Katalog ([Z-1]), keine im Code. [Z-5] und [Z-7] stehen **darüber**: verletzt die feste Folge eine
 davon, gilt [Z-2] als **Rückfall**, und das Segment trägt `stangenschema: "rueckfall"` samt
-`stangenschema_grund` (`mindestmass`/`stoss_auf_zwischenpunkt`); gesammelt in
+`stangenschema_grund` (`mindestmass`/`stoss_auf_zwischenpunkt`, unter einem Durchbruch zusätzlich
+`spannstueck_passt_nicht`, s. [Z-6]); gesammelt in
 `validation.stangenschema_rueckfall` (Schlüssel nur im Befundfall), angezeigt als Warnung in
 Modul 1 und in der Übersicht von Modul 7 (nicht auf dem Blatt). Das ist **kein** Zuschnittkonflikt
 und **kein** Baubarkeitsausschluss. Wo die Regel gilt, trägt das Segment `stangenschema: "fest"`;
-Segmente ohne Oberkantenbezug oder ohne Spannstück bekommen kein Feld und bleiben bit-genau.
-Gerechnet in `kombiniereStangenschema()`/`kombiniereSegment()` (Core + Python-Orakel). Bekannter
-Rückfall: RWA-Wände mit 2,2 m Höhe (Rest unter 200 mm) — Felix passt sie von Hand an, die
-Grundsatzfrage ist an das Refactoring verwiesen.
+Segmente an Tür/Fenster ohne Oberkantenbezug oder ohne Spannstück bekommen kein Feld und bleiben
+bit-genau. Gerechnet in `kombiniereStangenschema()`/`kombiniereSegment()` (Core + Python-Orakel).
+Bekannter Rückfall: RWA-Wände mit 2,2 m Höhe (Rest unter 200 mm) — Felix passt sie von Hand an, die
+Grundsatzfrage ist an das Refactoring verwiesen. Tests: Block „Fassung 07.12.“ in
+`tests/module/test-zuschnitt.mjs`, Paritätstest in `tests/core/test-sembla-core.mjs`,
+`StangenfolgeFassung0712` in `tests/core/test_sembla_core.py`.
 
 **Spannachsen-Verteilung (`wandelement.prestress`).** Maßgebend ist die **Steinabdeckung**, nicht
 mehr der Abstand: **jeder Stein jeder Lage** wird von mindestens einer Spannachse durchgangen

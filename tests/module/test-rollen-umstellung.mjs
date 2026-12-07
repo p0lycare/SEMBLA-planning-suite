@@ -4,7 +4,8 @@
 // Nachgebauter, anonymisierter Fall (keine Kundendaten): Wand 3250 x 3000, Standardkatalog v6
 // zugeordnet, Rollenauswahl noch mit den Gewindestangen aus v1–v3 (1000/850). Vorher zeigten
 // alle Ausgaben den Altstand-Fallback des Cores (1100+1100+Sonder aus 1100); richtig ist nach
-// [Z-9] 1050+1050+Sonder aus 820+Reststück 100.
+// [Z-9] 1050+1050+820 (ungeschnitten)+Spannstück 100 (Felix Bauroth 07.12.2026; bis dahin
+// stand hier ein Sonderzuschnitt 805 aus 820, weil die Spannmutterhöhe im Bedarf fehlte).
 
 import { readFileSync } from "node:fs";
 
@@ -133,13 +134,62 @@ store.setzeMappe(MAPPE.setzeWand(store.holeMappe(), geschoss.id, { id: wandId, n
     we.prestress.rod_lengths_mm.join() === "1050,820" && !alleLaengen(we).includes(1100));
   const st = stuecke(we);
   console.log("      Stücke: " + st.join(" + "));
-  ok("[Z-9] Stückelung 1050 + 1050 + Sonder aus 820 + Reststück 100",
-    st.length === 4 && st[0] === "1050" && st[1] === "1050" && /sonder aus 820/.test(st[2]) && /^100\(rest/.test(st[3]));
+  ok("[Z-9] Stückelung 1050 + 1050 + 820 ungeschnitten + Spannstück 100 (kein Sonderzuschnitt)",
+    st.length === 4 && st[0] === "1050" && st[1] === "1050" && st[2] === "820" && /^100\(rest/.test(st[3]));
   const fr = WA.wandelementAktualisiert(we, store.holeEingaben(wandId), kat6, ENG);
   ok("Frischpfad rechnet jetzt neu und liefert dieselbe Stückelung",
     fr.aktualisiert && stuecke(fr.wandelement).join() === st.join());
   const nochmal = REP.rollenAutoUmstellung({ engine: ENG, still: true });
   ok("Wiederholt aufgerufen: No-op", nochmal.liste.length === 0);
+}
+
+// =====================================================================
+//  4b) Gespeicherter Altstand der Stückelung wird beim Lesen neu gerechnet
+//      ([Z-8]/[Z-9] Fassung 07.12.2026, Felix Bauroth; vgl. [L-12.1])
+// =====================================================================
+// Nachgebaute Wand 3000 x 3000 mit der vollen Standardauswahl aus v6 ([P-18]). Gespeichert
+// wird sie mit der Stückelung, die der Rechenkern bis 07.12. lieferte (oben Zuschnitt 805 aus
+// 820, Bedarf 3005). Jede lesende Ausgabe (Modul 4/5/7, zentraler Export) geht über
+// `wandelementAktualisiert` und muss die neue Stückelung zeigen — ohne dass etwas
+// geschrieben wird.
+{
+  const MON = await import("../../docs/shared/sembla-montage.js");
+  const neu = WA.legeWandAn(store, { name: "Wand_T-2", laenge_mm: 3000, hoehe_mm: 3000, wandtyp: "mit_wind" });
+  const el = store.holeElement(neu.id);
+  const altSt = [{ len_mm: 1050, art: "standard", quelle_mm: 1050 }, { len_mm: 1050, art: "standard", quelle_mm: 1050 },
+    { len_mm: 805, art: "sonder", quelle_mm: 820 }, { len_mm: 100, art: "rest", quelle_mm: 100 }];
+  const altWe = { ...el.wandelement, tension_columns: el.wandelement.tension_columns.map((c) => ({ ...c,
+    segments: c.segments.map((sg) => ({ ...sg, stuecke: altSt.map((x) => ({ ...x })), bedarf_mm: 3005,
+      ueberstand_mm: 20, verschnitt_mm: 15, letzte_stange_mm: 100 })) })) };
+  store.speichere(el.name, altWe, neu.id);
+  const gesp = store.holeElement(neu.id).wandelement;
+  ok("Altstand gespeichert: oben Zuschnitt 805 aus 820",
+    stuecke(gesp).join(" + ") === "1050 + 1050 + 805(sonder aus 820) + 100(rest aus 100)");
+  const vorher = JSON.stringify(store.holeElement(neu.id));
+  const fr = WA.wandelementAktualisiert(gesp, store.holeEingaben(neu.id), kat6, ENG);
+  const segs = fr.wandelement.tension_columns.flatMap((c) => c.segments);
+  ok("Lesepfad rechnet neu: je Spannachse 1050 + 1050 + 820 + 100, kein Sonderzuschnitt",
+    fr.aktualisiert && segs.length > 0 && segs.every((sg) =>
+      sg.stuecke.map((x) => x.len_mm + ":" + x.art).join() === "1050:standard,1050:standard,820:standard,100:rest"));
+  ok("Lesepfad: Einbaumaße aus v6 (Fuß 15, Platte 10, Mutter 10) -> Bedarf 3020, Überstand 35, Verschnitt 0",
+    fr.wandelement.prestress.rod_fuss_offset_mm === 15 && fr.wandelement.prestress.rod_kopf_zuschlag_mm === 10
+    && fr.wandelement.prestress.spannmutter_h_mm === 10
+    && segs.every((sg) => sg.bedarf_mm === 3020 && sg.ueberstand_mm === 35 && sg.verschnitt_mm === 0
+      && sg.stangenschema === "fest"));
+  ok("Lesepfad schreibt nichts", JSON.stringify(store.holeElement(neu.id)) === vorher);
+  // Darstellungsschlüssel [D-4]: dieselbe Quelle wie Modul 1/5/7 — Farben und Legende.
+  const folge = MON.stangenFarbFolge(fr.wandelement, KAT.stangenKatalogLaengen(kat6));
+  const gez = MON.wandStangenStuecke(fr.wandelement);
+  const farben = [...new Set(gez.map((p) => MON.stueckFarbe(p.art, p.len_mm, folge)))];
+  ok("Zeichnung: 1050 und 820 je eigene Standardfarbe, Spannstück pink, KEIN Orange (Sonderzuschnitt)",
+    farben.length === 3 && farben.includes(MON.STUECK_FARBE.rest) && !farben.includes(MON.STUECK_FARBE.sonder)
+    && MON.stueckFarbe("standard", 1050, folge) !== MON.stueckFarbe("standard", 820, folge));
+  const leg = MON.stangenLegende(gez, folge);
+  ok("Legende: Gewindestange 1050 mm, Gewindestange 820 mm, Reststück (100 mm) — kein Sonderzuschnitt",
+    leg.map((e) => e.art + ":" + e.len_mm).join() === "standard:1050,standard:820,rest:100");
+  const sg0 = fr.wandelement.tension_columns[0].segments[0];
+  ok("Stoßlagen aus den realen Stücken: 1065 / 2115 / 2935, Stangenende 3035 (35 mm über der Steinkante)",
+    MON.stangenStuecke(fr.wandelement, sg0).map((p) => p.z1_mm).join() === "1065,2115,2935,3035");
 }
 
 // =====================================================================

@@ -1329,9 +1329,11 @@ export function stangenEnden(w, sg) {
  *
  * Jedes Stueck traegt seine reale Materiallaenge `len_mm` aus dem Wandelement und die
  * Spanne `z0_mm…z1_mm`, in der es zu zeichnen ist. Beim LETZTEN Stueck eines Segments
- * mit Oberkantenbezug liegt `z1_mm` um den Ueberstand [Z-6] UEBER der Wandoberkante:
- * der Ueberstand ist eingebautes Material (Platz fuer Kopfblech/Spannplatte und
- * Spannmutter) und wird deshalb dargestellt, nicht auf die Oberkante gekappt. Nach
+ * mit Spannstueck (Wandoberkante, seit 07.12.2026 auch unter einem Durchbruch) liegt
+ * `z1_mm` um den Ueberstand [Z-6] UEBER der Steinkante: Spannplattendicke + Spannmutterhoehe
+ * + Ueberstand fuer das Spannwerkzeug ([Z-8]), bei einer ungeschnitten verbauten
+ * Standardlaenge zusaetzlich deren Mehrueberstand ([Z-9]). Das ist eingebautes Material
+ * und wird deshalb dargestellt, nicht auf die Oberkante gekappt. Nach
  * unten bleibt der Rundungsschutz aus `stangenEnden()` erhalten (nie kuerzer als das
  * Segmentende).
  *

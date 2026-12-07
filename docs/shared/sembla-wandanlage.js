@@ -74,7 +74,8 @@ export function produktrollenPatch(katalog) {
  *
  * @param {any} eingaben `eingaben` der Wand (Quelle von `planung.produkte`, [P-13])
  * @param {any} katalog aktiver Bauteilkatalog oder null/undefined ([L-12])
- * @param {number} [ueberstandMm] Ueberstand des Reststuecks ueber die Wandoberkante ([Z-6])
+ * @param {number} [ueberstandMm] Ueberstand des Reststuecks ([Z-6]): ueber einer Spannplatte
+ *        ab Oberkante Spannmutter ([Z-8]), unter einem Kopfblech ab Wandoberkante
  * @returns {{rod_lengths_mm:number[],rod_rest_mm:number,rod_overhang_mm:number,
  *            quelle:"katalog"|"keine_auswahl"|"kein_katalog"}}
  */
@@ -101,9 +102,13 @@ export function vorspannVorgaben(eingaben, katalog, ueberstandMm = ROD_OVERHANG)
  */
 export function wandelementNeu(v, eingaben, katalog) {
   const vorgaben = vorspannVorgaben(eingaben, katalog);
-  // Dazu die reinen Ausweisungsmasse (2026-10-07): ohne sie stand die neue Wand ohne
+  // Dazu die Ausweisungsmasse (2026-10-07): ohne sie stand die neue Wand ohne
   // Schrauben-, Mutter- und Blechmasse im Speicher, und jede Ausgabe, die den gespeicherten
-  // Stand zeigt, zeichnete Symbole, wo Modul 1 masstaeblich zeichnet. Keine Rechenwirkung.
+  // Stand zeigt, zeichnete Symbole, wo Modul 1 masstaeblich zeichnet. Rechenwirkung hat davon
+  // seit 07.12.2026 allein die Spannmutterhoehe ([Z-8]: sie geht ueber der Spannplatte in den
+  // Stangenbedarf ein). ⚠ Fussoffset und Plattendicke (#92) reisen hier weiterhin NICHT mit —
+  // der volle Satz entsteht erst mit der ersten Neurechnung (`wandelementAktualisiert`,
+  // Modul 1, Sammel-Editor); bis dahin weicht der gespeicherte Bedarf um deren Differenz ab.
   const we = buildWall(v.name, v.laenge_mm, v.hoehe_mm, [], null,
     { ...ausweisungsMasse(eingaben, katalog, "spannplatte"), ...vorgaben });
   // Der Wandtyp haengt nicht am Core und wird ausschliesslich bei der Anlage gewaehlt.
@@ -189,9 +194,10 @@ export function vorspannText(vorgaben) {
 // Die Verwendungsstellen, deren Auswahl den Vorspann-Eingangssatz einer Wand bildet.
 // RECHENWIRKSAM sind: Standardlaengen und Reststueck der Gewindestange ([Z-1]/[Z-6]), der
 // Vorratssatz der Bodenblechlaengen ([A-10]) und die beiden Einbaulagen des Spannsystems
-// (#92). Reine AUSWEISUNGSMASSE ohne Rechenbeitrag sind daneben die Blechdicken ([A-1])
-// sowie die Schluesselweite der Kopplungsmutter, Einbauhoehe samt Schluesselweite von
-// Spannmutter und Einlegeblech-Mutter, die Breite der Spannplatte und die
+// (#92) sowie seit 07.12.2026 die Einbauhoehe der Spannmutter ([Z-8]: Ueberstand ab Oberkante
+// Spannmutter). Reine AUSWEISUNGSMASSE ohne Rechenbeitrag sind daneben die Blechdicken ([A-1])
+// sowie die Schluesselweite der Kopplungsmutter, die Schluesselweite der Spannmutter,
+// Einbauhoehe samt Schluesselweite der Einlegeblech-Mutter, die Breite der Spannplatte und die
 // Schluesselweite der Sechskantschraube Fuss (#97) sowie die Breite des Einlegeblechs — sie stehen in derselben Tabelle,
 // weil sie dieselbe Bahn nehmen: aus der Produktauswahl der Wand ins Wandelement, damit
 // die Ausgaben sie zeichnen koennen, ohne den Katalog zu lesen ([D-1]).
@@ -256,10 +262,13 @@ export const ROLLE_RECHNUNG = {
     return { ...(d != null ? { rod_kopf_zuschlag_mm: d } : {}),
              ...(b != null ? { spannplatte_b_mm: b } : {}) };
   },
-  // #97 Einbauhoehe und Schluesselweite der SPANNMUTTER — reine Ausweisungsmasse, beide
-  // FUER SICH: ein Produkt mit gepflegter Hoehe, aber ohne Schluesselweite liefert genau
-  // ein Feld. Bewusst OHNE `topConn`-Bedingung: Modul 1 prueft hier den oberen Anschluss
-  // nicht, und eine hier erfundene Bedingung ergaebe fuer dieselbe Auswahl eine andere Zahl.
+  // #97 Einbauhoehe und Schluesselweite der SPANNMUTTER — beide FUER SICH: ein Produkt mit
+  // gepflegter Hoehe, aber ohne Schluesselweite liefert genau ein Feld. Die Schluesselweite
+  // ist ein reines Ausweisungsmass; die HOEHE rechnet seit 07.12.2026 mit ([Z-8]): der Core
+  // schlaegt sie ueber einer Spannplatte dem Stangenbedarf zu (Gate `ankerOben`, wie bei
+  // `rod_kopf_zuschlag_mm`). Bewusst OHNE `topConn`-Bedingung: Modul 1 prueft hier den oberen
+  // Anschluss nicht, die Mutter wird auch unter einem Kopfblech gezeichnet, und das Gate
+  // sitzt im Core.
   spannmutter: (eing, kat) => {
     const h = rollenMass(eing, kat, "spannmutter", "hoehe_mm");
     const sw = rollenMass(eing, kat, "spannmutter", "sw_mm");
@@ -345,11 +354,16 @@ export function vorspannEingaenge(eing, kat, topConn) {
 }
 
 /**
- * Die REINEN AUSWEISUNGSMASSE des Vorspann-Eingangssatzes — Felder ohne jeden Rechenbeitrag,
- * die der Core nur durchreicht, damit die Ausgaben die Bauteile masstaeblich zeichnen
- * ([D-1]/[D-9]). Bewusst NICHT dabei sind die Rechenwerte (Standardlaengen, Reststueck,
- * Bodenblech-Vorratssatz, `rod_fuss_offset_mm`, `rod_kopf_zuschlag_mm`): sie veraendern die
- * Zerlegung und duerfen nur zusammen mit einer Neurechnung gesetzt werden.
+ * Die AUSWEISUNGSMASSE des Vorspann-Eingangssatzes — Felder, die der Core durchreicht, damit
+ * die Ausgaben die Bauteile masstaeblich zeichnen ([D-1]/[D-9]). Bewusst NICHT dabei sind die
+ * Rechenwerte (Standardlaengen, Reststueck, Bodenblech-Vorratssatz, `rod_fuss_offset_mm`,
+ * `rod_kopf_zuschlag_mm`): sie veraendern die Zerlegung und duerfen nur zusammen mit einer
+ * Neurechnung gesetzt werden.
+ *
+ * ⚠ `spannmutter_h_mm` ist seit 07.12.2026 BEIDES ([Z-8]): Zeichenmass der Mutter und
+ * Summand im Stangenbedarf. Es bleibt in dieser Liste, damit der Rueckfall „Produkt fehlt“
+ * die Mutter weiter masstaeblich zeichnet (dort wird NICHT neu gerechnet — die gespeicherte
+ * Zerlegung bleibt stehen). In `wandelementNeu()` geht es dagegen in die Rechnung ein.
  */
 export const AUSWEISUNGS_FELDER = Object.freeze([
   "blech_dicke_mm", "kopfblech_dicke_mm", "kupplung_sw_mm",

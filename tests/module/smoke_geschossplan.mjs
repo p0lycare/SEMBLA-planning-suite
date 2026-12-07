@@ -5578,8 +5578,10 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
 //
 // Gefahren wird der ECHTE Editorpfad wie beim Kopplungsmutter-Fall darueber: Projekt und
 // Katalog aufsetzen, Waende zeichnen, im Popup auswaehlen, uebernehmen — und das
-// GESPEICHERTE Wandelement pruefen. Der zweite Teil ist die Nullwirkung: keines der beiden
-// Masse geht in eine Rechnung ein.
+// GESPEICHERTE Wandelement pruefen. Der zweite Teil ist die Rechenwirkung: die
+// SCHLUESSELWEITE geht in keine Rechnung ein; die HOEHE verschiebt seit 07.12.2026 ([Z-8],
+// Felix Bauroth: Ueberstand ab Oberkante Spannmutter) den Stangenbedarf um genau ihren Betrag
+// — und sonst nichts (Achsen, Segmente, Stueckzahl, Mengen, Bleche).
 //
 // Beide Masse stehen FUER SICH. Die Pruefprodukte sind deshalb so gewaehlt, dass jede
 // Mehrdeutigkeit GENAU EIN Feld trifft und das andere eindeutig bleibt — nur so ist
@@ -5602,12 +5604,17 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   const psSpm = (id) => weSpm(id).prestress || {};
   const hSpm = (id) => psSpm(id).spannmutter_h_mm;
   const swSpm = (id) => psSpm(id).spannmutter_sw_mm;
-  /** Genau die Zahlen, die sich NICHT aendern duerfen: Achsen, Segmente, Stuecke, Mengen. */
-  const fpSpm = (id) => { const w = weSpm(id); return JSON.stringify({
+  /** Genau die Zahlen, die sich NICHT aendern duerfen: Achsen, Segmente, Stueckfolge, Mengen.
+   *  Bedarf und Ueberstand stehen UM DIE MUTTERHOEHE BEREINIGT darin ([Z-8]): sie folgen ihr
+   *  eins zu eins, alles andere bleibt. Der Verschnitt haengt am variablen Stueck und ist
+   *  deshalb ausgenommen. */
+  const fpSpm = (id) => { const w = weSpm(id), h = hSpm(id) || 0;
+    const { verschnitt_mm, ...bom } = w.bom || {};       // eslint-disable-line no-unused-vars
+    return JSON.stringify({
     achsen: (w.tension_columns || []).map(c => c.x_mm),
     seg: (w.tension_columns || []).map(c => (c.segments || []).map(sg => [sg.z0_mm, sg.z1_mm,
-      sg.bedarf_mm, sg.ueberstand_mm, (sg.stuecke || []).map(x => x.art + ':' + x.len_mm).join()])),
-    bom: w.bom, base: w.base_plate, top: w.top_plate }); };
+      sg.bedarf_mm - h, sg.ueberstand_mm - h, (sg.stuecke || []).map(x => x.art).join()])),
+    bom, base: w.base_plate, top: w.top_plate }); };
   /** Der Ein-Wert-Baustein von MODUL 1 (`einbauMass`), satzweise nachgebaut. */
   const massSpm = (id, feld) => {
     const kat = store.holeKatalog(); if (!kat) return null;
@@ -5717,9 +5724,13 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     idsSpm.every(id => KAT.rollenIds(store.holeProdukte(1, id), 'spannmutter').join() === 'spm-a'
       && hSpm(id) === 12 && swSpm(id) === 17
       && hSpm(id) === massSpm(id, 'hoehe_mm') && swSpm(id) === massSpm(id, 'sw_mm')));
-  ok('#97/spm (Akzeptanz 4 / must-not 1) Zuschnitt, Segmente, Spannachsen und Mengen sind '
-    + 'wertgleich — beide Masse gehen in keine Rechnung ein',
+  ok('#97/spm (Akzeptanz 4 / must-not 1) Segmente, Spannachsen, Stueckfolge und Mengen sind '
+    + 'wertgleich — der Bedarf folgt allein der Mutterhoehe ([Z-8]), die Schluesselweite '
+    + 'rechnet nicht',
     idsSpm.every((id, i) => fpSpm(id) === fpVorSpm[i]));
+  ok('[Z-8] die Mutterhoehe 12 statt 10 hebt Bedarf und Ueberstand jedes Segments um 2 mm',
+    idsSpm.every(id => weSpm(id).tension_columns.every(c => c.segments.every(sg =>
+      sg.ueberstand_mm === psSpm(id).rod_kopf_zuschlag_mm + 12 + 25))));
 
   // (c) Mehrdeutig NUR in der Hoehe (B+C teilen sw=19): die Schluesselweite wird
   //     geschrieben, die offene Hoehe bleibt unveraendert stehen ([P-9]).
@@ -5729,7 +5740,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     idsSpm.every(id => KAT.rollenIds(store.holeProdukte(1, id), 'spannmutter').length === 2
       && massSpm(id, 'hoehe_mm') === null && massSpm(id, 'sw_mm') === 19
       && hSpm(id) === 12 && swSpm(id) === 19));
-  ok('#97/spm (Akzeptanz 4) auch dabei bleibt die Rechnung wertgleich',
+  ok('#97/spm (Akzeptanz 4) auch dabei bleibt die Rechnung bis auf die Mutterhoehe wertgleich',
     idsSpm.every((id, i) => fpSpm(id) === fpVorSpm[i]));
 
   // (d) Mehrdeutig NUR in der Schluesselweite (A+B teilen h=12) — die Gegenrichtung.
@@ -5742,7 +5753,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     + 'die Hoehe entsteht (16 -> 12), die SW bleibt auf dem gespeicherten Wert stehen',
     idsSpm.every(id => massSpm(id, 'hoehe_mm') === 12 && massSpm(id, 'sw_mm') === null
       && hSpm(id) === 12 && swSpm(id) === 19));
-  ok('#97/spm (Akzeptanz 4) auch dabei bleibt die Rechnung wertgleich',
+  ok('#97/spm (Akzeptanz 4) auch dabei bleibt die Rechnung bis auf die Mutterhoehe wertgleich',
     idsSpm.every((id, i) => fpSpm(id) === fpVorSpm[i]));
 
   // (e) Ohne gepflegtes Mass: dieselbe Aussage — kein Ersatzmass, kein Loeschen.
@@ -5752,7 +5763,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     idsSpm.every(id => KAT.rollenIds(store.holeProdukte(1, id), 'spannmutter').join() === 'spm-d'
       && massSpm(id, 'hoehe_mm') === 20 && massSpm(id, 'sw_mm') === null
       && hSpm(id) === 20 && swSpm(id) === 19));
-  ok('#97/spm (Akzeptanz 4) auch dabei bleibt die Rechnung wertgleich',
+  ok('#97/spm (Akzeptanz 4) auch dabei bleibt die Rechnung bis auf die Mutterhoehe wertgleich',
     idsSpm.every((id, i) => fpSpm(id) === fpVorSpm[i]));
 
   // (f) Muss 7: das Ankreuzen der Rolle loest dieselbe Neurechnung aus wie die uebrigen

@@ -460,6 +460,126 @@ class FesteStangenfolge(unittest.TestCase):
         self.assertNotIn("schema", sc.kombiniere_segment(2800, [1050, 820], True, 0, 10))
 
 
+class StangenfolgeFassung0712(unittest.TestCase):
+    """[Z-8]/[Z-9] Fassung 07.12.2026 (Felix Bauroth): die Spannmutterhoehe gehoert in den
+    Bedarf (Ueberstand ab Oberkante Spannmutter), eine Standardlaenge, die hoechstens die
+    Toleranz laenger ist als das variable Stueck, wird ungeschnitten verbaut, und Segmente
+    unter einem Durchbruch bekommen ebenfalls ein Spannstueck. Nachgebaute Waende, keine
+    Kundendaten. Dieselben Faelle stehen in tests/module/test-zuschnitt.mjs."""
+    L = [1050, 820]
+    PS = {"rod_lengths_mm": [1050, 820], "rod_rest_mm": 100, "rod_overhang_mm": 10,
+          "rod_fuss_offset_mm": 15, "rod_kopf_zuschlag_mm": 10, "spannmutter_h_mm": 10,
+          "top_connection": "spannplatte"}
+
+    def _k(self, r):
+        return [(s["len_mm"], s["art"]) for s in r["stuecke"]]
+
+    def _seg(self, h, sperren=None, mutter=10):
+        return sc.kombiniere_segment(h, self.L, True, 100, 10, sperren, 200, 15, 10, mutter)
+
+    def test_a_3000_ungeschnittene_820(self):
+        r = self._seg(3000)
+        self.assertEqual(self._k(r), [(1050, "standard"), (1050, "standard"), (820, "standard"), (100, "rest")])
+        self.assertEqual(r["schema"], "fest")
+        self.assertIsNone(r["konflikt"])
+        # Rechnerisch 3015; die ungeschnittene 820 ist 5 mm laenger -> real eingebaut 3020.
+        self.assertEqual(r["bedarf_mm"], 3020)
+        self.assertEqual(sum(s["len_mm"] for s in r["stuecke"]), r["bedarf_mm"])
+
+    def test_b_2800_zuschnitt_615(self):
+        r = self._seg(2800)
+        self.assertEqual(self._k(r), [(1050, "standard"), (1050, "standard"), (615, "sonder"), (100, "rest")])
+        self.assertEqual(r["stuecke"][2]["quelle_mm"], 820)
+        self.assertEqual(r["bedarf_mm"], 2815)
+
+    def test_e_2200_rueckfall(self):
+        r = self._seg(2200)
+        self.assertEqual(r["schema"], "rueckfall")
+        self.assertEqual(r["schema_grund"], "mindestmass")
+        self.assertIsNone(r["konflikt"])
+        self.assertEqual(self._k(r)[-1], (100, "rest"))
+
+    def test_ohne_mutterhoehe_bleibt_der_bisherige_bedarf(self):
+        self.assertEqual(self._seg(3000, None, 0), sc.kombiniere_segment(3000, self.L, True, 100, 10, None, 200, 15, 10))
+        self.assertEqual(self._seg(3000, None, 0)["bedarf_mm"], 3005)
+
+    def test_toleranz_grenzen(self):
+        T = sc.STANGE_UNGESCHNITTEN_TOLERANZ_MM
+        self.assertEqual(T, 10)
+        genau = sc.kombiniere_stangenschema(2100 + 820 - T, self.L)
+        self.assertEqual(genau["stuecke"][-1], {"len_mm": 820, "art": "standard", "quelle_mm": 820})
+        self.assertEqual(genau["mehr_mm"], T)
+        drueber = sc.kombiniere_stangenschema(2100 + 820 - T - 1, self.L)
+        self.assertEqual(drueber["stuecke"][-1], {"len_mm": 809, "art": "sonder", "quelle_mm": 820})
+        self.assertEqual(drueber["mehr_mm"], 0)
+        exakt = sc.kombiniere_stangenschema(2100 + 820, self.L)
+        self.assertEqual(exakt["mehr_mm"], 0)
+        # Ohne Toleranz gilt die Fassung vom 28.10.: nur die exakt passende Laenge ist Standard.
+        self.assertEqual(sc.kombiniere_stangenschema(2915, self.L, 200, None, 0)["stuecke"][-1]["art"], "sonder")
+        # Auch die groesste Standardlaenge wird ungeschnitten genommen (variables Stueck 1045).
+        self.assertEqual([s["len_mm"] for s in sc.kombiniere_stangenschema(2095, self.L)["stuecke"]], [1050, 1050])
+
+    def test_z7_prueft_die_realen_stosshoehen(self):
+        # Die ungeschnittene 820 hebt die Kopplung zum Spannstueck von 2915 auf 2920.
+        self.assertIsNone(sc.kombiniere_stangenschema(2915, self.L, 200, [2920])["stuecke"])
+        self.assertEqual(sc.kombiniere_stangenschema(2915, self.L, 200, [2920])["grund"], "stoss_auf_zwischenpunkt")
+        self.assertIsNotNone(sc.kombiniere_stangenschema(2915, self.L, 200, [2915])["stuecke"])
+
+    def test_wand_3000_segmentfelder_stimmig(self):
+        w = build_wall("z9a", 2000, 3000, [], None, dict(self.PS))
+        for c in w["tension_columns"]:
+            sg = c["segments"][0]
+            self.assertEqual([s["len_mm"] for s in sg["stuecke"]], [1050, 1050, 820, 100])
+            self.assertEqual(sg["bedarf_mm"], 3020)
+            self.assertEqual(sg["ueberstand_mm"], 35)      # Platte 10 + Mutter 10 + Ueberstand 15
+            self.assertEqual(sg["verschnitt_mm"], 0)       # Mehrueberstand ist kein Verschnitt
+            self.assertEqual(sg["stangenschema"], "fest")
+        self.assertNotIn("stangenschema_rueckfall", w["validation"])
+
+    def test_c_ausgleichslage_kuerzt_die_obere_stange(self):
+        w = build_wall("z9c", 2000, 2950, [], None, dict(self.PS), None, None, True)
+        for c in w["tension_columns"]:
+            sg = c["segments"][0]
+            self.assertEqual(self._k(sg), [(1050, "standard"), (1050, "standard"), (765, "sonder"), (100, "rest")])
+            self.assertEqual(sg["ueberstand_mm"], 30)
+
+    def test_d_achse_unter_durchbruch_mit_spannstueck(self):
+        w = build_wall("z9d", 3000, 3000, [Opening(8, 14, 13, 15, "durchbruch")], None, dict(self.PS))
+        unter = [sg for c in w["tension_columns"] for sg in c["segments"] if sg["z1_mm"] == 2600]
+        self.assertTrue(unter)
+        for sg in unter:
+            self.assertEqual(self._k(sg), [(1050, "standard"), (1050, "standard"), (415, "sonder"), (100, "rest")])
+            self.assertEqual(sg["anker_oben"], "spannplatte")
+            self.assertEqual(sg["ueberstand_mm"], 30)
+            self.assertEqual(sg["stangenschema"], "fest")
+        # Dieselbe Oeffnung als FENSTER: Bruestung unveraendert ohne Spannstueck.
+        f = build_wall("z9f", 3000, 3000, [Opening(8, 14, 13, 15, "fenster")], None, dict(self.PS))
+        bru = [sg for c in f["tension_columns"] for sg in c["segments"] if sg["z1_mm"] == 2600]
+        self.assertTrue(bru)
+        for sg in bru:
+            self.assertEqual(self._k(sg), [(1050, "standard"), (1050, "standard"), (485, "sonder")])
+            self.assertNotIn("stangenschema", sg)
+
+    def test_durchbruch_zu_kurzes_segment_faellt_benannt_zurueck(self):
+        w = build_wall("z9k", 3000, 3000, [Opening(8, 14, 1, 15, "durchbruch")], None, dict(self.PS))
+        kurz = [sg for c in w["tension_columns"] for sg in c["segments"] if sg["z1_mm"] == 200]
+        self.assertTrue(kurz)
+        for sg in kurz:
+            self.assertEqual(self._k(sg), [(185, "sonder")])           # bisheriges Verhalten
+            self.assertEqual(sg["stangenschema"], "rueckfall")
+            self.assertEqual(sg["stangenschema_grund"], "spannstueck_passt_nicht")
+        self.assertTrue(all(r["grund"] == "spannstueck_passt_nicht"
+                            for r in w["validation"]["stangenschema_rueckfall"]))
+
+    def test_kopfblech_rechnet_die_mutterhoehe_nicht(self):
+        ps = dict(self.PS, top_connection="blech")
+        ohne = {k: v for k, v in ps.items() if k != "spannmutter_h_mm"}
+        a = build_wall("z9kb", 2000, 3000, [], None, ps)
+        b = build_wall("z9kb", 2000, 3000, [], None, ohne)
+        self.assertEqual([c["segments"] for c in a["tension_columns"]],
+                         [c["segments"] for c in b["tension_columns"]])
+
+
 class Bodenblech(unittest.TestCase):
     """Bodenblech aus Standardlaengen ([A-10]/[A-11]/[A-12]).
 

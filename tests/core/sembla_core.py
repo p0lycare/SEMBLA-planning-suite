@@ -24,6 +24,7 @@ __all__ = [
     "Opening", "SemblaError", "InvalidDimensionError", "InvalidOpeningError",
     "build_wall", "is_buildable", "save",
     "MIN_FERTIGMASS_MM", "ROD_OVERHANG", "norm_laengen", "quelle_fuer_mass",
+    "STANGE_UNGESCHNITTEN_TOLERANZ_MM", "kombiniere_stangenschema",
     "kombiniere_laengen", "kombiniere_segment",
     "lagen_kanten", "wand_lagen_kanten", "hoehen_zerlegung", "AUSGLEICH_KONFLIKT",
     "norm_ausgleich_hoehen", "ausgleich_pruefhinweis",
@@ -54,6 +55,11 @@ MAX_SPAN_GRID = 3      # Vorspannung max. alle 3 Raster (375 mm)
 FORBIDDEN_N   = frozenset({1, 4})  # nicht baubare / nicht versetzbare Segmentbreiten
 MIN_FERTIGMASS_MM = 200  # kleinstes einbaubares Fertigmass eines Zuschnitts ([Z-5])
 ROD_OVERHANG  = 10     # mm Ueberstand des Reststuecks ueber die Wandoberkante ([Z-6])
+# [Z-9] Toleranz „ungeschnitten statt Zuschnitt“: ist eine gewaehlte Standardlaenge hoechstens
+# um diesen Betrag LAENGER als das rechnerisch noetige variable Stueck, wird sie ungeschnitten
+# verbaut — der Mehrbetrag ist Mehrueberstand ueber der Spannmutter, kein Verschnitt.
+# ANNAHME KIRA 07.12.2026, von Felix Bauroth zu bestaetigen. Wertgleich zum JS-Core.
+STANGE_UNGESCHNITTEN_TOLERANZ_MM = 10
 # Ausgleichspunkte unter dem Bodenblech ([A-20]…[A-23]): der Bodenanschluss wird mit Laser
 # nivelliert, unter die Bodenbleche kommen kleine Ausgleichsbleche. Beide Parameter stehen
 # GENAU HIER — der Achsversatz ist ausdruecklich variabel gehalten ([A-23]).
@@ -228,41 +234,63 @@ def kombiniere_laengen(bedarf_mm, laengen_mm, min_mm=MIN_FERTIGMASS_MM,
 # Standardlaenge so oft wie noetig, darueber genau EIN variables Stueck (Standardlaenge, wenn
 # exakt, sonst Sonderzuschnitt), ganz oben das Spannstueck ([Z-6]). [Z-5]/[Z-7] stehen darueber:
 # verletzt die feste Folge eine davon, gilt [Z-2] als Rueckfall mit benanntem Grund.
-def kombiniere_stangenschema(unten_mm, laengen_mm, min_mm=MIN_FERTIGMASS_MM, sperren_mm=None):
+#
+# Teilregel „ungeschnitten statt Zuschnitt“ (Felix Bauroth, 07.12.2026): ist eine gewaehlte
+# Standardlaenge hoechstens STANGE_UNGESCHNITTEN_TOLERANZ_MM laenger als das rechnerisch noetige
+# variable Stueck, wird SIE verbaut — ungeschnitten, art "standard". Der Mehrbetrag (`mehr_mm`)
+# ist Mehrueberstand ueber der Spannmutter: eingebautes Material, kein Verschnitt. Gewaehlt wird
+# die KLEINSTE solche Laenge (die exakt passende hat Mehrbetrag 0 und gewinnt damit immer).
+def kombiniere_stangenschema(unten_mm, laengen_mm, min_mm=MIN_FERTIGMASS_MM, sperren_mm=None,
+                             toleranz_mm=STANGE_UNGESCHNITTEN_TOLERANZ_MM):
     """Feste Stangenfolge fuer die Strecke unter dem Spannstueck ([Z-9])."""
     L = norm_laengen(laengen_mm)
     if not L:
         return {"stuecke": None, "grund": None}
     G = L[0]
     u = _mm(unten_mm)
+    T = _mm(float(toleranz_mm)) if toleranz_mm and float(toleranz_mm) > 0 else 0
     n = 0
     while _mm(u - (n + 1) * G) > 1e-9:
         n += 1
     r = _mm(u - n * G)
     stuecke = [{"len_mm": G, "art": "standard", "quelle_mm": G} for _ in range(n)]
-    if any(abs(l - r) < 1e-9 for l in L):
-        stuecke.append({"len_mm": r, "art": "standard", "quelle_mm": r})
+    # Ungeschnittene Standardlaenge: die KLEINSTE gewaehlte, die das variable Stueck deckt und
+    # hoechstens T laenger ist (L ist absteigend sortiert -> der letzte Treffer ist der kleinste).
+    std = None
+    for l in L:
+        if l >= r - 1e-9 and l - r <= T + 1e-9:
+            std = l
+    mehr = 0
+    if std is not None:
+        stuecke.append({"len_mm": std, "art": "standard", "quelle_mm": std})
+        mehr = max(0, _mm(std - r))
     else:
         if r < min_mm - 1e-9:
             return {"stuecke": None, "grund": "mindestmass"}
         stuecke.append({"len_mm": r, "art": "sonder", "quelle_mm": quelle_fuer_mass(r, L)})
-    # Jedes Stueckende ist ein Stoss — auch das oberste (Kopplung zum Spannstueck).
-    SP = norm_sperren(sperren_mm, u, True)
-    if _stoss_trifft(stuecke, SP, u, True):
+    # Jedes Stueckende ist ein Stoss — auch das oberste (Kopplung zum Spannstueck). Geprueft
+    # wird mit den REALEN Laengen: ein ungeschnittenes Stueck hebt seinen oberen Stoss an.
+    u_real = _mm(u + mehr)
+    SP = norm_sperren(sperren_mm, u_real, True)
+    if _stoss_trifft(stuecke, SP, u_real, True):
         return {"stuecke": None, "grund": "stoss_auf_zwischenpunkt"}
-    return {"stuecke": stuecke, "grund": None}
+    return {"stuecke": stuecke, "grund": None, "mehr_mm": mehr}
 
 
 # ---- Reststueck am oberen Wandabschluss ([Z-6]) ----
 # Bit-genaues Gegenstueck zu kombiniereSegment() in docs/shared/sembla-core.js.
 # Waende werden im Innenraum montiert: unter der Decke ist kein Platz, eine lange Gewindestange
 # einzufaedeln. Das oberste Stueck eines Stranges, der an der Wandoberkante endet, ist deshalb
-# immer ein kurzes, im Katalog eigens als Reststueck gewaehltes Produkt. Es ragt um
-# `ueberstand_mm` ueber die Oberkante (Kopfblech/Spannplatte + Spannmutter), zu bestuecken ist
-# also h + ueberstand. Segmente ohne Oberkantenbezug (Bruestung/Sturz) bleiben unveraendert.
+# immer ein kurzes, im Katalog eigens als Reststueck gewaehltes Produkt. Unter einer SPANNPLATTE
+# liegen ueber der Steinoberkante die Plattendicke, die Hoehe der Spannmutter und darueber der
+# Ueberstand `ueberstand_mm` fuer das Spannwerkzeug (Felix Bauroth, 07.12.2026): zu bestuecken ist
+# h + Platte + Mutter + Ueberstand. Platte und Mutter zaehlen nur mit ihrem KATALOGMASS. Unter
+# einem KOPFBLECH bleibt es bei h + ueberstand. Dasselbe gilt seit 07.12.2026 fuer ein Segment,
+# das UNTER EINEM DURCHBRUCH an einer Spannplatte endet (build_wall). Bruestung/Sturz an Tuer
+# und Fenster bleiben unveraendert.
 def kombiniere_segment(h_mm, laengen_mm, oben_an_ok, rest_mm, ueberstand_mm,
                        sperren_mm=None, min_mm=MIN_FERTIGMASS_MM,
-                       fuss_offset_mm=0, kopf_zuschlag_mm=0):
+                       fuss_offset_mm=0, kopf_zuschlag_mm=0, mutter_mm=0):
     """Stueckliste eines Strangsegments ([Z-2] + [Z-6] + [Z-7] + #92)."""
     R = _mm(float(rest_mm)) if rest_mm and float(rest_mm) > 0 else 0
     UE = _mm(float(ueberstand_mm)) if ueberstand_mm and float(ueberstand_mm) > 0 else 0
@@ -289,7 +317,10 @@ def kombiniere_segment(h_mm, laengen_mm, oben_an_ok, rest_mm, ueberstand_mm,
     # Ueberstand — es gibt genau eine Bedarfsdefinition. Ohne Spannplatte (Kopfblech) ist der
     # Zuschlag 0; ein Kopfblechmass wird dafuer nie ersatzweise herangezogen.
     KZ = _mm(float(kopf_zuschlag_mm)) if kopf_zuschlag_mm and float(kopf_zuschlag_mm) > 0 else 0
-    bedarf = _mm(h_mm - FO + KZ + UE)
+    # Felix Bauroth, 07.12.2026: der Ueberstand misst sich ab OBERKANTE SPANNMUTTER. Ihre Hoehe
+    # ist ein Katalogmass; fehlt es, bleibt der Bedarf bit-genau der bisherige ([P-9]).
+    SM = _mm(float(mutter_mm)) if mutter_mm and float(mutter_mm) > 0 else 0
+    bedarf = _mm(h_mm - FO + KZ + SM + UE)
     unten = _mm(bedarf - R)
     if unten < -1e-9:
         return {"stuecke": [], "konflikt": "reststueck_zu_lang", "bedarf_mm": bedarf}
@@ -300,8 +331,10 @@ def kombiniere_segment(h_mm, laengen_mm, oben_an_ok, rest_mm, ueberstand_mm,
     # Rueckfall — mit benanntem Grund, nie still.
     s = kombiniere_stangenschema(unten, laengen_mm, min_mm, sperren_mm)
     if s["stuecke"] is not None:
-        return {"stuecke": s["stuecke"] + [rest_stueck], "konflikt": None, "bedarf_mm": bedarf,
-                "schema": "fest"}
+        # Mit der Teilregel „ungeschnitten“ ist die Folge um `mehr_mm` laenger als gerechnet:
+        # eingebautes Material (Mehrueberstand), also Teil des Bedarfs und kein Verschnitt.
+        return {"stuecke": s["stuecke"] + [rest_stueck], "konflikt": None,
+                "bedarf_mm": _mm(bedarf + (s.get("mehr_mm") or 0)), "schema": "fest"}
     schema = {"schema": "rueckfall", "schema_grund": s["grund"]} if s["grund"] else {}
     # Unterhalb des Reststuecks ist auch das obere Ende ein Stoss (Kopplung zum Reststueck).
     k = kombiniere_laengen(unten, laengen_mm, min_mm, sperren_mm, True)
@@ -1462,8 +1495,9 @@ def _norm_prestress(p):
         out["kupplung_sw_mm"] = int(_sw) if float(_sw) == int(float(_sw)) else float(_sw)
     # Einbauhoehe und Schluesselweite der SPANNMUTTER (#97) — die realen Masse des Bauteils, das
     # oben auf der Spannplatte sitzt, von Modul 1 aus dem gewaehlten Katalogprodukt abgeleitet.
-    # Auch sie gehen in KEINE Rechnung ein und werden nur DURCHGEREICHT, damit die Ausgaben die
-    # Mutter masstaeblich zeichnen koennen, ohne den Katalog zu lesen ([D-1]).
+    # Die SCHLUESSELWEITE geht in keine Rechnung ein und wird nur DURCHGEREICHT ([D-1]). Die
+    # HOEHE ist seit 07.12.2026 (Felix Bauroth) zusaetzlich ein RECHENWERT: ueber einer
+    # Spannplatte geht sie in den Stangenbedarf ein (Ueberstand ab Oberkante Spannmutter).
     # Beide OPTIONAL und voneinander UNABHAENGIG: fehlend/ungueltig -> der Schluessel entsteht
     # gar nicht, das Ergebnis ist bit-genau das bisherige. Ein Mass wird NIE erfunden ([P-9]).
     _smh = p.get("spannmutter_h_mm")
@@ -2207,13 +2241,36 @@ def build_wall(name: str, length_mm: int, height_mm: int,
             # wird dafuer nicht ersatzweise genommen.
             _fuss_offset = _PS.get("rod_fuss_offset_mm", 0) if bottom_base else 0
             _kopf_zuschlag = _PS.get("rod_kopf_zuschlag_mm", 0) if anker_oben == "spannplatte" else 0
+            # Die Spannmutterhoehe haengt am SELBEN Gate wie die Plattendicke (nur ueber einer
+            # Spannplatte); unter einem Kopfblech bleibt der Bedarf bit-genau der bisherige.
+            _mutter_zuschlag = _PS.get("spannmutter_h_mm", 0) if anker_oben == "spannplatte" else 0
+            # Endet das Segment unter einem DURCHBRUCH? Die Zelle direkt ueber dem Segment ist
+            # dann frei, weil genau diese Oeffnung sie ausspart (Tuer/Fenster zaehlen nicht).
+            _unter_db = (not top_reach) and any(
+                op.art == "durchbruch" and op.g0 <= k < op.g1 and op.l0 <= r2 + 1 < op.l1
+                for op in openings)
             _zp_seg = zwischenpunkte_segment(z0, z1, _ZP, _KANTEN)
             # Die Sperren sind relativ zur bestueckten Strecke — also zum STANGENFUSS, nicht zum
             # Segmentfuss. Ohne den Offset wanderte jede [Z-7]-Sperre um genau diesen Betrag.
-            _kombi = kombiniere_segment(h, _PS["rod_lengths_mm"], top_reach,
+            _sperren_seg = [z - z0 - _fuss_offset for z in _zp_seg]
+            _kombi = kombiniere_segment(h, _PS["rod_lengths_mm"], top_reach or _unter_db,
                                         _PS["rod_rest_mm"], _PS["rod_overhang_mm"],
-                                        [z - z0 - _fuss_offset for z in _zp_seg],
-                                        MIN_FERTIGMASS_MM, _fuss_offset, _kopf_zuschlag)
+                                        _sperren_seg,
+                                        MIN_FERTIGMASS_MM, _fuss_offset, _kopf_zuschlag,
+                                        _mutter_zuschlag)
+            # Unter einem Durchbruch kann das Segment fuer Spannstueck + Mindestmass zu kurz
+            # sein (`reststueck_zu_lang`/`mindestmass`). Dann gilt das BISHERIGE Verhalten
+            # (Zerlegung ohne Spannstueck, [Z-2]) — sichtbar benannt als Rueckfall mit eigenem
+            # Grund, nie ein leeres Segment. Jeder andere Konflikt bleibt, was er ist.
+            if (_unter_db and _PS["rod_rest_mm"] > 0
+                    and _kombi["konflikt"] in ("reststueck_zu_lang", "mindestmass")):
+                _alt = kombiniere_segment(h, _PS["rod_lengths_mm"], False,
+                                          _PS["rod_rest_mm"], _PS["rod_overhang_mm"],
+                                          _sperren_seg,
+                                          MIN_FERTIGMASS_MM, _fuss_offset, _kopf_zuschlag,
+                                          _mutter_zuschlag)
+                _kombi = {**_alt, "schema": "rueckfall",
+                          "schema_grund": "spannstueck_passt_nicht"}
             _stuecke = _kombi["stuecke"]
             stueck = len(_stuecke)
             _quelle_summe = sum(s["quelle_mm"] for s in _stuecke)
@@ -2229,12 +2286,13 @@ def build_wall(name: str, length_mm: int, height_mm: int,
             anch_senkkopf += seg_senkkopf; anch_spannmutter += seg_spannmutter; anch_spannplatten += seg_spannplatten
             segs.append({"z0_mm": z0, "z1_mm": z1, "lage0": r, "lage1": r2 + 1, "gewindestangen": stueck,
                          "stuecke": _stuecke, "zuschnitt_konflikt": _kombi["konflikt"],
-                         # `bedarf_mm` = tatsaechlich zu bestueckende Stanglaenge (an der
-                         # Oberkante h + Ueberstand, sonst h). Der Verschnitt misst sich daran,
-                         # damit der Ueberstand nicht als Verschnitt erscheint.
-                         # `ueberstand_mm` misst weiterhin das Material UEBER der Steinoberkante
-                         # (jetzt Spannplattendicke + Ueberstand) — der Fussoffset kuerzt unten
-                         # und gehoert nicht hinein.
+                         # `bedarf_mm` = tatsaechlich eingebaute Stanglaenge (mit Spannstueck
+                         # h + Platte + Mutter + Ueberstand, sonst h). Der Verschnitt misst sich
+                         # daran, damit der Ueberstand nicht als Verschnitt erscheint — auch
+                         # nicht der Mehrueberstand einer ungeschnittenen Standardlaenge ([Z-9]).
+                         # `ueberstand_mm` misst das REALE Material UEBER der Steinoberkante
+                         # (Spannplattendicke + Spannmutterhoehe + Ueberstand samt
+                         # Mehrueberstand) — der Fussoffset kuerzt unten und gehoert nicht hinein.
                          "bedarf_mm": _kombi["bedarf_mm"],
                          "ueberstand_mm": _kombi["bedarf_mm"] - h + _fuss_offset,
                          "letzte_stange_mm": (_stuecke[stueck - 1]["len_mm"] if stueck else h),
@@ -2246,7 +2304,8 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                          "verbindungsmuttern": max(0, stueck - 1), "anker_unten": anker_unten, "anker_oben": anker_oben,
                          "senkkopfschrauben": seg_senkkopf, "spannplatten": seg_spannplatten, "spannmuttern": seg_spannmutter,
                          # [Z-9] Feste Stangenfolge oder Rueckfall auf [Z-2] — nur an Segmenten,
-                         # fuer die die Regel zustaendig ist (Oberkante + Reststueck).
+                         # fuer die die Regel zustaendig ist (Oberkante oder Durchbruch, jeweils
+                         # mit gewaehltem Reststueck).
                          **({"stangenschema": _kombi["schema"]} if _kombi.get("schema") else {}),
                          **({"stangenschema_grund": _kombi["schema_grund"]}
                             if _kombi.get("schema_grund") else {})})

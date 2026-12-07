@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261207-04",
+    datum: "2026-12-07",
+    typ: "fix",
+    issue: 77,
+    titel: "Gewindestangen: Wand 3,0 m mit ungeschnittener 820 (1050 + 1050 + 820 + 100); Spannstück auch unter Durchbrüchen",
+    testbitte: "Modul 1, Katalog v6: 3,0 m → 1050 + 1050 + 820 + 100 ohne Zuschnitt; 2,8 m → oben Zuschnitt 615. "
+      + "Achse unter einem Durchbruch endet mit Spannstück. 2,2 m: Warnung „Stangenfolge“ wie bisher",
+  },
+  {
     id: "chg-20261207-03",
     datum: "2026-12-07",
     typ: "feature",

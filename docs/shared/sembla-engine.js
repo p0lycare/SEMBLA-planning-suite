@@ -139,11 +139,14 @@ function ausgleichHoehenOf(vorg) { return vorg.ausgleich_stein_hoehen_mm || null
 // Sammel-Editor des Geschosseditors, der ein gespeichertes `prestress` nur kopiert und ueber
 // diesen Pfad neu rechnet, LOESCHTE sie bei jeder Sammelaenderung.
 // Und aus demselben Grund `spannmutter_h_mm`/`spannmutter_sw_mm` (#97): Einbauhoehe und
-// Schluesselweite des gewaehlten Spannmutter-Produkts. Sie gehen — wie die Schluesselweite der
-// Kopplungsmutter und die Blechdicken — in KEINE Rechnung ein und werden allein AUSGEWIESEN,
+// Schluesselweite des gewaehlten Spannmutter-Produkts. Die Schluesselweite geht — wie die der
+// Kopplungsmutter und die Blechdicken — in KEINE Rechnung ein und wird allein AUSGEWIESEN,
 // damit die Ausgaben die Mutter spaeter masstaeblich zeichnen koennen, ohne den Katalog zu
-// lesen ([D-1]). Fielen sie hier weg, traege das Element nach der Auslegung keine Masse mehr,
-// obwohl Modul 1 sie aus dem Katalog abgeleitet hat.
+// lesen ([D-1]). Die HOEHE ist seit 07.12.2026 zusaetzlich ein Rechenwert ([Z-8]): der Core
+// schlaegt sie ueber einer Spannplatte dem Stangenbedarf zu (Ueberstand ab Oberkante
+// Spannmutter). Fielen sie hier weg, traege das Element nach der Auslegung keine Masse mehr,
+// obwohl Modul 1 sie aus dem Katalog abgeleitet hat — und der Bedarf waere um die Mutterhoehe
+// zu kurz.
 // Und aus demselben Grund `spannplatte_b_mm` (#97): die BREITE der gewaehlten Spannplatte. Sie
 // geht — wie die Schluesselweiten und die Blechdicken — in KEINE Rechnung ein und wird allein
 // AUSGEWIESEN, damit die Ausgaben die Platte spaeter masstaeblich zeichnen koennen, ohne den

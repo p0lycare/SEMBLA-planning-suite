@@ -308,7 +308,7 @@
       <div class="lockhint" id="rodQuelle" role="status"></div>
       <label><span>Kopfblech-Modullänge</span><input type="number" id="blechCm" value="100" step="10" min="20"><small>cm</small></label>
       <label><span>Oberer Anschluss</span><select id="topConn"><option value="blech">Kopfblech</option><option value="spannplatte" selected>Spannplatte (Standard)</option></select></label>
-      <label><span>Überstand Reststück</span><input type="number" id="rodUeber" value="10" step="1" min="0"><small>mm</small></label>
+      <label><span>Überstand über Spannmutter</span><input type="number" id="rodUeber" value="10" step="1" min="0"><small>mm</small></label>
       <div class="lockhint" id="rodRestQuelle" role="status"></div>
       <div class="lockhint" id="einbauQuelle" role="status"></div>
     </div>
@@ -683,10 +683,11 @@ function vorgaben(){
   // ein gespeicherter Wert bleibt nur dort stehen, wo sich aus der Auswahl kein eindeutiges
   // Maß ergibt — dann wird keines erfunden, hier wie dort.
   const sw=kupplungSwMm(); if(sw!=null) hw.kupplung_sw_mm=sw;
-  // #97 Einbauhöhe und Schlüsselweite der Spannmutter: dieselbe Bedingung und dieselbe reine
-  // Ausweisungsbahn — nur bei eindeutigem Katalogmaß, sonst bleibt das jeweilige Feld ganz weg.
-  // Beide sind voneinander unabhängig; sie gehen in KEINE Rechnung ein und reisen allein
-  // deshalb mit, damit die Ausgaben die Mutter später maßstäblich zeichnen können ([D-1]).
+  // #97 Einbauhöhe und Schlüsselweite der Spannmutter: dieselbe Bedingung — nur bei eindeutigem
+  // Katalogmaß, sonst bleibt das jeweilige Feld ganz weg. Beide sind voneinander unabhängig.
+  // Die Schlüsselweite geht in keine Rechnung ein (reines Ausweisungsmaß, [D-1]). Die HÖHE
+  // rechnet seit 07.12.2026 mit ([Z-8], Felix Bauroth): über einer Spannplatte geht sie in den
+  // Stangenbedarf ein, weil der Überstand ab Oberkante Spannmutter zählt.
   //
   // ⚠ Auch ihr Weg führt über die FELDLISTE `psOf()` in `sembla-engine.js` — ohne Eintrag dort
   // wären sie nach der ersten Iteration der Auslegung wieder weg.
@@ -942,7 +943,10 @@ function run(){
   // damit diese Stränge von Hand geprüft werden können — nie still.
   const sr=vv.stangenschema_rueckfall||[];
   if(sr.length){
-    const SR_GRUND={mindestmass:'Zuschnitt unter 20 cm [Z-5]',stoss_auf_zwischenpunkt:'Stoß auf Zwischenspannpunkt [Z-7]'};
+    // `spannstueck_passt_nicht` (07.12.2026): Segment unter einem Durchbruch, zu kurz für
+    // Spannstück + Mindestmaß — dort gilt die bisherige Zerlegung ohne Spannstück.
+    const SR_GRUND={mindestmass:'Zuschnitt unter 20 cm [Z-5]',stoss_auf_zwischenpunkt:'Stoß auf Zwischenspannpunkt [Z-7]',
+      spannstueck_passt_nicht:'Segment unter Durchbruch zu kurz für das Spannstück (dort ohne Spannstück)'};
     hinweis('z9_stangenfolge','⚠ Stangenfolge [Z-9]: in '+sr.length+' Segment(en) (Spannachse '
       +[...new Set(sr.map(x=>'k'+x.k))].join(', ')+') passt die feste Folge (größte Standardlänge, '
       +'variables Stück, Spannstück) nicht — '+[...new Set(sr.map(x=>SR_GRUND[x.grund]||x.grund))].join(', ')
@@ -2922,9 +2926,12 @@ const AX_TEXTE = {
   'topConn': ['Oberer Anschluss',
     'Am Fuß liegt immer ein Bodenblech. Oben wahlweise Spannplatten auf der Steinkante oder '
     + 'Kopfblech-Module.'],
-  'rodUeber': ['Überstand Reststück in Millimetern',
-    'Überstand des Reststücks über die Oberkante der Spannplatte — Platz für die '
-    + 'Spannmutter. Die Plattendicke selbst kommt aus dem Bauteilkatalog.'],
+  'rodUeber': ['Überstand über Spannmutter in Millimetern',
+    'Überstand des Spannstücks (Reststücks) über die Oberkante der Spannmutter — freies '
+    + 'Gewinde für das Spannwerkzeug. Plattendicke und Mutterhöhe kommen aus dem '
+    + 'Bauteilkatalog und werden zusätzlich bestückt. Ist eine Standardlänge nur wenige '
+    + 'Millimeter länger als nötig, wird sie ungeschnitten verbaut; der Überstand ist dann '
+    + 'entsprechend größer. Bei Kopfblech zählt der Überstand ab Wandoberkante.'],
   'fcd': ['fcd in Newton je Quadratmillimeter',
     'Bemessungswert der Druckfestigkeit. Materialannahme, vom Statiker zu bestätigen.'],
   'cfd': ['Cf,d, Reibbeiwert der Lagerfuge',

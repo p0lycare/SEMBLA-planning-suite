@@ -2771,8 +2771,8 @@ store.setzeKatalog(KATALOG);
 
   // Vollstaendige Auswahl: Kopplungsmutter 50 mm -> Fussoffset 25 mm; Spannplatte 12 mm.
   // Seit #97 gehoert die SPANNMUTTER mit ihren beiden Massen dazu: "vollstaendig" heisst,
-  // dass kein Einbaumass mehr offen ist. Sie geht in KEINE Rechnung ein — die Bedarfs- und
-  // Zerlegungspruefungen unten bleiben dadurch unveraendert.
+  // dass kein Einbaumass mehr offen ist. Ihre HOEHE (10 mm) rechnet seit 07.12.2026 ueber der
+  // Spannplatte mit ([Z-8], Felix Bauroth): der Ueberstand zaehlt ab Oberkante Spannmutter.
   setzen('blech_boden','blech-boden',true);
   setzen('kupplung','kuppl-50',true);
   setzen('spannplatte','platte-12',true);
@@ -2783,13 +2783,13 @@ store.setzeKatalog(KATALOG);
   ok('#92 [Z-8] Modul 1 leitet den Kopfzuschlag aus der Spannplattendicke ab',
     WP.kopfZuschlag===12 && WP.vorgaben().prestress.rod_kopf_zuschlag_mm===12);
   ok('#92 [A-19]/[Z-8] im fehlerfreien Zustand steht keine Meldung', meld()==='');
-  // Gegenprobe zur Nullwirkung von #97: die beiden Spannmuttermasse stehen jetzt am
-  // Wandelement, ohne den Bedarf oder die Zerlegung zu beruehren (die naechsten Pruefungen).
-  ok('#97 die Spannmuttermasse stehen dabei am Wandelement, ohne zu rechnen',
+  // #97: die beiden Spannmuttermasse stehen am Wandelement; die Hoehe geht in den Bedarf ein
+  // (die naechsten Pruefungen), die Schluesselweite nicht.
+  ok('#97 die Spannmuttermasse stehen dabei am Wandelement',
     WP.RESULT.wandelement.prestress.spannmutter_h_mm===10
     && WP.RESULT.wandelement.prestress.spannmutter_sw_mm===17);
-  ok('#92 [A-19]/[Z-8] der Bedarf ist Segmenthoehe - Fussoffset + Plattendicke + Ueberstand',
-    seg0().bedarf_mm===2000-25+12+10 && seg0().bedarf_mm!==ohne);
+  ok('#92 [A-19]/[Z-8] der Bedarf ist Segmenthoehe - Fussoffset + Plattendicke + Mutterhoehe + Ueberstand',
+    seg0().bedarf_mm===2000-25+12+10+10 && seg0().bedarf_mm!==ohne);
   ok('#92 [A-19]/[Z-8] die Stangenstuecke sind gegenueber dem Altstand wirklich verschoben',
     seg0().stuecke.map(x=>x.len_mm+':'+x.art).join(',')!==stueckeOhne
     && /:rest$/.test(seg0().stuecke.map(x=>x.len_mm+':'+x.art).join(',')));
@@ -2798,7 +2798,7 @@ store.setzeKatalog(KATALOG);
   ok('#92 [A-19]/[Z-8] der gespeicherte Stand traegt dieselben Einbaulagen (kein Zwischenstand)', (()=>{
     const w=store.aktivesWandelement();
     return w.prestress.rod_fuss_offset_mm===25 && w.prestress.rod_kopf_zuschlag_mm===12
-      && w.tension_columns[0].segments[0].bedarf_mm===1997; })());
+      && w.tension_columns[0].segments[0].bedarf_mm===2007; })());
   ok('#92 [A-19]/[Z-8] kein Produktdatum im Wandelement (Ownership)', (()=>{
     const j=JSON.stringify(store.aktivesWandelement());
     return !j.includes('kuppl-50') && !j.includes('platte-12')
@@ -2817,7 +2817,7 @@ store.setzeKatalog(KATALOG);
     /Kopplungsmutterhöhe fehlt/.test(meld()) && WP.fussOffset===null
     && WP.vorgaben().prestress.rod_fuss_offset_mm===undefined
     && !('rod_fuss_offset_mm' in WP.RESULT.wandelement.prestress)
-    && seg0().bedarf_mm===2000+12+10);
+    && seg0().bedarf_mm===2000+12+10+10);
   ok('#92 [A-19] fehlendes Katalogmass laesst den Stangenbedarf bit-gleich zum bisherigen Stand',
     seg0().bedarf_mm===bedarfOhneFuss
     && seg0().stuecke.map(x=>x.len_mm+':'+x.art).join(',')===stueckeOhneFuss);
@@ -2828,14 +2828,16 @@ store.setzeKatalog(KATALOG);
   WP.run();
   ok('#92 [A-19] mehrere Mutterhoehen: mehrdeutig gemeldet, keine bevorzugt',
     /Kopplungsmutterhöhe mehrdeutig/.test(meld()) && /50 mm, 30 mm/.test(meld())
-    && WP.fussOffset===null && seg0().bedarf_mm===2000+12+10);
+    && WP.fussOffset===null && seg0().bedarf_mm===2000+12+10+10);
 
   // Fehlerpfad 3: fehlende Spannplattendicke — der Kopfzuschlag bleibt offen.
   setzen('kupplung','kuppl-30',false); setzen('spannplatte','platte-12',false);
   WP.run();
+  // Die Mutterhoehe (10) bleibt dabei bekannt und zaehlt weiter: es entfaellt genau der
+  // Summand, dessen Katalogmass fehlt ([P-9]).
   ok('#92 [Z-8] fehlende Spannplatte: benannt, Kopfzuschlag bleibt offen',
     /Rolle „Spannplatte“/.test(meld()) && WP.kopfZuschlag===null
-    && seg0().bedarf_mm===2000-25+10);
+    && seg0().bedarf_mm===2000-25+10+10);
 
   // Kopfblech: es gibt keine Spannplatte, also auch keinen Zuschlag und keine Meldung dazu.
   document.getElementById('topConn').value='blech'; WP.run();
@@ -5193,6 +5195,40 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     && /Zuschnitt unter 20 cm \[Z-5\]/.test(document.getElementById('warns').textContent));
   ok('[D-4] Modul 1: Reststueck mit Laenge in eigener Farbe',
     zleg().includes('<i style="color:'+MONT.STUECK_FARBE.rest+'"></i>'+MONT.STUECK_LABEL.rest+' (100 mm)'));
+  // [Z-8]/[Z-9] Fassung 07.12.2026 (Felix Bauroth), ueber den ECHTEN Modul-1-Weg mit dem
+  // STANDARDKATALOG v6 (Einbaumasse aus dem Katalog: Kopplungsmutter, Spannplatte, Spannmutter):
+  // Wand 3,0 m -> 1050 + 1050 + 820 ungeschnitten + Spannstueck 100; die Achse unter einem
+  // Durchbruch endet ebenfalls mit Spannstueck. Nachgebaute Wand, keine Kundendaten.
+  {
+    store.setzeKatalog(KAT.parseKatalog(readFileSync(
+      new URL('../../docs/vorlagen/SEMBLA_Standardkatalog-v6.json', import.meta.url), 'utf8')));
+    const idD=store.speichere('Z9-Durchbruch', buildWall('Z9-Durchbruch',3000,3000,
+      [new Opening(8,14,13,15,'durchbruch')]));
+    store.setzeAktiv(idD); globalThis.window.__wpInit();
+    const wD=store.aktivesWandelement();
+    const k3=sg=>sg.stuecke.map(x=>x.len_mm+':'+x.art).join('+');
+    const segs=wD.tension_columns.flatMap(c=>c.segments);
+    const oben=segs.filter(sg=>sg.z1_mm===3000&&sg.z0_mm===0), unter=segs.filter(sg=>sg.z1_mm===2600);
+    ok('[Z-9] Modul 1: Wand 3,0 m mit Standardkatalog v6 -> 1050 + 1050 + 820 ungeschnitten + Spannstueck 100',
+      oben.length>0 && oben.every(sg=>k3(sg)==='1050:standard+1050:standard+820:standard+100:rest'
+        && sg.verschnitt_mm===0 && sg.stangenschema==='fest'));
+    ok('[Z-8] Modul 1: ueber der Steinoberkante Spannplatte 10 + Spannmutter 10 + Ueberstand (real 15) = 35 mm',
+      wD.prestress.spannmutter_h_mm===10 && wD.prestress.rod_kopf_zuschlag_mm===10
+      && wD.prestress.rod_fuss_offset_mm===15
+      && oben.every(sg=>sg.bedarf_mm===3020 && sg.ueberstand_mm===35));
+    ok('[Z-9] Modul 1: Achse unter dem Durchbruch endet mit Spannstueck (1050 + 1050 + Zuschnitt 415 + 100)',
+      unter.length>0 && unter.every(sg=>k3(sg)==='1050:standard+1050:standard+415:sonder+100:rest'
+        && sg.stangenschema==='fest' && sg.anker_oben==='spannplatte' && sg.ueberstand_mm===30));
+    ok('[Z-9] Modul 1: dafuer steht keine Stangenfolge-Warnung',
+      !/Stangenfolge \[Z-9\]/.test(document.getElementById('warns').textContent));
+    ok('[Z-9] Modul 1: gezeichnet wird die Stange unter dem Durchbruch bis ueber die Spannmutter (Spannstueck pink)',
+      new RegExp('<line [^>]*stroke="'+MONT.STUECK_FARBE.rest+'" stroke-width=').test(document.getElementById('plan').innerHTML)
+      && MONT.stangenStuecke(wD, unter[0]).at(-1).z1_mm===2630);
+    ok('[Z-8] Modul 1: das Feld heisst „Überstand über Spannmutter“',
+      /<span>Überstand über Spannmutter<\/span><input[^>]*id="rodUeber"/.test(html)
+      && !/Überstand Reststück/.test(html));
+    store.setzeKatalog(katD4);
+  }
   ok('[D-4] Modul 1 fuehrt keine Stangenlaenge im Seitencode', !/\b(1050|820)\b/.test(html));
   store.setzeKatalog(KATALOG); store.setzeAktiv(idA); globalThis.window.__wpInit();
 }

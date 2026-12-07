@@ -10,11 +10,11 @@
 import { readFileSync } from "node:fs";
 import {
   buildWall, Opening, kombiniereLaengen, kombiniereSegment, quelleFuerMass, normLaengen,
-  MIN_FERTIGMASS_MM, kombiniereStangenschema,
+  MIN_FERTIGMASS_MM, kombiniereStangenschema, STANGE_UNGESCHNITTEN_TOLERANZ_MM,
 } from "../../docs/shared/sembla-core.js";
 import { semblaBom, semblaBomItems } from "../../docs/shared/sembla-bom.js";
 import { berechneAufbau } from "../../docs/shared/sembla-aufbau.js";
-import { montageEreignisse } from "../../docs/shared/sembla-montage.js";
+import { montageEreignisse, stangenStuecke, stangenEnden } from "../../docs/shared/sembla-montage.js";
 import { stuecklistePositionen, stuecklisteSumme, zuschnittCsv } from "../../docs/shared/sembla-export.js";
 import { produktSpezifikation, rollenStatus, preisKontext, parseKatalog } from "../../docs/shared/sembla-katalog.js";
 
@@ -429,11 +429,13 @@ console.log("\n[Z-9] Feste Stangenfolge:");
 {
   const L = [1050, 820];
   // Einbaulagen wie im Standardkatalog: Fussoffset 15 (halbe Kopplungsmutter), Spannplatte 10.
+  // Dieser Block rechnet OHNE Spannmutterhoehe (Katalogmass fehlt -> bisheriger Bedarf, [P-9]);
+  // der Regelfall MIT Mutterhoehe (3,0 m -> 820 ungeschnitten) steht im Block darunter.
   const seg = (h, sperren = null) => kombiniereSegment(h, L, true, 100, 10, sperren, MIN_FERTIGMASS_MM, 15, 10);
   const k3 = (r) => r.stuecke.map(s => s.len_mm + (s.art === "sonder" ? "S/" + s.quelle_mm : s.art === "rest" ? "R" : "")).join("+");
 
   const w30 = seg(3000);
-  ok("3,0 m: 1050 + 1050 + variabel (805 aus 820) + Spannstueck 100",
+  ok("3,0 m ohne Mutterhoehe: 1050 + 1050 + variabel (805 aus 820, 15 mm > Toleranz) + Spannstueck 100",
     k3(w30) === "1050+1050+805S/820+100R" && w30.schema === "fest" && w30.konflikt === null);
   const w28 = seg(2800);
   ok("2,8 m: variables Stueck 605 mm aus der 820er Stange (kleinstes geeignetes Ausgangsprodukt)",
@@ -514,6 +516,152 @@ console.log("\n[Z-9] Feste Stangenfolge:");
   const bru = WF.tension_columns.flatMap(c => c.segments).filter(s => s.z1_mm < 3000);
   ok("Bruestung/Sturz ohne Oberkantenbezug tragen kein Schemafeld",
     bru.length > 0 && bru.every(s => !("stangenschema" in s)));
+}
+
+// ------------------------------------------ [Z-8]/[Z-9] Fassung 07.12.2026 (Felix Bauroth)
+// Ueber der Steinoberkante liegen Spannplatte + Spannmutter + Ueberstand fuer das Spannwerkzeug:
+// die Mutterhoehe gehoert in den Bedarf. Eine Standardlaenge, die hoechstens die Toleranz laenger
+// ist als das variable Stueck, wird UNGESCHNITTEN verbaut (Mehrueberstand statt Zuschnitt).
+// Achsen unter einem Durchbruch bekommen ebenfalls ein Spannstueck. Nachgebaute Waende.
+console.log("\n[Z-9] Fassung 07.12.: Mutterhoehe, ungeschnittene Standardlaenge, Durchbruch:");
+{
+  const L = [1050, 820];
+  const seg = (h, sperren = null, mutter = 10) =>
+    kombiniereSegment(h, L, true, 100, 10, sperren, MIN_FERTIGMASS_MM, 15, 10, mutter);
+  const k3 = (r) => r.stuecke.map(s => s.len_mm + (s.art === "sonder" ? "S/" + s.quelle_mm : s.art === "rest" ? "R" : "")).join("+");
+  const PSZ = { rod_lengths_mm: L, rod_rest_mm: 100, rod_overhang_mm: 10, rod_fuss_offset_mm: 15,
+    rod_kopf_zuschlag_mm: 10, spannmutter_h_mm: 10, top_connection: "spannplatte" };
+  const alle = (w) => w.tension_columns.flatMap(c => c.segments);
+  const items = (w) => semblaBomItems(w);
+  const menge = (w, key, mass) => items(w).filter(i => i.key === key && (mass == null || i.mass_mm === mass))
+    .reduce((a, i) => a + i.menge, 0);
+
+  // (a) Standard: Wand 3,0 m -> 1050 + 1050 + 820 + 100, alles Standard bzw. Spannstueck.
+  const a = seg(3000);
+  ok("(a) 3,0 m: 1050 + 1050 + 820 ungeschnitten + Spannstueck 100 — kein Sonderzuschnitt",
+    k3(a) === "1050+1050+820+100R" && a.schema === "fest" && a.konflikt === null
+    && a.stuecke.slice(0, 3).every(s => s.art === "standard" && s.quelle_mm === s.len_mm));
+  ok("(a) rechnerisch 3015, real eingebaut 3020: Σ Stuecke = bedarf_mm (Mehrueberstand 5 mm)",
+    a.bedarf_mm === 3020 && a.stuecke.reduce((x, s) => x + s.len_mm, 0) === 3020);
+  const WA = buildWall("Z9-a", 3000, 3000, [], null, PSZ);
+  ok("(a) Wandelement: je Segment Ueberstand 35 (Platte 10 + Mutter 10 + 15), Verschnitt 0, Schema fest",
+    alle(WA).every(sg => sg.bedarf_mm === 3020 && sg.ueberstand_mm === 35 && sg.verschnitt_mm === 0
+      && sg.stangenschema === "fest" && sg.zuschnitt_konflikt === null) && WA.bom.verschnitt_mm === 0);
+  const nA = WA.tension_columns.length;
+  ok("(a) Stueckliste: je Strang 2 x 1050, 1 x 820, 1 Spannstueck — KEIN Sonderzuschnitt",
+    menge(WA, "rod_std", 1050) === 2 * nA && menge(WA, "rod_std", 820) === nA
+    && menge(WA, "rod_sonder") === 0 && menge(WA, "rod_rest", 100) === nA);
+  ok("(a) Stueckliste: Kopplungsmuttern Stoss = 3 je Strang, Fuss = 1 je Strang",
+    menge(WA, "kupplung") === 3 * nA && menge(WA, "kupplung_fuss") === nA);
+  // Zeichnung/Montage lesen `stuecke`: Stoesse auf den realen Hoehen, Stange bis zur realen
+  // Materialoberkante (15 + 3020 = 3035 = Steinoberkante + 35).
+  const sgA = WA.tension_columns[0].segments[0], stA = stangenStuecke(WA, sgA);
+  ok("(a) Zeichengeometrie: Stoesse 1065 / 2115 / 2935, Stangenende 3035, Arten standard/standard/standard/rest",
+    stA.map(p => p.z1_mm).join() === "1065,2115,2935,3035"
+    && stA.map(p => p.art).join() === "standard,standard,standard,rest"
+    && stangenEnden(WA, sgA).slice(0, -1).join() === "1065,2115,2935");
+
+  // (b) 2,8 m -> die obere Stange wird gekuerzt: Zuschnitt 615 aus 820.
+  const b = seg(2800);
+  ok("(b) 2,8 m: 1050 + 1050 + 615 Zuschnitt (aus 820) + Spannstueck 100",
+    k3(b) === "1050+1050+615S/820+100R" && b.schema === "fest" && b.bedarf_mm === 2815);
+  const WB = buildWall("Z9-b", 3000, 2800, [], null, PSZ);
+  ok("(b) Wandelement: Ueberstand 30 (Platte + Mutter + 10), Verschnitt 205 je Strang",
+    alle(WB).every(sg => sg.ueberstand_mm === 30 && sg.verschnitt_mm === 205));
+
+  // (c) Wand mit Ausgleichslage (2950 mm): gekuerzte obere Stange + Spannstueck.
+  const WC = buildWall("Z9-c", 3000, 2950, [], null, PSZ, [], null, true);
+  ok("(c) Ausgleichslage 2,95 m: 1050 + 1050 + 765 Zuschnitt + Spannstueck 100",
+    WC.ausgleichslage_aktiv === true && alle(WC).every(sg =>
+      k3(sg) === "1050+1050+765S/820+100R" && sg.stangenschema === "fest" && sg.ueberstand_mm === 30));
+  // Liegt die Wand nur knapp unter 3,0 m, greift auch hier die ungeschnittene 820.
+  const WC2 = buildWall("Z9-c2", 3000, 2995, [], null, PSZ, [], null, true);
+  ok("(c) Ausgleichslage 2,995 m: variables Stueck 810 -> 820 ungeschnitten (Mehrueberstand 10)",
+    alle(WC2).every(sg => k3(sg) === "1050+1050+820+100R" && sg.ueberstand_mm === 40 && sg.verschnitt_mm === 0));
+
+  // (d) Achse unter einem Durchbruch: ebenfalls Spannstueck + Ueberstand + [Z-9].
+  const WD = buildWall("Z9-d", 3000, 3000, [new Opening(8, 14, 13, 15, "durchbruch")], null, PSZ);
+  const unterD = alle(WD).filter(sg => sg.z1_mm === 2600);
+  ok("(d) Achse unter Durchbruch (Segment 2,6 m): 1050 + 1050 + 415 Zuschnitt + Spannstueck 100",
+    unterD.length > 0 && unterD.every(sg => k3(sg) === "1050+1050+415S/820+100R"
+      && sg.stangenschema === "fest" && sg.anker_oben === "spannplatte" && sg.ueberstand_mm === 30
+      && sg.zuschnitt_konflikt === null));
+  ok("(d) die uebrigen Achsen derselben Wand: 1050 + 1050 + 820 + 100",
+    alle(WD).filter(sg => sg.z1_mm === 3000).every(sg => k3(sg) === "1050+1050+820+100R"));
+  ok("(d) Stueckliste zaehlt das Spannstueck je Achse (auch unter dem Durchbruch) und die Kopplung dazu",
+    menge(WD, "rod_rest", 100) === alle(WD).length
+    && menge(WD, "kupplung") === alle(WD).reduce((x, sg) => x + sg.stuecke.length - 1, 0));
+  const colD = WD.tension_columns.find(c => c.segments.some(sg => sg.z1_mm === 2600));
+  ok("(d) Zeichengeometrie: das Spannstueck ragt 30 mm ueber die Steinkante im Durchbruch (2630)",
+    stangenStuecke(WD, colD.segments[0]).at(-1).z1_mm === 2630
+    && stangenStuecke(WD, colD.segments[0]).at(-1).art === "rest");
+  // Durchbruch MIT Sturz: unten Spannstueck am Durchbruch, oben regulaer an der Wandoberkante.
+  const WS = buildWall("Z9-s", 3000, 3000, [new Opening(8, 14, 6, 9, "durchbruch")], null, PSZ);
+  const unterS = alle(WS).filter(sg => sg.z1_mm === 1200);
+  // Feste Folge gaebe 1050 + 65 (< 200, [Z-5]) -> Rueckfall [Z-2] mit Spannstueck, benannt.
+  ok("(d) Durchbruch mit Sturz: Segment darunter (1,2 m) 820 + 295 Zuschnitt + Spannstueck, Rueckfall benannt",
+    unterS.length > 0 && unterS.every(sg => k3(sg) === "820+295S/820+100R" && sg.bedarf_mm === 1215
+      && sg.stangenschema === "rueckfall" && sg.stangenschema_grund === "mindestmass"
+      && sg.zuschnitt_konflikt === null));
+  // Tuer/Fenster: nicht beauftragt, bit-genau wie bisher (kein Spannstueck, kein Schemafeld).
+  const WF = buildWall("Z9-f", 3000, 3000, [new Opening(8, 14, 13, 15, "fenster")], null, PSZ);
+  const bru = alle(WF).filter(sg => sg.z1_mm === 2600);
+  ok("Fenster gleicher Lage: Bruestung unveraendert 1050 + 1050 + 485, ohne Spannstueck",
+    bru.length > 0 && bru.every(sg => k3(sg) === "1050+1050+485S/820" && !("stangenschema" in sg)
+      && sg.bedarf_mm === 2585 && sg.ueberstand_mm === 0));
+  // Segment unter dem Durchbruch zu kurz fuer Spannstueck + Mindestmass: bisheriges Verhalten,
+  // sichtbar benannt — nie ein leeres Segment.
+  const WK = buildWall("Z9-k", 3000, 3000, [new Opening(8, 14, 1, 15, "durchbruch")], null, PSZ);
+  const kurzS = alle(WK).filter(sg => sg.z1_mm === 200);
+  ok("Durchbruch ueber 1 Lage: zu kurz -> bisherige Zerlegung (185 Zuschnitt), Rueckfall benannt",
+    kurzS.length > 0 && kurzS.every(sg => k3(sg) === "185S/820" && sg.stuecke.length === 1
+      && sg.stangenschema === "rueckfall" && sg.stangenschema_grund === "spannstueck_passt_nicht")
+    && WK.validation.stangenschema_rueckfall.length === kurzS.length
+    && WK.validation.stangenschema_rueckfall.every(r => r.grund === "spannstueck_passt_nicht"));
+  ok("Durchbruch ohne gewaehltes Spannstueck: kein_reststueck benannt, Zerlegung wie bisher",
+    alle(buildWall("Z9-o", 3000, 3000, [new Opening(8, 14, 13, 15, "durchbruch")], null,
+      { ...PSZ, rod_rest_mm: 0 })).filter(sg => sg.z1_mm === 2600)
+      .every(sg => sg.zuschnitt_konflikt === "kein_reststueck" && k3(sg) === "1050+1050+485S/820"));
+
+  // (e) 2,2 m: obere Stange zu kurz ([Z-5]) -> Rueckfall [Z-2] mit Warnung, wie bisher.
+  const e = seg(2200);
+  ok("(e) 2,2 m: variables Stueck 15 mm < 200 -> Rueckfall [Z-2] mit Grund mindestmass, kein Konflikt",
+    e.schema === "rueckfall" && e.schema_grund === "mindestmass" && e.konflikt === null
+    && k3(e) === "1050+820+245S/820+100R");
+  const WE = buildWall("Z9-e", 3000, 2200, [], null, PSZ);
+  ok("(e) Wand 2,2 m: jede Spannachse steht in validation.stangenschema_rueckfall, Wand bleibt baubar",
+    WE.validation.stangenschema_rueckfall.length === WE.tension_columns.length
+    && WE.validation.stangenschema_rueckfall.every(r => r.grund === "mindestmass")
+    && WE.validation.buildable === true && WE.validation.zuschnitt_konflikte.length === 0);
+
+  // Teilregel „ungeschnitten“: Grenzen der Toleranz (Annahme 10 mm, von Felix zu bestaetigen).
+  const T = STANGE_UNGESCHNITTEN_TOLERANZ_MM;
+  const sch = (u, sp = null, tol) => tol == null ? kombiniereStangenschema(u, L, MIN_FERTIGMASS_MM, sp)
+    : kombiniereStangenschema(u, L, MIN_FERTIGMASS_MM, sp, tol);
+  ok("Toleranz ist die benannte Konstante (10 mm)", T === 10);
+  ok("variables Stueck genau T kuerzer als 820 -> 820 ungeschnitten, Mehrbetrag T",
+    sch(2100 + 820 - T).stuecke.at(-1).art === "standard" && sch(2100 + 820 - T).stuecke.at(-1).len_mm === 820
+    && sch(2100 + 820 - T).mehr_mm === T);
+  ok("variables Stueck T + 1 kuerzer -> Zuschnitt (809 aus 820), kein Mehrbetrag",
+    sch(2100 + 820 - T - 1).stuecke.at(-1).art === "sonder" && sch(2100 + 820 - T - 1).stuecke.at(-1).len_mm === 809
+    && sch(2100 + 820 - T - 1).mehr_mm === 0);
+  ok("exakt passende Standardlaenge bleibt Standardteil ohne Mehrbetrag", sch(2920).mehr_mm === 0
+    && sch(2920).stuecke.at(-1).len_mm === 820);
+  ok("auch die groesste Standardlaenge wird ungeschnitten genommen (1045 -> 1050)",
+    sch(2095).stuecke.map(s => s.len_mm + s.art[0]).join("+") === "1050s+1050s" && sch(2095).mehr_mm === 5);
+  ok("Toleranz 0 = Fassung vom 28.10.: nur die exakte Laenge ist Standard",
+    sch(2915, null, 0).stuecke.at(-1).art === "sonder");
+  ok("[Z-7] prueft die REALEN Stosshoehen: Sperre auf 2920 (reale Kopplung) -> Rueckfall",
+    sch(2915, [2920]).stuecke === null && sch(2915, [2920]).grund === "stoss_auf_zwischenpunkt");
+  ok("[Z-7] die rechnerische Hoehe 2915 ist kein Stoss mehr (dort liegt die ungeschnittene Stange)",
+    sch(2915, [2915]).stuecke !== null);
+  ok("ohne Mutterhoehe (Katalogmass fehlt) bleibt der Bedarf bit-genau der bisherige",
+    JSON.stringify(seg(3000, null, 0)) === JSON.stringify(kombiniereSegment(3000, L, true, 100, 10, null, MIN_FERTIGMASS_MM, 15, 10))
+    && seg(3000, null, 0).bedarf_mm === 3005);
+  // Kopfblech: keine Platte, die Mutterhoehe rechnet nicht mit (Ueberstand ab Wandoberkante).
+  const WKB = buildWall("Z9-kb", 3000, 3000, [], null, { ...PSZ, top_connection: "blech" });
+  ok("Kopfblech: Bedarf unveraendert h − Fussoffset + Ueberstand (2995)",
+    alle(WKB).every(sg => sg.anker_oben === "kopfblech" && sg.bedarf_mm === 2995 && sg.ueberstand_mm === 10));
 }
 
 // ------------------------------------------ [Z-9] Standardkatalog: Spannstueck vorhanden
