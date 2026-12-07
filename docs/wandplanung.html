@@ -217,8 +217,8 @@
       <div id="dcHinweis" style="color:var(--sb-muted);font-size:12.5px;margin-top:6px"></div>
     </div>
     <div class="grp"><h3>Anschlussfugen (Wandenden)</h3>
-      <label><span>Links (Anfang)</span><select id="fugeLinks"><option value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
-      <label><span>Rechts (Ende)</span><select id="fugeRechts"><option value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
+      <label><span>Links (Anfang)</span><select id="fugeLinks"><option id="fugeLinksKeine" value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
+      <label><span>Rechts (Ende)</span><select id="fugeRechts"><option id="fugeRechtsKeine" value="keine" selected>keine (Standard)</option><option value="stoss">Stoßfuge 7,5 mm</option><option value="brandschutz">Brandschutzfuge 15 mm</option></select></label>
       <label><span>Bauteil links</span><select id="bauteilLinks"><option value="" selected>nicht angegeben</option><option value="rohbau">Rohbau</option><option value="tuer">Tür</option><option value="sembla">SEMBLA-Wand</option><option value="frei">freies Wandende</option></select></label>
       <label><span>Bauteil rechts</span><select id="bauteilRechts"><option value="" selected>nicht angegeben</option><option value="rohbau">Rohbau</option><option value="tuer">Tür</option><option value="sembla">SEMBLA-Wand</option><option value="frei">freies Wandende</option></select></label>
       <div class="lockhint" id="fugeHinweis"></div>
@@ -820,6 +820,9 @@ function run(){
     if(af.links!=='keine'||af.rechts!=='keine') RESULT.wandelement.anschlussfugen=af;
     else delete RESULT.wandelement.anschlussfugen;
     $('fugeLinks').disabled=vz.links||ab.links==='frei'; $('fugeRechts').disabled=vz.rechts||ab.rechts==='frei';
+    // An einem verzahnten Ende heißt „keine“ „keine (Verzahnung)“, sonst „keine (Standard)“ (Felix, 07.12.).
+    $('fugeLinksKeine').textContent=vz.links?'keine (Verzahnung)':'keine (Standard)';
+    $('fugeRechtsKeine').textContent=vz.rechts?'keine (Verzahnung)':'keine (Standard)';
     ENDEN=null;
     if(anschlussAusSpeicher){ try{ const sw=anschlussAusSpeicher(store, store&&store.aktivId?store.aktivId():null, RESULT.wandelement);
       ENDEN=sw&&sw.anschluss_enden||null; }catch(e){ ENDEN=null; } }

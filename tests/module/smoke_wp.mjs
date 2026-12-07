@@ -4115,7 +4115,12 @@ store.setzeKatalog(KATALOG);
     && document.getElementById('fugeRechts').disabled===false
     && /Links: verzahnt/.test(document.getElementById('fugeHinweis').textContent)
     && !/⚠/.test(document.getElementById('fugeHinweis').textContent));
+  ok('Anschlussfugen: verzahntes Ende zeigt „keine (Verzahnung)“, das andere „keine (Standard)“',
+    document.getElementById('fugeLinksKeine').textContent==='keine (Verzahnung)'
+    && document.getElementById('fugeRechtsKeine').textContent==='keine (Standard)');
   WP.interlocks.length=0; WP.renderInterlocks(); WP.run();
+  ok('Anschlussfugen: ohne Verzahnung wieder „keine (Standard)“',
+    document.getElementById('fugeLinksKeine').textContent==='keine (Standard)');
   fl.value='keine'; fl.dispatch('change'); fr.value='keine'; fr.dispatch('change');
   ok('Anschlussfugen: zurück auf „keine“ entfernt das Feld',
     !('anschlussfugen' in store.aktivesWandelement()));
