@@ -1591,16 +1591,22 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   const K = "sembla:ui:wp-panel";
   const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   localStorage.removeItem(K);
-  t("WP-Panel: ohne gemerkten Stand sind Auslegung und Produkte eingeklappt",
-    gleich(store.wandPanel(), { auslegung: false, produkte: false }));
+  t("WP-Panel: ohne gemerkten Stand ist Wand offen, Auslegung und Produkte eingeklappt",
+    gleich(store.wandPanel(), { wand: true, auslegung: false, produkte: false }));
   const elementeVor = localStorage.getItem("sembla:elemente");
   store.setzeWandPanel({ auslegung: true });
   t("WP-Panel: Teilangabe gemerkt, Rest bleibt",
-    gleich(JSON.parse(localStorage.getItem(K)), { auslegung: true, produkte: false })
-    && gleich(store.wandPanel(), { auslegung: true, produkte: false }));
+    gleich(JSON.parse(localStorage.getItem(K)), { wand: true, auslegung: true, produkte: false })
+    && gleich(store.wandPanel(), { wand: true, auslegung: true, produkte: false }));
+  store.setzeWandPanel({ wand: false });
+  t("WP-Panel: Wand zuklappen wird gemerkt (Felix 07.12.)",
+    gleich(store.wandPanel(), { wand: false, auslegung: true, produkte: false }));
+  localStorage.setItem(K, JSON.stringify({ auslegung: true, produkte: false }));
+  t("WP-Panel: Altstand ohne wand ⇒ Wand offen",
+    gleich(store.wandPanel(), { wand: true, auslegung: true, produkte: false }));
   t("WP-Panel: Wandspeicher nicht beruehrt", localStorage.getItem("sembla:elemente") === elementeVor);
   localStorage.setItem(K, "{kaputt");
-  t("WP-Panel: kaputtes JSON ⇒ Vorgaben", gleich(store.wandPanel(), { auslegung: false, produkte: false }));
+  t("WP-Panel: kaputtes JSON ⇒ Vorgaben", gleich(store.wandPanel(), { wand: true, auslegung: false, produkte: false }));
   const echt = globalThis.localStorage;
   globalThis.localStorage = { getItem(){ throw new Error("gesperrt"); },
                               setItem(){ throw new Error("gesperrt"); }, removeItem(){} };
@@ -1608,7 +1614,7 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   try { gelesen = store.wandPanel(); store.setzeWandPanel({ produkte: true }); } catch { wirft = true; }
   globalThis.localStorage = echt;
   t("WP-Panel: gesperrter Speicher ⇒ Vorgaben, kein Fehler",
-    !wirft && gleich(gelesen, { auslegung: false, produkte: false }));
+    !wirft && gleich(gelesen, { wand: true, auslegung: false, produkte: false }));
   localStorage.removeItem(K);
 }
 

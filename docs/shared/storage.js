@@ -2491,12 +2491,13 @@ if (typeof localStorage !== "undefined") {
 // ---------------------------------------------------------------------------
 // Bedienvorliebe: auf-/zugeklappte Bereiche im linken Panel von Modul 1 (Felix 06.12.2026)
 // ---------------------------------------------------------------------------
-// „Auslegung" und „Produkte" sind beim ersten Start eingeklappt; was der Nutzer auf- oder
+// „Wand" ist beim ersten Start offen, „Auslegung" und „Produkte" eingeklappt (07.12.); was der Nutzer auf- oder
 // zuklappt, merkt sich der BROWSER (projekt- und wandübergreifend). KEINE Planungsdaten:
 // nicht in Mappe, Wandelement, `eingaben` oder Export. Kaputter/gesperrter Speicher ⇒ Vorgaben.
 
 /** Vorgaben der Panelbereiche (true = aufgeklappt). */
-export const WAND_PANEL_STANDARD = Object.freeze({ auslegung: false, produkte: false });
+// Felix 07.12.2026: auch „Wand" (Bereich 1) ist einklappbar, standardmäßig offen.
+export const WAND_PANEL_STANDARD = Object.freeze({ wand: true, auslegung: false, produkte: false });
 
 /** Gemerkter Klappzustand der Panelbereiche, stets vollständig (Vorgaben aufgefüllt). */
 export function wandPanel() {

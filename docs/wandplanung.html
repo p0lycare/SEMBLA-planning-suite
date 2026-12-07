@@ -182,7 +182,10 @@
 <body>
 <div id="app" class="wrap" data-ax-hintergrund>
   <div class="controls panel">
-    <h2>1 · Wand</h2>
+    <!-- Felix 07.12.2026: auch „Wand" ist einklappbar, anders als 2/3 standardmäßig offen
+         (`open` im Markup = Vorgabe; der gemerkte Stand gilt, sobald das Skript läuft). -->
+    <details class="psec" data-psec="wand" open>
+    <summary><h2>1 · Wand</h2></summary>
     <div class="grp">
       <!-- Die LÄNGE ist hier nur noch Anzeige (Issue #56): geführt wird sie im
            Geschosseditor an der Lage der Wand, und von dort wird das Wandelement damit
@@ -282,6 +285,7 @@
       <div id="stepsList"></div>
       <div class="btnrow"><button class="mini" id="addStep">+ Stufe</button></div>
     </div>
+    </details>
 
     <!-- Felix 06.12.2026: „Auslegung" und „Produkte" sind einklappbar (Klick auf die Überschrift),
          beim ersten Start zu; der Zustand ist eine Bedienvorliebe des Browsers
@@ -3168,7 +3172,7 @@ window.__wpInit=function(){
                     SPANN_FARBE, SPANN_EINHEIT, SPANN_MM,
                     mutterSvg, kopplungsmutterSvg,
                     spannplatteSvg, schraubeSvg };
-  // Felix 06.12.2026: Klappzustand der Panelbereiche aus der Bedienvorliebe; jedes Auf-/Zuklappen
+  // Felix 06.12.2026 (+ 07.12.: auch „Wand"): Klappzustand der Panelbereiche aus der Bedienvorliebe; jedes Auf-/Zuklappen
   // wird gemerkt. Reine Anzeige — die Felder bleiben im DOM.
   { const stand = store.wandPanel();
     for (const d of document.querySelectorAll('details[data-psec]')) {

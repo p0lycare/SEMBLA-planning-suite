@@ -2370,12 +2370,17 @@ ok('Panel 06.12.: Gruppen in Bereich 1 in der abgestimmten Reihenfolge', (()=>{
 ok('Panel 06.12.: Auslegung und Produkte sind einklappbare <details> mit der Überschrift als Schalter', (()=>{
   const a=/<details class="psec" data-psec="auslegung">\s*<summary><h2>2 · Auslegung<\/h2><\/summary>([\s\S]*?)<\/details>/.exec(LINKS);
   const p=/<details class="psec" data-psec="produkte">\s*<summary><h2>3 · Produkte \(Bauteilkatalog\)<\/h2><\/summary>([\s\S]*?)<\/details>/.exec(LINKS);
-  // Kein `open` im Markup (Start eingeklappt); die Felder bleiben im DOM.
-  return !!a && !!p && !/<details[^>]*\sopen/.test(LINKS)
+  // Kein `open` im Markup (Start eingeklappt; nur „Wand" ist offen, s. u.); die Felder bleiben im DOM.
+  return !!a && !!p && !/<details[^>]*\sopen/.test(LINKS.replace('<details class="psec" data-psec="wand" open>',''))
     && ['qk','gammaQ','modus','spacing','force','rodQuelle','blechCm','topConn','rodUeber',
         'rodRestQuelle','einbauQuelle','fcd','cfd','rho'].every(id=>a[1].includes('id="'+id+'"'))
     && ['prodInfo','prodRollen'].every(id=>p[1].includes('id="'+id+'"'))
     && !a[1].includes('id="run"') && !p[1].includes('id="run"'); })());
+ok('Panel 07.12.: Bereich 1 „Wand" ist einklappbar, standardmäßig offen, enthält alle Wandgruppen', (()=>{
+  const w=/<details class="psec" data-psec="wand" open>\s*<summary><h2>1 · Wand<\/h2><\/summary>([\s\S]*?)<\/details>/.exec(LINKS);
+  return !!w && ['len','hgt','addTuer','addFenster','durchTool','axisTool','addStep','sideVorne','sideHinten']
+      .every(id=>w[1].includes('id="'+id+'"'))
+    && !w[1].includes('>2 · Auslegung<') && !w[1].includes('id="run"'); })());
 ok('Panel 06.12.: Klappzustand kommt aus der Bedienvorliebe und wird beim Umschalten gemerkt',
   /store\.wandPanel\(\)/.test(html) && /addEventListener\('toggle',\s*\(\)\s*=>\s*store\.setzeWandPanel\(/.test(html));
 ok('[#69] dynamische Zustandsanzeigen bleiben im linken Bereich erhalten',
