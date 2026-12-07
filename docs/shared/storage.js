@@ -602,12 +602,37 @@ export function speichere(name, wandelement, id, eingaben) {
 }
 
 /**
+ * Vergleichbarer Stand eines Wandelements (fuer die Pruefung auf veraltete Staende, s.
+ * `speichereAktiv`). Gleiches Wandelement ⇔ gleiche Zeichenkette; `null`/fehlend ⇒ "null".
+ * @param {any} we @returns {string}
+ */
+export function wandelementStand(we) {
+  return JSON.stringify(we == null ? null : we);
+}
+
+/**
  * Das AKTIVE Element aktualisieren (Modul schreibt sein Ergebnis zurueck).
  * Ohne aktives Element wird ein neues angelegt und aktiv gesetzt.
- * @param {object} wandelement @returns {string} id
+ * @param {object} wandelement
+ * @param {{basis?:string}} [opts] `basis`: Stand, auf dem der Aufrufer gearbeitet hat — weicht
+ *   der gespeicherte ab, wird nicht geschrieben (Fehler mit `code === "veraltet"`).
+ * @returns {string} id
  */
-export function speichereAktiv(wandelement) {
+export function speichereAktiv(wandelement, opts) {
   const id = aktivId();
+  // Schutz gegen veraltete Staende (Felix 07.12.2026, [L-3]): Wer mitgibt, auf welchem Stand
+  // er gearbeitet hat (`basis` = `wandelementStand()` beim Laden bzw. nach dem letzten eigenen
+  // Speichern), ueberschreibt nie ein inzwischen anderswo (anderer Tab: Geschossplan, Sammel-
+  // Editor …) geaendertes Wandelement. Es wird NICHTS geschrieben; der Aufrufer laedt neu.
+  if (id && opts && opts.basis !== undefined) {
+    const jetzt = wandelementStand(holeElement(id)?.wandelement);
+    if (jetzt !== opts.basis) {
+      const e = new Error("Das Wandelement wurde inzwischen an anderer Stelle geändert "
+        + "(z. B. im Geschossplan in einem anderen Tab) — der ältere Stand wird nicht zurückgespeichert.");
+      /** @type {any} */ (e).code = "veraltet";
+      throw e;
+    }
+  }
   const name = wandelement?.name || aktivesElement()?.name;
   const eid = speichere(name, wandelement, id || undefined);
   if (!id) setzeAktiv(eid);

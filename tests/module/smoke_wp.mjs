@@ -5451,6 +5451,53 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   oeffne(idA);
 }
 
+// ---------------------------------------------------------------------------
+// [L-3] Zwei Tabs (Felix 07.12.2026, „Hinweis erklären“): Modul 1 und der Geschossplan sind
+// gleichzeitig offen; im Geschossplan wird die Länge geändert (3125 → 3250 mm). Nachgebaut,
+// keine Kundendaten. Früher lud Modul 1 nur bei Wechsel der aktiven Wand nach und schrieb bei
+// der nächsten Bedienung den alten Stand (3125 mm) zurück.
+{
+  const idT=store.speichere('Tabwand', Object.assign(buildWall('Tabwand',3125,2600,[]),{wandtyp:'mit_wind'}));
+  store.setzeAktiv(idT); globalThis.window.__wpInit();
+  const hint=()=>document.getElementById('saveHint').textContent;
+  ok('[L-3/Tabs] Ausgang: Modul 1 zeigt 3,125 m', document.getElementById('len').value==='3.125');
+  // „Anderer Tab“: schreibt direkt in den localStorage (ohne die Hörer dieses Tabs) …
+  const fremdSchreiben=(mm)=>{
+    const map=JSON.parse(localStorage.getItem('sembla:elemente'));
+    map[idT].wandelement=Object.assign(buildWall('Tabwand',mm,2600,[]),{wandtyp:'mit_wind',name:map[idT].wandelement.name});
+    map[idT].geaendert=new Date().toISOString();
+    localStorage.setItem('sembla:elemente', JSON.stringify(map));
+  };
+  // … und der Browser meldet das per storage-Ereignis.
+  fremdSchreiben(3250);
+  globalThis.window.dispatch('storage',{key:'sembla:elemente'});
+  ok('[L-3/Tabs] Änderung im anderen Tab ⇒ Modul 1 lädt sofort neu (3,250 m)',
+    document.getElementById('len').value==='3.250' && WP.RESULT.wandelement.length_mm===3250);
+  ok('[L-3/Tabs] … und sagt es kurz', /anderen Tab geändert/.test(hint()) && /neu geladen/.test(hint()));
+  ok('[L-3/Tabs] bloßes Neuladen schreibt nichts zurück',
+    store.holeElement(idT).wandelement.length_mm===3250);
+  // Eine Bedienung danach speichert auf dem NEUEN Stand.
+  const bk=document.getElementById('brandklasse'); bk.value='F30'; bk.dispatch('change');
+  ok('[L-3/Tabs] nächste Bedienung speichert mit der Plan-Länge 3250 mm',
+    store.holeElement(idT).wandelement.length_mm===3250 && store.holeElement(idT).wandelement.brandklasse==='F30');
+  // Ereignis verpasst (z. B. eingefrorener Tab): die Stand-Prüfung beim Speichern greift.
+  fremdSchreiben(3375);
+  bk.value='F0'; bk.dispatch('change');
+  ok('[L-3/Tabs] ohne Ereignis: veralteter Stand wird NICHT zurückgespeichert',
+    store.holeElement(idT).wandelement.length_mm===3375);
+  ok('[L-3/Tabs] … stattdessen neu geladen und gemeldet',
+    document.getElementById('len').value==='3.375' && /anderen Tab geändert/.test(hint()));
+  bk.value='F30'; bk.dispatch('change');
+  ok('[L-3/Tabs] danach wird wieder normal gespeichert',
+    store.holeElement(idT).wandelement.brandklasse==='F30' && store.holeElement(idT).wandelement.length_mm===3375
+  );
+  // Eigene Schreibvorgänge (Eingaben in diesem Tab) lösen kein Neuladen aus.
+  document.getElementById('saveHint').textContent='MARKE';
+  store.mergeEingaben('planung', { notiz_test: 1 });
+  globalThis.window.dispatch('storage',{key:'sembla:elemente'});
+  ok('[L-3/Tabs] Änderung nur an `eingaben` ⇒ kein Neuladen', hint()==='MARKE');
+}
+
 // Issue #6 (M1): ohne aktives Wandelement legt Modul 1 KEINS an, sondern verweist auf Modul 0.
 const anzahlVorher=store.listeElemente().length;
 store.setzeAktiv(null);

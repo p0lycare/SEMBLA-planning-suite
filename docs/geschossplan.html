@@ -4533,9 +4533,14 @@ function statusSync(erg, koll, verz, els){
     const el = store.holeElement(w.id);
     return el && MAPPE.laengenAbgleich(w.lage, el.wandelement ? el.wandelement.length_mm : null).abweichung;
   });
-  if (abw.length) {
-    teile.push(`<span class="err">${abw.length} Längenabweichung(en) Wandelement ↔ Lage — `
-      + 'gemeldet, nicht angeglichen ([L-3])</span>');
+  // [L-3] Je Wand der klare Wortlaut („Plan … ≠ gerechnete Wand …“) und der Knopf, der das
+  // Wandelement auf die Plan-Länge neu rechnet — die Plan-Länge gilt (Felix 07.12.2026).
+  for (const w of abw) {
+    const el = store.holeElement(w.id);
+    const ab = MAPPE.laengenAbgleich(w.lage, el.wandelement.length_mm);
+    teile.push(`<span class="err">Längenabweichung ${namen(w.id)}: ${esc(MAPPE.laengenAbweichungText(ab))} ([L-3]) `
+      + `<button type="button" class="btn-s gp-planlaenge" data-id="${esc(w.id)}">`
+      + `${esc(MAPPE.PLANLAENGE_KNOPF)}</button></span>`);
   }
   $('gp-status').innerHTML = teile.join('');
 }
@@ -5211,13 +5216,7 @@ function laengenmasse(id){
  * Vorgabe für NEUE Wände ([L-5]) und wird hier nie herangezogen.
  */
 
-/** Verkehrslast und Teilsicherheitsbeiwert der Neurechnung.
- *
- * Sie sind KEIN gespeichertes Datum der Wand: Modul 1 hält sie nur in seinen Feldern
- * `#qk`/`#gammaQ` und stellt sie beim Laden eines Elements auch nicht wieder her — es
- * rechnet nach jedem Seitenaufruf mit genau diesen Vorgaben. Die Neurechnung benutzt
- * deshalb dieselben Werte; jeder andere wäre ein erfundener Ersatz. */
-const LAST_VORGABE = { qk_area: 1.00, gammaQ: 1.50 };   // = Feldvorgaben `#qk`/`#gammaQ` in Modul 1
+// Verkehrslast/Teilsicherheitsbeiwert der Neurechnung: `WA.LAST_VORGABE` (seit 07.12.2026 dort).
 
 /**
  * Gründe, die eine Wand an der neuen Rasterlänge hindern — jeder einzeln benannt.
@@ -5234,27 +5233,8 @@ const LAST_VORGABE = { qk_area: 1.00, gammaQ: 1.50 };   // = Feldvorgaben `#qk`/
  * @returns {string[]} leer = zulässig
  */
 function laengeHindernisse(we, laengeGrid){
-  const N = laengeGrid, mm = N * CON.GRID_MM, gruende = [];
-  if (!(Number.isInteger(N) && N >= MIN_GRID)) {
-    gruende.push(`Eine Wand ist mindestens ${MIN_GRID * CON.GRID_MM} mm lang (${MIN_GRID} Raster) — `
-      + `${mm} mm unterschreitet das Mindestmaß des Rechenkerns.`);
-    return gruende;                            // kürzer geht gar nichts: alles Weitere erübrigt sich
-  }
-  const arten = { tuer: 'Tür', fenster: 'Fenster', durchbruch: 'Durchbruch' };
-  for (const op of (we.openings || [])) {
-    if (op.g1 > N) gruende.push(`${arten[op.art] || 'Öffnung'} reicht bis Raster ${op.g1} `
-      + `(${op.g1 * CON.GRID_MM} mm) und läge jenseits der neuen Länge.`);
-  }
-  for (const s of (we.steps || [])) {
-    if (s.x1_mm > mm) gruende.push(`Staffelstufe bis ${s.x1_mm} mm läge jenseits der neuen Länge.`);
-  }
-  const cg = (we.prestress && we.prestress.columns_grid) || null;
-  for (const k of (Array.isArray(cg) ? cg : [])) {
-    if (k >= N) gruende.push(`Die manuell gesetzte Spannachse in Rasterlage ${k} `
-      + 'läge jenseits der neuen Länge.');
-  }
-  if (gruende.length) gruende.push('Erst in Modul 1 anpassen — hier wird nichts gekürzt oder entfernt.');
-  return gruende;
+  // Seit 07.12.2026 gemeinsam mit Modul 0 (Knopf „Wandelement auf Plan-Länge neu rechnen“).
+  return WA.laengeHindernisse(we, laengeGrid);
 }
 
 /**
@@ -5330,67 +5310,18 @@ function hoehenHindernisse(we, hoeheMm, ausgleichAktiv){
  *   einen `vorg`-Struktur; alles Übrige bleibt so, wie es aus dem Wandelement kam.
  */
 function rechneWandelement(el, laengeGrid, hoeheMm, patch, prestressPatch, ausgleichHoehen){
-  const we = el.wandelement;
-  const vorg = {
-    name: el.name || we.name,
-    length_mm: laengeGrid * CON.GRID_MM,
-    height_mm: hoeheMm != null ? hoeheMm : we.height_mm,       // Höhe gehört dem Wandelement
-    openings: (we.openings || []).map(o => new Opening(o.g0, o.g1, o.l0, o.l1, o.art)),
-    sides: we.sides || null,
-    steps: (we.steps || []).map(s => ({ ...s })),
-    // #82: Verzahnungsbereiche werden hier NUR MITGEFÜHRT — gewählt werden sie
-    // ausschließlich in Modul 1. Sie reisen über den Engine-Pfad in `buildWall()`.
-    interlocks: (we.interlocks || []).map(i => ({ ...i })),
-    prestress: { ...(we.prestress || {}) },
-    // #136 Die Ausgleichslage ist ein Merkmal der WAND und hängt nicht am Vorspannblock: ohne
-    // diese Zeile fiele das Flag bei JEDER Neurechnung weg (Länge, Höhe, Sammeländerung), der
-    // Core rechnete wieder mit dem 200-mm-Zwang und wiese dieselbe Wand ab, die gespeichert ist
-    // ([G-14]) — genau der Fehler, den `wandtyp`/`abdichtung`/`brandklasse` unten vermeiden.
-    // Geändert wird es ausschließlich über den Sammel-Patch (`SAMMEL_FELDER`), sonst nur
-    // MITGEFÜHRT.
-    ausgleichslage_aktiv: we.ausgleichslage_aktiv === true,
-    // #136 Aus demselben Grund die Kataloghöhen der Ausgleichssteine ([G-16]): sie kommen aus
-    // der Produktauswahl DIESER Wand und dem zugeordneten Katalog ([L-12]) — gebildet über den
-    // gemeinsamen Baustein aus `sembla-wandanlage.js`, nie hier nachgebaut. Der Aufrufer darf
-    // sie vorgeben (Sammel-Editor: die angekreuzte Menge gilt schon vor dem Schreiben).
-    ausgleich_stein_hoehen_mm: ausgleichHoehen !== undefined ? ausgleichHoehen
-      : WA.ausgleichSteinHoehen(el.eingaben || {}, store.katalogStatus().katalog),
-    load: { ...LAST_VORGABE },
-    // Materialkennwerte reisen im Nachweis des Elements mit; fehlen sie (frisch
-    // gezeichnete Wand ohne Nachweis), gelten die Vorgaben der Engine.
-    material: (we.verification && we.verification.material) || undefined,
-  };
-  // #111: die core-relevanten Sammelmerkmale ersetzen hier — und nur hier —
-  // Eingänge der EINEN Vorgabe. Was nicht im Patch steht, bleibt so, wie es aus
-  // dem gespeicherten Wandelement kam.
-  if (patch) {
-    for (const f of SAMMEL_FELDER) {
-      if (f.core && f.setze && patch[f.id] !== undefined) f.setze(vorg, patch[f.id]);
-    }
-  }
-  // #111: Dieselbe Vorgabe nimmt die aus der PRODUKTAUSWAHL abgeleiteten Eingänge auf —
-  // genau die, die Modul 1 in `vorgaben()` aus derselben Auswahl bildet. Es entsteht
-  // dadurch kein zweiter Rechenweg: gerechnet wird unverändert unten mit `ENG`.
-  if (prestressPatch) Object.assign(vorg.prestress, prestressPatch);
-  const erg = (we.prestress && we.prestress.force_kN)
-    ? ENG.nachweisPruefen(vorg) : ENG.autoAuslegung(vorg);
-  const neu = erg.wandelement;
-  // Die drei Merkmale ohne Core-Bezug werden hier MITGEFÜHRT: ohne diese Zeilen setzte
-  // jede Längen- oder Höhenänderung eine gewählte Windsituation, Abdichtung oder F30
-  // still zurück, weil `buildWall()` das Wandelement neu erzeugt. Wer sie ÄNDERN will,
-  // setzt sie NACH dieser Rechnung — Modul 1 tut genau das, und der Sammel-Editor
-  // seit #111 ebenso.
-  neu.wandtyp = we.wandtyp;         // hängt nicht am Core, gewählt beim Zeichnen bzw. im Sammel-Editor
-  neu.abdichtung = we.abdichtung;   // [A-6]/#71: Fachmerkmal der Wand
-  neu.brandklasse = we.brandklasse; // #79: reine Planungskennzeichnung
-  // Anschlussfugen je Wandende: reine Planungsangabe, nur MITGEFÜHRT (gesetzt in Modul 1).
-  if (we.anschlussfugen != null) neu.anschlussfugen = store.normAnschlussfugen(we.anschlussfugen);
-  // [D-11] Anschließendes Bauteil je Wandende: ebenso nur MITGEFÜHRT (gesetzt in Modul 1/Sammel-Editor).
-  if (we.anschlussbauteile != null) neu.anschlussbauteile = store.normAnschlussbauteile(we.anschlussbauteile);
-  // [P-25] Prüfvermerke reisen unverändert mit (nur wenn vorhanden). Ändert die Neurechnung
-  // Wand oder Befund, passt ihr Fingerabdruck nicht mehr und der Hinweis ist wieder aktiv.
-  if (we.pruefvermerke != null) neu.pruefvermerke = we.pruefvermerke;
-  return neu;
+  // Der Rechenweg selbst liegt seit 07.12.2026 in `sembla-wandanlage.js`
+  // (`rechneWandelementAufLaenge`): Modul 0 rechnet eine [L-3]-Abweichung über denselben Weg
+  // neu. Hier bleibt nur, was der Editor beisteuert — die Sammelmerkmale (#111) als Patch
+  // der EINEN Vorgabe. Was nicht im Patch steht, bleibt, wie es aus dem Wandelement kam.
+  return WA.rechneWandelementAufLaenge(el, laengeGrid, {
+    engine: ENG, store, hoeheMm, prestressPatch, ausgleichHoehen,
+    vorgabePatch: patch ? (vorg) => {
+      for (const f of SAMMEL_FELDER) {
+        if (f.core && f.setze && patch[f.id] !== undefined) f.setze(vorg, patch[f.id]);
+      }
+    } : undefined,
+  });
 }
 
 /**
@@ -5438,6 +5369,25 @@ function laengeAendern(id, laengeGrid, was, schreibeMappe){
   return true;
 }
 
+/**
+ * [L-3] Bestehende Abweichung beheben (Felix 07.12.2026): die PLAN-Länge gilt, das
+ * Wandelement wird auf sie neu gerechnet — derselbe Weg wie „Länge ändern“
+ * (`laengeAendern`), nur dass die Lage unverändert bleibt. Rückgängig wie jede Längenänderung.
+ * @param {string} id
+ */
+function aufPlanLaenge(id){
+  const w = wand(id);
+  const lage = CON.normLage(w && w.lage);
+  if (!lage) { zeige('Neu rechnen nicht möglich: die Wand ist nicht verortet.', false); return false; }
+  const el = store.holeElement(id);
+  const vorher = el && el.wandelement ? el.wandelement.length_mm : null;
+  if (!laengeAendern(id, lage.laenge_grid, 'Neu rechnen', () => {})) { render(); return false; }
+  zeige(`„${w.name || id}“ wurde auf die Plan-Länge ${lage.laenge_grid * CON.GRID_MM} mm neu gerechnet`
+    + (vorher != null ? ` (vorher ${vorher} mm).` : '.') + folgen(id, lage), true);
+  render();
+  return true;
+}
+
 /** Neue Lage speichern — der einzige Schreibweg des Editors ist die LAGE ([K-10]). */
 function speichereLage(id, lage, was){
   const gs = geschoss();
@@ -5470,8 +5420,8 @@ function folgen(id, lage){
   const ab = MAPPE.laengenAbgleich(lage, el && el.wandelement ? el.wandelement.length_mm : null);
   const erg = loesen();
   const koll = erg.kollisionen || [];
-  return (ab.abweichung ? ` Das Wandelement ist ${ab.wand_mm} mm lang — die Abweichung wird gemeldet, `
-      + 'nicht angeglichen ([L-3]).' : '')
+  return (ab.abweichung ? ` Längenabweichung: ${MAPPE.laengenAbweichungText(ab)} — `
+      + `„${MAPPE.PLANLAENGE_KNOPF}“ in der Statuszeile gleicht an ([L-3]).` : '')
     + (koll.length ? ` ⚠ ${koll.length} Kollision(en) — gemeldet, nicht korrigiert ([K-13]).` : '')
     + verzahnungText(erg);
 }
@@ -6766,6 +6716,12 @@ function dialogStand(dlg, offen, merker){
 const PLAN_DIALOG_STAND = {};
 const SAMMEL_DIALOG_STAND = {};
 
+/** Klick in der Statuszeile: nur der [L-3]-Knopf ist dort bedienbar. */
+function statusKlick(ev){
+  const b = ev && ev.target && ev.target.closest ? ev.target.closest('.gp-planlaenge') : null;
+  if (b && b.dataset && b.dataset.id) return aufPlanLaenge(b.dataset.id);
+}
+
 function binde(){
   axBenennen();
   dialogeAnmelden();
@@ -6773,6 +6729,8 @@ function binde(){
     $('wz-' + b).addEventListener('click', () => werkzeug(b));
   }
   $('gp-undo').addEventListener('click', undo);
+  // [L-3] Knopf „Wandelement auf Plan-Länge neu rechnen“ in der Statuszeile.
+  $('gp-status').addEventListener('click', statusKlick);
   $('gp-redo').addEventListener('click', redo);
   $('gp-ursprung-ok').addEventListener('click', uebernehmeUrsprung);
   $('gp-ursprung-weg').addEventListener('click', () => ursprungAbbrechen());

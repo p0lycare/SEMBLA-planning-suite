@@ -131,8 +131,9 @@
       Geschoss <b>am Geschossursprung</b> eingetragen (Richtung x, Länge aus dem Wandelement) — sie ist
       damit im Geschosseditor sofort sichtbar, <b>unbemaßt</b> und frei verschiebbar (#88); ohne
       ableitbare Länge bleibt sie unverortet und der Grund wird <b>benannt</b> ([L-4]/[P-9]). Maßgebend
-      für Länge und Höhe bleibt das Wandelement, eine Abweichung zur gezeichneten Lage wird
-      <b>gemeldet, nicht angeglichen</b> ([L-3]). Beim <b>Löschen</b> eines Projekts oder Geschosses wird nach der
+      für die Länge ist die <b>Plan-Länge</b> im Geschoss; eine Abweichung des gerechneten Wandelements
+      wird <b>gemeldet</b> („Plan … ≠ gerechnete Wand …“, [L-3]) und erst auf Knopfdruck
+      „Wandelement auf Plan-Länge neu rechnen“ angeglichen. Beim <b>Löschen</b> eines Projekts oder Geschosses wird nach der
       Sicherheitsabfrage <b>getrennt gefragt</b>, ob die zugeordneten Wandelemente aus dem Speicher
       entfernt werden (#85). Ohne dieses ausdrückliche Ja geht nur die Struktur; die Wandelemente
       bleiben erhalten und gelten danach als „nicht eingetragen“.<br>
@@ -592,8 +593,14 @@
     const ab = MAPPE.laengenAbgleich(lage, el && el.wandelement ? el.wandelement.length_mm : null);
     const t = `<span class="muted">Lage ${lage.start_mm.x}/${lage.start_mm.y} mm · Richtung `
       + `${esc(lage.richtung)} · ${lage.laenge_grid}×125 = ${ab.lage_mm} mm</span>`;
+    // Felix 07.12.2026: klarer Wortlaut (die Plan-Länge gilt) und ein Knopf, der das Wandelement
+    // auf die Plan-Länge neu rechnet — derselbe Weg wie eine Längenänderung im Geschosseditor.
     return ab.abweichung
-      ? t + ` <span class="abw">· Wandelement ${ab.wand_mm} mm ≠ Lage ${ab.lage_mm} mm ([L-3])</span>`
+      ? t + ` <span class="abw">· ${esc(MAPPE.laengenAbweichungText(ab))} ([L-3])</span> `
+        + knopf('wand-planlaenge', wandEintrag.id, esc(MAPPE.PLANLAENGE_KNOPF), 'btn-s', false, '',
+          { bezug: `Wand ${wandEintrag.name || wandEintrag.id}`,
+            beschreibung: `Rechnet das Wandelement auf die Plan-Länge ${ab.lage_mm} mm neu. `
+              + 'Die Lage im Geschoss bleibt unverändert.' })
       : t;
   }
 
@@ -959,6 +966,14 @@
     if (act === 'wand-planen') {
       try { store.setzeAktiv(id); } catch (e) { trZeige('Nicht aktiviert: ' + fehlerText(e), false); return; }
       try { window.location.href = 'wandplanung.html'; } catch { /* Navigation nicht moeglich */ }
+      return;
+    }
+    if (act === 'wand-planlaenge') {
+      // [L-3] Die Plan-Länge gilt: Wandelement neu rechnen, Lage bleibt (Felix 07.12.2026).
+      let r;
+      try { r = WA.wandAufPlanLaenge(store, ENG, id); }
+      catch (e) { r = { ok: false, meldung: 'Nicht neu gerechnet: ' + fehlerText(e) }; }
+      trZeige(r.meldung, r.ok);
       return;
     }
     if (act === 'wand-bearbeiten') { wpOeffne(null, id); return; }

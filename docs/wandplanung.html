@@ -443,6 +443,11 @@ let SPANN_FARBE, SPANN_EINHEIT, SPANN_MM,
   mutterSvg, kopplungsmutterSvg, spannplatteSvg, schraubeSvg;
 // Storage-Anbindung (aktives Wandelement):
 let currentId=null, aktName='Wand', saveEnabled=true, _selfSave=false;
+// Stand des Wandelements, auf dem Modul 1 gerade arbeitet (`store.wandelementStand`, gesetzt beim
+// Laden und nach jedem eigenen Speichern). Ändert ein anderer Tab die Wand (z. B. Länge im
+// Geschossplan), lädt Modul 1 neu; ein veralteter Stand wird nie zurückgespeichert ([L-3],
+// Felix 07.12.2026).
+let standBasis, fremdHinweis=false;
 // hatWand: true nur bei aktivem Wandelement. Modul 1 legt selbst KEINS an — angelegt
 // wird ausschliesslich in Modul 0 („Start"), dort wird auch der Wandtyp gewaehlt.
 let hatWand=false;
@@ -1848,15 +1853,37 @@ function persistAktiv(w){
     return;
   }
   w.name=aktName; _selfSave=true;
-  try{ currentId=store.speichereAktiv(w); } finally{ _selfSave=false; }
+  const opts=(store.wandelementStand && standBasis!==undefined) ? {basis:standBasis} : undefined;
+  try{ currentId=store.speichereAktiv(w, opts); }
+  catch(err){
+    if(err && err.code==='veraltet'){ _selfSave=false; fremdGeaendert(); return; }
+    throw err;
+  }
+  finally{ _selfSave=false; }
+  merkeStand();
   const e=store.aktivesElement&&store.aktivesElement(); if(e&&e.name) aktName=e.name;
-  saveHint('✓ Automatisch gespeichert', true);
+  // Direkt nach einem Neuladen wegen Fremdänderung bleibt dieser Hinweis kurz stehen.
+  if(!fremdHinweis) saveHint('✓ Automatisch gespeichert', true);
+}
+/** Gespeicherten Stand des aktiven Wandelements als Arbeitsbasis merken. */
+function merkeStand(){
+  standBasis=(store&&store.wandelementStand&&store.aktivesWandelement)
+    ? store.wandelementStand(store.aktivesWandelement()) : undefined;
+}
+/** Die geöffnete Wand wurde anderswo geändert: sofort neu laden und kurz Bescheid geben. */
+function fremdGeaendert(){
+  const we=store.aktivesWandelement&&store.aktivesWandelement();
+  if(!we) return;
+  fremdHinweis=true;
+  try{ setTimeout(()=>{ fremdHinweis=false; }, 2000); }catch(e){ fremdHinweis=false; }
+  loadFromStore(we);
+  saveHint('↻ Die Wand wurde in einem anderen Tab geändert (z. B. Länge im Geschossplan) — neu geladen.');
 }
 function saveHint(t,ok){ const el=$('saveHint'); if(!el) return; el.textContent=t||''; el.className='savehint'+(ok?' ok':''); }
 // Bloßes Laden darf das gespeicherte Element NICHT anfassen -> Speichern ist waehrend
 // applyWand() aus. Eine dabei entstandene maßwirksame Vorbelegung ([P-18]/[Z-1]) ist dagegen
 // eine echte Datenaenderung und wird direkt danach nachgetragen.
-function loadFromStore(we){ saveEnabled=false; hatWand=true; try{ applyWand(we); } finally{ saveEnabled=true; } vbNachtragen(); }
+function loadFromStore(we){ merkeStand(); saveEnabled=false; hatWand=true; try{ applyWand(we); } finally{ saveEnabled=true; } vbNachtragen(); }
 function setupStoreSync(){
   if(!store||!store.abonniere) return;
   currentId = store.aktivId ? store.aktivId() : null;
@@ -1869,7 +1896,14 @@ function setupStoreSync(){
       const we=store.aktivesWandelement&&store.aktivesWandelement();
       aktName=(e&&e.name)||(we&&we.name)||'Wand';
       if(we){ loadFromStore(we); saveHint('Aktives Wandelement geladen: '+aktName); }
-      else { hatWand=false; aktWandtyp=null; aktPruefvermerke=null; renderLeer(); saveHint('Kein aktives Wandelement — bitte in Modul 0 („Start“) anlegen und aktiv setzen.'); }
+      else { standBasis=undefined; hatWand=false; aktWandtyp=null; aktPruefvermerke=null; renderLeer(); saveHint('Kein aktives Wandelement — bitte in Modul 0 („Start“) anlegen und aktiv setzen.'); }
+      return;
+    }
+    // Dieselbe Wand, aber ihr Wandelement hat sich anderswo geändert (anderer Tab):
+    // sofort neu laden, sonst schriebe die nächste Bedienung den alten Stand zurück.
+    if(hatWand && store.wandelementStand && standBasis!==undefined){
+      const we=store.aktivesWandelement&&store.aktivesWandelement();
+      if(we && store.wandelementStand(we)!==standBasis) fremdGeaendert();
     }
   });
 }

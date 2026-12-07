@@ -75,7 +75,7 @@ import {
   startlagenKuerzel, startlageTextLage,
 } from "./sembla-constraints.js";
 import { massKontext, massGeometrie, massTextLayout, massAnker, massPfad } from "./sembla-massbild.js";
-import { findeGeschoss, kopfdaten as mappeKopfdaten, laengenAbgleich, normBlase } from "./sembla-projektmappe.js";
+import { findeGeschoss, kopfdaten as mappeKopfdaten, laengenAbgleich, normBlase, PLANLAENGE_KNOPF } from "./sembla-projektmappe.js";
 // #79: NUR der reine Normalisierer der Brandschutzklassifikation (F0/F30, Standard
 // F0) — kein Speicherzugriff, keine Lese- oder Schreibfunktion. Er liegt kanonisch in
 // storage.js, weil Modul 1 (Schreibweg) und der Geschosseditor dieselbe Stelle nutzen.
@@ -758,8 +758,9 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
       const ab = laengenAbgleich(w.lage, we.length_mm);
       if (ab.abweichung) {
         meldungen.push({ art: "laenge", text:
-          `Wand „${eintrag.name}“: gezeichnete Länge ${_fmt(ab.lage_mm)} mm, Wandelement `
-          + `${_fmt(ab.wand_mm)} mm. Die Abweichung wird gemeldet, nicht angeglichen ([L-3]).` });
+          `Wand „${eintrag.name}“: Plan ${_fmt(ab.lage_mm)} mm ≠ gerechnete Wand ${_fmt(ab.wand_mm)} mm `
+          + `([L-3]). Die Plan-Länge gilt — angleichen mit „${PLANLAENGE_KNOPF}“ im Geschosseditor `
+          + "oder in Modul 0." });
       }
     }
     if (w.lage != null && !(bestimmt.x && bestimmt.y)) {

@@ -1738,6 +1738,23 @@ globalThis.fetch = echtesFetch;
     && /class="abw"/.test(baumHtml()) && /\[L-3\]/.test(baumHtml()));
   ok('[L-3] das Wandelement wurde dabei nicht angeglichen',
     store.holeElement(idOg).wandelement.length_mm === 2000);
+  // Felix 07.12.2026: klarer Wortlaut und Knopf „Wandelement auf Plan-Länge neu rechnen“.
+  ok('[L-3] Wortlaut „Plan 2500 mm ≠ gerechnete Wand 2000 mm“ samt Knopf',
+    /Plan 2500 mm ≠ gerechnete Wand 2000 mm/.test(baumHtml())
+    && new RegExp('data-act="wand-planlaenge" data-id="' + idOg + '"').test(baumHtml())
+    && /Wandelement auf Plan-Länge neu rechnen/.test(baumHtml()));
+  {
+    const vorL3 = store.holeElement(idOg);
+    const lageL3 = JSON.stringify(store.wandVerortung(idOg).wand.lage);
+    baum('wand-planlaenge', idOg);
+    ok('[L-3] Knopf rechnet das Wandelement auf die Plan-Länge neu (Lage bleibt)',
+      store.holeElement(idOg).wandelement.length_mm === 2500
+      && JSON.stringify(store.wandVerortung(idOg).wand.lage) === lageL3
+      && !trFehler() && /Plan-Länge 2500 mm neu gerechnet/.test(trMsgTxt()));
+    ok('[L-3] danach keine Abweichung mehr in der Baumliste',
+      !/gerechnete Wand/.test(baumHtml()) && !/data-act="wand-planlaenge"/.test(baumHtml()));
+    store.speichere(vorL3.name, vorL3.wandelement, idOg);   // Ausgangsstand fuer die Folgepruefungen
+  }
 
   // 8h) Nicht zugeordnete Waende werden gemeldet, nie bereinigt ([L-4]) -----
   const idFrei = store.speichere('Streuner', buildWall('Streuner', 1000, 2000, []));

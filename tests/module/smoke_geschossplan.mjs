@@ -181,6 +181,11 @@ const html = readFileSync(new URL("../../docs/geschossplan.html", import.meta.ur
 // liegt seit #130 im gemeinsamen Baustein `sembla-wandanlage.js` — der Editor delegiert.
 // Die Quelltext-Pruefungen "genau EIN Ableitungsweg" lesen deshalb DIESE Datei.
 const waSrc = readFileSync(new URL("../../docs/shared/sembla-wandanlage.js", import.meta.url), "utf8");
+// Seit 07.12.2026 liegt der Rechenweg „Wandelement auf Länge neu rechnen“ gemeinsam mit Modul 0
+// in sembla-wandanlage.js (`rechneWandelementAufLaenge`); der Editor ruft ihn auf. Die
+// Quelltextprüfungen unten lesen deshalb diese Funktion statt des Editor-Quelltexts.
+const rwSrc = (() => { const a = waSrc.indexOf('export function rechneWandelementAufLaenge');
+  return waSrc.slice(a, waSrc.indexOf('\n}\n', a) + 3); })();
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];   // das klassische Skript
 // Automatische Maße/Durchbrüche/Fugenenden: gemeinsamer Baustein mit dem Lageplan (02.12.2026).
 const AM = await import("../../docs/shared/sembla-automass.js");
@@ -4359,8 +4364,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && /id="gp-sammelblatt"/.test(html));
   ok('#79/#111 (must-not) geschrieben wird sie an genau ZWEI Stellen — das '
     + 'Mitfuehren beim Neurechnen (#56/#75) und der Sammel-Editor (#111)',
-    (html.match(/\.brandklasse\s*=/g) || []).length === 2
-    && /neu\.brandklasse = we\.brandklasse/.test(html)
+    (html.match(/\.brandklasse\s*=/g) || []).length === 1
+    && /neu\.brandklasse = we\.brandklasse/.test(rwSrc) && /WA\.rechneWandelementAufLaenge\(/.test(html)
     && /setze: \(neu, v\) => \{ neu\.brandklasse = v; \}/.test(html)
     && /store\.normBrandklasse\(/.test(html));
   ok('#79 (must-not) kein Schema-, Mappen- oder Projektformatsprung',
@@ -4544,8 +4549,9 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && !/<select[^>]*interlock/.test(html) && !/<input[^>]*interlock/.test(html));
   ok('#83 (must-not) geschrieben wird kein Bereich — es gibt genau EINE Zuweisung, '
     + 'das Mitfuehren beim Neurechnen (#82)',
-    (html.match(/interlocks:/g) || []).length === 1
-    && /interlocks: \(we\.interlocks \|\| \[\]\)\.map/.test(html));
+    (html.match(/interlocks:/g) || []).length === 0
+    && (rwSrc.match(/interlocks:/g) || []).length === 1
+    && /interlocks: \(we\.interlocks \|\| \[\]\)\.map/.test(rwSrc));
   ok('#83 (must-not) kein Schema-, Mappen- oder Projektformatsprung',
     store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
@@ -5309,8 +5315,10 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   //     geaendert) — und es gibt weiterhin GENAU EINEN Rechenweg.
   ok('#117 (must-not 2) gerechnet wird ausschliesslich ueber rechneWandelement/ENG '
     + 'mit den Eingaengen aus WA.vorspannVorgaben/KAT.produkteZuRolle',
-    (html.match(/ENG\.autoAuslegung/g) || []).length === 1
-    && (html.match(/ENG\.nachweisPruefen/g) || []).length === 1
+    !/ENG\.autoAuslegung/.test(html) && !/ENG\.nachweisPruefen/.test(html)
+    && (html.match(/WA\.rechneWandelementAufLaenge\(/g) || []).length === 1
+    && (rwSrc.match(/engine\.autoAuslegung/g) || []).length === 1
+    && (rwSrc.match(/engine\.nachweisPruefen/g) || []).length === 1
     // #130: die Ableitung liegt im gemeinsamen Baustein (sembla-wandanlage.js), der
     // Editor DELEGIERT — im Editor gibt es keine eigene Tabelle mehr.
     && (waSrc.match(/export function vorspannEingaenge/g) || []).length === 1
@@ -6783,9 +6791,10 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
   ok('#136 (must-not 1) der Editor rechnet die Zerlegung nicht selbst — die Ausgleichslage '
     + 'reist als EINGANG durch denselben einen Engine-Pfad',
-    /ausgleichslage_aktiv: we\.ausgleichslage_aktiv === true/.test(html)
-    && /ausgleich_stein_hoehen_mm/.test(html)
-    && (html.match(/ENG\.autoAuslegung\(vorg\)/g) || []).length === 1);
+    /ausgleichslage_aktiv: we\.ausgleichslage_aktiv === true/.test(rwSrc)
+    && /ausgleich_stein_hoehen_mm/.test(rwSrc)
+    && (rwSrc.match(/engine\.autoAuslegung\(vorg\)/g) || []).length === 1
+    && /WA\.rechneWandelementAufLaenge\(/.test(html));
   globalThis.confirm = confirmEcht136;
 }
 
@@ -8589,6 +8598,52 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   const Z3 = globalThis.window.__gp.zustand;
   ok('Ansicht merken: ohne gemerkten Stand gelten die Vorgaben',
     Z3.fang === false && Z3.rasterAn === true && Z3.masseAn === true && Z3.planAn === true);
+}
+
+// ==========================================================================
+//  [L-3] Bestehende Abweichung (Felix 07.12.2026, „Hinweis erklären“): die Plan-Länge gilt.
+//  Nachgestellt: Plan 26 Raster (3250 mm), Wandelement 3125 mm (Modul 1 hatte in einem
+//  zweiten Tab den alten Stand zurückgeschrieben). Keine Kundendaten.
+// ==========================================================================
+{
+  const prjL3 = store.fuegeProjektHinzu('L3-Pruefprojekt', { geschoss: 'EG', hoehe_mm: 2600 });
+  const gsL3 = MAPPE.alleGeschosse(prjL3)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsL3);
+  await warte();
+  GP.werkzeug('wand');
+  GP.zeichne({ x: 0, y: 1000 }, { x: 3250, y: 1000 });
+  await warte();
+  const idL3 = MAPPE.alleGeschosse(store.holeMappe()).find(x => x.geschoss.id === gsL3).geschoss.waende[0].id;
+  const elL3 = store.holeElement(idL3);
+  const sollCourses = JSON.stringify(elL3.wandelement.courses);
+  // „Zweiter Tab“ schreibt eine 3125-mm-Wand zurück.
+  const alt = ENG.autoAuslegung({ name: elL3.name, length_mm: 3125, height_mm: elL3.wandelement.height_mm,
+    openings: [], prestress: { ...elL3.wandelement.prestress }, load: { qk_area: 1.00, gammaQ: 1.50 } }).wandelement;
+  alt.wandtyp = elL3.wandelement.wandtyp; alt.brandklasse = 'F30';
+  store.speichere(elL3.name, alt, idL3);
+  await warte(); GP.render();
+  const st = () => $('gp-status').innerHTML;
+  ok('[L-3] Statuszeile: „Plan 3250 mm ≠ gerechnete Wand 3125 mm“ samt Knopf',
+    /Längenabweichung/.test(st()) && /Plan 3250 mm ≠ gerechnete Wand 3125 mm/.test(st())
+    && new RegExp('class="btn-s gp-planlaenge" data-id="' + idL3 + '"').test(st())
+    && /Wandelement auf Plan-Länge neu rechnen/.test(st()));
+  const lageVor = JSON.stringify(MAPPE.findeWand(store.holeMappe(), idL3).wand.lage);
+  const knopf = { dataset: { id: idL3 } };
+  $('gp-status').dispatch('click', { target: { closest: sel => sel === '.gp-planlaenge' ? knopf : null } });
+  await warte();
+  const neu = store.holeElement(idL3).wandelement;
+  ok('[L-3] Knopf: Wandelement auf 3250 mm neu gerechnet, Lage unverändert, Brandklasse mitgeführt',
+    neu.length_mm === 3250 && JSON.stringify(neu.courses) === sollCourses && neu.brandklasse === 'F30'
+    && JSON.stringify(MAPPE.findeWand(store.holeMappe(), idL3).wand.lage) === lageVor);
+  ok('[L-3] Meldung und Statuszeile: keine Abweichung mehr',
+    /Plan-Länge 3250 mm neu gerechnet/.test($('gp-msg').textContent) && /vorher 3125 mm/.test($('gp-msg').textContent)
+    && !/Längenabweichung/.test(st()) && !/Abweichung/.test($('gp-msg').textContent));
+  GP.undo(); await warte();
+  ok('[L-3] Rückgängig stellt den Stand davor wieder her (wie jede Längenänderung)',
+    store.holeElement(idL3).wandelement.length_mm === 3125);
+  GP.redo(); await warte();
+  ok('[L-3] Wiederholen rechnet wieder auf die Plan-Länge',
+    store.holeElement(idL3).wandelement.length_mm === 3250);
 }
 
 let fail = 0;

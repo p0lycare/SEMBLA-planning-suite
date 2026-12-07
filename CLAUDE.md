@@ -89,6 +89,19 @@ Geschosseditor: Er rechnet das Wandelement bei Zeichnen, Verorten, Endgriff und 
 denselben Engine-Pfad wie Modul 1 neu. **Modul 1 schreibt alle übrigen Wandplanungsdaten**, zeigt die
 gespeicherte Länge aber nur an; die Module 2–9 lesen das Wandelement.
 
+**Zwei Tabs / Plan-Länge gilt ([L-3], Felix Bauroth 07.12.2026).** Modul 1 merkt sich den Stand
+des geöffneten Wandelements (`store.wandelementStand`) und lädt neu, sobald er sich anderswo ändert
+(storage-Ereignis über `store.abonniere`, Hinweis „in einem anderen Tab geändert — neu geladen“).
+`store.speichereAktiv(we, { basis })` schreibt nie über einen inzwischen geänderten Stand (Fehler
+`code: "veraltet"`, Modul 1 lädt dann neu) — vorher schrieb Modul 1 nach einer Längenänderung im
+Geschossplan den alten Stand zurück. Bestehende Abweichungen: Wortlaut zentral
+`MAPPE.laengenAbweichungText` („Plan 3250 mm ≠ gerechnete Wand 3125 mm“), Knopf
+`MAPPE.PLANLAENGE_KNOPF` in Modul 0 (Baumliste) und Geschossplan (Statuszeile, rückgängig machbar).
+Der Rechenweg liegt gemeinsam in `sembla-wandanlage.js` (`rechneWandelementAufLaenge`,
+`laengeHindernisse`, `wandAufPlanLaenge`); `rechneWandelement()` im Geschossplan ist nur noch der
+Aufruf mit den Sammelmerkmalen. Tests: `tests/module/test-planlaenge.mjs`, Blöcke „[L-3]“ in
+`smoke_wp.mjs`, `smoke_start.mjs`, `smoke_geschossplan.mjs`.
+
 **Nutzereingaben ↔ ein Datenmodell (kein Drift).** Neben dem Wandelement hält jeder Eintrag einen
 `eingaben`-Block: `{ projekt, planung, aufbau, kosten, statik, katalog }` (Standardwerte in
 `storage.standardEingaben()`). Jedes Modul schreibt **nur seinen eigenen Abschnitt** via

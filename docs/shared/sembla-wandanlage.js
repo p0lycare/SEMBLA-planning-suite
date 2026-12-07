@@ -416,7 +416,7 @@ function rollenMasse(eing, kat, rolleId) {
  * `#qk`/`#gammaQ` und stellt sie beim Laden eines Elements auch nicht wieder her — es
  * rechnet nach jedem Seitenaufruf mit genau diesen Vorgaben. Jede Neurechnung benutzt
  * deshalb dieselben Werte; jeder andere waere ein erfundener Ersatz. Wertgleich zu
- * `LAST_VORGABE` in `geschossplan.html` — und hier exportiert, damit es dafuer genau
+ * dem frueheren `LAST_VORGABE` in `geschossplan.html` (seit 07.12.2026 nutzt der Editor diesen) — exportiert, damit es genau
  * EINEN Wert gibt und keinen dritten inline gesetzten. */
 export const LAST_VORGABE = { qk_area: 1.00, gammaQ: 1.50 };
 
@@ -1001,4 +1001,140 @@ export function geteiltAusSpeicher(store, wandId, we) {
   try { ort = store.wandVerortung ? store.wandVerortung(wandId) : null; } catch { ort = null; }
   const g = spannpunktStellen(ort, wandId, (x) => store.holeElement(x), we);
   return mitGeteiltenSpannpunkten(we, g);
+}
+
+// ---------------------------------------------------------------------------
+// Wandelement auf eine Rasterlänge NEU rechnen — der EINE Weg für Geschosseditor und
+// Modul 0 (#56, [L-3]; Felix Bauroth 07.12.2026 „Hinweis erklären“)
+// ---------------------------------------------------------------------------
+// Bis 07.12.2026 stand dieser Rechenweg nur im Geschosseditor (`rechneWandelement`,
+// `laengeHindernisse`). Seit die [L-3]-Meldung einen Knopf „Wandelement auf Plan-Länge
+// neu rechnen“ hat — auch in Modul 0 —, liegt er hier: derselbe Engine-Pfad, dieselben
+// Hindernisse, dieselben mitgeführten Merkmale. Rein/DOM-frei; `store` und `engine`
+// werden hereingereicht.
+
+// Verkehrslast/Teilsicherheitsbeiwert: `LAST_VORGABE` (oben, gemeinsam mit `wandelementAktualisiert`).
+
+/** Mindestlänge einer Wand in Rastern (Mindestmaß des Rechenkerns). */
+export const MIN_LAENGE_GRID = 2;
+
+/**
+ * Gründe, die eine Wand an der neuen Rasterlänge hindern — jeder einzeln benannt.
+ * Geprüft wird VOR jedem Schreiben genau das, was der Rechenkern sonst still zurechtbiegen
+ * (überstehende Staffelstufe, manuelle Achse jenseits der Wand) oder werfen würde
+ * (überstehende Öffnung, Mindestmaß).
+ * @param {any} we gespeichertes Wandelement @param {number} laengeGrid neue Rasterlänge
+ * @returns {string[]} leer = zulässig
+ */
+export function laengeHindernisse(we, laengeGrid) {
+  const N = laengeGrid, mm = N * GRID, gruende = [];
+  if (!(Number.isInteger(N) && N >= MIN_LAENGE_GRID)) {
+    gruende.push(`Eine Wand ist mindestens ${MIN_LAENGE_GRID * GRID} mm lang (${MIN_LAENGE_GRID} Raster) — `
+      + `${mm} mm unterschreitet das Mindestmaß des Rechenkerns.`);
+    return gruende;
+  }
+  /** @type {Record<string,string>} */
+  const arten = { tuer: "Tür", fenster: "Fenster", durchbruch: "Durchbruch" };
+  for (const op of ((we && we.openings) || [])) {
+    if (op.g1 > N) gruende.push(`${arten[op.art] || "Öffnung"} reicht bis Raster ${op.g1} `
+      + `(${op.g1 * GRID} mm) und läge jenseits der neuen Länge.`);
+  }
+  for (const s of ((we && we.steps) || [])) {
+    if (s.x1_mm > mm) gruende.push(`Staffelstufe bis ${s.x1_mm} mm läge jenseits der neuen Länge.`);
+  }
+  const cg = (we && we.prestress && we.prestress.columns_grid) || null;
+  for (const k of (Array.isArray(cg) ? cg : [])) {
+    if (k >= N) gruende.push(`Die manuell gesetzte Spannachse in Rasterlage ${k} `
+      + "läge jenseits der neuen Länge.");
+  }
+  if (gruende.length) gruende.push("Erst in Modul 1 anpassen — hier wird nichts gekürzt oder entfernt.");
+  return gruende;
+}
+
+/**
+ * Ein gespeichertes Wandelement auf Rasterlänge (und ggf. Höhe) NEU rechnen — über den
+ * Auslegungspfad von Modul 1 (`sembla-engine.js`). Abgeleitetes (Stückliste, Stränge,
+ * Lagen, Nachweis) entsteht frisch; Wandtyp, Abdichtung, Brandklasse, Anschlussfugen,
+ * Anschlussbauteile und Prüfvermerke werden MITGEFÜHRT (sonst setzte `buildWall()` sie
+ * still zurück).
+ *
+ * @param {any} el Speichereintrag (`store.holeElement`)
+ * @param {number} laengeGrid
+ * @param {{engine:any, store:any, hoeheMm?:number, vorgabePatch?:(vorg:any)=>void,
+ *   prestressPatch?:Record<string,any>|null, ausgleichHoehen?:any}} o
+ *   `vorgabePatch` setzt core-relevante Sammelmerkmale (#111) an der Vorgabe,
+ *   `prestressPatch` die aus der Produktauswahl abgeleiteten Vorspann-Eingänge.
+ * @returns {any} neues Wandelement
+ */
+export function rechneWandelementAufLaenge(el, laengeGrid, o) {
+  const { engine, store } = o;
+  const we = el.wandelement;
+  const vorg = {
+    name: el.name || we.name,
+    length_mm: laengeGrid * GRID,
+    height_mm: o.hoeheMm != null ? o.hoeheMm : we.height_mm,
+    openings: (we.openings || []).map((/** @type {any} */ op) => new Opening(op.g0, op.g1, op.l0, op.l1, op.art)),
+    sides: we.sides || null,
+    steps: (we.steps || []).map((/** @type {any} */ s) => ({ ...s })),
+    interlocks: (we.interlocks || []).map((/** @type {any} */ i) => ({ ...i })),
+    prestress: { ...(we.prestress || {}) },
+    ausgleichslage_aktiv: we.ausgleichslage_aktiv === true,
+    ausgleich_stein_hoehen_mm: o.ausgleichHoehen !== undefined ? o.ausgleichHoehen
+      : ausgleichSteinHoehen(el.eingaben || {}, store.katalogStatus().katalog),
+    load: { ...LAST_VORGABE },
+    material: (we.verification && we.verification.material) || undefined,
+  };
+  if (o.vorgabePatch) o.vorgabePatch(vorg);
+  if (o.prestressPatch) Object.assign(vorg.prestress, o.prestressPatch);
+  const erg = (we.prestress && we.prestress.force_kN)
+    ? engine.nachweisPruefen(vorg) : engine.autoAuslegung(vorg);
+  const neu = erg.wandelement;
+  neu.wandtyp = we.wandtyp;
+  neu.abdichtung = we.abdichtung;
+  neu.brandklasse = we.brandklasse;
+  if (we.anschlussfugen != null) neu.anschlussfugen = store.normAnschlussfugen(we.anschlussfugen);
+  if (we.anschlussbauteile != null) neu.anschlussbauteile = store.normAnschlussbauteile(we.anschlussbauteile);
+  if (we.pruefvermerke != null) neu.pruefvermerke = we.pruefvermerke;
+  return neu;
+}
+
+/**
+ * Bestehende [L-3]-Abweichung beheben: Die PLAN-Länge (Lage im Geschoss) gilt, das
+ * Wandelement wird auf sie neu gerechnet — derselbe Weg wie eine Längenänderung im
+ * Geschosseditor, nur ohne die Lage anzufassen. Gerechnet wird zuerst und vollständig;
+ * scheitert das, ist nichts geschrieben.
+ *
+ * @param {any} store Speicherschicht @param {any} engine `sembla-engine.js`
+ * @param {string} wandId
+ * @returns {{ok:boolean, meldung:string, lage_mm?:number, wand_mm?:number}}
+ */
+export function wandAufPlanLaenge(store, engine, wandId) {
+  const ort = store.wandVerortung(wandId);
+  const el = store.holeElement(wandId);
+  const name = (el && el.name) || (ort && ort.wand && ort.wand.name) || wandId;
+  if (!el || !el.wandelement) {
+    return { ok: false, meldung: `Nicht neu gerechnet: zu „${name}“ gibt es kein Wandelement ([L-4]).` };
+  }
+  const lage = ort && ort.wand ? ort.wand.lage : null;
+  const N = lage ? lage.laenge_grid : null;
+  if (!Number.isInteger(N)) {
+    return { ok: false, meldung: `Nicht neu gerechnet: „${name}“ ist nicht im Plan verortet.` };
+  }
+  const wand_mm = el.wandelement.length_mm, lage_mm = N * GRID;
+  if (wand_mm === lage_mm) {
+    return { ok: true, meldung: `„${name}“ hat bereits die Plan-Länge ${lage_mm} mm.`, lage_mm, wand_mm };
+  }
+  const hindernisse = laengeHindernisse(el.wandelement, N);
+  if (hindernisse.length) {
+    return { ok: false, meldung: `Nicht neu gerechnet: ` + hindernisse.join(" "), lage_mm, wand_mm };
+  }
+  let neu;
+  try { neu = rechneWandelementAufLaenge(el, N, { engine, store }); }
+  catch (e) {
+    return { ok: false, meldung: `Nicht neu gerechnet: ${(e && /** @type {any} */ (e).message) || e} `
+      + "Es wurde nichts geändert.", lage_mm, wand_mm };
+  }
+  store.speichere(el.name, neu, wandId);
+  return { ok: true, lage_mm, wand_mm,
+    meldung: `„${name}“ auf die Plan-Länge ${lage_mm} mm neu gerechnet (vorher ${wand_mm} mm).` };
 }

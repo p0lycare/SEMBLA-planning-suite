@@ -1309,6 +1309,19 @@ export function laengenAbgleich(lage, length_mm) {
   };
 }
 
+/**
+ * Wortlaut einer [L-3]-Abweichung — EINE Stelle fuer Modul 0, Geschosseditor und Lageplan
+ * (Felix Bauroth 07.12.2026): die Plan-Laenge gilt, das gerechnete Wandelement weicht ab.
+ * @param {{lage_mm:number|null, wand_mm:number|null}} ab Ergebnis von `laengenAbgleich`
+ * @returns {string} z. B. „Plan 3250 mm ≠ gerechnete Wand 3125 mm“
+ */
+export function laengenAbweichungText(ab) {
+  return `Plan ${ab.lage_mm} mm ≠ gerechnete Wand ${ab.wand_mm} mm`;
+}
+
+/** Beschriftung des Knopfs, der die Abweichung behebt (Modul 0, Geschosseditor). */
+export const PLANLAENGE_KNOPF = "Wandelement auf Plan-Länge neu rechnen";
+
 // --- Referenzintegritaet ([L-4]) ------------------------------------------
 
 /**

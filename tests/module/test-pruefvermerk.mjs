@@ -182,7 +182,9 @@ console.log("[P-25] Frischpfad (Geschossplan/Modul 7):");
   const ohne = WA.wandelementAktualisiert(wandMitHinweis(), eing, katalog, ENG);
   ok("ohne Vermerk entsteht kein Feld", !("pruefvermerke" in ohne.wandelement));
   ok("Geschossplan-Neurechnung führt die Vermerke mit (Quelltext)",
-    /neu\.pruefvermerke = we\.pruefvermerke/.test(readFileSync(new URL("../../docs/geschossplan.html", import.meta.url), "utf8")));
+    /neu\.pruefvermerke = we\.pruefvermerke/.test(readFileSync(new URL("../../docs/shared/sembla-wandanlage.js", import.meta.url), "utf8"))
+    // seit 07.12.2026 liegt der Rechenweg dort; der Editor ruft ihn auf
+    && /WA\.rechneWandelementAufLaenge\(/.test(readFileSync(new URL("../../docs/geschossplan.html", import.meta.url), "utf8")));
 }
 
 // ------------------------------------------------------------------ Vergleichstest Blatt/PDF
