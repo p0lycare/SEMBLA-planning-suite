@@ -466,6 +466,8 @@ let openings=[], stepsArr=[], interlocksArr=[], VIEW='vorne', RESULT=null;
 // Verzahnung und Partnerwand abgeleitet). Nur Anzeige — gespeichert wird RESULT, nie die Sicht.
 let SICHT=null;
 let anschlussAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE;
+// [D-3] Kennfarbe und Höhenketten der Öffnungen (shared/sembla-oeffnung.js, wie Modul 7).
+let OEFFNUNG_FARBE, oeffnungsKetten;
 let geteiltAusSpeicher, ANGEDEUTETE_ACHSE, angedeuteteAchsen, angedeuteteAchseSvg, spannpunktHinweis;
 let showDim=true, showRaster=false;
 // ---- Bemaßungsschicht (SVG), einheitlich über die Module ----
@@ -473,11 +475,15 @@ let showDim=true, showRaster=false;
 // Aufrufer reicht sie durch, damit Bemassung und Steinbild derselben z-Quelle folgen. Der
 // Rueckfall `n * COURSE` gilt nur einem Aufruf ohne Kanten; fuer eine reine 200-mm-Wand sind
 // beide Wege zahlengleich.
-function dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,hoeheVersatz){
-  if(padL==null) padL=pad; hoeheVersatz=hoeheVersatz||0;
+// [D-3] Abstand der Höhenketten der Öffnungen am linken Rand (Ansichtspixel je Kette).
+const OEFF_KETTE_PX=16;
+function dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,hoeheVersatz,ketten){
+  if(padL==null) padL=pad; hoeheVersatz=hoeheVersatz||0; ketten=ketten||[];
   if(typeof OK!=='function') OK=n=>n*COURSE;
   if(!showDim && !showRaster) return '';
-  const C='#46505e', A='#14b8c6', G='#9aa3ad', STP='#0a7f8c';   // A: Öffnungen Türkis (= FARBE.oeffnung Modul 7)
+  // A: Öffnungen Türkis (OEFFNUNG_FARBE aus shared/sembla-oeffnung.js — derselbe Wert wie Modul 7).
+  // STP: Staffelung seit 07.12.2026 in Maßgrau (das frühere Petrol #0a7f8c lag zu nah am Türkis).
+  const C='#46505e', A=OEFFNUNG_FARBE, G='#9aa3ad', STP=C;
   const mC=mm=>fmt(mm/10,(mm/10)%1!==0?1:0)+' cm';
   const mM=mm=>fmt(mm/1000,2)+' m';
   const tk=(x,y,v)=>v?`<line x1="${x-3}" y1="${y-3}" x2="${x+3}" y2="${y+3}" stroke="${C}" stroke-width="1"/>`
@@ -496,12 +502,28 @@ function dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,hoeheVersatz){
     s+=hD(left0,right0,bot0+24,mM(L));                 // Gesamtbreite
     s+=vD(top0,bot0,left0-24-hoeheVersatz,mM(H));      // Gesamthöhe ([D-11]: ggf. nach außen)
     for(const op of w.openings){
-      const x0=op.g0*GRID,x1=op.g1*GRID,y0=OK(op.l0),y1=OK(op.l1);
-      const L_=Math.min(X(x0),X(x1)), R_=Math.max(X(x0),X(x1)), T_=Y(y1), B_=Y(y0);
+      const x0=op.g0*GRID,x1=op.g1*GRID,y1=OK(op.l1);
+      const L_=Math.min(X(x0),X(x1)), R_=Math.max(X(x0),X(x1)), T_=Y(y1);
       s+=hD(L_,R_,T_-7,mC(x1-x0),A);                   // Öffnungsbreite (über Öffnung)
-      s+=vD(T_,B_,L_-7,mC(y1-y0),A);                   // Öffnungshöhe (Laibung)
-      if(y0>1e-6) s+=vD(B_,bot0,L_-7,mC(y0),A);        // Brüstung/Sturzhöhe ab Boden
       s+=hD(left0,L_,bot0+10,mC((L_-left0)/sc),A);     // seitl. Abstand (Wandkante → Öffnung)
+    }
+    // [D-3] Höhe und Brüstung (Felix 07.12.2026, wie Modul 7): nicht mehr in der Wandfläche,
+    // sondern als Kette(n) links außen neben der Gesamthöhe — Wandunterkante → Brüstung →
+    // Oberkante Öffnung, gestrichelte Hilfslinien vom linken Öffnungsrand. Nicht überlappende
+    // Öffnungen teilen eine Kette, sonst je eine weiter außen (`oeffnungsKetten`).
+    if(ketten.length){
+      s+=`<g class="oeffnung-hoehen" data-ketten="${ketten.length}">`;
+      ketten.forEach((k,i)=>{
+        const xk=left0-24-hoeheVersatz-OEFF_KETTE_PX*(i+1);
+        for(const op of k.oeffnungen) for(const z of [op.y0,op.y1]){
+          if(z<=1e-6) continue;
+          s+=`<line class="hilfslinie" x1="${xk-3}" y1="${Y(z)}" x2="${Math.min(X(op.x0),X(op.x1))}" y2="${Y(z)}" stroke="${A}" stroke-width="0.6" stroke-dasharray="3 2"/>`;
+        }
+        s+=`<g class="kette" data-kette="${i}">`;
+        for(let j=1;j<k.punkte.length;j++) s+=vD(Y(k.punkte[j]),Y(k.punkte[j-1]),xk,mC(k.punkte[j]-k.punkte[j-1]),A);
+        s+=`</g>`;
+      });
+      s+=`</g>`;
     }
     // Staffelung: Breite + reduzierte Höhe je Stufe (an der Treppenkante)
     for(const st of (w.steps||[])){
@@ -1068,8 +1090,23 @@ function draw(w){
   if(!axisEdit && SICHT && RESULT && w===RESULT.wandelement) w=SICHT;
   const svg=$('plan'), pad=46, L=w.length_mm, H=w.height_mm;
   const back=VIEW==='hinten';
+  // #140 EINE Quelle fuer jede z-Koordinate einer Steinlage: die kanonischen Kanten des
+  // Wandelements. `KA(li)` ist die Kante der Lage `li`, `OK(n)` die Oberkante nach `n` Lagen.
+  // Vorher stand hier `lage * COURSE` — bei aktivierter Ausgleichslage (#136) lag die
+  // Steinreihe damit an einer Hoehe, an der kein Stein sitzt, und die rechnerisch richtig
+  // gezeichneten Spannplatten schnitten optisch mitten durch eine Reihe. Fuer eine reine
+  // 200-mm-Wand liefern beide Wege exakt `li x 200` bzw. `n x 200` — die Ansicht bleibt dort
+  // pixelgleich. Gerechnet wird hier nichts: beide Funktionen sind dieselben, die Modul 7
+  // benutzt ([D-4]).
+  const KANTEN=wandLagenKanten(w);
+  const KA=li=>KANTEN[li]||{unterkante_mm:0,oberkante_mm:0,hoehe_mm:0};
+  const OK=n=>lagenOberkanteMm(w,n,KANTEN);
   // [D-11] Beschriftung am linken Bildrand + Bemaßung: linker Rand breiter, Gesamthöhe außen.
-  const weV=(showDim&&wandendeLinksImBild(back))?WE_MASS_VERSATZ:0, padL=pad+weV;
+  // [D-3] Höhe/Brüstung der Öffnungen als Kette(n) links außen neben der Gesamthöhe (wie Modul 7,
+  // Felix 07.12.2026): je Kette wird der linke Rand um OEFF_KETTE_PX breiter. Ohne Bemaßung oder
+  // ohne Öffnungen 0 — die Ansicht bleibt dann pixelgleich.
+  const OKETTEN=showDim?oeffnungsKetten((w.openings||[]).map(op=>({x0:op.g0*GRID,x1:op.g1*GRID,y0:OK(op.l0),y1:OK(op.l1)}))):[];
+  const weV=(showDim&&wandendeLinksImBild(back))?WE_MASS_VERSATZ:0, padL=pad+weV+OKETTEN.length*OEFF_KETTE_PX;
   // FESTER Masstab (#106): der viewBox waechst mit der Wand, statt die Wand in einen festen
   // viewBox zu pressen. Damit ist ein Stein in jeder Wand gleich gross — siehe ansichtSc().
   const sc=ansichtSc(), wPx=L*sc, hPx=H*sc;
@@ -1083,24 +1120,13 @@ function draw(w){
   // SVG-Defs für Verzahnungs-Schraffurmuster
   let s='<defs><pattern id="verzPattern" patternUnits="userSpaceOnUse" width="8" height="8">'
     +'<path d="M0,8 L8,0" stroke="#8b5cf6" stroke-width="1"/></pattern></defs>';
-  // #140 EINE Quelle fuer jede z-Koordinate einer Steinlage: die kanonischen Kanten des
-  // Wandelements. `KA(li)` ist die Kante der Lage `li`, `OK(n)` die Oberkante nach `n` Lagen.
-  // Vorher stand hier `lage * COURSE` — bei aktivierter Ausgleichslage (#136) lag die
-  // Steinreihe damit an einer Hoehe, an der kein Stein sitzt, und die rechnerisch richtig
-  // gezeichneten Spannplatten schnitten optisch mitten durch eine Reihe. Fuer eine reine
-  // 200-mm-Wand liefern beide Wege exakt `li x 200` bzw. `n x 200` — die Ansicht bleibt dort
-  // pixelgleich. Gerechnet wird hier nichts: beide Funktionen sind dieselben, die Modul 7
-  // benutzt ([D-4]).
-  const KANTEN=wandLagenKanten(w);
-  const KA=li=>KANTEN[li]||{unterkante_mm:0,oberkante_mm:0,hoehe_mm:0};
-  const OK=n=>lagenOberkanteMm(w,n,KANTEN);
   for(const c of w.courses){ const ka=KA(c.lage), y0=ka.unterkante_mm, y1=ka.oberkante_mm, hc=ka.hoehe_mm;
     for(const st of c.stones){ const fill=st.type==='i3'?'#cfd3d8':'#bcc2c9'; const lx=Math.min(X(st.x0),X(st.x1));
       s+=`<rect x="${lx}" y="${Y(y1)}" width="${(st.x1-st.x0)*sc}" height="${hc*sc}" fill="${fill}" stroke="#aeb3ba" stroke-width="1"/>`;
       if((st.x1-st.x0)*sc>26&&hc*sc>13) s+=`<text x="${X((st.x0+st.x1)/2)}" y="${Y((y0+y1)/2)+3.5}" font-size="9.5" fill="#8f96a0" text-anchor="middle">${st.type}</text>`; } }
   for(const op of w.openings){ const ox=Math.min(X(op.g0*GRID),X(op.g1*GRID)), oy=Y(OK(op.l1)), ow=(op.g1-op.g0)*GRID*sc, oh=(OK(op.l1)-OK(op.l0))*sc;
-    s+=`<rect x="${ox}" y="${oy}" width="${ow}" height="${oh}" fill="#fff" stroke="#14b8c6" stroke-width="1.5" stroke-dasharray="5 4"/>`;
-    s+=`<text x="${ox+ow/2}" y="${oy+oh/2+4}" font-size="11" fill="#14b8c6" text-anchor="middle">${op.art==='fenster'?'Fenster':(op.art==='durchbruch'?'Durchbruch':'Tür')}</text>`; }
+    s+=`<rect x="${ox}" y="${oy}" width="${ow}" height="${oh}" fill="#fff" stroke="${OEFFNUNG_FARBE}" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+    s+=`<text x="${ox+ow/2}" y="${oy+oh/2+4}" font-size="11" fill="${OEFFNUNG_FARBE}" text-anchor="middle">${op.art==='fenster'?'Fenster':(op.art==='durchbruch'?'Durchbruch':'Tür')}</text>`; }
   // gestufte Oberkante (je Rasterspalte lokale Höhe)
   const N2=w.length_mm/GRID;
   const topH=k=>{ const xc=(k+0.5)*GRID; for(const st of (w.steps||[])){ if(xc>=st.x0_mm && xc<st.x1_mm) return st.height_mm; } return H; };
@@ -1494,7 +1520,7 @@ function draw(w){
       s+=`<line x1="${x}" y1="${Y(0)}" x2="${x}" y2="${Y(H)}" stroke="${on?'#c9461c':'#1f6feb'}" stroke-width="${on?3:2}" stroke-opacity="0.9" style="cursor:grab"/>`;
       s+=`<circle cx="${x}" cy="${Y(H)-6}" r="6" fill="${on?'#c9461c':'#1f6feb'}" stroke="#fff" stroke-width="1.5" style="cursor:grab"/>`;
       s+=`<text x="${x}" y="${Y(H)-14}" font-size="9" fill="${on?'#c9461c':'#1f6feb'}" text-anchor="middle">${fmt(col.x_mm/10,1)}</text>`; } }
-  s+=dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,weV);
+  s+=dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,weV,OKETTEN);
   s+=wandendenSvg(X,Y,vbW,L,H,topH,N2);
   svg.innerHTML=s;
   // Ganz zuletzt: ohne eigene Zoomwahl die Ansicht einpassen, damit die Wand VOLLSTAENDIG zu
@@ -3110,6 +3136,7 @@ window.__wpInit=function(){
   PARTNERBLECH=S.PARTNERBLECH;
   geteiltAusSpeicher=S.geteiltAusSpeicher; ANGEDEUTETE_ACHSE=S.ANGEDEUTETE_ACHSE;
   anschlussAusSpeicher=S.anschlussAusSpeicher; HINWEIS_NUMMER=S.HINWEIS_NUMMER; WANDENDE_FUGE=S.WANDENDE_FUGE;
+  OEFFNUNG_FARBE=S.OEFFNUNG_FARBE; oeffnungsKetten=S.oeffnungsKetten;
   angedeuteteAchsen=S.angedeuteteAchsen; angedeuteteAchseSvg=S.angedeuteteAchseSvg;
   spannpunktHinweis=S.spannpunktHinweis;
   DECKENANSCHLUSS=S.DECKENANSCHLUSS; deckenanschlussSvg=S.deckenanschlussSvg;
@@ -3186,6 +3213,8 @@ window.__wpInit=function(){
   import { ROLLE_RECHNUNG, ausgleichSteinHoehen, geteiltAusSpeicher } from './shared/sembla-wandanlage.js';
   // [D-11] Kennzeichnung der Wandenden (dieselbe Ableitung wie Modul 7 und Zeichnungs-PDF).
   import { anschlussAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE } from './shared/sembla-anschluss.js';
+  // [D-3] Kennfarbe und Höhenketten der Öffnungen — dieselbe Quelle wie Modul 7.
+  import { OEFFNUNG_FARBE, oeffnungsKetten } from './shared/sembla-oeffnung.js';
   import { mountNavbar } from './shared/navbar.js';
   // [P-25] Prüfhinweise und Prüfvermerke — der gemeinsame, DOM-freie Baustein.
   import * as PH from './shared/sembla-pruefhinweise.js';
@@ -3200,6 +3229,7 @@ window.__wpInit=function(){
                     bodenblechLeereLuecken, bodenblechVerzahnung, PARTNERBLECH,
                     geteiltAusSpeicher, ANGEDEUTETE_ACHSE, angedeuteteAchsen, angedeuteteAchseSvg,
                     spannpunktHinweis, anschlussAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE,
+                    OEFFNUNG_FARBE, oeffnungsKetten,
                     ZWISCHENPUNKT, zwischenpunktSvg, wirksameZwischenpunkte,
                     DECKENANSCHLUSS, deckenanschlussSvg,
                     AUSGLEICHSPUNKT, ausgleichspunktSvg,

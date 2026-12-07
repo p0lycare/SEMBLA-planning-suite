@@ -88,6 +88,8 @@ import {
   autoKetten, kettenZeilen, autoMassText, durchbruecheVon, durchbruchLaengs, durchbruchTitel,
   fugenEnden, ANSCHLUSSFUGE, ANSCHLUSSFUGE_MM,
 } from "./sembla-automass.js";
+// Kennfarbe der Oeffnungen — EINE Quelle fuer alle Module (Felix 07.12.2026).
+import { OEFFNUNG_FARBE } from "./sembla-oeffnung.js";
 
 // ------------------------------------------------------------ Blatt & Masstab
 
@@ -259,9 +261,10 @@ export const FARBE = {
   fehler: FARBEN.fehler, frei: "#5b6673",
   mass: "#33415c", text: "#1c2430", raster: "#c9d2dc", ursprung: "#33415c",
   // Automatische Masskette und Durchbruch (02.12.2026) — dieselben Farben wie im Geschossplan.
-  // Durchbruch seit 02.12.2026 (Lesbarkeit Lageplan-Export) in Magenta: Umriss, Beschriftung und
-  // Breitenmass heben sich von den schwarzen Wandmassen und den blauen Fugenmassen ab.
-  auto: "#1a1a1a", durchbruch: "#c2187a",
+  // Durchbruch: Umriss, Beschriftung und Breitenmass heben sich von den schwarzen Wandmassen und
+  // den blauen Fugenmassen ab — seit 07.12.2026 im Tuerkis aller Oeffnungen (vorher Magenta,
+  // Felix: einheitlich in allen Modulen und Plaenen).
+  auto: "#1a1a1a", durchbruch: OEFFNUNG_FARBE,
 };
 
 /**
@@ -1222,7 +1225,7 @@ function _autoPapier(daten, X, Y) {
     const lx = k.achse === "x";
     const L = lx ? X : Y, Q = lx ? Y : X;
     const face = Q(k.face);
-    // Breitenmass eines Durchbruchs (Abschnitt genau von Kante zu Kante) — in Magenta (02.12.2026).
+    // Breitenmass eines Durchbruchs (Abschnitt genau von Kante zu Kante) — in der Oeffnungsfarbe (Tuerkis, 07.12.2026).
     const w = wandVon.get(k.wand);
     const dbSpannen = w && w.rechteck && w.durchbrueche
       ? w.durchbrueche.map((d) => durchbruchLaengs(w.rechteck, w.richtung === "x", d)) : [];
@@ -2117,8 +2120,8 @@ export function zusatzLegende(daten, opts) {
       + (o.autoMasse ? `, Maß ${autoMassText(ANSCHLUSSFUGE_MM[typ])} in der Kette` : "") });
   }
   if (db) {
-    aus.push({ form: "durchbruch", farbe: FARBE.durchbruch, text: "Durchbruch (magenta: weiß mit "
-      + "Diagonalkreuz)" + (o.autoMasse ? " — Breitenmaß, B · H und UK in mm magenta, UK ab "
+    aus.push({ form: "durchbruch", farbe: FARBE.durchbruch, text: "Durchbruch (türkis: weiß mit "
+      + "Diagonalkreuz)" + (o.autoMasse ? " — Breitenmaß, B · H und UK in mm türkis, UK ab "
       + "Unterkante SEMBLA-Wand" : "") });
   }
   // 02.12.2026: zulaessige Verzahnung — gemeinsame gruene Mittellinie je Cluster (ohne Symbol).

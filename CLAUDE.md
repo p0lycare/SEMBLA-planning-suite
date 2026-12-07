@@ -254,14 +254,26 @@ Wandkante, wo sie war (Modul 1 Wandkante − 36, Blatt − 10,8 mm). Ohne Beschr
 bit-gleich. Rechts steht keine Gesamthöhe ⇒ unverändert. Tests: `tests/module/test-anschluss.mjs`, Blöcke „[D-11]“ in
 `smoke_wp.mjs`, `test-zeichnung.mjs`, `test-zeichnungspdf.mjs`, `smoke_geschossplan.mjs`.
 
-**Öffnungsmaße in Modul 7 ([D-3], Felix Bauroth 06.12.2026).** Öffnungen (Tür/Fenster/Durchbruch)
-einheitlich Türkis `#14b8c6` (`FARBE.oeffnung`; gleicher Wert in Modul 1, 2 und 5 —
-Ereignislinien in Modul 5 behalten Orange als `FARBE.ereignis`). Breite über der Öffnung; Höhe und
+**Öffnungsmaße in Modul 7 und Modul 1 ([D-3], Felix Bauroth 06./07.12.2026).** Öffnungen
+(Tür/Fenster/Durchbruch) einheitlich Türkis `OEFFNUNG_FARBE` = `#0e9aa7` aus
+`docs/shared/sembla-oeffnung.js` (DOM-frei, ohne Importe; Kontrast gegen Weiß 3,4:1 — das erste
+`#14b8c6` hatte nur 2,4:1). Importiert von Modul 7 (`FARBE.oeffnung`), Modul 5 (`FARBE.oeffnung`,
+Ereignislinien behalten Orange als `FARBE.ereignis`), Lageplan (`FARBE.durchbruch`, vorher Magenta),
+Geschossplan (`durchbruchFarbe()` = `AM.OEFFNUNG_FARBE`, weitergereicht über `sembla-automass.js`;
+vorher schwarz; das Durchbruch-Teilmaß der automatischen Kette ist türkis wie im Lageplan) und
+Modul 1 (über `window.SEMBLA`). Nur Modul 2 (`wandaufbau*.html`, klassisches Skript) und die
+CSS-Legende des Geschossplans tragen den Wert als Literal — der Test „[Oeff]“ in
+`test-zeichnung.mjs` prüft sie. **Staffelungsmaße** in Maßgrau (`FARBE.staffel` = `FARBE.mass`,
+Modul 1 `STP=C`), vorher Petrol `#0a7f8c` (zu nah am Türkis). Breite über der Öffnung; Höhe und
 Brüstung als Kette(n) am linken Rand außerhalb der Gesamthöhe (`oeffnungsKetten()`: nicht
 überlappende Öffnungen teilen eine Kette, `OEFFNUNG_KETTE_MM` = 5 je Kette). Der Zusatzrand
 `extraL` geht in `waehleMasstab(…, zusatzX_mm)` ein; der Blattinhalt steckt dann in
 `<g class="rand-links" transform="translate(extraL 0)">`, innen bleiben X/Y/`PAD_MM` unverändert.
-Ohne Öffnungen (oder ohne Bemaßung) bit-gleich. Tests: Block „[Oeff]“ in `test-zeichnung.mjs`.
+Ohne Öffnungen (oder ohne Bemaßung) bit-gleich. `oeffnungsKetten` liegt in `sembla-oeffnung.js`
+(Modul 7 reicht es weiter). **Modul 1** (`dimLayer`, Felix 07.12.): dieselbe Kette, je Kette
+`OEFF_KETTE_PX` = 16 px weiter außen ab der Gesamthöhe (`left0-24-hoeheVersatz`); `draw()` rechnet
+`OKETTEN` vor `padL` (Kanten/`OK` dafür nach oben gezogen) und verbreitert `padL` um 16 px je Kette.
+Tests: Block „[Oeff]“ in `test-zeichnung.mjs`, Block „[D-3] … Modul 1“ in `smoke_wp.mjs`.
 
 **Verzahnungsbereiche (`wandelement.interlocks`, #82).** Mehrere rechtwinklige Einzelwände können
 konstruktiv ineinandergreifen. Die Verzahnungsbereiche werden in **Modul 1** je Wand festgelegt
@@ -988,7 +1000,7 @@ werden der Reihe nach gesetzt (manuell → Teilmaße → Gesamtmaße → Durchbr
 als feste Hindernisse); überdeckt eine eine schon gesetzte, rückt sie erst längs der Maßlinie, dann
 quer nach außen (`_ausweichen`), mit dünner Führungslinie (`lpmass-fuehrung`). Die Nummernblasen
 weichen den **tatsächlichen** Textlagen aus. Werte, Maßlinien, `massTextLayout` bleiben. (2)
-**Durchbruch magenta** (`FARBE.durchbruch` `#c2187a`): Umriss, B·H/UK-Text und das Breitenmaß in der
+**Durchbruch türkis** (`FARBE.durchbruch` = `OEFFNUNG_FARBE`, bis 07.12.2026 Magenta `#c2187a`): Umriss, B·H/UK-Text und das Breitenmaß in der
 Kette (`lpauto-durchbruch`). (3) **Verzahnung:** kein Kurztext mehr im Plan (`kurztext` bleibt im
 Datenstand, Namen in der Liste „Verzahnungen“). Je Cluster (`verzahnungsCluster`, transitiv) eine
 dicke grüne Mittellinie (`lpverzahnung-cluster`, 0,6 mm, verzahnte Enden enden im Mittelpunkt der

@@ -88,6 +88,7 @@ const REP = await import("../../docs/shared/sembla-reparatur.js");
 // bezieht ihn — wie Modul 5/7 — aus sembla-montage.js.
 const MONT = await import("../../docs/shared/sembla-montage.js");
 const AN = await import("../../docs/shared/sembla-anschluss.js");
+const OEF = await import("../../docs/shared/sembla-oeffnung.js");
 // Stuecklistenpositionen fuer den Realpfad-Nachweis der Bodenblech-Bepreisung ([A-10]/[P-14]).
 const BOM = await import("../../docs/shared/sembla-bom.js");
 // #130: die eine Rollenliste des Vorspann-Eingangssatzes — wie im Browser aus
@@ -124,6 +125,8 @@ globalThis.window.SEMBLA={ buildWall, Opening, GRID, COURSE, autoAuslegung, nach
   // [D-11] Kennzeichnung der Wandenden — dieselbe Ableitung wie Modul 7.
   anschlussAusSpeicher: AN.anschlussAusSpeicher, HINWEIS_NUMMER: AN.HINWEIS_NUMMER,
   WANDENDE_FUGE: AN.WANDENDE_FUGE,
+  // [D-3] Kennfarbe und Hoehenketten der Oeffnungen — dieselbe Quelle wie Modul 7.
+  OEFFNUNG_FARBE: OEF.OEFFNUNG_FARBE, oeffnungsKetten: OEF.oeffnungsKetten,
   // [A-14]/#93: Symbol, Kennfarbe und Klartext des Einlegeblechs kommen — wie der
   // Zuschnittschluessel — aus sembla-montage.js; die wirksamen Punkte aus dem Rechenkern.
   ZWISCHENPUNKT: MONT.ZWISCHENPUNKT, zwischenpunktSvg: MONT.zwischenpunktSvg,
@@ -4911,7 +4914,7 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
         q=>Math.abs(q.y-r.y)<1e-12 && Math.abs(q.h-r.h)<1e-12)); })());
     ok('[#140] (Nicht-Ziel) die Oeffnung steht exakt auf der alten Lagenrechnung', (()=>{
       const op=WR.openings[0];
-      const m=/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)" fill="#fff" stroke="#14b8c6"/.exec(t);
+      const m=new RegExp('<rect x="([-\\d.]+)" y="([-\\d.]+)" width="([-\\d.]+)" height="([-\\d.]+)" fill="#fff" stroke="'+OEF.OEFFNUNG_FARBE+'"').exec(t);
       return !!m && Math.abs(+m[2]-YR(op.l1*COURSE))<1e-12
         && Math.abs(+m[4]-(op.l1-op.l0)*COURSE*SCR)<1e-12; })());
     ok('[#140] (Nicht-Ziel) die Reihennummern stehen exakt auf der alten Lagenmitte', (()=>{
@@ -4945,8 +4948,12 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     // allein ein Deckenanschluss-Symbol (polyline.dcs) ist von x 751,25 nach 601,25 gewandert.
     // Erneut eingefroren am 2026-12-06 (Felix, Oeffnungen tuerkis): allein die Oeffnungsfarbe
     // #c9461c -> #14b8c6; mit der alten Farbe zurueckgetauscht ergibt sich exakt c779c9281b36864a.
+    // Erneut eingefroren am 2026-12-07 (Felix, einheitliches Tuerkis + Hoehenkette [D-3]):
+    // Oeffnungsfarbe #14b8c6 -> #0e9aa7; die Tuerhoehe steht nicht mehr in der Wand, sondern als
+    // Kette links neben der Gesamthoehe; der linke Rand ist dafuer 16 px breiter und alles andere
+    // genau um 16 px verschoben (Element fuer Element gegen den Stand davor verglichen).
     ok('[#140] (Nicht-Ziel) die 200-mm-Referenzansicht bleibt zeichenkettengleich (eingefroren)',
-      hash140(svg140())==='8bf5c43f5f113b1f');
+      hash140(svg140())==='9e3d1aeb51f177fb');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.
@@ -5586,6 +5593,54 @@ ok('ohne aktives Element: keine Produktauswahl möglich', (()=>{
     /Durchbruch \[G-22\] Raster 5–8, Lage 7: Durchbruch nicht oben offen – nicht geregelt/.test(WARN.textContent));
   zellen(5,8,6);
   ok('[G-22] Durchbrüche entfernt ⇒ keine [G-22]-Hinweise mehr', !/\[G-22\]/.test(WARN.textContent));
+}
+
+// ---------------------------------------------------------------------------
+// [D-3] Höhe/Brüstung der Öffnungen als Kette am linken Wandrand (Felix 07.12.2026, wie Modul 7)
+// und einheitliches Türkis; Staffelung in Maßgrau.
+// ---------------------------------------------------------------------------
+{
+  const svg=()=>document.getElementById('plan').innerHTML;
+  const TK=OEF.OEFFNUNG_FARBE;
+  const zeig=(w)=>{ const id=store.speichere(w.name, w); store.setzeAktiv(id); WP.applyWand(w); WP.run(); };
+  // Tür (Lage 0–10) überlappt das Fenster (Lage 5–9): zwei Ketten.
+  zeig(Object.assign(buildWall('Wand OE',4000,2400,
+    [new Opening(2,8,0,10,'tuer'), new Opening(12,18,5,9,'fenster')]),{wandtyp:'ohne_wind'}));
+  const LD=WP.LASTDRAW, t=svg();
+  const grp=(/<g class="oeffnung-hoehen"[\s\S]*?<\/g><\/g>/.exec(t)||[''])[0];
+  ok('[D-3] Modul 1: Tür und Fenster überlappen ⇒ zwei Höhenketten', /data-ketten="2"/.test(grp)
+    && (grp.match(/<g class="kette" /g)||[]).length===2);
+  ok('[D-3] Modul 1: linker Rand je Kette 16 px breiter', LD.padL===LD.pad+2*16);
+  const vert=[...grp.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="\1" y2="([-\d.]+)" stroke="([^"]+)" stroke-width="1"\/>/g)]
+    .filter(m=>m[4]===TK).map(m=>+m[1]);
+  const xs=[...new Set(vert)].sort((a,b)=>b-a);
+  ok('[D-3] Modul 1: Ketten außen neben der Gesamthöhe, gestaffelt (−40, −56 px ab Wandkante)',
+    xs.length===2 && xs[0]===LD.padL-24-16 && xs[1]===LD.padL-24-32 && xs[1]-12>0);
+  const texte=[...grp.matchAll(/>([\d,]+ cm)<\/text>/g)].map(m=>m[1]).sort();
+  ok('[D-3] Modul 1: Kettenmaße Tür 200 cm | Fenster Brüstung 100 cm, Höhe 80 cm',
+    JSON.stringify(texte)===JSON.stringify(['100 cm','200 cm','80 cm']));
+  ok('[D-3] Modul 1: gestrichelte Hilfslinien vom Öffnungsrand (Wandunterkante ausgenommen)',
+    (grp.match(/class="hilfslinie"/g)||[]).length===3);
+  const inWand=[...t.matchAll(/<line x1="([-\d.]+)" y1="[-\d.]+" x2="([-\d.]+)" y2="[-\d.]+" stroke="([^"]+)" stroke-width="1"\/>/g)]
+    .some(m=>m[3]===TK && +m[1]===+m[2] && +m[1]>LD.padL);
+  ok('[D-3] Modul 1: keine Höhenmaße mehr in der Wandfläche', !inWand);
+  ok('[D-3] Modul 1: Breite bleibt über der Öffnung (türkis, 75 cm)',
+    /fill="#0e9aa7" text-anchor="middle">75 cm<\/text>/.test(t));
+  ok('[D-3] Modul 1: Umriss und Beschriftung der Öffnung im Türkis, kein altes Türkis/Orange',
+    t.includes(`fill="#fff" stroke="${TK}" stroke-width="1.5"`) && !/#14b8c6|#c9461c/.test(t));
+  // Bemaßung aus: keine Kette, Rand wie zuvor.
+  const dimEl=document.getElementById('showDim');
+  dimEl.checked=false; dimEl.dispatch('change');
+  ok('[D-3] Modul 1: Bemaßung aus ⇒ keine Kette, kein Zusatzrand',
+    !/oeffnung-hoehen/.test(svg()) && WP.LASTDRAW.padL===WP.LASTDRAW.pad);
+  dimEl.checked=true; dimEl.dispatch('change');
+  // Ohne Öffnungen, mit Staffelung: kein Zusatzrand, Staffelungsmaße in Maßgrau.
+  zeig(Object.assign(buildWall('Wand ST',3000,2600,[],null,null,
+    [{x0_mm:1500,x1_mm:3000,height_mm:2000}]),{wandtyp:'ohne_wind'}));
+  ok('[D-3] Modul 1: ohne Öffnungen kein Zusatzrand und keine Kette',
+    !/oeffnung-hoehen/.test(svg()) && WP.LASTDRAW.padL===WP.LASTDRAW.pad);
+  ok('[D-3] Modul 1: Staffelungsmaße in Maßgrau statt Petrol',
+    !svg().includes('#0a7f8c') && /fill="#46505e" text-anchor="middle">150 cm<\/text>/.test(svg()));
 }
 
 let fail=0; for(const [n,c] of checks){ console.log((c?'  ok  ':'FAIL  ')+n); if(!c)fail++; }

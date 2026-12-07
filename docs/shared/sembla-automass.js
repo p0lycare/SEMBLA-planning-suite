@@ -307,3 +307,6 @@ export function kettenZeilen(k) {
 
 /** Nur weitergereicht, damit Aufrufer die Breiten nicht aus einem zweiten Baustein holen. */
 export { ANSCHLUSSFUGE_MM };
+
+/** Kennfarbe der Oeffnungen (Durchbruch im Geschossplan), weitergereicht aus `sembla-oeffnung.js`. */
+export { OEFFNUNG_FARBE } from "./sembla-oeffnung.js";

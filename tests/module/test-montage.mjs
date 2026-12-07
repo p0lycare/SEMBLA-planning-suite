@@ -1785,18 +1785,20 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
   const bilder200 = montageAbschnitte(W200).map(a => abschnittSvg(W200, a, 900, 430)).join("");
   // 2026-12-06 (Felix, Oeffnungen tuerkis) alle drei neu eingefroren: allein die Oeffnungsfarbe
   // #c9461c -> #14b8c6; mit der alten Farbe zurueckgetauscht ergeben sich exakt die alten Werte.
+  // 2026-12-07 (Felix, einheitliches dunkleres Tuerkis) alle drei neu eingefroren: allein
+  // #14b8c6 -> #0e9aa7; zurueckgetauscht ergeben sich exakt die Werte vom 06.12.
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand bleibt zeichenkettengleich (eingefroren)",
-    kurz(konturSvg(W200, null, 900, 250)) === "b38a28fd6eec639c"
+    kurz(konturSvg(W200, null, 900, 250)) === "a9a8a27ed6791a0f"
     // 2026-10-07 ([D-4]) neu eingefroren: nur der Stangen-Legendentext der Bilder hat sich
     // geaendert („Gewindestange <Länge> mm"), und die Sichtstuecke der Abschnitte tragen
     // zusaetzlich ihre reale `len_mm`; Reihen, Kanten und Geometrie sind gleich.
     // 2026-10-07 erneut: Spannkomponenten der Bilder aus den gemeinsamen Bausteinen, Stange
     // masstaeblich (Bauteile Modul 1/5/7 gleich); Reihen, Kanten und Kontur unveraendert.
-    && kurz(bilder200) === "1232f6548e78e783"
+    && kurz(bilder200) === "a42d854c990194f4"
     // 2026-10-29 ([V-3]/[V-11]/[V-12], Miro R01) neu eingefroren: allein die Achslage hat sich
     // geaendert — der alte Kern mit den neuen Achsen als manuelle Achsen ([V-9]) liefert
     // Kontur, Baugruppenbilder und Zeichnung zeichengleich.
-    && kurz(JSON.stringify(montageSeiten(W200))) === "c56d4941a69ac5e9");
+    && kurz(JSON.stringify(montageSeiten(W200))) === "e06224f593de489a");
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand nennt keine Ausgleichslage",
     !/Ausgleichslage/.test(montageSeiten(W200).map(s => s.html).join("")));
 }

@@ -2347,21 +2347,22 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
         && Math.abs(laenge("stoss") - wd) < 0.002 && Math.abs(laenge("brandschutz") - wd) < 0.002
         && !/<g class="lpfuge"[^>]*>(?:<title>[^<]*<\/title>)<line/.test(ohne.svg);
     })());
-  t("Durchbruch 02.12.: Umriss in Magenta",
-    LP.FARBE.durchbruch === "#c2187a"
-    && /<g class="lpdurchbruch" [^>]*>(?:<title>[^<]*<\/title>)<rect[^>]*fill="#ffffff" stroke="none"\/><path [^>]*fill="#c2187a" fill-rule="evenodd"/.test(ohne.svg));
+  // 07.12.2026 (Felix): Durchbruch im Tuerkis aller Oeffnungen statt Magenta.
+  t("Durchbruch 07.12.: Umriss im Tuerkis der Oeffnungen",
+    LP.FARBE.durchbruch === "#0e9aa7"
+    && /<g class="lpdurchbruch" [^>]*>(?:<title>[^<]*<\/title>)<rect[^>]*fill="#ffffff" stroke="none"\/><path [^>]*fill="#0e9aa7" fill-rule="evenodd"/.test(ohne.svg));
   t("Schalter ein: je verorteter Wand eine Kette, Teilmasse, Gesamtmass, Fugenmasse in Fugenfarbe",
     zaehle(mit.svg, /<g class="lpauto" /g) === 2
     && /class="lpauto-fuge" data-fuge="links" data-fugenart="stoss"[^>]*fill="#1c7ed6"[^>]*>7,5</.test(mit.svg)
     && /class="lpauto-fuge" data-fuge="rechts" data-fugenart="brandschutz"[^>]*fill="#e03131"[^>]*>15</.test(mit.svg)
     && /class="lpauto-gesamt"[^>]*>2000</.test(mit.svg)
     && zaehle(mit.svg, /class="lpauto-teil[^"]*"[^>]*>500</g) === 2);
-  t("Schrift 02.12. (Nacharbeit): Masszahlen 0,7 mm, Durchbruch-Text 0,6 mm, Durchbruch-Breitenmass magenta",
+  t("Schrift 02.12. (Nacharbeit): Masszahlen 0,7 mm, Durchbruch-Text 0,6 mm, Durchbruch-Breitenmass tuerkis",
     /class="lpauto-gesamt"[^>]*font-size="0.7"/.test(mit.svg)
     && /class="lpauto-fuge"[^>]*font-size="0.7"/.test(mit.svg)
     && !/font-size="1.4"|font-size="1.2"/.test(mit.svg)
-    && /lpdurchbruch-text[^>]*>(?:<title>[^<]*<\/title>)<text[^>]*font-size="0.6"[^>]*fill="#c2187a"/.test(mit.svg)
-    && /class="lpauto-teil lpauto-durchbruch"[^>]*fill="#c2187a"[^>]*>500</.test(mit.svg)
+    && /lpdurchbruch-text[^>]*>(?:<title>[^<]*<\/title>)<text[^>]*font-size="0.6"[^>]*fill="#0e9aa7"/.test(mit.svg)
+    && /class="lpauto-teil lpauto-durchbruch"[^>]*fill="#0e9aa7"[^>]*>500</.test(mit.svg)
     && zaehle(mit.svg, /lpauto-durchbruch/g) === 2);
   // Dritte Runde 03.12.2026: KEIN Strich mehr im Blatt — jede Linie ist eine Flaeche, die kein
   // PDF-Betrachter zur Haarlinie machen kann.
@@ -2451,7 +2452,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     (() => {
       const aus = LP.blattHtml(d).html, ein = LP.blattHtml(d, { autoMasse: true }).html;
       return /<h4>Maße, Fugen, Durchbrüche und Verzahnung<\/h4>/.test(aus) && /Stoßfuge 7,5 mm — blaue schmale Fläche/.test(aus)
-        && /Brandschutzfuge 15 mm — rote schmale Fläche/.test(aus) && /Durchbruch \(magenta: weiß mit Diagonalkreuz\)/.test(aus)
+        && /Brandschutzfuge 15 mm — rote schmale Fläche/.test(aus) && /Durchbruch \(türkis: weiß mit Diagonalkreuz\)/.test(aus)
         && !/automatische Maßkette/.test(aus) && /automatische Maßkette/.test(ein)
         && LP.zusatzLegende(d, { autoMasse: true }).length === 4
         && aus.includes(`<div class="lpbox"><h4>Darstellung</h4>${LP.legendeHtml()}</div>`);

@@ -25,13 +25,17 @@ COURSE = 200
 # Layer -> ACI-Farbe
 LAYERS = {
     "WAND": 5,          # blau
-    "OEFFNUNG": 1,      # rot
+    "OEFFNUNG": 4,      # cyan (ACI-Ersatz), echte Farbe s. TRUE_COLOR
     "BESCHRIFTUNG": 7,  # schwarz/weiß
     "STEINE_I3": 8,     # dunkelgrau
     "STEINE_I2": 9,     # hellgrau
     "VORSPANNUNG": 3,   # grün
     "UMRISS": 7,
 }
+
+# Echtfarbe je Layer (ueberstimmt ACI in CAD-Programmen ab R2004): Oeffnungen im Tuerkis der Suite
+# (OEFFNUNG_FARBE in docs/shared/sembla-oeffnung.js, Felix 07.12.2026).
+TRUE_COLOR = {"OEFFNUNG": 0x0E9AA7}
 
 
 def _rot(x, y, deg):
@@ -55,7 +59,7 @@ def _new_doc():
     doc.header["$INSUNITS"] = 4  # Millimeter
     for name, col in LAYERS.items():
         if name not in doc.layers:
-            doc.layers.add(name, color=col)
+            doc.layers.add(name, color=col, true_color=TRUE_COLOR.get(name))
     return doc
 
 

@@ -39,6 +39,8 @@ import { semblaBomItems, semblaBomMenge } from "./sembla-bom.js";
 // eigenem Rueckfall fuer Altbestand). Eine Lagenhoehe darf in diesem Modul deshalb NIE mehr aus
 // `Lagenindex x course_mm` entstehen — sonst zeichnete die obere Ausgleichslage als 200-mm-Lage.
 import { wandLagenKanten, wirksameZwischenpunkte } from "./sembla-core.js";
+// Kennfarbe der Oeffnungen — EINE Quelle fuer alle Module (Felix 07.12.2026).
+import { OEFFNUNG_FARBE } from "./sembla-oeffnung.js";
 
 const COURSE_FALLBACK = 200;
 const GRID_FALLBACK = 125;
@@ -80,7 +82,7 @@ export const STANGEN_PALETTE = Object.freeze(["#1f6feb", "#3a9d23"]);
  * ist, sichert der Test gegen `FARBE` (Drift faellt dort auf).
  */
 const _FREMDE_KENNFARBEN = [
-  "#8b5cf6", "#c9461c", "#14b8c6", "#0a7f8c", "#0b7285", "#5b6673", "#3a4350", "#13202e", "#46505e",
+  "#8b5cf6", "#c9461c", OEFFNUNG_FARBE, "#0a7f8c", "#0b7285", "#5b6673", "#3a4350", "#13202e", "#46505e",
   "#e3e6ea", "#cbd0d6", "#9aa1a9", "#7c838c", "#8f96a0", "#cfd3d8", "#bcc2c9", "#7d848c",
   "#e9ebee", "#c3c8cf", "#8a93a0", "#6b7682", "#ffffff",
 ];
@@ -1752,7 +1754,7 @@ const FARBE = {
   stange: STUECK_FARBE.standard, stange_sonder: STUECK_FARBE.sonder, stange_rest: STUECK_FARBE.rest,
   stahl: "#5b6673", stahl_rand: "#3a4350",
   platte: SPANN_FARBE.platte, mutter: SPANN_FARBE.mutter, kontur: "#13202e",
-  raster: "#8a93a0", oeffnung: "#14b8c6", text: "#6b7682",
+  raster: "#8a93a0", oeffnung: OEFFNUNG_FARBE, text: "#6b7682",
   // Ereignishoehen (gestrichelte Linien) behalten das bisherige Orange — sie sind keine Oeffnung.
   ereignis: "#c9461c",
 };

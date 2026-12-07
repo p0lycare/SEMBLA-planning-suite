@@ -73,6 +73,7 @@ const store = await import("../../docs/shared/storage.js");
 const KAT = await import("../../docs/shared/sembla-katalog.js");
 const AX = await import("../../docs/shared/sembla-ax.js");
 const REP = await import("../../docs/shared/sembla-reparatur.js");
+const OEF = await import("../../docs/shared/sembla-oeffnung.js");
 const MONT = await import("../../docs/shared/sembla-montage.js");
 const WA = await import("../../docs/shared/sembla-wandanlage.js");
 const ZEICH = await import("../../docs/shared/sembla-zeichnung.js");
@@ -97,7 +98,9 @@ window.SEMBLA={ buildWall, Opening, GRID, COURSE, autoAuslegung: ENG.autoAuslegu
   AUSGLEICHSPUNKT: MONT.AUSGLEICHSPUNKT, ausgleichspunktSvg: MONT.ausgleichspunktSvg,
   SPANN_FARBE: MONT.SPANN_FARBE, SPANN_EINHEIT: MONT.SPANN_EINHEIT, SPANN_MM: MONT.SPANN_MM,
   mutterSvg: MONT.mutterSvg, kopplungsmutterSvg: MONT.kopplungsmutterSvg,
-  spannplatteSvg: MONT.spannplatteSvg, schraubeSvg: MONT.schraubeSvg };
+  spannplatteSvg: MONT.spannplatteSvg, schraubeSvg: MONT.schraubeSvg,
+  // [D-3] Kennfarbe und Hoehenketten der Oeffnungen (wie in wandplanung.html).
+  OEFFNUNG_FARBE: OEF.OEFFNUNG_FARBE, oeffnungsKetten: OEF.oeffnungsKetten };
 
 const html = readFileSync(new URL("../../docs/wandplanung.html", import.meta.url), "utf8");
 eval(html.match(/<script>([\s\S]*?)<\/script>/)[1]);

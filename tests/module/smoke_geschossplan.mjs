@@ -7790,8 +7790,9 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
       && rx[0].x === 250 && rx[0].b === 375 && rx[0].y === 0 && rx[0].h === 125
       && rx[1].x === 1125 && rx[1].b === 250 && rx[1].y === 0 && rx[1].h === 125
       && ry.length === 1 && ry[0].x === 3000 && ry[0].b === 125 && ry[0].y === 500 && ry[0].h === 250);
-    ok('Durchbruch: Rechteck schwarz-weiss erkennbar (weiss, dunkle Umrandung, Diagonalkreuz)',
-      /<g class="durchbruch" data-durchbruch="2-5-3-5"><rect class="durchbruchflaeche"[^>]*fill="#fff"[^>]*stroke="#1a1a1a"[^]*?<path d="M250 0L625 125M625 0L250 125"/
+    // Seit 07.12.2026 (Felix) im Tuerkis aller Oeffnungen statt schwarz — Form unveraendert.
+    ok('Durchbruch: Rechteck schwarz-weiss erkennbar (weiss, tuerkise Umrandung, Diagonalkreuz)',
+      /<g class="durchbruch" data-durchbruch="2-5-3-5"><rect class="durchbruchflaeche"[^>]*fill="#fff"[^>]*stroke="#0e9aa7"[^]*?<path d="M250 0L625 125M625 0L250 125"[^>]*stroke="#0e9aa7"/
         .test(gruppeD(idX)));
     ok('Durchbruch: Rechteck IN der Wandgruppe, ohne eigenes data-wand',
       (GP.svg.match(new RegExp(`data-wand="${idX}"`, 'g')) || []).length === 1);
@@ -7813,6 +7814,21 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     ok('Durchbruch: Masskette Wandanfang → Kanten aller Durchbrueche → Wandende (x-Wand)',
       kx.map(k => k.mass).join(',') === '250,375,500,250,625'
       && kx.map(k => k.x).join(',') === '125,437.5,875,1250,1687.5');
+    // Felix 07.12.2026: Breitenmass des Durchbruchs (Teilmass genau Kante–Kante) und seine
+    // Beschriftung tuerkis wie im Lageplan; alle uebrigen Abschnitte bleiben schwarz.
+    {
+      const farbig = (id) => [...autoD(id).matchAll(
+        /<text class="auto-teilmass" x="([-\d.]+)"[^>]*fill="([^"]+)"[^>]*>(\d+)<\/text>/g)]
+        .map(m => ({ x: +m[1], farbe: m[2], mass: +m[3] }));
+      const fx = farbig(idX), fy = farbig(idY);
+      ok('Durchbruch: Breitenmass in der Kette tuerkis, uebrige Teilmasse schwarz',
+        fx.filter(k => k.farbe === '#0e9aa7').map(k => k.x).join(',') === '437.5,1250'
+        && fx.filter(k => k.farbe !== '#0e9aa7').every(k => k.farbe === '#1a1a1a')
+        && fy.filter(k => k.farbe === '#0e9aa7').map(k => k.mass).join(',') === '250'
+        && /<path d="[^"]*" fill="none" stroke="#0e9aa7"/.test(autoD(idX)));
+      ok('Durchbruch: Beschriftung „B × H / UK“ tuerkis',
+        /<text class="durchbruch-text"[^>]*fill="#0e9aa7"/.test(masseD(idX)) && !/fill="#1a1a1a"/.test(masseD(idX)));
+    }
     ok('Durchbruch: Massketten-Abschnitte summieren sich zur Wandlaenge',
       kx.reduce((s, k) => s + k.mass, 0) === 2000 && ky.reduce((s, k) => s + k.mass, 0) === 1500);
     ok('Durchbruch: Masskette auf der Gegenseite der Beschriftung (x-Wand oben, y-Wand links)',

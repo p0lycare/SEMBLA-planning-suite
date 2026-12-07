@@ -41,6 +41,7 @@ import { stangenEnden, stangenStuecke, STUECK_FARBE, STUECK_LABEL,
          AUSGLEICHSPUNKT, ausgleichspunktSvg } from "../../docs/shared/sembla-montage.js";
 import { wirksameZwischenpunkte } from "../../docs/shared/sembla-core.js";
 import * as Z from "../../docs/shared/sembla-zeichnung.js";
+import * as OEF from "../../docs/shared/sembla-oeffnung.js";
 import { baueDateien, zeichnungHtml, zeichnungSvgText } from "../../docs/shared/sembla-export.js";
 // #79 NUR als Vergleichsmassstab fuer Wortlaut und Kennfarbe (Drift-Waechter). Der
 // Produktivcode der Zeichnung importiert daraus AUSDRUECKLICH NICHTS — zwei
@@ -2247,14 +2248,17 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   // 2026-12-06 (Felix, Bemassung von Oeffnungen) alle vier neu eingefroren: Oeffnungsfarbe
   // Tuerkis statt Orange, Hoehe/Bruestung der Tuer als Kette am linken Rand (Zusatzrand 5 mm,
   // Inhalt in `<g class="rand-links">` verschoben) — Steine, Achsen und Bauteile unveraendert.
+  // 2026-12-07 (Felix, einheitliches Tuerkis) alle vier neu eingefroren: allein die Farben —
+  // Oeffnung #14b8c6 -> #0e9aa7 und Staffelungsmasse #0a7f8c -> Massgrau #46505e (gegen den
+  // Stand davor Element fuer Element verglichen, keine Koordinate geaendert).
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand bleibt zeichenkettengleich (eingefroren)",
-    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "f889df1afe1d9603"
+    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "5bda8485d6fc59e0"
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
     // kein Reststueck-Eintrag mehr, weil diese Wand keines hat). Das SVG ist unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "9932c732876d6dbd"
-    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "616eee6edb97bf3d"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "c4f2b97d913de727");
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "0328b9d7b23f4e25"
+    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "35f4ca156cd770be"
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "ecd6acd2c5f80265");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 
@@ -2422,8 +2426,42 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
 // Gesamthoehe; Ketten teilen sich eine Linie, wenn sich die Oeffnungen in der Hoehe nicht
 // ueberlappen; Breite bleibt ueber der Oeffnung.
 {
-  const TK = "#14b8c6";
-  ok("[Oeff] Oeffnungsfarbe ist Tuerkis, Staffelung bleibt", Z.FARBE.oeffnung === TK && Z.FARBE.staffel === "#0a7f8c");
+  // Felix 07.12.2026: EIN dunkleres Tuerkis fuer alle Module (Kontrast gegen Weiss >= 3:1);
+  // die Staffelung steht seither in Massgrau (das Petrol #0a7f8c lag zu nah am Tuerkis).
+  const TK = "#0e9aa7";
+  ok("[Oeff] Oeffnungsfarbe ist Tuerkis aus sembla-oeffnung.js, Staffelung in Massgrau",
+    Z.FARBE.oeffnung === TK && OEF.OEFFNUNG_FARBE === TK && Z.FARBE.staffel === Z.FARBE.mass);
+  {
+    const lum = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const kontrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    ok("[Oeff] Tuerkis gegen Weiss >= 3:1 (Druck, duenne Linien, kleine Schrift)", kontrast(TK, "#ffffff") >= 3);
+    // Unterscheidbar von Massgrau (Staffelung, Gesamtmasse): eigener Farbton, nicht nur heller/dunkler.
+    ok("[Oeff] Tuerkis klar von Massgrau der Staffelung unterscheidbar",
+      kontrast(TK, Z.FARBE.staffel) >= 1.5 && Z.FARBE.staffel !== "#0a7f8c");
+    // Einheitlich in allen Modulen: Modul 5, Lageplan, Geschossplan (ueber sembla-automass.js),
+    // Modul 1/2 und die CSS-Legende des Geschossplans (CSS kann nicht importieren).
+    const fs = await import("node:fs");
+    const datei = f => fs.readFileSync(new URL("../../docs/" + f, import.meta.url), "utf8");
+    const LP = await import("../../docs/shared/sembla-lageplan.js");
+    const AMM = await import("../../docs/shared/sembla-automass.js");
+    ok("[Oeff] Lageplan-Durchbruch, Geschossplan (AM) und Modul 5 nutzen denselben Wert",
+      LP.FARBE.durchbruch === TK && AMM.OEFFNUNG_FARBE === TK
+      && /oeffnung: OEFFNUNG_FARBE/.test(datei("shared/sembla-montage.js")));
+    ok("[Oeff] Lageplan-Legende nennt Tuerkis statt Magenta",
+      /Durchbruch \(türkis/.test(JSON.stringify(LP.zusatzLegende({ waende: [{ id: "a", rechteck: {}, durchbrueche: [{}] }] }, {}))));
+    ok("[Oeff] Geschossplan: Durchbruch ueber AM.OEFFNUNG_FARBE, Legende im selben Ton",
+      /function durchbruchFarbe\(\)\{ return AM\.OEFFNUNG_FARBE; \}/.test(datei("geschossplan.html"))
+      && /\.legende i\.durchbruch\{background:#fff;border:1px solid #0e9aa7;/.test(datei("geschossplan.html"))
+      && !/DURCHBRUCH_FARBE/.test(datei("geschossplan.html")));
+    ok("[Oeff] Modul 1/2: kein altes Tuerkis, Orange oder Petrol mehr fuer Oeffnungen/Staffelung",
+      ["wandplanung.html", "wandaufbau.html", "wandaufbau-konfigurator.html", "geschossplan.html",
+        "shared/sembla-zeichnung.js", "shared/sembla-lageplan.js", "shared/sembla-montage.js"]
+        .every(f => !/#14b8c6|#c2187a/.test(datei(f)))
+      && ["wandaufbau.html", "wandaufbau-konfigurator.html"].every(f => (datei(f).match(/#0e9aa7/g) || []).length === 2)
+      && /A=OEFFNUNG_FARBE, G='#9aa3ad', STP=C;/.test(datei("wandplanung.html")));
+  }
   // Ketten-Zuordnung (rein, Wand-mm)
   const kA = Z.oeffnungsKetten([{ x0: 0, x1: 1, y0: 200, y1: 600 }, { x0: 2, x1: 3, y0: 1000, y1: 1800 }]);
   ok("[Oeff] nicht ueberlappende Oeffnungen teilen eine Kette 0 -> Bruestung -> OK",
@@ -2448,7 +2486,7 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
       && z.breite_mm <= Z.BLATT[f].feld_mm.w + 1e-9 && z.hoehe_mm <= Z.BLATT[f].feld_mm.h + 1e-9);
     // Alle senkrechten Kettenlinien links ausserhalb der Gesamthoehe (x = PAD-7) und innerhalb des Blattes.
     const grp = (/<g class="oeffnung-hoehen"[\s\S]*?<\/g><\/g>/.exec(svg) || [""])[0];
-    const vert = [...grp.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="#14b8c6" stroke-width="0.3"/g)]
+    const vert = [...grp.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="#0e9aa7" stroke-width="0.3"/g)]
       .map(m => m.slice(1).map(Number)).filter(l => Math.abs(l[0] - l[2]) < 1e-9 && Math.abs(l[1] - l[3]) > 2);
     const xs = [...new Set(vert.map(l => l[0]))].sort((a, b) => b - a);
     ok(`[Oeff] ${f}: Ketten bei PAD-12 und PAD-17, gestaffelt nach aussen, im Blatt`,
@@ -2461,12 +2499,12 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
       (grp.match(/class="hilfslinie"/g) || []).length === 5
       && new RegExp(`class="hilfslinie" x1="${Z.PAD_MM - 18}" y1="[\\d.]+" x2="${+X(12 * 125).toFixed(3)}"`).test(grp));
     // Keine senkrechte Oeffnungsmasslinie mehr in der Wandflaeche
-    const inWand = [...svg.matchAll(/<line x1="([-\d.]+)" y1="[-\d.]+" x2="([-\d.]+)" y2="[-\d.]+" stroke="#14b8c6" stroke-width="0.3"/g)]
+    const inWand = [...svg.matchAll(/<line x1="([-\d.]+)" y1="[-\d.]+" x2="([-\d.]+)" y2="[-\d.]+" stroke="#0e9aa7" stroke-width="0.3"/g)]
       .some(m => +m[1] === +m[2] && +m[1] > Z.PAD_MM);
     ok(`[Oeff] ${f}: keine Hoehenmasse mehr mitten in der Wand, Breite bleibt ueber der Oeffnung`, !inWand
-      && new RegExp(`<line x1="${+X(2 * 125).toFixed(3)}" y1="${+(Y(2000) - 2).toFixed(3)}" x2="${+X(8 * 125).toFixed(3)}"[^>]*stroke="#14b8c6"`).test(svg));
+      && new RegExp(`<line x1="${+X(2 * 125).toFixed(3)}" y1="${+(Y(2000) - 2).toFixed(3)}" x2="${+X(8 * 125).toFixed(3)}"[^>]*stroke="#0e9aa7"`).test(svg));
     ok(`[Oeff] ${f}: Umriss und Beschriftung Tuerkis, kein altes Orange`,
-      /stroke="#14b8c6" stroke-width="[\d.]+" stroke-dasharray="1.6 1.1"/.test(svg) && /fill="#14b8c6" text-anchor="middle">Fenster</.test(svg)
+      /stroke="#0e9aa7" stroke-width="[\d.]+" stroke-dasharray="1.6 1.1"/.test(svg) && /fill="#0e9aa7" text-anchor="middle">Fenster</.test(svg)
       && !svg.includes("#c9461c"));
   }
   const W0 = buildWall("IW-OHNE", 4000, 2400, [], null, null), z0 = Z.zeichnungSvg(W0, {});
@@ -2480,7 +2518,7 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     const WE = { ...WO, anschluss_enden: { links: { text: "Fuge 7,5 mm · Rohbau", fuge: "stoss" } } };
     const z = Z.zeichnungSvg(WE, { format: "a3" }), padL = Z.PAD_MM + Z.WE_MASS_VERSATZ_MM;
     const grp = (/<g class="oeffnung-hoehen"[\s\S]*?<\/g><\/g>/.exec(z.svg) || [""])[0];
-    const xs = [...new Set([...grp.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="\1" y2="([-\d.]+)" stroke="#14b8c6" stroke-width="0.3"/g)]
+    const xs = [...new Set([...grp.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="\1" y2="([-\d.]+)" stroke="#0e9aa7" stroke-width="0.3"/g)]
       .map(m => +m[1]))].sort((a, b) => b - a);
     const gesamt = padL - 7 - Z.WE_MASS_VERSATZ_MM;
     const xt = +(/<text data-seite="links" x="([-\d.]+)"/.exec(z.svg) || [])[1];

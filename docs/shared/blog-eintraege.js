@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261207-01",
+    datum: "2026-12-07",
+    typ: "feature",
+    issue: 36,
+    titel: "Öffnungen überall im selben, dunkleren Türkis (auch Geschoss-/Lageplan); Modul 1: Höhe/Brüstung als Kette links",
+    testbitte: "Geschoss- und Lageplan (auch PDF/Druck): Durchbruch, Text und Breitenmaß türkis; Modul 1 mit Tür+Fenster: "
+      + "Kette links neben der Gesamthöhe, Breite über der Öffnung; Staffelung grau; Ausdruck prüfen",
+  },
+  {
     id: "chg-20261206-04",
     datum: "2026-12-06",
     typ: "feature",

@@ -90,6 +90,8 @@ import { wandLagenKanten } from "./sembla-core.js";
 import { normBrandklasse } from "./storage.js";
 // [D-11] Kennfarben der Fugenmarke an den Wandenden (dieselbe Quelle wie Geschoss-/Lageplan).
 import { WANDENDE_FUGE } from "./sembla-anschluss.js";
+// Kennfarbe und Hoehenketten der Oeffnungen — EINE Quelle fuer alle Module (Felix 07.12.2026).
+import { OEFFNUNG_FARBE, oeffnungsKetten } from "./sembla-oeffnung.js";
 
 const GRID_FALLBACK = 125, COURSE_FALLBACK = 200, ROD_FALLBACK = 1100;
 
@@ -213,15 +215,17 @@ export function waehleMasstab(L, H, format = "a3", extraX = 0) {
  */
 export const FARBE = {
   i3: "#e3e6ea", i2: "#cbd0d6", stein_rand: "#9aa1a9", stein_text: "#7c838c",
-  oeffnung: "#14b8c6", kontur: "#13202e", stahl: "#5b6673", stahl_rand: "#3a4350",
+  oeffnung: OEFFNUNG_FARBE, kontur: "#13202e", stahl: "#5b6673", stahl_rand: "#3a4350",
   stange: STUECK_FARBE.standard, stange_sonder: STUECK_FARBE.sonder, stange_rest: STUECK_FARBE.rest,
   // #110: Kennfarben der Spannkomponenten kommen — wie die Stangenfarben — aus
   // sembla-montage.js; die WERTE sind unveraendert.
   platte: SPANN_FARBE.platte, mutter: SPANN_FARBE.mutter,
   schraube: SPANN_FARBE.schraube, kupplung: SPANN_FARBE.kupplung,
   // Oeffnungen (Tuer, Fenster, Durchbruch) einheitlich Tuerkis — Umriss, Beschriftung und
-  // alle Oeffnungsmasse (Felix Bauroth 12/2026); Modul 1 zeigt denselben Wert.
-  mass: "#46505e", staffel: "#0a7f8c", reihe: "#8f96a0",
+  // alle Oeffnungsmasse (Felix Bauroth 12/2026); Wert aus `sembla-oeffnung.js`, alle Module
+  // zeigen denselben. Staffelung seit 07.12.2026 in Massgrau (vorher Petrol #0a7f8c, zu nah
+  // am Tuerkis der Oeffnungen).
+  mass: "#46505e", staffel: "#46505e", reihe: "#8f96a0",
   // Verzahnung (#82): bewusst NICHT die Oeffnungsfarbe — ein Verzahnungsbereich ist
   // keine Oeffnung und kein Durchbruch ([G-10]) und darf mit ihnen nicht verwechselt
   // werden. Derselbe Kennwert wie in der Wandansicht von Modul 1.
@@ -550,33 +554,9 @@ function _verzahnungSvg(w, X, Y, sc, tl, G, KA, OK, LF) {
 /** Abstand der Hoehenketten der Oeffnungen am linken Rand (Papier-mm je Kette). */
 export const OEFFNUNG_KETTE_MM = 5;
 
-/**
- * Senkrechte Massketten der Oeffnungen (Felix Bauroth 12/2026): je Kette die Punkte
- * Wandunterkante -> Bruestung -> Oberkante Oeffnung (Wand-mm). Oeffnungen, die sich in der Hoehe
- * nicht ueberlappen, teilen sich eine Kette; sonst bekommt jede eine eigene, weiter aussen.
- * Oeffnungen mit identischer Hoehenlage teilen sich ebenfalls eine Kette (gleiche Masse).
- * Reihenfolge: nach Unterkante, gierig in die innerste freie Kette.
- * @param {Array<{x0:number,x1:number,y0:number,y1:number}>} ops
- * @returns {Array<{punkte:number[], oeffnungen:Array<any>}>}
- */
-export function oeffnungsKetten(ops) {
-  const sortiert = (ops || []).filter(o => o.y1 - o.y0 > 1e-6)
-    .slice().sort((a, b) => a.y0 - b.y0 || a.y1 - b.y1 || a.x0 - b.x0);
-  const gleich = (a, b) => Math.abs(a.y0 - b.y0) < 1e-6 && Math.abs(a.y1 - b.y1) < 1e-6;
-  const ueber = (a, b) => a.y0 < b.y1 - 1e-6 && b.y0 < a.y1 - 1e-6;
-  /** @type {Array<{oeffnungen:any[]}>} */
-  const ketten = [];
-  for (const op of sortiert) {
-    const k = ketten.find(k => k.oeffnungen.every(o => gleich(o, op) || !ueber(o, op)));
-    if (k) k.oeffnungen.push(op); else ketten.push({ oeffnungen: [op] });
-  }
-  return ketten.map(k => {
-    const p = [0];
-    for (const o of k.oeffnungen) for (const z of [o.y0, o.y1])
-      if (!p.some(q => Math.abs(q - z) < 1e-6)) p.push(z);
-    return { punkte: p.sort((a, b) => a - b), oeffnungen: k.oeffnungen };
-  });
-}
+// Hoehenketten der Oeffnungen: die Ableitung liegt im gemeinsamen Baustein (Modul 1 nutzt sie
+// ebenso); hier nur weitergereicht, damit bestehende Aufrufer sie unveraendert finden.
+export { oeffnungsKetten };
 
 /**
  * Bemassungsschicht (Papier-mm): Gesamt-, Oeffnungs-, Bruestungs- und
