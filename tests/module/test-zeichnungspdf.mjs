@@ -5,12 +5,16 @@
 //   * die Blattfolge je Geschoss — Lageplan zuerst, danach je zugeordneter Wand
 //     genau ein Wandblatt, die Wandblaetter in alphabetischer NAMENSFOLGE (#107),
 //     die Folge der Geschossdateien in der Reihenfolge der Projektmappe;
-//   * die SELBSTGENUEGSAMKEIT der Zeichenkette, die TATSAECHLICH gerastert wird
+//   * die SELBSTGENUEGSAMKEIT der Zeichenkette, die TATSAECHLICH ins PDF uebersetzt wird
 //     (`blattSvg()`, #98/#107): kein `foreignObject`, kein externer Verweis, kein
-//     Stylesheet — genau daran ist der Export mit c74837c gescheitert (Blink fuehrt ein
-//     SVG-Bild mit `foreignObject` als nicht single-origin, die Leinwand wird verunreinigt
-//     und `toBlob()` wirft „Tainted canvases may not be exported"). Geprueft wird das
-//     ausdruecklich AM PLANHINTERGRUND-FALL: das Bild reist als Data-URL mit;
+//     Stylesheet. Geprueft wird das ausdruecklich AM PLANHINTERGRUND-FALL: das Bild reist
+//     als Data-URL mit;
+//   * das VEKTOR-PDF (Felix Bauroth 07.12.2026, `sembla-pdfvektor.js`): die Teilmenge des
+//     SVG, die der Umsetzer kennt (unbekanntes Element/Attribut = benannter Fehler), Text
+//     als echter Text in Helvetica mit AFM-Breiten, Striche mit echter Breite (nie Breite
+//     0), der Planhintergrund in Originalaufloesung ohne Neukompression (JPEG/PNG
+//     durchgereicht, Alpha/Zeilensprung verlustfrei umkodiert, WebP ueber die
+//     Dekodierhilfe) und das Herunterrechnen NUR ueber 600 dpi auf dem Blatt;
 //   * dass die kanonischen ZEICHNUNGEN unveraendert eingebettet werden ([D-6]/[N-1]):
 //     das `inner` von `lageplanSvg()`/`zeichnungSvg()` steht byteweise im Blatt, und die
 //     Seitengeometrie ist das kanonische Papiermass (`BLATT`/`blattInnen`);
@@ -21,8 +25,8 @@
 //   * dass ein verwaister Eintrag ([L-4]) benannt und uebersprungen wird;
 //   * kollisionsfreie, verstaendliche Dateinamen;
 //   * die ECHTE PDF-Struktur (Rumpf, xref mit richtigen Offsets, Seitenbaum,
-//     MediaBox, Bildplatzierung, Lesezeichen in Seitenreihenfolge) — deterministisch,
-//     mit einer eingesetzten Rasterhilfe statt eines Browsers.
+//     MediaBox, gepackte Seiteninhalte, Schriften, Lesezeichen in Seitenreihenfolge) —
+//     deterministisch und ohne Browser.
 //
 // Checkout-autark: alle Waende kommen synthetisch aus dem Core, keine Fixture-Dateien,
 // keine vertrauliche Geometrie, kein Netz. Der Planhintergrund ist eine winzige
@@ -263,9 +267,9 @@ ok("die Legende des Lageplan-PDF erklaert die Nummernblase mit dem Wortlaut von 
   && !PDF.legendeLageplan().some((e) => /W\u00e4nde im Geschoss/.test(e.text)));
 
 // --- 2b) Selbstgenuegsam: das ist der Kern von #98/#107 -------------------
-// Gepruefte Invariante an der Zeichenkette, die TATSAECHLICH gerastert wird — nicht am
-// Blatt-HTML der Ausgabemodule. Ein `foreignObject` verunreinigt in Blink jede Leinwand,
-// ein externer Verweis ebenso; beides darf hier nicht entstehen.
+// Gepruefte Invariante an der Zeichenkette, die TATSAECHLICH ins PDF uebersetzt wird — nicht
+// am Blatt-HTML der Ausgabemodule. Ein `foreignObject` oder ein externer Verweis darf hier
+// nicht entstehen (der Vektor-Umsetzer wiese beides ohnehin benannt ab).
 
 /** Jeder Verweis, der NICHT auf eine Data-URL oder ein Dokumentfragment zeigt. */
 const fremdVerweise = (svg) => [...svg.matchAll(/(?:href|xlink:href|src)\s*=\s*"([^"]*)"/g)]
@@ -451,7 +455,7 @@ ok("Zuschnittkonflikte sind der Pruefstein des Mangelblocks",
   Z.konfliktZeilen(mangelWand).length > 0);
 ok("der Mangelfusstext ist der der Wandzeichnung ([Z-5]/[Z-6])",
   kompakt(nurText(Z.maengelHtml(mangelWand))).includes(kompakt(PDF.MANGEL_FUSS)));
-ok("der Mangelblock steht mit seinem Grund im gerasterten Blatt",
+ok("der Mangelblock steht mit seinem Grund im Blatt",
   Z.konfliktZeilen(mangelWand).every((e) => kompakt(svgText(wSvg)).includes(kompakt(e.text)))
   && wSvg.includes(Z.MANGEL_TITEL));
 ok("der Verzahnungsfusstext ist der der Wandzeichnung ([G-12])",
@@ -546,23 +550,540 @@ ok("die Luecke des verwaisten Eintrags steht im Projektergebnis",
   plan.luecken.length === 1 && plan.luecken[0].includes(`„${NAME_WEG}“`)
   && /Haus A/.test(plan.luecken[0]));
 
-// --- 5) Echte PDF-Struktur (deterministisch, ohne Browser) ---------------
-// Statt zu rastern liefert die eingesetzte Rasterhilfe ein festes Miniatur-JPEG. Damit
-// entsteht eine ECHTE PDF: Seitenzahl, Seitengroesse, Reihenfolge und Syntax sind der
-// Produktcode, nur die Bildpunkte sind Platzhalter.
+// --- 5) Vektor-PDF: der Umsetzer SVG → Seiteninhalt (rein, ohne Browser) ---
+// Felix Bauroth 07.12.2026 („Unscharfer Lageplan“): das PDF traegt das Blatt als Pfade und
+// echten Text statt als ein Rasterbild. Geprueft wird der Seiteninhalt selbst — er ist reines
+// ASCII und damit lesbar — und danach die fertige, gepackte PDF.
 
-const MINI_JPEG = new Uint8Array([0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x01, 0xFF, 0xD9]);
-const rendere = async (seite) => ({ daten: MINI_JPEG, typ: "jpeg", breite_px: 40, hoehe_px: 28 });
-const dateien = await PDF.pdfDateien(plan, { rendere });
+const V = await import("../../docs/shared/sembla-pdfvektor.js");
+const { inflateSync, deflateSync } = await import("node:zlib");
+const { readFileSync } = await import("node:fs");
 const text = (d) => Buffer.from(d).toString("latin1");
+const wirft = (f, muster) => { try { f(); return false; } catch (e) { return muster.test(String(e.message)); } };
+const wirftAsync = async (f, muster) => { try { await f(); return false; } catch (e) { return muster.test(String(e.message)); } };
+const PLATZ = { x_mm: 0, y_mm: 0, breite_mm: 100, hoehe_mm: 100, papier_hoehe_mm: 100 };
+const svgUm = (innen, vb = "0 0 100 100") =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}">${innen}</svg>`;
+/** Ein Stueck SVG in einen Seiteninhalt uebersetzen (Blatt 100 × 100 mm, ohne Rand). */
+const um = (innen, vb) => V.svgInhalt(svgUm(innen, vb), PLATZ);
+/** Zahl der Kurvenoperatoren („c“) in einem Seiteninhalt — nicht zu verwechseln mit „cm“. */
+const kurven = (inhalt) => (inhalt.match(/ c(?= |\n)/g) || []).length;
+/**
+ * Eine Blattableitung (`wandBlattInhalt`/`lageplanBlattInhalt`) als Seite mit Papiermass — das
+ * Wandblatt bringt Papier und Rand seit [D-2] selbst mit, der Lageplan nimmt sie aus `BLATT`.
+ */
+const alsSeite = (b, BL) => ({ ...b, papier_mm: b.papier_mm || { ...BL[b.format].papier_mm },
+  rand_mm: b.rand_mm != null ? b.rand_mm : BL[b.format].rand_mm });
+
+// 5a) Die Teilmenge: alles, was die Blaetter erzeugen, wird umgesetzt …
+const inhalte = alleBlaetter.map((b) => PDF.blattPdfInhalt(b));
+ok("[Vektor] jedes Blatt des Pruefprojekts wird in einen Seiteninhalt uebersetzt",
+  inhalte.length === 7 && inhalte.every((v) => v.inhalt.length > 500
+    && v.statistik.pfade > 5 && v.statistik.texte > 5 && v.nicht_darstellbar.length === 0));
+ok("[Vektor] derselbe Seiteninhalt bei wiederholtem Aufruf (rein, je Blatt einmal gerechnet)",
+  PDF.blattPdfInhalt(alleBlaetter[0]) === inhalte[0]
+  && V.svgInhalt(PDF.blattSvg(alleBlaetter[1]), { x_mm: 10, y_mm: 10, breite_mm: 400, hoehe_mm: 277,
+    papier_hoehe_mm: 297 }).inhalt === inhalte[1].inhalt);
+ok("[Vektor] auch Wasserzeichen, A4, Raster, Verzahnung und Oeffnungen werden umgesetzt",
+  [alsSeite(PDF.wandBlattInhalt(ELEMENTE[1].wandelement, EINGABEN, { wasserzeichen: true, format: "a4" }), Z.BLATT),
+    alsSeite(PDF.wandBlattInhalt(ELEMENTE[1].wandelement, EINGABEN, { bemassung: false }), Z.BLATT),
+    alsSeite(PDF.wandBlattInhalt(buildWall("V", 3000, 2600, [new Opening(6, 12, 4, 8, "fenster")], null, null, [],
+      [{ g0: 0, g1: 2, start_parity: 9 }]), EINGABEN, {}), Z.BLATT),
+    alsSeite(PDF.wandBlattInhalt({ ...buildWall("F", 2000, 2600, []), brandklasse: "F30",
+      anschlussbauteile: { links: "massiv", rechts: "sembla" },
+      anschlussfugen: { links: "stoss", rechts: "brandschutz" } }, EINGABEN, {}), Z.BLATT),
+    alsSeite(PDF.lageplanBlattInhalt(lpDaten, { format: "a4", raster: true, wasserzeichen: true,
+      autoMasse: true, transparenz: 30 }), LP.BLATT),
+  ].every((s2) => { const v = PDF.blattPdfInhalt(s2); return v.statistik.pfade > 5 && v.statistik.texte > 5; }));
+
+// … und die QUELLEN schreiben kein Element und kein Attribut, das der Umsetzer nicht kennt.
+// Statische Gegenprobe ueber die SVG-schreibenden Bausteine: wer dort ein neues Element oder
+// Attribut einfuehrt (`<tspan>`, `filter=` …), bekommt hier den Hinweis, den Umsetzer in
+// `sembla-pdfvektor.js` zu erweitern — statt dass der Export erst beim Nutzer abbricht.
+{
+  // HTML der Blattbausteine (Legende, Schriftfeld, Druckseite) — kein SVG, wird nie uebersetzt.
+  const HTML_ELEMENTE = new Set(["div", "span", "i", "b", "p", "ul", "ol", "li", "br", "table", "tbody",
+    "tr", "td", "th", "aside", "section", "style", "meta", "html", "head", "body", "h1", "h2", "h3", "h4"]);
+  // JSDoc-Typen in Codezeilen (`Array<any>`) und der in Kommentaren genannte Altbestand.
+  const KEIN_ELEMENT = new Set(["any", "object", "string", "number", "boolean"]);
+  const HTML_ATTRIBUTE = new Set(["style", "charset", "encoding", "content", "name"]);
+  const kennt = new Set([...V.SVG_ELEMENTE]);
+  const attr = new Set([...V.SVG_ATTRIBUTE]);
+  const fremdE = new Set(), fremdA = new Set();
+  for (const datei of ["sembla-zeichnung.js", "sembla-lageplan.js", "sembla-montage.js", "sembla-zeichnungspdf.js"]) {
+    const code = readFileSync(new URL("../../docs/shared/" + datei, import.meta.url), "utf8")
+      .split("\n").filter((z) => !/^\s*(\/\/|\*|\/\*)/.test(z)).join("\n");
+    for (const m2 of code.matchAll(/<([a-z][a-zA-Z0-9]*)(?=[\s/>])/g)) {
+      if (!kennt.has(m2[1]) && !HTML_ELEMENTE.has(m2[1]) && !KEIN_ELEMENT.has(m2[1])) fremdE.add(`${datei}: <${m2[1]}>`);
+    }
+    for (const m2 of code.matchAll(/\s([a-zA-Z][a-zA-Z:-]*)="/g)) {
+      const n = m2[1];
+      if (!attr.has(n) && !HTML_ATTRIBUTE.has(n) && !n.startsWith("data-") && !n.startsWith("aria-")) fremdA.add(`${datei}: ${n}`);
+    }
+  }
+  if (fremdE.size || fremdA.size) console.log("   unbekannt fuer den SVG→PDF-Umsetzer:", [...fremdE, ...fremdA].join(", "));
+  ok("[Vektor] die SVG-schreibenden Bausteine benutzen nur Elemente, die der Umsetzer kennt", fremdE.size === 0);
+  ok("[Vektor] die SVG-schreibenden Bausteine benutzen nur Attribute, die der Umsetzer kennt", fremdA.size === 0);
+}
+
+// 5b) Unbekanntes ist ein BENANNTER Fehler — nie stilles Weglassen.
+ok("[Vektor] ein unbekanntes Element wird benannt abgewiesen",
+  wirft(() => um('<use href="#a"/>'), /Element <use> wird nicht umgesetzt/)
+  && wirft(() => um('<foreignObject width="1" height="1"><div/></foreignObject>'), /<foreignObject>/)
+  && wirft(() => um('<defs><pattern id="p"/></defs>'), /<pattern>/));
+ok("[Vektor] ein unbekanntes Attribut wird benannt abgewiesen",
+  wirft(() => um('<rect width="1" height="1" filter="url(#f)"/>'), /Attribut „filter“ an <rect>/)
+  && wirft(() => um('<text x="1" y="1" dx="2">a</text>'), /Attribut „dx“ an <text>/));
+ok("[Vektor] ein nicht umsetzbarer Wert wird benannt abgewiesen",
+  wirft(() => um('<rect width="1" height="1" fill="url(#muster)"/>'), /Farbe „fill=/)
+  && wirft(() => um('<rect width="1cm" height="1"/>'), /keine Zahl ohne Einheit/)
+  && wirft(() => um('<g transform="perspective(3)"/>'), /transform/)
+  && wirft(() => um('<g opacity="0.5"><rect width="1" height="1"/></g>'), /Gruppendeckung/)
+  && wirft(() => um('<text x="1" y="1">a<tspan>b</tspan></text>'), /<tspan> in <text>/)
+  && wirft(() => um('<g clip-path="url(#nix)"/>'), /Klipppfad gibt es nicht/)
+  && wirft(() => um('<path d="M0 0 L1 x"/>'), /Pfad an <path>/));
+ok("[Vektor] ein externes Bild wird nicht eingebettet, sondern benannt abgewiesen",
+  wirft(() => um('<image href="https://example.org/x.png" width="1" height="1"/>'), /keine Data-URL/));
+ok("[Vektor] class, id, data-*, aria-*, role und <title> tragen keine Darstellung und stoeren nicht",
+  um('<g class="a" id="b" data-x="1" aria-label="y" role="img"><title>T</title>'
+    + '<rect width="1" height="1"/></g>').statistik.pfade === 1);
+
+// 5c) Geometrie: Papier-mm, Pfade, Sichtfenster, Klippung, Deckung.
+ok("[Vektor] der Seiteninhalt rechnet in Papier-mm von der oberen linken Papierecke",
+  um("").inhalt.startsWith("q\n2.834646 0 0 -2.834646 0 283.465 cm\n")
+  && inhalte[0].inhalt.startsWith("q\n2.834646 0 0 -2.834646 0 841.89 cm\nq\n10 10 400 277 re W n\n1 0 0 1 10 10 cm\n"));
+ok("[Vektor] ein Rechteck wird ein gefuellter PDF-Pfad in seiner Farbe",
+  /\n1 0 0 rg\n1 2 3 4 re f\n/.test(um('<rect x="1" y="2" width="3" height="4" fill="#ff0000"/>').inhalt));
+{
+  const v = um('<line x1="0" y1="0" x2="10" y2="0" stroke="#00f" stroke-width="0.18" stroke-dasharray="1.6 1.1"/>');
+  ok("[Vektor] ein Strich traegt Farbe, echte Breite in mm und Strichelung",
+    /\n0 0 1 RG\n0\.18 w\n\[1\.6 1\.1\] 0 d\n/.test(v.inhalt) && /\n0 0 m 10 0 l S\n/.test(v.inhalt)
+    && v.statistik.striche["0.18"] === 1 && v.statistik.strich_min_mm === 0.18 && v.statistik.striche_duenn === 1);
+  const null0 = um('<line x1="0" y1="0" x2="1" y2="1" stroke="#000" stroke-width="0"/>'
+    + '<rect width="5" height="5" fill="none" stroke="#000" stroke-width="0"/>');
+  ok("[Vektor] Strichbreite 0 wird NICHT gestrichen (PDF-Breite 0 waere die Haarlinie)",
+    null0.statistik.pfade === 0 && !/ w\n/.test(null0.inhalt) && !/ S\n/.test(null0.inhalt));
+  const innen = um('<svg x="10" y="10" width="50" height="50" viewBox="0 0 100 100">'
+    + '<line x1="0" y1="0" x2="100" y2="100" stroke="#000" stroke-width="0.4"/></svg>');
+  ok("[Vektor] ein verschachteltes <svg> klippt auf sein Sichtfenster und skaliert ueber die viewBox",
+    innen.inhalt.includes("\n10 10 50 50 re W n\n0.5 0 0 0.5 10 10 cm\n")
+    && innen.statistik.striche["0.2"] === 1);       // 0,4 Einheiten × 0,5 = 0,2 mm auf dem Papier
+  ok("[Vektor] preserveAspectRatio: „meet“ zentriert, „none“ verzerrt",
+    um("", "0 0 200 100").inhalt.includes("\n0.5 0 0 0.5 0 25 cm\n")
+    && um('<svg width="100" height="50" viewBox="0 0 10 10" preserveAspectRatio="none"/>').inhalt
+      .includes("\n10 0 0 5 0 0 cm\n"));
+}
+ok("[Vektor] kein Blatt schreibt die Strichbreite 0",
+  inhalte.every((v) => !/\n0 w\n/.test(v.inhalt) && (v.statistik.strich_min_mm === null || v.statistik.strich_min_mm > 0)));
+{
+  // Dritte/Vierte Runde (03.12.2026): die Lageplanzeichnung enthaelt KEINEN Strich — nur Flaechen.
+  const lp = V.svgInhalt(lpErwartet.svg, { x_mm: 0, y_mm: 0, breite_mm: lpErwartet.breite_mm,
+    hoehe_mm: lpErwartet.hoehe_mm, papier_hoehe_mm: lpErwartet.hoehe_mm });
+  ok("[Vektor] die Lageplanzeichnung bleibt strichfrei — im PDF nur gefuellte Flaechen",
+    Object.keys(lp.statistik.striche).length === 0 && !/ S\n/.test(lp.inhalt) && !/ RG\n/.test(lp.inhalt)
+    && lp.statistik.pfade > 10 && lp.statistik.bilder === 1);
+}
+ok("[Vektor] Pfaddaten: relative Befehle, Schliessen und fill-rule",
+  um('<path d="M10 10h5v5h-5z" fill="#000"/>').inhalt.includes("\n10 10 m 15 10 l 15 15 l 10 15 l h f\n")
+  && um('<path d="M0 0H9V9H0ZM3 3H6V6H3Z" fill-rule="evenodd"/>').inhalt.includes(" h f*\n")
+  && um('<path d="m1 1 2 0 0 2" fill="none" stroke="#000"/>').inhalt.includes("\n1 1 m 3 1 l 3 3 l S\n"));
+{
+  const ring = um('<path d="M0 5A5 5 0 1 0 10 5A5 5 0 1 0 0 5Z"/>').inhalt;
+  ok("[Vektor] Boegen werden Kurven mit den genannten Endpunkten (Ring der Nummernblase)",
+    kurven(ring) === 4 && / 5 10 c /.test(ring) && / 10 5 c /.test(ring)
+    && / 5 0 c /.test(ring) && / 0 5 c h f\n/.test(ring));
+  ok("[Vektor] Kreis und abgerundetes Rechteck bestehen aus je vier Kurven",
+    kurven(um('<circle cx="5" cy="5" r="2"/>').inhalt) === 4
+    && kurven(um('<rect width="9" height="9" rx="1"/>').inhalt) === 4);
+}
+ok("[Vektor] transform und clip-path wirken im eigenen Zustand (q … Q)",
+  um('<g transform="rotate(-90 5 5)"><rect width="1" height="1"/></g>').inhalt.includes("\nq\n0 -1 1 0 0 10 cm\n")
+  && um('<g transform="translate(3 4) scale(2)"><rect width="1" height="1"/></g>').inhalt.includes("\nq\n2 0 0 2 3 4 cm\n")
+  && um('<clipPath id="c"><rect x="1" y="1" width="2" height="2"/></clipPath>'
+    + '<g clip-path="url(#c)"><rect width="9" height="9"/></g>').inhalt.includes("\nq\n1 1 2 2 re\nW n\n"));
+{
+  const d = um('<rect width="1" height="1" fill="#000" fill-opacity="0.5"/>'
+    + '<rect width="1" height="1" fill="rgba(201,70,28,.14)"/><rect width="1" height="1" fill="#000"/>');
+  ok("[Vektor] Deckung wird ein ExtGState (fill-opacity, rgba) und danach zurueckgesetzt",
+    d.deckungen.length === 3 && d.deckungen[0].ca === 0.5 && d.deckungen[1].ca === 0.14
+    && d.deckungen[2].ca === 1 && d.inhalt.includes("/GS0 gs") && d.inhalt.includes("/GS1 gs")
+    && d.inhalt.indexOf("/GS2 gs") > d.inhalt.indexOf("/GS1 gs"));
+}
+
+// 5d) Text: echter Text in Helvetica, Breiten aus den AFM-Metriken.
+{
+  // „Maßstab“ in Helvetica: M 833 a 556 ß 611 s 500 t 278 a 556 b 556 = 3890/1000 em.
+  ok("[Vektor] Textbreite aus den Helvetica-Metriken (normal und fett)",
+    Math.abs(V.textBreite("Maßstab", 10) - 38.9) < 1e-9
+    && Math.abs(V.textBreite("AB", 10, true) - 14.44) < 1e-9
+    && Math.abs(V.textBreite("ii", 10) - 4.44) < 1e-9 && V.textBreite("", 10) === 0);
+  const t = um('<text x="50" y="10" font-size="10" font-family="sans-serif" text-anchor="end" fill="#1c2430">Maßstab</text>');
+  ok("[Vektor] Text ist echter Text: Helvetica, WinAnsi, rechtsbuendig ueber die Textbreite",
+    t.inhalt.includes("\nBT\n/F1 10 Tf\n1 0 0 -1 11.1 10 Tm\n(Ma\\337stab) Tj\nET\n")
+    && t.schriften.join() === "F1" && t.statistik.texte === 1);
+  const f = um('<text x="50" y="10" font-size="10" font-weight="600" text-anchor="middle">AB</text>');
+  ok("[Vektor] ab font-weight 600 Helvetica-Bold, mittig ueber die Bold-Breite",
+    f.inhalt.includes("/F2 10 Tf\n1 0 0 -1 42.78 10 Tm\n(AB) Tj") && f.schriften.join() === "F2"
+    && um('<text x="0" y="1" font-size="2" font-weight="500">a</text>').schriften.join() === "F1");
+  ok("[Vektor] Umlaute, ×, ·, –, „“ und € stehen in WinAnsi; Klammern sind maskiert",
+    um('<text x="0" y="5" font-size="2">„Ä“ – × · € (a) \\</text>').inhalt
+      .includes("(\\204\\304\\223 \\226 \\327 \\267 \\200 \\(a\\) \\\\) Tj"));
+  ok("[Vektor] Leerraum wie im Browser, Entitaeten gelesen, zerlegte Umlaute zusammengesetzt",
+    um('<text x="0" y="5" font-size="2">  a \n b &lt;c&gt; &amp; a\u0308 </text>').inhalt.includes("(a b <c> & \\344) Tj"));
+  const zd = um('<text x="0" y="5" font-size="10">■ 1 → ◆</text>');
+  ok("[Vektor] ■ ◆ kommen aus ZapfDingbats, → aus Symbol — nichts geht verloren",
+    zd.schriften.join() === "F1,SY,ZD" && zd.inhalt.includes("/ZD 8 Tf") && zd.inhalt.includes("(n) Tj")
+    && zd.inhalt.includes("(u) Tj") && zd.inhalt.includes("/SY 10 Tf") && zd.inhalt.includes("(\\256) Tj")
+    && zd.nicht_darstellbar.length === 0);
+  const warn = um('<text x="0" y="5" font-size="10">12 ⚠</text>');
+  ok("[Vektor] ⚠ (streitiges Mass) wird als Marke gezeichnet",
+    warn.nicht_darstellbar.length === 0 && warn.statistik.pfade === 1 && / h f\*\n/.test(warn.inhalt)
+    && warn.inhalt.includes("(12 ) Tj"));
+  const fremd = um('<text x="0" y="5" font-size="10">Łódź 日</text>');
+  ok("[Vektor] ein Zeichen ohne Standardschrift steht ohne Akzent bzw. als „?“ UND wird gemeldet",
+    fremd.nicht_darstellbar.join("") === "Łź日" && fremd.inhalt.includes("(?\\363dz ?) Tj")
+    && um('<text x="0" y="5" font-size="10">Dvořák ěščřž</text>').inhalt.includes("(Dvor\\341k e\\232cr\\236) Tj"));
+  const seiteFremd = { art: "wand", titel: "Blatt Ł", inhalt: '<text x="5" y="5" font-size="3">Łódź</text>',
+    blatt_mm: { w: 400, h: 277 }, papier_mm: { w: 420, h: 297 }, rand_mm: 10 };
+  const hinweise = PDF.pdfHinweise({ geschosse: [{ name: "Haus X · EG", seiten: [seiteFremd] }] });
+  ok("[Vektor] pdfHinweise nennt Blatt und Zeichen vor dem Download — sonst nichts",
+    hinweise.length === 1 && hinweise[0].includes("„Ł“, „ź“") && hinweise[0].includes("Blatt Ł")
+    && hinweise[0].includes("Haus X · EG") && /„\?“/.test(hinweise[0])
+    && PDF.pdfHinweise(plan).length === 0);
+  const sp = um('<text x="0" y="5" font-size="10" letter-spacing="2" text-anchor="middle">AB</text>'
+    + '<text x="0" y="9" font-size="10">A</text>');
+  // Breite mit Sperrung: 13,34 + 2 · 2 = 17,34 → Anfang bei −8,67.
+  ok("[Vektor] letter-spacing wird Zeichenabstand, zaehlt zur Breite und wird zurueckgesetzt",
+    sp.inhalt.includes("\n2 Tc\n1 0 0 -1 -8.67 5 Tm\n") && sp.inhalt.indexOf("\n0 Tc\n") > sp.inhalt.indexOf("\n2 Tc\n"));
+  ok("[Vektor] gedrehter Text bekommt seine Drehung als Matrix, <title> im Text bleibt stumm",
+    um('<text x="5" y="5" font-size="2" transform="rotate(-90 5 5)">hoch<title>Erklärung</title></text>').inhalt
+      .includes("q\n0 -1 1 0 0 10 cm\n0 0 0 rg\nBT\n/F1 2 Tf\n1 0 0 -1 5 5 Tm\n(hoch) Tj\nET\nQ"));
+  ok("[Vektor] das Blatt traegt seinen Titel und die Legende als Text, Umlaute inklusive",
+    inhalte[0].inhalt.includes("(Lageplan EG \\267 Haus A \\267 Pruefprojekt \\227 1 : 50) Tj")
+    && inhalte[0].inhalt.includes("(Ma\\337stab) Tj") && inhalte[1].inhalt.includes("St\\374ckliste"));
+}
+
+// --- 6) Bilder: Originalaufloesung ohne Neukompression ----------------------
+// Alle Pruefbilder entstehen hier von Hand (kein Fixture): ein PNG-Schreiber mit allen fuenf
+// Zeilenfiltern und Zeilensprung, ein JPEG-/WebP-KOPF (die Bilddaten selbst liest der
+// Baustein nie — er reicht sie durch bzw. gibt sie der Dekodierhilfe).
+
+function crc32(buf) {
+  let c, tab = [];
+  for (let n = 0; n < 256; n++) { c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); tab[n] = c >>> 0; }
+  let x = 0xFFFFFFFF;
+  for (const b of buf) x = tab[(x ^ b) & 0xFF] ^ (x >>> 8);
+  return (x ^ 0xFFFFFFFF) >>> 0;
+}
+function chunk(typ, daten) {
+  const kopf = new Uint8Array(8);
+  new DataView(kopf.buffer).setUint32(0, daten.length);
+  kopf.set([...typ].map((c) => c.charCodeAt(0)), 4);
+  const pruef = new Uint8Array(4);
+  const roh = new Uint8Array(4 + daten.length);
+  roh.set(kopf.subarray(4, 8)); roh.set(daten, 4);
+  new DataView(pruef.buffer).setUint32(0, crc32(roh));
+  const out = new Uint8Array(kopf.length + daten.length + 4);
+  out.set(kopf); out.set(daten, kopf.length); out.set(pruef, kopf.length + daten.length);
+  return out;
+}
+const verbinde = (teile) => {
+  const out = new Uint8Array(teile.reduce((s2, t) => s2 + t.length, 0));
+  let o = 0; for (const t of teile) { out.set(t, o); o += t.length; }
+  return out;
+};
+const KANAELE = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+const ADAM7 = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
+/** Abtastwerte einer Zeile packen (16 Bit hochwertig zuerst, unter 8 Bit von links). */
+function packe(werte, tiefe) {
+  if (tiefe === 16) { const b = new Uint8Array(werte.length * 2); werte.forEach((v, i) => { b[i * 2] = v >> 8; b[i * 2 + 1] = v & 255; }); return b; }
+  if (tiefe === 8) return Uint8Array.from(werte);
+  const b = new Uint8Array(Math.ceil(werte.length * tiefe / 8));
+  werte.forEach((v, i) => { const bit = i * tiefe; b[bit >> 3] |= v << (8 - tiefe - (bit & 7)); });
+  return b;
+}
+const paeth = (a, b, c) => { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); return pa <= pb && pa <= pc ? a : pb <= pc ? b : c; };
+/** Eine Zeile mit dem PNG-Filter `typ` (0 … 4) filtern. */
+function filtere(typ, z, vor, bpp) {
+  return z.map((x, i) => {
+    const a = i >= bpp ? z[i - bpp] : 0, b = vor[i], c = i >= bpp ? vor[i - bpp] : 0;
+    return (x - [0, a, b, (a + b) >> 1, paeth(a, b, c)][typ]) & 255;
+  });
+}
+/** Gegenstueck fuer die Probe: PNG-gefilterte Zeilen (wie PDF-Praediktor 15) entfiltern. */
+function entfiltere(daten, zb, bpp) {
+  const n = daten.length / (zb + 1);
+  const out = new Uint8Array(n * zb);
+  let vor = new Uint8Array(zb);
+  for (let r = 0; r < n; r++) {
+    const typ = daten[r * (zb + 1)], z = out.subarray(r * zb, (r + 1) * zb);
+    for (let i = 0; i < zb; i++) {
+      const a = i >= bpp ? z[i - bpp] : 0, b = vor[i], c = i >= bpp ? vor[i - bpp] : 0;
+      z[i] = (daten[r * (zb + 1) + 1 + i] + [0, a, b, (a + b) >> 1, paeth(a, b, c)][typ]) & 255;
+    }
+    vor = z;
+  }
+  return out;
+}
+/**
+ * Ein PNG schreiben. `px(x, y)` liefert die Abtastwerte eines Bildpunkts; die Zeilenfilter
+ * wechseln reihum (0 … 4), damit jeder Filter gelesen werden muss.
+ */
+function pngBau({ breite, hoehe, tiefe = 8, farbtyp, sprung = 0, px, plte = null, trns = null, teile = 1 }) {
+  const kan = KANAELE[farbtyp], bpp = Math.max(1, (kan * tiefe) >> 3);
+  const roh = [];
+  const durchgang = ([x0, y0, dx, dy], nr) => {
+    const pb = Math.ceil((breite - x0) / dx), ph = Math.ceil((hoehe - y0) / dy);
+    if (pb <= 0 || ph <= 0) return;
+    let vor = new Uint8Array(Math.ceil(pb * kan * tiefe / 8));
+    for (let r = 0; r < ph; r++) {
+      const werte = [];
+      for (let c = 0; c < pb; c++) werte.push(...px(x0 + c * dx, y0 + r * dy));
+      const z = packe(werte, tiefe), typ = (r + nr) % 5;
+      roh.push(typ, ...filtere(typ, z, vor, bpp));
+      vor = z;
+    }
+  };
+  if (sprung) ADAM7.forEach(durchgang); else durchgang([0, 0, 1, 1], 0);
+  const idat = new Uint8Array(deflateSync(Buffer.from(roh)));
+  const ihdr = new Uint8Array(13);
+  const dv = new DataView(ihdr.buffer);
+  dv.setUint32(0, breite); dv.setUint32(4, hoehe); ihdr[8] = tiefe; ihdr[9] = farbtyp; ihdr[12] = sprung;
+  const stueck = Math.ceil(idat.length / teile);
+  const bloecke = [new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), chunk("IHDR", ihdr)];
+  if (plte) bloecke.push(chunk("PLTE", Uint8Array.from(plte)));
+  if (trns) bloecke.push(chunk("tRNS", Uint8Array.from(trns)));
+  for (let i = 0; i < idat.length; i += stueck) bloecke.push(chunk("IDAT", idat.subarray(i, i + stueck)));
+  bloecke.push(chunk("IEND", new Uint8Array(0)));
+  return { bytes: verbinde(bloecke), idat };
+}
+/** Die Abtastwerte des ganzen Bildes, zeilenweise gepackt — der Sollwert einer Probe. */
+const soll = (breite, hoehe, tiefe, f) => {
+  const teile = [];
+  for (let y = 0; y < hoehe; y++) { const w = []; for (let x = 0; x < breite; x++) w.push(...f(x, y)); teile.push(packe(w, tiefe)); }
+  return verbinde(teile);
+};
+/** Einen PDF-Bildstrom (Flate + Praediktor 15) in seine Abtastwerte zuruecklesen. */
+function bildDaten(o) {
+  const d = o.woerterbuch;
+  const spalten = +/\/Columns (\d+)/.exec(d)[1], farben = +/\/Colors (\d+)/.exec(d)[1];
+  const bits = +/\/DecodeParms << \/Predictor 15 \/Colors \d+ \/BitsPerComponent (\d+)/.exec(d)[1];
+  return entfiltere(new Uint8Array(inflateSync(o.strom)), Math.ceil(spalten * farben * bits / 8),
+    Math.max(1, (farben * bits) >> 3));
+}
+const gleich = (a, b) => a.length === b.length && Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+const datenUrl = (bytes, mime) => `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`;
+/** Ein Bild so aufbereiten wie `pdfDateien()`: Kopf lesen, dann der Weg nach `ziel`. */
+const bildVon = (bytes, ziel = null, p = {}) => V.bildObjekt({ bytes, kopf: V.bildKopf(bytes), ziel }, p);
+
+const rgbPx = (x, y) => [(x * 40) & 255, (y * 60) & 255, ((x + y) * 30) & 255];
+{
+  // 6a) PNG ohne Entpacken: die IDAT-Bloecke stehen unveraendert im PDF.
+  const rgb = pngBau({ breite: 5, hoehe: 4, farbtyp: 2, px: rgbPx, teile: 2 });
+  const o = await bildVon(rgb.bytes);
+  ok("[Bild] ein RGB-PNG wird OHNE Entpacken durchgereicht (FlateDecode + PNG-Praediktor)",
+    o.weg === "png-durchgereicht" && gleich(o.strom, rgb.idat) && o.breite === 5 && o.hoehe === 4
+    && o.woerterbuch.includes("/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode"
+      + " /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns 5 >>")
+    && o.maske === null && gleich(bildDaten(o), soll(5, 4, 8, rgbPx)));
+  const bit = (x, y) => [(x + y) & 1];
+  const g1 = await bildVon(pngBau({ breite: 9, hoehe: 3, tiefe: 1, farbtyp: 0, px: bit }).bytes);
+  ok("[Bild] ein 1-Bit-Graustufen-PNG (Strichplan) bleibt 1 Bit und wird durchgereicht",
+    g1.weg === "png-durchgereicht" && g1.woerterbuch.includes("/DeviceGray /BitsPerComponent 1 ")
+    && gleich(bildDaten(g1), soll(9, 3, 1, bit)));
+  const pal = pngBau({ breite: 6, hoehe: 3, tiefe: 4, farbtyp: 3, px: (x, y) => [(x + y) % 3],
+    plte: [255, 0, 0, 0, 255, 0, 0, 0, 255] });
+  const op = await bildVon(pal.bytes);
+  ok("[Bild] ein Paletten-PNG wird mit seiner Palette durchgereicht",
+    op.weg === "png-durchgereicht" && gleich(op.strom, pal.idat)
+    && op.woerterbuch.includes("/ColorSpace [/Indexed /DeviceRGB 2 <ff000000ff000000ff>] /BitsPerComponent 4 "));
+  const key = await bildVon(pngBau({ breite: 4, hoehe: 2, farbtyp: 2, px: rgbPx, trns: [0, 255, 0, 0, 0, 0] }).bytes);
+  ok("[Bild] ein Farbschluessel (tRNS) wird zur /Mask, das Bild bleibt durchgereicht",
+    key.weg === "png-durchgereicht" && key.woerterbuch.endsWith(" /Mask [255 255 0 0 0 0]"));
+  const g16 = await bildVon(pngBau({ breite: 3, hoehe: 2, tiefe: 16, farbtyp: 0, px: (x, y) => [x * 20000 + y] }).bytes);
+  ok("[Bild] 16 Bit bleibt 16 Bit (die PDF wird dann 1.5)",
+    g16.weg === "png-durchgereicht" && g16.pdf15 === true && g16.woerterbuch.includes("/BitsPerComponent 16 "));
+
+  // 6b) Alphakanal, Palettentransparenz, Zeilensprung: verlustfrei umkodiert.
+  const rgbaPx = (x, y) => [...rgbPx(x, y), (x * 50 + y * 7) & 255];
+  const oa = await bildVon(pngBau({ breite: 6, hoehe: 5, farbtyp: 6, px: rgbaPx, teile: 3 }).bytes);
+  ok("[Bild] ein RGBA-PNG wird verlustfrei zu RGB + /SMask (jeder Abtastwert gleich)",
+    oa.weg === "png-umkodiert" && !!oa.maske
+    && gleich(bildDaten(oa), soll(6, 5, 8, rgbPx))
+    && gleich(bildDaten(oa.maske), soll(6, 5, 8, (x, y) => [rgbaPx(x, y)[3]]))
+    && oa.maske.woerterbuch.includes("/ColorSpace /DeviceGray /BitsPerComponent 8"));
+  const deckend = await bildVon(pngBau({ breite: 6, hoehe: 5, farbtyp: 6, px: (x, y) => [...rgbPx(x, y), 255] }).bytes);
+  ok("[Bild] ein durchweg deckender Alphakanal wird nicht mitgeschrieben",
+    deckend.weg === "png-umkodiert" && deckend.maske === null && gleich(bildDaten(deckend), soll(6, 5, 8, rgbPx)));
+  const ga = (x, y) => [x * 9000 + y * 11, 65535 - x * 3000];
+  const oga = await bildVon(pngBau({ breite: 5, hoehe: 3, tiefe: 16, farbtyp: 4, px: ga }).bytes);
+  ok("[Bild] Graustufen + Alpha mit 16 Bit bleiben 16 Bit, Farbe und Maske getrennt",
+    oga.pdf15 === true && gleich(bildDaten(oga), soll(5, 3, 16, (x, y) => [ga(x, y)[0]]))
+    && gleich(bildDaten(oga.maske), soll(5, 3, 16, (x, y) => [ga(x, y)[1]])));
+  const oi = await bildVon(pngBau({ breite: 13, hoehe: 11, farbtyp: 2, sprung: 1, px: rgbPx }).bytes);
+  ok("[Bild] ein PNG mit Zeilensprung (Adam7) wird verlustfrei umkodiert",
+    oi.weg === "png-umkodiert" && oi.maske === null && gleich(bildDaten(oi), soll(13, 11, 8, rgbPx)));
+  const PL = [10, 20, 30, 200, 100, 0, 0, 0, 255, 255, 255, 255];
+  const idx = (x, y) => [(x * 3 + y) % 4];
+  const oip = await bildVon(pngBau({ breite: 10, hoehe: 9, tiefe: 2, farbtyp: 3, sprung: 1, px: idx, plte: PL }).bytes);
+  ok("[Bild] Zeilensprung mit 2-Bit-Palette: die Palettenfarben stehen als RGB im PDF",
+    gleich(bildDaten(oip), soll(10, 9, 8, (x, y) => PL.slice(idx(x, y)[0] * 3, idx(x, y)[0] * 3 + 3))));
+  const oi1 = await bildVon(pngBau({ breite: 9, hoehe: 9, tiefe: 1, farbtyp: 0, sprung: 1, px: bit }).bytes);
+  ok("[Bild] Zeilensprung mit 1 Bit Graustufen: schwarz/weiss bleibt schwarz/weiss",
+    gleich(bildDaten(oi1), soll(9, 9, 8, (x, y) => [bit(x, y)[0] * 255])));
+  const opt = await bildVon(pngBau({ breite: 8, hoehe: 2, tiefe: 8, farbtyp: 3, px: (x) => [x % 4], plte: PL,
+    trns: [255, 128, 0] }).bytes);
+  ok("[Bild] Palettentransparenz wird zu RGB + /SMask",
+    opt.weg === "png-umkodiert" && gleich(bildDaten(opt), soll(8, 2, 8, (x) => PL.slice((x % 4) * 3, (x % 4) * 3 + 3)))
+    && gleich(bildDaten(opt.maske), soll(8, 2, 8, (x) => [[255, 128, 0, 255][x % 4]])));
+  // Die Pruefsumme des Mini-PNG oben (HG_URL) ist falsch — Browser zeigen es trotzdem.
+  const mini = await bildVon(V.datenUrlBytes(HG_URL).bytes);
+  ok("[Bild] ein PNG mit falscher Adler-Pruefsumme wird wie im Browser gelesen",
+    mini.weg === "png-umkodiert" && mini.breite === 1 && mini.hoehe === 1 && bildDaten(mini).length === 3);
+  const kaputt = pngBau({ breite: 40, hoehe: 40, farbtyp: 6, px: (x, y) => [x * 6, y * 6, (x * y) & 255, 128 + x] });
+  // Signatur + IHDR (33 Bytes), dann nur die halben Bilddaten.
+  const halb = verbinde([kaputt.bytes.subarray(0, 33), chunk("IDAT", kaputt.idat.subarray(0, kaputt.idat.length >> 1)),
+    chunk("IEND", new Uint8Array(0))]);
+  ok("[Bild] ein abgeschnittenes PNG wird benannt abgewiesen",
+    await wirftAsync(() => bildVon(halb), /Bilddaten des PNG sind (unvollständig|beschädigt)/)
+    && wirft(() => V.bildKopf(kaputt.bytes.subarray(0, 60)), /PNG ist abgeschnitten/));
+  ok("[Bild] ein unbekanntes Bildformat wird benannt abgewiesen",
+    wirft(() => V.bildKopf(new Uint8Array(64).fill(7)), /Bildformat wird nicht erkannt/));
+}
+
+/** Der KOPF eines JPEG (die Bilddaten liest der Baustein nie). */
+function jpegBau({ breite, hoehe, komponenten = 3, sof = 0xC0, ausrichtung = 0, adobe = false }) {
+  const t = [0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 0x4A, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0];
+  if (ausrichtung) {
+    t.push(0xFF, 0xE1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x4D, 0x4D, 0, 42, 0, 0, 0, 8,
+      0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, ausrichtung, 0, 0, 0, 0, 0, 0);
+  }
+  if (adobe) t.push(0xFF, 0xEE, 0, 14, 0x41, 0x64, 0x6F, 0x62, 0x65, 0, 100, 0, 0, 0, 0, 2);
+  t.push(0xFF, sof, 0, 8 + 3 * komponenten, 8, hoehe >> 8, hoehe & 255, breite >> 8, breite & 255, komponenten);
+  for (let i = 1; i <= komponenten; i++) t.push(i, 0x11, 0);
+  t.push(0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 63, 0, 0x55, 0xAA, 0xFF, 0xD9);
+  return Uint8Array.from(t);
+}
+const bildSvg = (bytes, mime, w, h, mehr = "") =>
+  `<image href="${datenUrl(bytes, mime)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none"${mehr}/>`;
+{
+  // 6c) JPEG: /DCTDecode, Byte fuer Byte das Original.
+  const jpg = jpegBau({ breite: 300, hoehe: 200 });
+  const o = await bildVon(jpg);
+  ok("[Bild] ein JPEG wird unveraendert als /DCTDecode durchgereicht (keine Neukompression)",
+    o.weg === "jpeg-durchgereicht" && o.strom === jpg && o.breite === 300 && o.hoehe === 200
+    && o.woerterbuch === "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode");
+  ok("[Bild] Graustufen- und (Adobe-)CMYK-JPEG bekommen ihren Farbraum",
+    (await bildVon(jpegBau({ breite: 8, hoehe: 8, komponenten: 1 }))).woerterbuch.includes("/DeviceGray")
+    && (await bildVon(jpegBau({ breite: 8, hoehe: 8, komponenten: 4, adobe: true }))).woerterbuch
+      .endsWith("/ColorSpace /DeviceCMYK /BitsPerComponent 8 /Filter /DCTDecode /Decode [1 0 1 0 1 0 1 0]")
+    && (await bildVon(jpegBau({ breite: 8, hoehe: 8, sof: 0xC2 }))).weg === "jpeg-durchgereicht");
+  // EXIF-Ausrichtung 6 (Hochformat aus der Kamera): gespeichert 400 × 300, GESEHEN 300 × 400.
+  const hoch = jpegBau({ breite: 400, hoehe: 300, ausrichtung: 6 });
+  const kopf = V.bildKopf(hoch);
+  const v = um(bildSvg(hoch, "image/jpeg", 30, 40));
+  ok("[Bild] die EXIF-Ausrichtung eines durchgereichten JPEG traegt die Platzierung",
+    kopf.ausrichtung === 6 && kopf.breite === 300 && kopf.hoehe === 400
+    && v.bilder[0].durchgereicht === true && v.inhalt.includes("\n0 40 30 0 0 0 cm\n/Im0 Do\n")
+    && um(bildSvg(jpg, "image/jpeg", 30, 20)).inhalt.includes("\n30 0 0 -20 0 20 cm\n/Im0 Do\n"));
+
+  // 6d) Die 600-dpi-Regel: NUR darueber wird heruntergerechnet.
+  const png = pngBau({ breite: 100, hoehe: 50, farbtyp: 2, px: (x) => (x < 50 ? [255, 0, 0] : [0, 0, 255]) });
+  const genau = um(bildSvg(png.bytes, "image/png", 100 / 600 * 25.4, 50 / 600 * 25.4));
+  const drueber = um(bildSvg(png.bytes, "image/png", 2.54, 1.27));
+  const geschachtelt = um(`<svg x="0" y="0" width="50" height="50" viewBox="0 0 100 100">${bildSvg(png.bytes, "image/png", 8.4667, 4.2333)}</svg>`);
+  ok("[Bild] bis 600 dpi auf dem Blatt bleibt das Bild unangetastet (Originalaufloesung)",
+    V.BILD_DPI_MAX === 600 && Math.round(genau.bilder[0].dpi) === 600 && genau.bilder[0].ziel === null
+    && genau.bilder[0].durchgereicht === true
+    && um(bildSvg(png.bytes, "image/png", 50, 25)).bilder[0].ziel === null);
+  ok("[Bild] ueber 600 dpi auf dem Blatt wird die Zielgroesse fuer 600 dpi bestimmt",
+    Math.round(drueber.bilder[0].dpi) === 1000 && drueber.bilder[0].ziel.breite === 60
+    && drueber.bilder[0].ziel.hoehe === 30 && drueber.bilder[0].durchgereicht === false);
+  ok("[Bild] massgeblich ist die Groesse AUF DEM PAPIER (verschachtelter Massstab zaehlt mit)",
+    Math.round(geschachtelt.bilder[0].dpi) === 600 && geschachtelt.bilder[0].ziel === null);
+  const klein = await V.bildObjekt(drueber.bilder[0]);
+  const kd = bildDaten(klein);
+  ok("[Bild] ein PNG wird rein (ohne Browser) flaechenmittelnd heruntergerechnet und verlustfrei geschrieben",
+    klein.weg === "verkleinert-flate" && klein.breite === 60 && klein.hoehe === 30 && klein.maske === null
+    && kd.length === 60 * 30 * 3 && kd[0] === 255 && kd[2] === 0 && kd[29 * 3] === 255 && kd[30 * 3] === 0
+    && kd[30 * 3 + 2] === 255 && kd[kd.length - 1] === 255);
+  const grau = await bildVon(pngBau({ breite: 37, hoehe: 23, farbtyp: 0, px: () => [200] }).bytes, { breite: 10, hoehe: 7 });
+  ok("[Bild] eine gleichmaessige Flaeche behaelt beim Herunterrechnen ihren Wert",
+    grau.breite === 10 && grau.hoehe === 7 && bildDaten(grau).every((x) => x === 200));
+
+  const gross = jpegBau({ breite: 1000, hoehe: 500, ausrichtung: 6 });        // gesehen 500 × 1000
+  const vj = um(bildSvg(gross, "image/jpeg", 12.7, 25.4));                    // 1000 dpi auf dem Blatt
+  const rufe = [];
+  const hilfe = async (bytes, mime, ziel) => {
+    rufe.push({ n: bytes.length, mime, ziel });
+    return { breite: ziel.breite, hoehe: ziel.hoehe, jpeg: jpegBau({ breite: ziel.breite, hoehe: ziel.hoehe }) };
+  };
+  const oj = await V.bildObjekt(vj.bilder[0], { dekodiere: hilfe });
+  ok("[Bild] ein JPEG ueber 600 dpi geht an die Dekodierhilfe und bleibt ein JPEG",
+    vj.bilder[0].ziel.breite === 300 && vj.bilder[0].ziel.hoehe === 600
+    && rufe.length === 1 && rufe[0].mime === "image/jpeg" && rufe[0].ziel.alsJpeg === true
+    && rufe[0].ziel.breite === 300 && rufe[0].ziel.hoehe === 600
+    && oj.weg === "verkleinert-jpeg" && oj.breite === 300 && oj.hoehe === 600
+    && oj.woerterbuch.includes("/DCTDecode"));
+  ok("[Bild] dekodierte Bildpunkte sind schon ausgerichtet — die Platzierung dreht dann nicht",
+    vj.inhalt.includes("\n12.7 0 0 -25.4 0 25.4 cm\n/Im0 Do\n"));
+  ok("[Bild] ohne Dekodierhilfe wird das benannt, nicht verschwiegen",
+    await wirftAsync(() => V.bildObjekt(vj.bilder[0], {}), /JPEG, 500 × 1000 Bildpunkte.*heruntergerechnet.*nur im Browser/));
+  const verlustfrei = jpegBau({ breite: 4, hoehe: 4, sof: 0xC3 });
+  ok("[Bild] ein JPEG-Verfahren, das PDF nicht kennt, wird ueber die Bildpunkte verlustfrei geschrieben",
+    um(bildSvg(verlustfrei, "image/jpeg", 10, 10)).bilder[0].durchgereicht === false
+    && (await bildVon(verlustfrei, null, { dekodiere: async () => ({ breite: 4, hoehe: 4,
+      rgba: new Uint8ClampedArray(64).fill(255) }) })).weg === "dekodiert-flate"
+    && await wirftAsync(() => bildVon(verlustfrei), /muss dekodiert werden/));
+
+  // 6e) WebP: das PDF kennt das Verfahren nicht — Dekodierhilfe, dann verlustfrei Flate.
+  const webp = new Uint8Array(40);
+  webp.set([0x52, 0x49, 0x46, 0x46, 32, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58, 10, 0, 0, 0,
+    0x10, 0, 0, 0, 2, 0, 0, 1, 0, 0]);                                    // VP8X, 3 × 2
+  const punkte = new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 0,
+    9, 8, 7, 255, 6, 5, 4, 255, 3, 2, 1, 128]);
+  const ow = await bildVon(webp, null, { dekodiere: async (b, mime) => (mime === "image/webp"
+    ? { breite: 3, hoehe: 2, rgba: punkte } : null) });
+  ok("[Bild] ein WebP wird erkannt, dekodiert und verlustfrei als Flate (mit Maske) geschrieben",
+    V.bildKopf(webp).art === "webp" && V.bildKopf(webp).breite === 3 && V.bildKopf(webp).hoehe === 2
+    && ow.weg === "dekodiert-flate" && ow.breite === 3 && ow.hoehe === 2
+    && gleich(bildDaten(ow), [255, 0, 0, 0, 255, 0, 0, 0, 255, 9, 8, 7, 6, 5, 4, 3, 2, 1])
+    && gleich(bildDaten(ow.maske), [255, 255, 0, 255, 255, 128]));
+  ok("[Bild] ein WebP ohne Dekodierhilfe (Node) wird benannt abgewiesen",
+    await wirftAsync(() => bildVon(webp), /WEBP, 3 × 2 Bildpunkte.*muss dekodiert werden.*nur im Browser/));
+
+  // 6f) Im Blatt: Deckung, Klippung auf den Planrahmen und Lage wie im SVG.
+  const lp1 = inhalte[0];
+  ok("[N-9] der Planhintergrund steht als Bild im Seiteninhalt — geklippt, mit Deckung, in seiner Lage",
+    lp1.bilder.length === 1 && lp1.statistik.bilder === 1
+    && /\nq\n0 0 [\d.]+ [\d.]+ re\nW n\nq\n\/GS\d gs\n[\d.]+ 0 0 -[\d.]+ [-\d.]+ [-\d.]+ cm\n\/Im0 Do\nQ\nQ\n/.test(lp1.inhalt)
+    && lp1.deckungen.some((d) => d.ca === 0.7));
+  const z = LP.lageplanSvg(lpDaten, LP.normOptionen({ format: "a3", autoMasse: true }));
+  const bildTag = /<image [^>]*? x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/.exec(z.inner);
+  ok("[N-9] Lage und Groesse des Bildes sind die des SVG (x, y, Breite, Hoehe in Papier-mm)",
+    !!bildTag && lp1.inhalt.includes(`\n${+bildTag[3]} 0 0 -${+bildTag[4]} ${+bildTag[1]} ${+bildTag[2] + +bildTag[4]} cm\n/Im0 Do\n`));
+}
+
+// --- 7) Die fertige PDF (deterministisch, ohne Browser) ---------------------
+// Der Planhintergrund ist hier ein echtes RGB-PNG; JPEG und PNG in Originalaufloesung brauchen
+// keine Dekodierhilfe — deshalb entsteht auch in Node die vollstaendige PDF des Produktcodes.
+
+const HG_PNG = pngBau({ breite: 60, hoehe: 40, farbtyp: 2, px: rgbPx, teile: 2 });
+const HG_ECHT = { ...HINTERGRUND, url: datenUrl(HG_PNG.bytes, "image/png") };
+const planEcht = PDF.blaetterProjekt({ mappe: m, elemente: ELEMENTE, leseEingaben,
+  hintergruende: new Map([[gsA_EG, HG_ECHT]]) });
+const gemeldet = [];
+const dateien = await PDF.pdfDateien(planEcht, { melde: (seite, nr, gesamt) => gemeldet.push(`${nr}/${gesamt}`) });
 
 ok("genau eine PDF je Geschoss, keine weitere Datei",
   dateien.length === 4 && dateien.every((f) => /\.pdf$/.test(f.name))
   && dateien.map((f) => f.name).join(",") === plan.geschosse.map((g) => g.datei).join(","));
 ok("jede Datei ist eine PDF mit vollstaendigem Rumpf",
-  dateien.every((f) => f.data instanceof Uint8Array && text(f.data).startsWith("%PDF-1.")
+  dateien.every((f) => f.data instanceof Uint8Array && text(f.data).startsWith("%PDF-1.4\n")
     && /\nxref\n/.test(text(f.data)) && /\ntrailer\n/.test(text(f.data))
     && text(f.data).trimEnd().endsWith("%%EOF")));
+ok("[Vektor] der Fortschritt wird je Blatt gemeldet",
+  gemeldet.join(",") === "1/7,2/7,3/7,4/7,5/7,6/7,7/7");
 
 /** Die xref-Tabelle einer PDF gegen die tatsaechlichen Objektpositionen pruefen. */
 function xrefStimmt(bytes) {
@@ -584,18 +1105,72 @@ function xrefStimmt(bytes) {
 ok("die xref-Tabelle zeigt in jeder Datei auf die echten Objektpositionen",
   dateien.every((f) => xrefStimmt(f.data)));
 
+/** Die Objekte einer PDF ueber die xref-Tabelle lesen: Woerterbuch und (rohen) Strom. */
+function pdfObjekte(bytes) {
+  const t = text(bytes);
+  const start = +/startxref\s+(\d+)/.exec(t)[1];
+  const kopf = /^xref\n0 (\d+)\n/.exec(t.slice(start));
+  const objekte = [null];
+  for (let i = 1; i < +kopf[1]; i++) {
+    const off = +t.slice(start + kopf[0].length + i * 20, start + kopf[0].length + i * 20 + 10);
+    const von = t.indexOf("\n", off) + 1, ende = t.indexOf("\n", von);
+    const dict = t.slice(von, ende);
+    let strom = null;
+    if (t.startsWith("stream\n", ende + 1)) {
+      const len = +/\/Length (\d+)/.exec(dict)[1];
+      strom = bytes.subarray(ende + 8, ende + 8 + len);
+      if (!t.startsWith("\nendstream\nendobj\n", ende + 8 + len)) throw new Error("Stromlaenge stimmt nicht: Objekt " + i);
+    }
+    objekte.push({ nr: i, dict, strom });
+  }
+  return objekte;
+}
+
 const egPdf = dateien[0].data, ogPdf = dateien[1].data;   // Haus A · EG bzw. Haus A · OG
+const egObj = pdfObjekte(egPdf);
+const egSeiten = egObj.filter((o) => o && /\/Type \/Page /.test(o.dict));
 ok("der Seitenbaum nennt genau die Blattzahl des Geschosses",
   /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 3 /.test(text(egPdf))
-  && /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 1 /.test(text(ogPdf)));
+  && /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 1 /.test(text(ogPdf)) && egSeiten.length === 3);
 ok("jede Seite traegt die A3-MediaBox in Punkten (420 × 297 mm)",
-  (text(egPdf).match(/\/MediaBox \[0 0 1190\.551 841\.89\]/g) || []).length === 3);
-ok("jede Seite platziert ihr Blattbild am Papierrand in Blattgroesse",
-  (text(egPdf).match(/1133\.858 0 0 785\.197 28\.346 28\.346 cm/g) || []).length === 3);
-ok("jede Seite hat genau ein Bild, und es ist als JPEG eingebettet",
-  (text(egPdf).match(/\/Subtype \/Image/g) || []).length === 3
-  && (text(egPdf).match(/\/Filter \/DCTDecode/g) || []).length === 3
-  && !/\/Font/.test(text(egPdf)));
+  egSeiten.every((o) => o.dict.includes("/MediaBox [0 0 1190.551 841.89]")));
+{
+  const inhaltVon = (seite) => egObj[+/\/Contents (\d+) 0 R/.exec(seite.dict)[1]];
+  ok("[Vektor] jeder Seiteninhalt ist Flate-gepackt und ist entpackt GENAU der gerechnete Inhalt",
+    egSeiten.every((o, i) => /^<< \/Filter \/FlateDecode \/Length \d+ >>$/.test(inhaltVon(o).dict)
+      && inflateSync(inhaltVon(o).strom).toString("latin1") === PDF.blattPdfInhalt(planEcht.geschosse[0].seiten[i]).inhalt));
+  ok("[Vektor] die Seiten sind Vektor: Pfade und Text im Inhalt, KEIN Blattbild",
+    egSeiten.every((o) => { const c = inflateSync(inhaltVon(o).strom).toString("latin1");
+      return / re f\n/.test(c) && /\) Tj\n/.test(c) && /\/F1 [\d.]+ Tf/.test(c); })
+    && !/\/XObject/.test(egSeiten[1].dict) && !/\/XObject/.test(egSeiten[2].dict)
+    && (text(egPdf).match(/\/Subtype \/Image/g) || []).length === 1);
+  const schrift = egObj.filter((o) => o && /\/Type \/Font /.test(o.dict)).map((o) => o.dict);
+  ok("[Vektor] Schrift ist Helvetica/Helvetica-Bold als Standardschrift — WinAnsi, nicht eingebettet",
+    schrift.includes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    && schrift.includes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
+    && !/\/FontFile|\/FontDescriptor/.test(text(egPdf))
+    && egSeiten.every((o) => /\/Resources << \/Font << \/F1 \d+ 0 R \/F2 \d+ 0 R/.test(o.dict)));
+  const zd = egObj.find((o) => o && /\/BaseFont \/ZapfDingbats/.test(o.dict));
+  ok("[Vektor] ■ ◆ (ZapfDingbats) bleiben such- und kopierbar (/ToUnicode)",
+    !!zd && /\/ToUnicode (\d+) 0 R/.test(zd.dict)
+    && text(egObj[+/\/ToUnicode (\d+) 0 R/.exec(zd.dict)[1]].strom).includes("<6E> <25A0>")
+    && text(egObj[+/\/ToUnicode (\d+) 0 R/.exec(zd.dict)[1]].strom).includes("<75> <25C6>"));
+  const bild = egObj.find((o) => o && /\/Subtype \/Image/.test(o.dict));
+  ok("[N-9] der Planhintergrund steht in ORIGINALAUFLOESUNG und unveraendert gepackt in der PDF",
+    !!bild && bild.dict.includes("/Width 60 /Height 40 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode"
+      + " /DecodeParms << /Predictor 15 /Colors 3 /BitsPerComponent 8 /Columns 60 >>")
+    && gleich(bild.strom, HG_PNG.idat)
+    && new RegExp(`/XObject << /Im0 ${bild.nr} 0 R >>`).test(egSeiten[0].dict));
+  ok("[N-9] die Deckung des Hintergrunds steht als ExtGState an der Lageplanseite (Transparenzgruppe)",
+    /\/ExtGState << [^>]*\/GS\d << \/ca 0\.7 \/CA 1 >>/.test(egSeiten[0].dict)
+    && egSeiten[0].dict.includes("/Group << /S /Transparency /CS /DeviceRGB >>"));
+  const st = dateien[0].seiten;
+  ok("[Vektor] jede Datei bringt ihre Blattstatistik mit (Pfade, Texte, Bilder, Striche, Bildweg)",
+    st.length === 3 && st[0].art === "lageplan" && st[0].bilder === 1 && st[0].pfade > 10 && st[0].texte > 10
+    && st[0].bild_wege[0].weg === "png-durchgereicht" && st[0].bild_wege[0].breite === 60
+    && st[0].bild_bytes === HG_PNG.idat.length && st[1].bilder === 0 && st[1].pfade > 50
+    && st[1].inhalt_gepackt_bytes < st[1].inhalt_bytes && st[1].strich_min_mm > 0);
+}
 
 /** Die Lesezeichen-Titel in Dokumentreihenfolge (UTF-16BE-Hexstrings). */
 const titel = (bytes) => [...text(bytes).matchAll(/\/Title <FEFF([0-9A-F]+)>/g)]
@@ -611,97 +1186,70 @@ ok("die Lesezeichen sind in Seitenreihenfolge verkettet",
   /\/Outlines/.test(text(egPdf)) && (text(egPdf).match(/\/Next \d+ 0 R/g) || []).length === 2
   && (text(egPdf).match(/\/Prev \d+ 0 R/g) || []).length === 2);
 
-// --- 6) Determinismus ------------------------------------------------------
+// --- 7b) Determinismus -----------------------------------------------------
 
 const nochmal = await PDF.pdfDateien(
   PDF.blaetterProjekt({ mappe: m, elemente: ELEMENTE, leseEingaben,
-    hintergruende: HINTERGRUENDE }), { rendere });
+    hintergruende: new Map([[gsA_EG, HG_ECHT]]) }));
 ok("dieselben Seiten ergeben byteidentische PDFs (kein Datum, keine /ID, kein Zufall)",
   nochmal.length === dateien.length
   && nochmal.every((f, i) => f.name === dateien[i].name
     && Buffer.compare(Buffer.from(f.data), Buffer.from(dateien[i].data)) === 0));
 
-// --- 7) Fehlerpfade: benennen statt behaupten -----------------------------
+// --- 7c) Fehlerpfade: benennen statt behaupten -----------------------------
 
 ok("ohne Seite gibt es keine PDF, sondern eine Meldung",
-  (() => { try { PDF.pdfBytes([]); return false; } catch (e) { return /Seite/.test(String(e.message)); } })());
+  wirft(() => PDF.pdfBytes([]), /Seite/));
+ok("eine Seite ohne Seiteninhalt wird benannt abgewiesen",
+  wirft(() => PDF.pdfBytes([{ titel: "X", papier_mm: { w: 420, h: 297 } }]), /Seite „X“ liegt kein Seiteninhalt/));
 ok("ein nicht darstellbares Blatt bricht den Lauf mit Blattnamen ab",
-  await (async () => {
-    try {
-      await PDF.pdfDateien(plan, { rendere: async (s) => {
-        if (s.art === "wand") throw new Error("Rasterhilfe aus");
-        return { daten: MINI_JPEG, typ: "jpeg", breite_px: 40, hoehe_px: 28 };
-      } });
-      return false;
-    } catch (e) {
-      return /Wand A/.test(String(e.message)) && /nichts heruntergeladen/.test(String(e.message));
-    }
-  })());
-ok("ein Bild, das kein JPEG ist, wird benannt abgewiesen statt eingebettet",
-  (() => {
-    try {
-      PDF.pdfBytes([{ titel: "X", papier_mm: { w: 420, h: 297 }, rand_mm: 10,
-        blatt_mm: { w: 400, h: 277 },
-        bild: { daten: new Uint8Array([1, 2, 3]), typ: "jpeg", breite_px: 4, hoehe_px: 4 } }]);
-      return false;
-    } catch (e) { return /kein JPEG/.test(String(e.message)); }
-  })());
-
-// --- 8) PNG wird direkt eingebettet (Predictor 15 = PNG-Zeilenfilter) -----
-// Ein 2 × 2 grosses RGB-PNG, von Hand gebaut: die IDAT-Daten wandern unveraendert in
-// den Bildstrom. Waere hier entpackt und neu gepackt worden, staende ein anderer
-// Bytestrom in der Datei.
-
-function crc32(buf) {
-  let c, tab = [];
-  for (let n = 0; n < 256; n++) { c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); tab[n] = c >>> 0; }
-  let x = 0xFFFFFFFF;
-  for (const b of buf) x = tab[(x ^ b) & 0xFF] ^ (x >>> 8);
-  return (x ^ 0xFFFFFFFF) >>> 0;
+  await wirftAsync(() => PDF.pdfDateien(planEcht, { melde: (s2) => {
+    if (s2.art === "wand") throw new Error("Blatt im Test abgeschaltet"); } }),
+  /Wand A.*Blatt im Test abgeschaltet.*nichts heruntergeladen/));
+{
+  // Ein Blatt mit einem Element, das der Umsetzer nicht kennt: der GANZE Lauf bricht benannt ab.
+  const kaputt = { geschosse: [{ name: "Haus K · EG", datei: "k.pdf", seiten: [{ art: "wand", titel: "Blatt K",
+    inhalt: '<use href="#x"/>', blatt_mm: { w: 400, h: 277 }, papier_mm: { w: 420, h: 297 }, rand_mm: 10 }] }] };
+  ok("ein Blatt mit unbekanntem SVG-Element bricht den Lauf benannt ab — kein stilles Weglassen",
+    await wirftAsync(() => PDF.pdfDateien(kaputt), /Haus K · EG.*Blatt K.*Element <use>.*nichts heruntergeladen/)
+    && PDF.pdfHinweise(kaputt).length === 0);
+  // Ein WebP-Hintergrund ohne Dekodierhilfe (Node): benannt, mit Blatt.
+  const webp = new Uint8Array(40);
+  webp.set([0x52, 0x49, 0x46, 0x46, 32, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38, 0x58, 10, 0, 0, 0,
+    0x10, 0, 0, 0, 2, 0, 0, 1, 0, 0]);
+  const planWebp = PDF.blaetterProjekt({ mappe: m, elemente: ELEMENTE, leseEingaben,
+    hintergruende: new Map([[gsA_EG, { ...HINTERGRUND, url: datenUrl(webp, "image/webp") }]]) });
+  ok("ein WebP-Planhintergrund ohne Dekodierhilfe bricht benannt ab; mit Hilfe entsteht die PDF",
+    await wirftAsync(() => PDF.pdfDateien(planWebp, { dekodiere: null }), /Lageplan.*WEBP.*nur im Browser.*nichts heruntergeladen/)
+    && (await PDF.pdfDateien(planWebp, { dekodiere: async () => ({ breite: 3, hoehe: 2,
+      rgba: new Uint8ClampedArray(24).fill(200) }) }))[0].seiten[0].bild_wege[0].weg === "dekodiert-flate");
 }
-function chunk(typ, daten) {
-  const kopf = new Uint8Array(8);
-  new DataView(kopf.buffer).setUint32(0, daten.length);
-  kopf.set([...typ].map((c) => c.charCodeAt(0)), 4);
-  const pruef = new Uint8Array(4);
-  const roh = new Uint8Array(4 + daten.length);
-  roh.set(kopf.subarray(4, 8)); roh.set(daten, 4);
-  new DataView(pruef.buffer).setUint32(0, crc32(roh));
-  const out = new Uint8Array(kopf.length + daten.length + 4);
-  out.set(kopf); out.set(daten, kopf.length); out.set(pruef, kopf.length + daten.length);
-  return out;
-}
-const { deflateSync } = await import("node:zlib");
-const zeilen = new Uint8Array([0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0, 0, 0, 255]);
-const idat = new Uint8Array(deflateSync(Buffer.from(zeilen)));
-const ihdr = new Uint8Array(13);
-const dvI = new DataView(ihdr.buffer);
-dvI.setUint32(0, 2); dvI.setUint32(4, 2); ihdr[8] = 8; ihdr[9] = 2;
-const teile = [new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
-  chunk("IHDR", ihdr), chunk("IDAT", idat), chunk("IEND", new Uint8Array(0))];
-const pngBytes = new Uint8Array(teile.reduce((s, t) => s + t.length, 0));
-{ let o = 0; for (const t of teile) { pngBytes.set(t, o); o += t.length; } }
 
-const pngPdf = PDF.pdfBytes([{ titel: "PNG-Seite", papier_mm: { w: 297, h: 210 }, rand_mm: 8,
-  blatt_mm: { w: 281, h: 194 },
-  bild: { daten: pngBytes, typ: "png", breite_px: 2, hoehe_px: 2 } }]);
-ok("ein RGB-PNG wird ohne Entpacken als FlateDecode mit PNG-Praediktor eingebettet",
-  /\/Filter \/FlateDecode \/DecodeParms << \/Predictor 15 \/Colors 3 \/BitsPerComponent 8 \/Columns 2 >>/
-    .test(text(pngPdf))
-  && Buffer.from(pngPdf).includes(Buffer.from(idat)));
-ok("A4 quer ergibt die A4-MediaBox", /\/MediaBox \[0 0 841\.89 595\.276\]/.test(text(pngPdf)));
-ok("ein PNG mit Alphakanal wird benannt abgewiesen statt halb gedeutet",
-  (() => {
-    const alpha = new Uint8Array(pngBytes);
-    // IHDR-Daten beginnen bei Byte 16 (8 Signatur + 4 Laenge + 4 Typ); der Farbtyp
-    // steht dort an Position 9, direkt hinter Breite, Hoehe und Farbtiefe.
-    alpha[16 + 9] = 6;
-    try {
-      PDF.pdfBytes([{ titel: "X", papier_mm: { w: 297, h: 210 }, rand_mm: 8, blatt_mm: { w: 281, h: 194 },
-        bild: { daten: alpha, typ: "png", breite_px: 2, hoehe_px: 2 } }]);
-      return false;
-    } catch (e) { return /nicht direkt einbettbar/.test(String(e.message)); }
-  })());
+// --- 8) Der PDF-Schreiber fuer sich ----------------------------------------
+{
+  const leer = V.inhaltBytes("q\nQ\n");
+  const a4 = PDF.pdfBytes([{ titel: "A4-Seite", papier_mm: { w: 297, h: 210 }, inhalt: leer }]);
+  ok("A4 quer ergibt die A4-MediaBox; ein ungepackter Inhalt steht ohne Filter",
+    /\/MediaBox \[0 0 841\.89 595\.276\]/.test(text(a4)) && xrefStimmt(a4)
+    && pdfObjekte(a4).some((o) => o && o.dict === "<< /Length 4 >>" && text(o.strom) === "q\nQ\n"));
+  const b16 = await bildVon(pngBau({ breite: 2, hoehe: 2, tiefe: 16, farbtyp: 2, px: (x, y) => [x * 60000, y * 60000, 7] }).bytes);
+  const p15 = PDF.pdfBytes([{ titel: "16 Bit", papier_mm: { w: 297, h: 210 }, inhalt: leer,
+    bilder: [{ name: "Im0", objekt: b16 }] }]);
+  ok("mit einem 16-Bit-Bild wird die PDF 1.5, sonst bleibt sie 1.4",
+    text(p15).startsWith("%PDF-1.5\n") && text(a4).startsWith("%PDF-1.4\n") && xrefStimmt(p15));
+  const rgba = await bildVon(pngBau({ breite: 3, hoehe: 3, farbtyp: 6, px: (x, y) => [1, 2, 3, x * 100] }).bytes);
+  const pm = PDF.pdfBytes([{ titel: "Maske", papier_mm: { w: 297, h: 210 }, inhalt: leer,
+    bilder: [{ name: "Im0", objekt: rgba }] }]);
+  const om = pdfObjekte(pm);
+  const bildM = om.find((o) => o && /\/SMask (\d+) 0 R/.test(o.dict));
+  ok("ein Alphakanal steht als /SMask am Bild, die Seite bekommt ihre Transparenzgruppe",
+    !!bildM && /\/Subtype \/Image \/Width 3 \/Height 3 \/ColorSpace \/DeviceGray/.test(om[+/\/SMask (\d+) 0 R/.exec(bildM.dict)[1]].dict)
+    && /\/Group << \/S \/Transparency/.test(text(pm)) && xrefStimmt(pm));
+  ok("eine unbekannte Schrift oder ein Bild ohne Daten wird benannt abgewiesen",
+    wirft(() => PDF.pdfBytes([{ titel: "X", papier_mm: { w: 1, h: 1 }, inhalt: leer, schriften: ["F9"] }]), /Schrift „F9“/)
+    && wirft(() => PDF.pdfBytes([{ titel: "X", papier_mm: { w: 1, h: 1 }, inhalt: leer,
+      bilder: [{ name: "Im0", objekt: { breite: 1, hoehe: 1, woerterbuch: "", strom: new Uint8Array(0) } }] }]), /keine Daten/));
+}
 
 // --- [D-11] Wandenden-Kennzeichnung im Wandblatt der gesammelten PDF ------------------
 // Zwei stumpf anschliessende Waende (15 mm Abstand); die Nummer der Nachbarwand kommt frisch

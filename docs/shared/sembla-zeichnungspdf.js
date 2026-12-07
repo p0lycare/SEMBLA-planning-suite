@@ -23,23 +23,14 @@
  * `einbauteilZeilen`, `konfliktZeilen`, `verzahnungZeilen`, `kopfFelder`) und
  * Darstellungsschluesseln (`FARBE`, `BRANDKLASSE`, `VERZAHNUNG`, `ART_SYMBOL`).
  *
- * WARUM DAS BLATT HIER SVG-NATIV GESETZT WIRD (und nicht das Blatt-HTML gerastert).
+ * WARUM DAS BLATT HIER SVG-NATIV GESETZT WIRD (und nicht das Blatt-HTML uebernommen).
  * Bis c74837c wurde `blattHtml()` samt CSS in ein `<foreignObject>` gepackt und als
- * Bild in eine Leinwand gezeichnet. Das ist reproduzierbar gescheitert:
- *
- *     Failed to execute 'toBlob' on 'HTMLCanvasElement':
- *     Tainted canvases may not be exported.
- *
- * Blink fuehrt ein SVG-Bild als NICHT single-origin, sobald sein Baum ueberhaupt ein
- * `foreignObject` enthaelt — unabhaengig von Inhalt und Herkunft. Die Leinwand ist
- * damit verunreinigt und `toBlob()` wirft. Das traf JEDES Blatt; der Lageplan ist
- * nur Seite 1 und brach deshalb zuerst ab. Der Planhintergrund war NICHT die
- * Ursache: er steckt als Data-URL im Blatt und ist single-origin (#98/#107).
- *
- * Daraus folgt die Invariante dieses Bausteins: **jedes in die Leinwand gerenderte
- * Blatt ist eine reine, selbstgenuegsame SVG-Zeichenkette** — kein `foreignObject`,
- * kein externer Verweis, kein Stylesheet, keine Fremdbibliothek. Genau diese
- * Zeichenkette liefert `blattSvg()`, und genau sie wird im Test geprueft.
+ * Bild in eine Leinwand gezeichnet. Das ist reproduzierbar gescheitert („Tainted
+ * canvases may not be exported": Blink fuehrt ein SVG-Bild mit `foreignObject` als
+ * nicht single-origin). Seitdem gilt die Invariante dieses Bausteins: **jedes Blatt
+ * ist eine reine, selbstgenuegsame SVG-Zeichenkette** — kein `foreignObject`, kein
+ * externer Verweis, kein Stylesheet, keine Fremdbibliothek. Genau diese Zeichenkette
+ * liefert `blattSvg()`, und genau sie wird im Test geprueft.
  *
  * Der Preis ist benannt: Tabellen, Legende, Schriftfeld und Fusstexte werden hier
  * SVG-nativ gesetzt (Rechtecke, Linien, `<text>` mit eigener Umbruchrechnung) statt
@@ -54,20 +45,30 @@
  *
  * PAPIERGENAU OHNE UMRECHNUNG. Das Blatt-SVG rechnet in Papier-mm und ist genau
  * `blattInnen(format)` gross; die PDF-Seite hat `BLATT[format].papier_mm` als
- * MediaBox und setzt das Blattbild bei `rand_mm`. Eine reine Platzierung — kein
+ * MediaBox und setzt das Blatt bei `rand_mm`. Eine reine Platzierung — kein
  * Reskalieren, kein Umbruch.
  *
- * GERASTERT, UND DAS AUSDRUECKLICH. Eine Seite traegt genau EIN Bild des fertigen
- * Blattes; Text im PDF ist deshalb nicht markierbar. Der Planhintergrund ([N-9])
- * reist ohne Zutun mit.
+ * VEKTOR-PDF (Felix Bauroth 07.12.2026, Todoist „Unscharfer Lageplan“). Bis dahin trug
+ * jede Seite genau EIN Rasterbild des Blattes (300 dpi, JPEG): Planhintergrund ([N-9])
+ * und Zeichnung waren unscharf, Text nicht markierbar. Jetzt uebersetzt
+ * `sembla-pdfvektor.js` GENAU die Zeichenkette aus `blattSvg()` in PDF-Pfade und echten
+ * Text (Helvetica, nicht eingebettet); der Planhintergrund bleibt ein Bild, wird aber
+ * in ORIGINALAUFLOESUNG ohne Neukompression eingebettet und nur ueber 600 dpi auf dem
+ * Blatt heruntergerechnet (`BILD_DPI_MAX`). Der Umsetzer kennt nur die Teilmenge, die
+ * hier entsteht; ein unbekanntes Element/Attribut ist ein benannter Fehler (Test
+ * `test-zeichnungspdf.mjs`). „Blatt drucken“ in Modul 7/9 und die Bildschirmdarstellung
+ * sind davon unberuehrt — sie benutzen diesen Baustein nicht.
+ *
+ * TEXTBREITEN. Seit dem Vektor-PDF ist die Schrift bekannt (Helvetica): der Umbruch
+ * rechnet mit ihren echten Zeichenbreiten (`textBreite`) statt mit einer Schaetzung.
  *
  * REIN UND LESEND. Kein Speicherzugriff, kein aktiver Zeiger, keine Mutation. Kein
  * neues gespeichertes Feld, kein Schema-/Formatversionssprung, keine neue Regel-ID.
  *
- * DOM. Genau EINE DOM-nutzende Funktion: `blattBild()`, die Rasterhilfe des
- * Browsers. Alles andere ist rein und laeuft in Node — deshalb sind Blattfolge,
- * Blatt-SVG und PDF-Struktur im Test deterministisch pruefbar, waehrend die
- * Bildpunkte dem Browser gehoeren.
+ * DOM. Dieser Baustein nutzt das DOM nicht. Die einzige DOM-nutzende Funktion des
+ * Exports ist `bildPunkte()` in `sembla-pdfvektor.js` (Dekodierhilfe fuer WebP und fuer
+ * das Herunterrechnen eines JPEG); sie wird an `pdfDateien()` UEBERGEBEN. Blattfolge,
+ * Blatt-SVG, Seiteninhalt und PDF-Struktur sind deshalb in Node deterministisch pruefbar.
  *
  * ES-Modul.
  */
@@ -107,18 +108,13 @@ import {
   wandendenLegende,
   zeichnungTitel, stangenLegendeZ,
 } from "./sembla-zeichnung.js";
+// Vektor-PDF (07.12.2026): SVG-Teilmenge → PDF-Pfade/Text, Bilder, PDF-Schreiber.
+import * as VEKTOR from "./sembla-pdfvektor.js";
+
+// Der PDF-Schreiber und die Grenze der Bilddichte gehoeren zur Ausgabe dieses Bausteins.
+export { pdfBytes, BILD_DPI_MAX } from "./sembla-pdfvektor.js";
 
 // --------------------------------------------------------------- Konstanten
-
-/**
- * Rasterdichte der Blattbilder in Punkten je Zoll. 300 dpi ist der uebliche
- * Planwert: ein A3-Blatt wird damit 4961 × 3508 Bildpunkte, eine 0,16-mm-Masslinie
- * knapp zwei Punkte breit — duenn, aber durchgehend. Der Wert ist bewusst eine
- * Konstante und keine Bedienoption: er ist eine Eigenschaft der Ausgabe, keine
- * fachliche Entscheidung, und ein verstellbarer Wert waere ein zweiter Grund,
- * warum zwei Ausdrucke desselben Blattes verschieden aussehen.
- */
-export const DPI = 300;
 
 /**
  * 1 CSS-Pixel in Papier-mm (1/96 Zoll, fest in jedem Browser). Damit werden die
@@ -149,12 +145,12 @@ const FS_KOPF_K = _mmPx(9.5);    // .ztb-row .k
 const ZEILE_F = 1.4;
 
 /**
- * Geschaetzte Zeichenbreite als Vielfaches der Schriftgroesse. SVG kennt keinen
- * Umbruch; gerechnet wird deshalb wie in `lageplanSvgDatei()` mit ~0,5 · Schrift-
- * groesse je Zeichen. Das ist bei proportionaler Schrift eine Schaetzung — sie
- * bricht eher zu frueh um, statt Text aus dem Kasten laufen zu lassen.
+ * Breite eines Textes in Papier-mm. SVG kennt keinen Umbruch, das Blatt bricht selbst um —
+ * seit dem Vektor-PDF (07.12.2026) mit den ECHTEN Zeichenbreiten der Schrift, in der das PDF
+ * setzt (Helvetica bzw. Helvetica-Bold), statt mit der frueheren Schaetzung 0,5 · Schriftgroesse.
+ * @param {any} text @param {number} fs @param {boolean} [fett]
  */
-const ZEICHEN_F = 0.5;
+const _tb = (text, fs, fett = false) => VEKTOR.textBreite(String(text == null ? "" : text), fs, !!fett);
 
 /** Schriftfamilie des Blatt-SVG. */
 const SCHRIFT = "sans-serif";
@@ -216,21 +212,27 @@ function _hlinie(x, y, w, farbe) {
  * Einbauteil-ID-Kette etwa) wird hart getrennt statt aus dem Kasten geschoben.
  * @returns {string[]} mindestens eine (moeglicherweise leere) Zeile
  */
-function _umbruch(text, breite, fs) {
-  const max = Math.max(4, Math.floor(breite / (fs * ZEICHEN_F)));
+function _umbruch(text, breite, fs, fett = false) {
+  const passt = (t) => _tb(t, fs, fett) <= breite + 1e-6;
   const worte = String(text == null ? "" : text).split(/\s+/).filter(Boolean);
   /** @type {string[]} */
   const zeilen = [];
   let akt = "";
   const schiebe = () => { if (akt) { zeilen.push(akt); akt = ""; } };
   for (let wort of worte) {
-    while (wort.length > max) {
+    // Hart getrennt wird zeichenweise nach Breite, aber nie unter vier Zeichen je Stueck —
+    // sonst zerfiele ein Wort in einem sehr schmalen Kasten in Einzelbuchstaben.
+    while (!passt(wort)) {
+      const z = [...wort];
+      if (z.length <= 4) break;
+      let n = 4;
+      while (n < z.length - 1 && passt(z.slice(0, n + 1).join(""))) n++;
       schiebe();
-      zeilen.push(wort.slice(0, max));
-      wort = wort.slice(max);
+      zeilen.push(z.slice(0, n).join(""));
+      wort = z.slice(n).join("");
     }
     if (!akt) akt = wort;
-    else if (akt.length + 1 + wort.length <= max) akt += " " + wort;
+    else if (passt(akt + " " + wort)) akt += " " + wort;
     else { schiebe(); akt = wort; }
   }
   schiebe();
@@ -248,7 +250,7 @@ function _marke(x, basis, fs, z) {
   if (z.form === "kuerzel") {
     const t = String(z.kuerzel || "");
     return { svg: _text(x, basis, t, { fs, farbe: z.marke_farbe, fett: true }),
-      breite: t.length * fs * ZEICHEN_F + fs * 0.5 };
+      breite: _tb(t, fs, true) + fs * 0.5 };
   }
   if (z.form === "dot") {
     const r = _mmPx(4);
@@ -360,22 +362,22 @@ function _fluss(x, y, breite, zeilen) {
     if (z.art === "tab") {
       // Der Wert steht rechtsbuendig wie `td.r`, und die Bezeichnung bekommt den
       // Platz, den sie braucht — genau wie in der HTML-Tabelle, deren Wertspalte nur
-      // so breit ist wie ihr Inhalt. Bei der ID-Tabelle ([P-19]) ist es umgekehrt:
-      // dort ist die Bezeichnung kurz und die ID-Kette lang, also richtet sich die
+      // so breit ist wie ihr Inhalt (seit dem Vektor-PDF mit den echten Textbreiten
+      // gerechnet). Bei der ID-Tabelle ([P-19]) ist es umgekehrt: dort ist die
+      // Bezeichnung kurz und die ID-Kette lang, also richtet sich die
       // Bezeichnungsspalte nach ihrem Text und der Wert steht linksbuendig.
-      const labelB = z.wertLinks
-        ? Math.min(breite * 0.45,
-          String(z.label == null ? "" : z.label).length * fs * ZEICHEN_F + fs)
-        : breite * 0.82 - fs * 0.5;
-      const wertB = breite - labelB - fs * 0.5;
-      const l = _umbruch(z.label, labelB, fs);
-      // Passt der Wert nicht in seine Spalte, bekommt er eigene Zeilen UNTER der
-      // Bezeichnung — quer ueber die ganze Kastenbreite. Sonst muesste ein langes Wort
+      const wertNat = _tb(z.wert, fs, true);
+      // Braucht der Wert mehr als die halbe Kastenbreite, bekommt er eigene Zeilen UNTER
+      // der Bezeichnung — quer ueber die ganze Kastenbreite. Sonst muesste ein langes Wort
       // („Zuschnittkonflikte") mitten im Wort getrennt werden, und das liest sich wie
       // ein anderer Begriff.
-      const eigen = !z.wertLinks
-        && String(z.wert == null ? "" : z.wert).length * fs * ZEICHEN_F > wertB;
-      const v = _umbruch(z.wert, eigen ? breite : wertB, fs);
+      const eigen = !z.wertLinks && wertNat > breite * 0.5;
+      const labelB = z.wertLinks
+        ? Math.min(breite * 0.45, _tb(z.label, fs) + fs)
+        : eigen ? breite : breite - wertNat - fs * 0.5;
+      const wertB = breite - labelB - fs * 0.5;
+      const l = _umbruch(z.label, labelB, fs);
+      const v = _umbruch(z.wert, eigen ? breite : wertB, fs, !z.wertLinks);
       l.forEach((t, i) => { s += _text(x, yy + (i + 1) * zh, t, { fs }); });
       const vy = eigen ? l.length : 0;
       v.forEach((t, i) => {
@@ -392,7 +394,7 @@ function _fluss(x, y, breite, zeilen) {
       const teile = [];
       for (const c of z.zellen) {
         const cb = breite * (c.anteil || 1) / summe;
-        const t = _umbruch(c.text, cb - fs * 0.4, fs);
+        const t = _umbruch(c.text, cb - fs * 0.4, fs, !!c.fett);
         reihen = Math.max(reihen, t.length);
         teile.push({ t, zx, cb, c });
         zx += cb;
@@ -420,7 +422,7 @@ function _fluss(x, y, breite, zeilen) {
       let reihe = [], frei = breite;
       for (const e of z.eintraege) {
         const mb = _marke(0, 0, fs, e).breite;
-        const b = mb + String(e.text).length * fs * ZEICHEN_F;
+        const b = mb + _tb(e.text, fs);
         if (reihe.length && b > frei) { reihen.push(reihe); reihe = []; frei = breite; }
         reihe.push({ e, b: Math.min(b, breite) });
         frei -= b + lueckeX;
@@ -450,7 +452,7 @@ function _fluss(x, y, breite, zeilen) {
       yy += t.length * zh;
       continue;
     }
-    for (const t of _umbruch(z.text, breite, fs)) {
+    for (const t of _umbruch(z.text, breite, fs, !!z.fett)) {
       yy += zh;
       s += _text(x, yy, t, { fs, farbe: z.farbe, fett: z.fett });
     }
@@ -492,7 +494,7 @@ function _schriftfeld(breite, spalten, kBreite) {
   const breiten = spalten.map((c) => breite * c.anteil / summe);
   const reihen = spalten.reduce((m, c) => Math.max(m, c.felder.length), 0);
   const teile = spalten.map((c, i) => c.felder.map(
-    (f) => _umbruch(f.v, breiten[i] - kBreite - _mmPx(12), FS_KOPF_V)));
+    (f) => _umbruch(f.v, breiten[i] - kBreite - _mmPx(12), FS_KOPF_V, true)));
   /** @type {number[]} */
   const reihenH = [];
   for (let r = 0; r < reihen; r++) {
@@ -908,13 +910,13 @@ export function wandBlattInhalt(w, eingaben = {}, opts = {}) {
 }
 
 /**
- * Die Zeichenkette, die TATSAECHLICH gerastert wird — der Ort der Invariante aus
- * #98/#107: kein `foreignObject`, kein externer Verweis, kein Stylesheet.
+ * Die Zeichenkette, die TATSAECHLICH ins PDF uebersetzt wird — der Ort der Invariante
+ * aus #98/#107: kein `foreignObject`, kein externer Verweis, kein Stylesheet.
  *
  * Ohne Pixelmasse traegt das Wurzelelement seine Papier-mm und ist damit eine
- * eigenstaendig lesbare Blattdatei; mit Pixelmassen rastert der Browser dieselbe
- * `viewBox` auf die Zieldichte (der Zeichnungsinhalt wird dabei nicht umbrochen,
- * sondern gleichmaessig vergroessert).
+ * eigenstaendig lesbare Blattdatei; mit Pixelmassen traegt dieselbe `viewBox` eine
+ * Zielgroesse in Bildpunkten (fuer eine Rasterung von aussen — der Export selbst
+ * rastert seit dem 07.12.2026 nicht mehr).
  * @param {{titel?:string, inhalt:string, blatt_mm:{w:number,h:number}}} seite
  * @param {{breite_px?:number, hoehe_px?:number}} [px]
  */
@@ -1096,7 +1098,7 @@ export function blaetterFuerGeschoss(p) {
  * Lageplan ist eine vollwertige Aussage ueber ein leeres Geschoss.
  *
  * Rein und synchron: das ist die Fassung, ueber die VOR dem Download geredet
- * wird ([P-9]) — erst danach wird gerastert.
+ * wird ([P-9]) — erst danach wird das PDF geschrieben.
  *
  * @param {{mappe:any, elemente:any[], leseEingaben:(id:string)=>any,
  *   hintergruende?:Map<string,any>, format?:string, stangen_laengen_mm?:number[]}} p
@@ -1134,283 +1136,113 @@ export function blaetterProjekt(p) {
   return { geschosse, luecken, zipName: zipName(m) };
 }
 
-// ------------------------------------------------------- Rasterhilfe (DOM)
+// ------------------------------------------------------------- Vektor-PDF
+
+/** Seiteninhalte je Blatt — `pdfHinweise()` und `pdfDateien()` uebersetzen jedes Blatt nur einmal. */
+const _INHALT = new WeakMap();
 
 /**
- * Ein fertiges Blatt als Bild — die EINZIGE DOM-nutzende Funktion dieser Datei.
+ * Ein Blatt als PDF-Seiteninhalt — rein und synchron: GENAU die Zeichenkette aus
+ * `blattSvg()`, uebersetzt in PDF-Pfade, Text und Bildplatzierungen (Einheit Papier-mm).
+ * Die Bilddaten selbst bereitet erst `pdfDateien()` auf (asynchron).
  *
- * Gerastert wird GENAU die Zeichenkette aus `blattSvg()`: ein reines, in Papier-mm
- * gerechnetes SVG ohne `foreignObject`, ohne Stylesheet und ohne jeden externen
- * Verweis. Genau deshalb bleibt die Leinwand unverunreinigt und `toBlob()` darf
- * lesen — der Fehler „Tainted canvases may not be exported" aus #98/#107 kann hier
- * nicht mehr entstehen. Der Planhintergrund ([N-9]) steckt als Data-URL im Blatt
- * und ist single-origin; er wird mitgerastert und bleibt sichtbar.
- *
- * @param {{titel?:string, inhalt:string, blatt_mm:{w:number,h:number}}} seite
- * @param {number} [dpi]
- * @returns {Promise<{daten:Uint8Array, typ:'jpeg'|'png', breite_px:number, hoehe_px:number}>}
+ * @param {{titel?:string, inhalt:string, blatt_mm:{w:number,h:number},
+ *   papier_mm:{w:number,h:number}, rand_mm:number}} seite
+ * @returns {ReturnType<typeof VEKTOR.svgInhalt>}
  */
-export async function blattBild(seite, dpi = DPI) {
-  const zielPx = (mm) => Math.max(1, Math.round(mm * dpi / 25.4));
-  const breite = zielPx(seite.blatt_mm.w), hoehe = zielPx(seite.blatt_mm.h);
-  const svg = blattSvg(seite, { breite_px: breite, hoehe_px: hoehe });
-  // Blob statt Data-URL: ein Blatt mit Planhintergrund wird schnell mehrere
-  // Megabyte gross, und eine Data-URL dieser Laenge ist nicht überall zulaessig.
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
-  try {
-    const bild = new Image();
-    bild.width = breite; bild.height = hoehe;
-    bild.src = url;
-    // `decode()` wartet auf das FERTIG dekodierte Bild — ohne das zeichnete die
-    // Leinwand eine leere Flaeche, sobald ein Planhintergrund im Blatt steckt.
-    if (typeof bild.decode === "function") await bild.decode();
-    else await new Promise((ja, nein) => { bild.onload = ja; bild.onerror = () => nein(new Error("Blatt nicht darstellbar.")); });
-    const lw = document.createElement("canvas");
-    lw.width = breite; lw.height = hoehe;
-    const ctx = lw.getContext("2d");
-    if (!ctx) throw new Error("Dieser Browser stellt keine 2D-Zeichenfläche bereit.");
-    // Weisser Grund: das Blatt ist Papier, und ein JPEG kennt keine Transparenz.
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, breite, hoehe);
-    ctx.drawImage(bild, 0, 0, breite, hoehe);
-    const blob = await new Promise((ja) => lw.toBlob(ja, "image/jpeg", 0.92));
-    if (!blob) throw new Error("Das Blattbild konnte nicht gelesen werden.");
-    return {
-      daten: new Uint8Array(await blob.arrayBuffer()), typ: "jpeg",
-      breite_px: breite, hoehe_px: hoehe,
-    };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-// --------------------------------------------------------------- PDF-Bytes
-
-const _ENC = new TextEncoder();
-const _ascii = (s) => _ENC.encode(s);
-
-/** Byteweiser Anhaenger mit laufender Laenge — die xref braucht echte Offsets. */
-function _puffer() {
-  /** @type {Uint8Array[]} */
-  const teile = [];
-  let laenge = 0;
-  return {
-    get laenge() { return laenge; },
-    schreibe(x) {
-      const b = (x instanceof Uint8Array) ? x : _ascii(String(x));
-      teile.push(b); laenge += b.length; return b.length;
-    },
-    fertig() {
-      const out = new Uint8Array(laenge);
-      let o = 0;
-      for (const t of teile) { out.set(t, o); o += t.length; }
-      return out;
-    },
-  };
-}
-
-/**
- * PDF-Textzeichenkette als UTF-16BE-Hexstring. Umlaute und typografische
- * Anfuehrungszeichen stehen in den Blatt-Titeln; PDFDocEncoding traefe sie nur
- * halb, und Klammern muessten einzeln maskiert werden.
- */
-function _pdfText(s) {
-  let hex = "FEFF";
-  for (const zeichen of String(s == null ? "" : s)) {
-    let cp = /** @type {number} */ (zeichen.codePointAt(0));
-    if (cp > 0xFFFF) {                                   // Ersatzpaar
-      cp -= 0x10000;
-      hex += (0xD800 + (cp >> 10)).toString(16).padStart(4, "0").toUpperCase();
-      hex += (0xDC00 + (cp & 0x3FF)).toString(16).padStart(4, "0").toUpperCase();
-    } else {
-      hex += cp.toString(16).padStart(4, "0").toUpperCase();
-    }
-  }
-  return "<" + hex + ">";
-}
-
-/** Millimeter in PDF-Punkte (1 pt = 1/72 Zoll), auf 1/1000 gerundet. */
-function _pt(mm) { return Math.round(mm * 72 / 25.4 * 1000) / 1000; }
-
-/**
- * Ein PNG als PDF-Bildstrom OHNE Entpacken.
- *
- * Das ist kein Kunststueck, sondern eine Deckungsgleichheit: PDFs
- * `/FlateDecode` mit `/Predictor 15` ist woertlich das Zeilenfilter-Verfahren
- * von PNG. Die aneinandergehaengten IDAT-Bloecke koennen deshalb unveraendert
- * als Bildstrom stehen. Was nicht passt — Farbtiefe ≠ 8, Palette, Alphakanal,
- * Zeilensprung — wird BENANNT abgewiesen und nicht naeherungsweise gedeutet.
- */
-function _pngStrom(bytes) {
-  const sig = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-  for (let i = 0; i < 8; i++) if (bytes[i] !== sig[i]) throw new Error("Das Blattbild ist kein PNG.");
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let p = 8, breite = 0, hoehe = 0, tiefe = 0, farbtyp = -1, sprung = 0;
-  /** @type {Uint8Array[]} */
-  const idat = [];
-  while (p + 8 <= bytes.length) {
-    const len = dv.getUint32(p);
-    const typ = String.fromCharCode(bytes[p + 4], bytes[p + 5], bytes[p + 6], bytes[p + 7]);
-    const von = p + 8;
-    if (typ === "IHDR") {
-      breite = dv.getUint32(von); hoehe = dv.getUint32(von + 4);
-      tiefe = bytes[von + 8]; farbtyp = bytes[von + 9]; sprung = bytes[von + 12];
-    } else if (typ === "IDAT") {
-      idat.push(bytes.subarray(von, von + len));
-    } else if (typ === "IEND") break;
-    p = von + len + 4;
-  }
-  if (tiefe !== 8 || sprung !== 0 || (farbtyp !== 0 && farbtyp !== 2)) {
-    throw new Error("Dieses PNG ist nicht direkt einbettbar (nur 8 Bit, Graustufen oder RGB, "
-      + "ohne Alphakanal und ohne Zeilensprung). Bitte JPEG liefern.");
-  }
-  const farben = farbtyp === 2 ? 3 : 1;
-  const gesamt = idat.reduce((s, b) => s + b.length, 0);
-  const daten = new Uint8Array(gesamt);
-  let o = 0;
-  for (const b of idat) { daten.set(b, o); o += b.length; }
-  return {
-    daten, breite, hoehe, farben,
-    farbraum: farbtyp === 2 ? "/DeviceRGB" : "/DeviceGray",
-    filter: "/FlateDecode",
-    parms: `/DecodeParms << /Predictor 15 /Colors ${farben} /BitsPerComponent 8 /Columns ${breite} >>`,
-  };
-}
-
-/**
- * Die Seiten als PDF-Bytes. Bewusst ein winziger, bildbasierter Schreiber statt
- * einer Fremdbibliothek: eine Seite traegt genau ein Bild — kein Font, kein Pfad,
- * kein Text im Inhalt —, und eine npm-Abhaengigkeit fuer neunzig Zeilen
- * Objektsyntax waere ein schlechter Tausch. Erzeugt wird ausdruecklich
- * DETERMINISTISCH: kein Datum, keine `/ID`, keine Zufallszahl. Dieselben Seiten
- * ergeben dieselben Bytes.
- *
- * Zur Orientierung im fertigen Dokument bekommt jede Seite ihr Lesezeichen mit
- * dem Blatt-Titel — dieselbe Zeichenkette, die auch oben auf dem Blatt steht.
- *
- * @param {Array<{titel:string, papier_mm:{w:number,h:number}, rand_mm:number,
- *   blatt_mm:{w:number,h:number},
- *   bild:{daten:Uint8Array, typ:'jpeg'|'png', breite_px:number, hoehe_px:number}}>} seiten
- * @returns {Uint8Array}
- */
-export function pdfBytes(seiten) {
-  if (!Array.isArray(seiten) || !seiten.length) throw new Error("Ohne Seite gibt es keine PDF.");
-  /** @type {any[]} */
-  const objekte = [];                         // Index 0 = Objekt 1
-  const nr = () => objekte.length + 1;
-
-  const KATALOG = nr(); objekte.push("");     // 1 (spaeter gefuellt)
-  const BAUM = nr(); objekte.push("");        // 2
-  const UMRISS = nr(); objekte.push("");      // 3
-
-  /** @type {number[]} */
-  const seitenNr = [];
-  for (const s of seiten) {
-    const b = s.bild;
-    if (!b || !(b.daten instanceof Uint8Array) || !b.daten.length) {
-      throw new Error(`Für die Seite „${s.titel}“ liegt kein Blattbild vor.`);
-    }
-    let strom = b.daten, farbraum = "/DeviceRGB", filter = "/DCTDecode", parms = "";
-    if (b.typ === "png") {
-      const png = _pngStrom(b.daten);
-      strom = png.daten; farbraum = png.farbraum; filter = png.filter; parms = png.parms;
-    } else if (!(b.daten[0] === 0xFF && b.daten[1] === 0xD8)) {
-      throw new Error(`Das Blattbild der Seite „${s.titel}“ ist kein JPEG.`);
-    }
-    const bildNr = nr();
-    objekte.push({
-      kopf: `<< /Type /XObject /Subtype /Image /Width ${b.breite_px} /Height ${b.hoehe_px}`
-        + ` /ColorSpace ${farbraum} /BitsPerComponent 8 /Filter ${filter}${parms ? " " + parms : ""}`
-        + ` /Length ${strom.length} >>`,
-      strom,
-    });
+export function blattPdfInhalt(seite) {
+  let v = _INHALT.get(seite);
+  if (!v) {
     // Das Blatt sitzt am Papierrand und ist exakt blattInnen() gross — eine reine
-    // Platzierung in Punkten, keine Skalierung des Zeichnungsinhalts ([D-2]/[N-8]).
-    const x = _pt(s.rand_mm), y = _pt(s.rand_mm);
-    const bw = _pt(s.blatt_mm.w), bh = _pt(s.blatt_mm.h);
-    const inhalt = `q\n${bw} 0 0 ${bh} ${x} ${y} cm\n/Im0 Do\nQ\n`;
-    const inhaltNr = nr();
-    objekte.push({ kopf: `<< /Length ${_ascii(inhalt).length} >>`, strom: _ascii(inhalt) });
-    const seiteNr = nr();
-    objekte.push(`<< /Type /Page /Parent ${BAUM} 0 R /MediaBox [0 0 ${_pt(s.papier_mm.w)} ${_pt(s.papier_mm.h)}]`
-      + ` /Resources << /XObject << /Im0 ${bildNr} 0 R >> >> /Contents ${inhaltNr} 0 R >>`);
-    seitenNr.push(seiteNr);
+    // Platzierung, keine Skalierung des Zeichnungsinhalts ([D-2]/[N-8]).
+    v = VEKTOR.svgInhalt(blattSvg(seite), {
+      x_mm: seite.rand_mm, y_mm: seite.rand_mm,
+      breite_mm: seite.blatt_mm.w, hoehe_mm: seite.blatt_mm.h,
+      papier_hoehe_mm: seite.papier_mm.h,
+    });
+    _INHALT.set(seite, v);
   }
-
-  // Lesezeichen: eines je Seite, in Seitenreihenfolge verkettet.
-  const marken = seiten.map(() => { const n = nr(); objekte.push(""); return n; });
-  seiten.forEach((s, i) => {
-    objekte[marken[i] - 1] = `<< /Title ${_pdfText(s.titel)} /Parent ${UMRISS} 0 R`
-      + (i > 0 ? ` /Prev ${marken[i - 1]} 0 R` : "")
-      + (i < seiten.length - 1 ? ` /Next ${marken[i + 1]} 0 R` : "")
-      + ` /Dest [${seitenNr[i]} 0 R /Fit] >>`;
-  });
-
-  objekte[KATALOG - 1] = `<< /Type /Catalog /Pages ${BAUM} 0 R /Outlines ${UMRISS} 0 R /PageMode /UseOutlines >>`;
-  objekte[BAUM - 1] = `<< /Type /Pages /Kids [${seitenNr.map((n) => n + " 0 R").join(" ")}]`
-    + ` /Count ${seitenNr.length} >>`;
-  objekte[UMRISS - 1] = `<< /Type /Outlines /First ${marken[0]} 0 R`
-    + ` /Last ${marken[marken.length - 1]} 0 R /Count ${marken.length} >>`;
-
-  const buf = _puffer();
-  buf.schreibe("%PDF-1.4\n");
-  // Binaerkennung in der zweiten Zeile: sie sagt jedem Werkzeug, dass die Datei
-  // nicht als Text behandelt werden darf.
-  buf.schreibe(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
-  /** @type {number[]} */
-  const offsets = [];
-  objekte.forEach((o, i) => {
-    offsets.push(buf.laenge);
-    buf.schreibe(`${i + 1} 0 obj\n`);
-    if (typeof o === "string") {
-      buf.schreibe(o + "\n");
-    } else {
-      buf.schreibe(/** @type {any} */ (o).kopf + "\nstream\n");
-      buf.schreibe(/** @type {any} */ (o).strom);
-      buf.schreibe("\nendstream\n");
-    }
-    buf.schreibe("endobj\n");
-  });
-  const xref = buf.laenge;
-  buf.schreibe(`xref\n0 ${objekte.length + 1}\n`);
-  buf.schreibe("0000000000 65535 f \n");
-  for (const o of offsets) buf.schreibe(String(o).padStart(10, "0") + " 00000 n \n");
-  buf.schreibe(`trailer\n<< /Size ${objekte.length + 1} /Root ${KATALOG} 0 R >>\n`);
-  buf.schreibe(`startxref\n${xref}\n%%EOF\n`);
-  return buf.fertig();
+  return v;
 }
 
 /**
- * Die Blattfolge rastern und je Geschoss eine PDF bauen.
+ * Was das PDF NICHT genau so zeigen kann wie das Blatt — als Saetze fuer die Rueckfrage VOR
+ * dem Download ([P-9]). Bisher genau ein Fall: Zeichen, die keine der Standardschriften
+ * traegt (sie stehen im PDF ohne ihren Akzent bzw. als „?“). Ein Blatt, das sich gar nicht uebersetzen laesst,
+ * meldet erst `pdfDateien()` — mit Abbruch des ganzen Laufs.
+ * @param {{geschosse:Array<{name:string, seiten:Array<any>}>}} plan @returns {string[]}
+ */
+export function pdfHinweise(plan) {
+  /** @type {string[]} */
+  const hinweise = [];
+  for (const g of (plan && plan.geschosse) || []) {
+    for (const s of g.seiten) {
+      let v;
+      try { v = blattPdfInhalt(s); } catch { continue; }
+      if (v.nicht_darstellbar.length) {
+        hinweise.push(`„${g.name}“, Blatt „${s.titel}“: die PDF-Schrift (Helvetica) kennt `
+          + `${v.nicht_darstellbar.length === 1 ? "das Zeichen" : "die Zeichen"} `
+          + `${v.nicht_darstellbar.map((z) => `„${z}“`).join(", ")} nicht — im PDF steht dafür der `
+          + `Buchstabe ohne Akzent bzw. „?“.`);
+      }
+    }
+  }
+  return hinweise;
+}
+
+/**
+ * Die Blattfolge als Vektor-PDF schreiben — je Geschoss eine Datei.
  *
- * `rendere` wird UEBERGEBEN: im Browser die Rasterhilfe `blattBild`, im Test ein
- * fester Ersatz. Dadurch entsteht auch ohne Browser eine echte, gueltige PDF mit
- * richtiger Seitenzahl, Seitengroesse und Seitenreihenfolge — nur die Bildpunkte
- * sind dort Platzhalter.
+ * Je Blatt: `blattPdfInhalt()` (rein), Bilder aufbereiten (`VEKTOR.bildObjekt`: durchreichen,
+ * verlustfrei umkodieren oder — nur ueber `BILD_DPI_MAX` — herunterrechnen), Inhaltsstrom
+ * packen (Flate). `dekodiere` ist die Dekodierhilfe des Browsers (`VEKTOR.bildPunkte`); ohne
+ * Angabe wird sie benutzt, wenn die Laufzeit sie hergibt. JPEG und PNG in Originalaufloesung
+ * brauchen sie nicht — deshalb entsteht auch in Node eine echte, vollstaendige PDF.
  *
  * Scheitert eine einzelne Seite, wird der GANZE Lauf mit Nennung abgebrochen:
  * eine PDF, der eine Wand fehlt, sieht vollstaendig aus und ist es nicht.
  *
- * @param {{geschosse:Array<{name:string,datei:string,seiten:Array<object>}>}} plan
- * @param {{rendere:(seite:any, dpi:number)=>Promise<any>, dpi?:number}} p
- * @returns {Promise<Array<{name:string, data:Uint8Array}>>}
+ * Jede Datei traegt neben `name`/`data` die Blattstatistik (`seiten`): Bytes des
+ * Seiteninhalts, Zahl der Pfade/Texte/Bilder, Strichbreiten, Weg jedes Bildes.
+ *
+ * @param {{geschosse:Array<{name:string,datei:string,seiten:Array<any>}>}} plan
+ * @param {{dekodiere?:null|((bytes:Uint8Array, mime:string, ziel:any)=>Promise<any>),
+ *   melde?:(seite:any, nr:number, gesamt:number)=>void}} [p]
+ *   `melde` wird VOR jedem Blatt gerufen (Fortschrittsanzeige)
+ * @returns {Promise<Array<{name:string, data:Uint8Array, seiten:Array<object>}>>}
  */
-export async function pdfDateien(plan, p) {
-  const dpi = Number.isFinite(p.dpi) ? Number(p.dpi) : DPI;
-  /** @type {Array<{name:string, data:Uint8Array}>} */
+export async function pdfDateien(plan, p = {}) {
+  const dekodiere = p.dekodiere !== undefined ? p.dekodiere
+    : (typeof createImageBitmap === "function" ? VEKTOR.bildPunkte : null);
+  const gesamt = plan.geschosse.reduce((n, g) => n + g.seiten.length, 0);
+  let nr = 0;
+  /** @type {Array<{name:string, data:Uint8Array, seiten:Array<object>}>} */
   const dateien = [];
   for (const g of plan.geschosse) {
-    const seiten = [];
+    const seiten = [], berichte = [];
     for (const s of g.seiten) {
-      let bild;
+      nr++;
       try {
-        bild = await p.rendere(s, dpi);
+        if (typeof p.melde === "function") p.melde(s, nr, gesamt);
+        const v = blattPdfInhalt(s);
+        const bilder = [];
+        for (const b of v.bilder) bilder.push({ name: b.name, objekt: await VEKTOR.bildObjekt(b, { dekodiere }), quelle: b });
+        const roh = VEKTOR.inhaltBytes(v.inhalt);
+        const gepackt = await VEKTOR.flate(roh);
+        seiten.push({ titel: s.titel, papier_mm: s.papier_mm, inhalt: gepackt || roh, gepackt: !!gepackt,
+          schriften: v.schriften, deckungen: v.deckungen, bilder });
+        berichte.push({ titel: s.titel, art: s.art, inhalt_bytes: roh.length,
+          inhalt_gepackt_bytes: (gepackt || roh).length, ...v.statistik,
+          bild_bytes: bilder.reduce((n, b) => n + b.objekt.strom.length + (b.objekt.maske ? b.objekt.maske.strom.length : 0), 0),
+          bild_wege: bilder.map((b) => ({ weg: b.objekt.weg, breite: b.objekt.breite, hoehe: b.objekt.hoehe,
+            dpi_quelle: Math.round(b.quelle.dpi) })),
+          nicht_darstellbar: v.nicht_darstellbar });
       } catch (e) {
         throw new Error(`„${g.name}“, Blatt „${s.titel}“ konnte nicht dargestellt werden `
           + `(${e && e.message ? e.message : String(e)}). Es wurde nichts heruntergeladen.`);
       }
-      seiten.push({ ...s, bild });
     }
-    dateien.push({ name: g.datei, data: pdfBytes(seiten) });
+    dateien.push({ name: g.datei, data: VEKTOR.pdfBytes(seiten), seiten: berichte });
   }
   return dateien;
 }

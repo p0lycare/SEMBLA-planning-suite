@@ -203,7 +203,7 @@ console.log("[P-25] Vergleichstest Zeichnungsblatt und PDF — mit und ohne Verm
   ok("SVG-Datei bytegleich", Z.zeichnungSvgDatei(ohne, eing) === Z.zeichnungSvgDatei(mit, eing));
   const sOhne = PDF.wandBlattInhalt(ohne, eing), sMit = PDF.wandBlattInhalt(mit, eing);
   ok("PDF-Blattinhalt bytegleich", JSON.stringify(sOhne) === JSON.stringify(sMit));
-  ok("PDF-Seite (gerastertes SVG) bytegleich", PDF.blattSvg(sOhne) === PDF.blattSvg(sMit));
+  ok("PDF-Seite (Blatt-SVG) bytegleich", PDF.blattSvg(sOhne) === PDF.blattSvg(sMit));
   ok("weder Kürzel noch „geprüft“ auf dem Blatt",
     !/geprüft von|pruefvermerk/i.test(JSON.stringify(Z.blattHtml(mit, eing))) && !/geprüft von/.test(PDF.blattSvg(sMit)));
   ok("Modul 7 und der PDF-Baustein lesen das Feld nicht (Quelltext)",

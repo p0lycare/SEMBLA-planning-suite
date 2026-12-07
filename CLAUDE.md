@@ -1069,14 +1069,16 @@ Cluster-Mittellinie als gefüllte Rechtecke 0,35 mm (`VERZ_LINIE_MM`, kein Muste
 **Linien:** keine Haarlinie, kein `vector-effect`; Mindestbreiten `LINIE_MM` 0,18 (Maß-, Hilfs-,
 Führungs-, Raster-, Mittel-, Durchbruchlinien), `KANTE_MM` 0,35 (Wandumriss); V/R-Kanten als gefüllte
 Rechtecke `SEITE_MM` 0,4 (`<rect class="lpseite …">`). Modul-0-Raster bleibt 300 dpi/JPEG (A3 ≈ 17 MP,
-mehr sprengt die Canvas-Grenzen mobiler Browser; 0,18 mm ≈ 2 px). **Geschossplan:** Fugen bleiben
+mehr sprengt die Canvas-Grenzen mobiler Browser; 0,18 mm ≈ 2 px) — **überholt seit 07.12.2026:** der
+Modul-0-Export ist ein Vektor-PDF (s. u. „Vektor-PDF im Modul-0-Export“). **Geschossplan:** Fugen bleiben
 Linien, nur dünner (1,5 / 2,2 Schirm-px statt 3 / 5,5). ⚠ Die Startlagen-Kürzel L1/L2 (1,8 mm) sind
 jetzt deutlich größer als die Maßzahlen. Tests: Blöcke „Nacharbeit“ in `test-lageplan.mjs`.
 
 **Dritte Runde: Darstellung wie im Geschossplan, keine Striche mehr (Felix 03.12.2026, gleicher Task)** —
 ersetzt Linien-/Flächenwerte oben, Prüflogik unverändert. **Exportweg mit Haarlinien:** Felix' PDF ist ein
-**Vektor-PDF aus dem Browserdruck von Modul 9** („Blatt drucken“ → „Als PDF speichern“); der Modul-0-Export ist
-gerastert (300 dpi, JPEG) — dort kann kein Betrachter eine Linienbreite ändern. Im Vektor-PDF waren alle
+**Vektor-PDF aus dem Browserdruck von Modul 9** („Blatt drucken“ → „Als PDF speichern“); der Modul-0-Export war
+damals gerastert (300 dpi, JPEG; seit 07.12.2026 ebenfalls Vektor, s. u.) — dort konnte kein Betrachter eine
+Linienbreite ändern. Im Vektor-PDF waren alle
 **Striche** (Maß-/Hilfs-/Durchbruchlinien, Blasenkreis, Wandumriss) bei starkem Zoom 1-px-Haarlinien, alle
 **Flächen** richtig breit. Die Geometrie stimmte (viewBox = Papier-mm, im Druck `transform:none`, Skala 1;
 0,18 mm wäre 0,51 pt). Ursache ist die Strichbehandlung im Druck-/Anzeigeweg (Acrobat „Linienstärken
@@ -1103,6 +1105,57 @@ gefülltes konvexes Polygon (Streifen `x + y = c ± h`, rechnerisch auf das Wand
 kein Muster), Abstand 0,9 mm und Lage wie das alte Muster, Breite `UMRISS_B` (wandbezogen). Das Blatt-SVG
 enthält damit kein `<pattern>`/`url(#…)`-Füllung mehr (Test); einziges `clip-path` ist das Hintergrundbild.
 Offen: der Geschossplan (`geschossplan.html`) nutzt für F30 und Verzahnung weiter `<pattern>`.
+
+**Vektor-PDF im Modul-0-Export (Felix Bauroth 07.12.2026, Todoist 6j7v5jHQ7VcXqgvX „Unscharfer Lageplan“).**
+Bis dahin trug jede Seite des Zeichnungs-PDF („Zeichnungen als PDF“ im Exportdialog von Modul 0,
+`sembla-zeichnungspdf.js`) genau **ein Rasterbild** des Blattes (`blattBild`, 300 dpi, JPEG 0,92): der
+Planhintergrund ([N-9]) und alles Gezeichnete waren unscharf, Text nicht markierbar. Jetzt ist es ein
+**Vektor-PDF für alle Blätter** (Lageplan und Wandblätter). `blattSvg()` bleibt die EINE Zeichenkette je
+Blatt; der neue Baustein `docs/shared/sembla-pdfvektor.js` (rein, keine Fremdbibliothek) übersetzt sie:
+`svgInhalt()` → PDF-Pfade und echter Text (Einheit Papier-mm), `bildObjekt()` → Bild, `pdfBytes()` → Datei;
+Seiteninhalte Flate-gepackt (`CompressionStream`, ohne ihn ungepackt). Im Zeichnungsbaustein:
+`blattPdfInhalt(seite)` (rein, je Blatt einmal gerechnet), `pdfDateien(plan, { dekodiere, melde })`,
+`pdfHinweise(plan)`. **Entfallen:** `blattBild`, `DPI`, die Option `rendere`.
+- **Nur die Teilmenge.** Umgesetzt wird genau das SVG, das die Blätter erzeugen (Liste im Kopfkommentar
+  von `sembla-pdfvektor.js`, `SVG_ELEMENTE`/`SVG_ATTRIBUTE`). Ein unbekanntes Element, Attribut oder ein
+  nicht umsetzbarer Wert ist ein **benannter Fehler** — der ganze Export bricht ab, nichts wird still
+  weggelassen. **Wer in `sembla-zeichnung.js`, `sembla-lageplan.js`, `sembla-montage.js` (z. B.
+  `bodenblechSvg`) oder den Blattbeigaben ein neues SVG-Element/-Attribut benutzt, erweitert den Umsetzer
+  im selben Commit** — sonst wird `test-zeichnungspdf.mjs` rot (statische Gegenprobe über die Quellen +
+  Übersetzung der Prüfblätter). Nicht umgesetzt u. a.: `<tspan>`, `<use>`, `<pattern>`, Verläufe, `style=`,
+  CSS-Klassen, `opacity` an Gruppen, umrandeter Text, Längen mit Einheit.
+- **Schrift:** jede Familie wird **Helvetica**, ab `font-weight` 600 Helvetica-Bold (PDF-Standardschriften,
+  WinAnsi, nicht eingebettet). Textbreiten (`text-anchor`) aus den AFM-Breiten (`textBreite`); auch der
+  Umbruch der Blattbeigaben rechnet damit (`_tb`/`_umbruch`, Wertspalte der Tabellen so breit wie ihr
+  Inhalt) statt mit 0,5 · Schriftgröße — Umbrüche weichen minimal vom alten Rasterblatt ab. ■ ◆ ● kommen aus
+  ZapfDingbats, → ↔ ≠ ≤ ≥ aus Symbol (mit `/ToUnicode`), ⚠ wird gezeichnet. Was dann noch fehlt, steht als
+  Grundbuchstabe ohne Akzent bzw. „?“ **und** wird vor dem Download benannt (`pdfHinweise` → Rückfrage
+  „nicht vollständig“).
+- **Planhintergrund in Originalauflösung, ohne Neukompression:** JPEG unverändert als `/DCTDecode`
+  (EXIF-Ausrichtung über die Platzierung); PNG Graustufen/RGB/Palette (1–16 Bit) mit unveränderten
+  IDAT-Daten (`/FlateDecode`, Prädiktor 15; tRNS-Farbschlüssel → `/Mask`); PNG mit Alphakanal,
+  Palettentransparenz oder Zeilensprung **verlustfrei umkodiert** (rein, zeilenweise; Alpha als `/SMask`;
+  die Adler-Prüfsumme wird wie im Browser nicht geprüft); WebP über `bildPunkte()` — die **einzige
+  DOM-Funktion** (`createImageBitmap` + Canvas) — und dann verlustfrei Flate. **Nur über `BILD_DPI_MAX` =
+  600 dpi auf dem Blatt** (Bildpunkte je Papier-Zoll im gewählten Maßstab) wird auf 600 dpi
+  heruntergerechnet: PNG rein und flächenmittelnd (→ Flate), JPEG über `bildPunkte` (→ JPEG 0,92), WebP über
+  `bildPunkte` (→ Flate). Deckung = ExtGState `ca`, Klippung auf den Planrahmen = Klipppfad, Lage = die
+  Maße des `<image>`.
+- **Striche** tragen ihre echte Breite in Papier-mm; `stroke-width` 0 wird nicht gestrichen (PDF-Breite 0
+  wäre die Haarlinie). Die **Lageplanzeichnung bleibt strichfrei** (Test). ⚠ **Offen:** die Wandzeichnung
+  (`zeichnungSvg`) und die Blattbeigaben nutzen weiter `stroke`, vieles unter 0,25 mm (0,10–0,22 mm:
+  Steinfugen, Maß-/Hilfslinien; Tabellenlinien 0,15 mm) — Acrobat/PDF-XChange können solche Striche als
+  Haarlinie zeigen. Nicht umgebaut (Entscheidung Felix).
+- `pdfDateien()` liefert je Datei eine **Blattstatistik** (`seiten[]`: Bytes roh/gepackt, Pfade, Texte,
+  Bilder, Strichbreiten, Weg jedes Bildes). Messung am nachgebauten Beispiel (Lageplan A3 + 8 Wandblätter
+  1:20 nach [D-2], Plan 4961 × 3508 px): alt ≈ 16,1 MB (nachgestellt mit MuPDF: 300 dpi, JPEG 0,92; je
+  Wandblatt 7205 × 3272 px und mehr), neu 0,45 MB mit JPEG-Plan (davon 0,35 MB der Plan) bzw. 0,23 MB mit
+  PNG-Plan; je Wandblatt 470–720 Pfade, 9–11 KB.
+- **Unberührt:** „Blatt drucken“ in Modul 7/9, die Bildschirmdarstellung, `lageplanSvgDatei`/
+  `zeichnungSvgDatei`, das Datenmodell (kein Feld, kein Schema-/Formatsprung).
+- **Geprüft** in Node und mit MuPDF (öffnet fehlerfrei, Text extrahierbar); **nicht geprüft:** echter
+  Browser (`bildPunkte`, Download), Acrobat/PDF-XChange. Tests: `tests/module/test-zeichnungspdf.mjs`
+  (Blöcke „[Vektor]“, „[Bild]“, „[N-9]“), `smoke_start.mjs` („Vektor-PDF“).
 
 **Die Nummernblasen weichen aus, statt sich zu überdecken (#59).** Die seit #73 außenliegende Blase
 saß an **fester** Papier-mm-Stelle quer zur Wand; bei dicht benachbarten oder bemaßten Wänden lag sie
@@ -1732,6 +1785,14 @@ werden — in beide Richtungen —, aufzuzählen ist aber nichts, und das Weglas
      `anschluss_enden` (`mitAnschlussEnden`, `anschlussAusSpeicher`, `mitAnschlussAusOrt`). Liest
      `pruefeGeschoss`, `verzahnteEnden`/`ANSCHLUSSFUGE` und die Normalisierer aus `storage.js`;
      nie gespeichert. Leser: Modul 1, Modul 7, Zeichnungs-PDF. Tests `tests/module/test-anschluss.mjs`.
+   - `sembla-zeichnungspdf.js` — **Zeichnungs-PDF je Geschoss** (Modul 0, #98/#107): Blattfolge
+     (`blaetterProjekt`/`blaetterFuerGeschoss`), das Blatt als reine SVG-Zeichenkette (`blattSvg`, Beigaben
+     SVG-nativ gesetzt) und seit 07.12.2026 das **Vektor-PDF** (`blattPdfInhalt`, `pdfHinweise`,
+     `pdfDateien`). Rein/DOM-frei, Tests `tests/module/test-zeichnungspdf.mjs`.
+   - `sembla-pdfvektor.js` — **SVG-Teilmenge → PDF** (07.12.2026): `svgInhalt` (Pfade, Text in Helvetica
+     mit AFM-Breiten, Bildplatzierung), `bildObjekt` (JPEG/PNG durchreichen, verlustfrei umkodieren, über
+     600 dpi herunterrechnen), `pdfBytes`, `flate`, `textBreite`. Rein bis auf `bildPunkte` (Dekodierhilfe
+     des Browsers für WebP/JPEG-Verkleinerung, wird übergeben). Unbekanntes SVG = benannter Fehler.
    - `sembla-lageplan.js` — **Lageplanblatt** (Modul 9, Kapitel 16.11, [N-1]…[N-9]):
      `lageplanDaten` (die eine frische Ableitung aus Mappe + Löserergebnis), `waehleMasstab`
      (eigene Reihe 50/100/200/250/500), `lageplanSvg`, `schriftfeldHtml` (aus

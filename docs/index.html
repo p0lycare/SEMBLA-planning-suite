@@ -479,7 +479,8 @@
         <span id="exp-zeichnungen-text">Je Geschoss dieses Projekts eine PDF im selben ZIP (Ordner <code>zeichnungen/</code>):
         Seite&nbsp;1 der frisch abgeleitete Lageplan (Modul&nbsp;9), danach je zugeordneter Wand
         das vollständige Wandblatt (Modul&nbsp;7) in Reihenfolge der Projektmappe. Die Blätter
-        werden im Browser gerastert — das dauert bei vielen Wänden einen Moment.</span></span></label>
+        werden als Vektor-PDF geschrieben (Text markierbar, Schrift Helvetica); ein hinterlegter
+        Geschossplan bleibt in seiner Originalauflösung.</span></span></label>
     </div>
     <div class="modal-actions">
       <button class="btn-s" id="exp-cancel">Abbrechen</button>
@@ -509,8 +510,8 @@
   import * as CON from './shared/sembla-constraints.js';
   import * as PLAN from './shared/sembla-plan.js';
   // Gesammelte Zeichnungs-PDFs je Geschoss (#98). Der Baustein zeichnet nichts: er
-  // rendert die BESTEHENDEN Vollblattableitungen der Ausgabemodule 9 und 7 und
-  // verpackt sie — genau eine PDF je Geschoss. Modul 0 bindet die beiden Module
+  // schreibt die BESTEHENDEN Vollblattableitungen der Ausgabemodule 9 und 7 als
+  // Vektor-PDF (seit 07.12.2026, vorher Rasterbild) — genau eine PDF je Geschoss. Modul 0 bindet die beiden Module
   // ausdrücklich NICHT selbst ein und ruft keine ihrer Ausgabefunktionen auf: der
   // einzige Zugang ist ZPDF ([N-1]/[D-6]).
   import * as ZPDF from './shared/sembla-zeichnungspdf.js';
@@ -912,7 +913,7 @@
 
   // --- Aktionen der Baumliste ---------------------------------------------
   // Der Rueckgabewert wird durchgereicht: der Zeichnungsexport (#98) ist asynchron
-  // (Rastern der Blaetter), und ohne dieses `return` waere sein Ende von aussen —
+  // (Bilder aufbereiten, Seiten packen), und ohne dieses `return` waere sein Ende von aussen —
   // auch im Smoke-Test — nicht abwartbar. Fuer alle uebrigen Aktionen ist es wirkungslos.
   // Der angeklickte Knopf ist der AUSLOESER eines Dialogs: an ihn geht der Fokus nach dem
   // Schliessen zurueck (#145). Die Baumliste wird bei jeder Aenderung neu gezeichnet — ist
@@ -2278,7 +2279,7 @@
     $('exp-format-xlsx').checked = true;
     $('exp-format-csv').checked = false;
     // Zeichnungs-PDFs (#98/#107): nur auf der Projektebene, und bei JEDEM Öffnen wieder
-    // AUS. Sie sind der teuerste Teil des Laufs (jedes Blatt wird gerastert) und dürfen
+    // AUS. Sie sind der teuerste Teil des Laufs (jedes Blatt wird abgeleitet und geschrieben) und dürfen
     // deshalb nicht aus einem früheren Export nachhängen.
     $('exp-zeichnungen-optionen').hidden = kontext.ebene !== 'projekt';
     $('exp-zeichnungen').checked = false;
@@ -2357,13 +2358,16 @@
         luecken = erg.luecken.slice();
         zipStamm = erg.zipName;
       }
-      // Die Blattfolge entsteht VOR der Bestätigung und ohne zu rastern: erst danach
-      // wird gerechnet, was Zeit kostet ([P-9] — kein Download vor der Aussage).
+      // Die Blattfolge entsteht VOR der Bestätigung und ohne die PDF zu schreiben: erst
+      // danach wird gerechnet, was Zeit kostet ([P-9] — kein Download vor der Aussage).
       let plan = null;
       if (mitZeichnungen) {
         trZeige(`Zeichnungen für „${k.mappe.projekt.name}“ werden abgeleitet …`, true);
         plan = await zpdfPlan(k.mappe, frisch, katalog);
         for (const l of plan.luecken) luecken.push(l);
+        // Zeichen, die die PDF-Schrift (Helvetica) nicht kennt, stehen im PDF ohne Akzent
+        // bzw. als „?“ — das wird VOR dem Download benannt, nicht still hingenommen.
+        for (const l of ZPDF.pdfHinweise(plan)) luecken.push(l);
         if (!plan.geschosse.length) {
           luecken.push('Keine PDF erzeugt: ' + (plan.luecken.join(' ') || 'Das Projekt hat kein Geschoss.'));
           plan = null;
@@ -2387,12 +2391,14 @@
         + luecken.join('\n– ') + '\n\nTrotzdem exportieren?')) {
         trZeige('Export abgebrochen — es wurde nichts geschrieben.', false); return;
       }
-      // Erst jetzt rastern — und wenn ein Blatt scheitert, bricht der GANZE Lauf mit
+      // Erst jetzt die PDF schreiben (Vektor: Pfade und Text; der Planhintergrund als Bild in
+      // Originalauflösung) — und wenn ein Blatt scheitert, bricht der GANZE Lauf mit
       // Nennung ab: eine PDF, der eine Wand fehlt, sieht vollständig aus und ist es nicht.
       let seiten = 0;
       if (plan) {
-        trZeige('Blätter werden gerendert …', true);
-        const pdfs = await ZPDF.pdfDateien(plan, { rendere: (seite, dpi) => ZPDF.blattBild(seite, dpi) });
+        trZeige('Blätter werden geschrieben …', true);
+        const pdfs = await ZPDF.pdfDateien(plan, {
+          melde: (seite, nr, gesamt) => trZeige(`Blatt ${nr} von ${gesamt} wird geschrieben …`, true) });
         for (const f of pdfs) dateien.push({ name: 'zeichnungen/' + f.name, data: f.data });
         seiten = plan.geschosse.reduce((n, g) => n + g.seiten.length, 0);
       }
@@ -2415,7 +2421,7 @@
   // =====================================================================
   // Reiner Lesepfad: es wird kein Zeiger umgesetzt ([L-10]) und weder Mappe noch
   // Wandelement, Eingaben oder Planbild geschrieben. Gezeichnet wird hier nichts —
-  // ZPDF rendert die bestehenden Vollblattableitungen. Projektarchiv ([L-13]) und
+  // ZPDF schreibt die bestehenden Vollblattableitungen als Vektor-PDF. Projektarchiv ([L-13]) und
   // hierarchischer Export (#67) bleiben unberührt, und es entsteht GENAU EIN Download.
 
   /** Bilddaten als Data-URL — dieselbe Umrechnung, mit der Modul 9 sein Blatt füllt. */
@@ -2453,7 +2459,7 @@
 
   /**
    * Die vollständige, rein gerechnete Blattfolge eines Projekts — die Fassung, über die
-   * VOR dem Download geredet wird ([P-9]). Gerastert wird erst danach, im Exportdialog.
+   * VOR dem Download geredet wird ([P-9]). Die PDF entsteht erst danach, im Exportdialog.
    * Der Planhintergrund kommt aus der Bilddatenbank und damit asynchron; das Blattbauen
    * selbst bleibt synchron und deterministisch.
    */

@@ -185,9 +185,9 @@ const MAPPE = await import("../../docs/shared/sembla-projektmappe.js");
 const CON = await import("../../docs/shared/sembla-constraints.js");
 const PLAN = await import("../../docs/shared/sembla-plan.js");
 const ARCHIV = await import("../../docs/shared/sembla-archiv.js");
-// #98: der gesammelte Zeichnungs-PDF-Export. Der Baustein ist bis auf seine
-// Rasterhilfe rein; genau die wird hier ersetzt (s. `zpdfRenderer`), damit der
-// Bedienweg ohne Browser laeuft und trotzdem eine ECHTE PDF entsteht.
+// #98: der gesammelte Zeichnungs-PDF-Export. Seit dem Vektor-PDF (07.12.2026) ist der
+// Baustein rein (kein Rastern mehr): der Bedienweg laeuft ohne Browser durch den ECHTEN
+// Produktcode und schreibt eine echte PDF. Mitgehoert wird nur der Fortschritt (`melde`).
 const ZPDF_ECHT = await import("../../docs/shared/sembla-zeichnungspdf.js");
 // #98 (Nachtrag zu #120): der zentrale Export rechnet jede Ausgabe-Wand ueber die
 // ECHTE Engine auf den Stand ihrer Produktauswahl — im Test wird sie unveraendert gereicht.
@@ -207,19 +207,18 @@ const BINDUNGEN = ["mountNavbar","MODULE","store","WA","baueDateien","gesamtstue
                    "gesamtUmfang","gesamtDaten","gesamtDateiRumpf","downloadZip",
                    "entpacke","ARCHIV","KAT","MAPPE","CON","PLAN","ZPDF","ENG","AX","REP"];
 const zipCalls = [];                                          // downloadZip-Aufrufe des Produktcodes
-// Ersatz fuer die EINE DOM-nutzende Funktion des Zeichnungsexports (#98): statt das
-// Blatt zu rastern, liefert sie ein festes, winziges JPEG. Alles andere — Blattfolge,
-// Seitengroesse, Reihenfolge, PDF-Struktur — bleibt der echte Produktcode. Die
-// gerenderten Blaetter werden mitprotokolliert, damit der Test nachsehen kann, WAS
-// gerendert werden sollte.
+// Der Zeichnungsexport (#98) laeuft als ECHTER Produktcode — Blattfolge, Vektor-Seiteninhalt,
+// PDF-Struktur. Mitgehoert wird der Fortschritt je Blatt: die geschriebenen Blaetter werden
+// protokolliert, damit der Test nachsehen kann, WAS geschrieben werden sollte, und ein Blatt
+// kann zum Scheitern gebracht werden (Fehlerpfad „ganzer Lauf bricht benannt ab").
 const zpdfSeiten = [];
-const MINI_JPEG = new Uint8Array([0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x01, 0xFF, 0xD9]);
-let zpdfFehlerAb = null;                                      // Titel, ab dem das Rastern scheitert
-const ZPDF = { ...ZPDF_ECHT, blattBild: async (seite) => {
-  zpdfSeiten.push(seite);
-  if (zpdfFehlerAb && seite.titel === zpdfFehlerAb) throw new Error('Rasterhilfe im Test abgeschaltet');
-  return { daten: MINI_JPEG, typ: 'jpeg', breite_px: 40, hoehe_px: 28 };
-} };
+let zpdfFehlerAb = null;                                      // Titel, ab dem das Schreiben scheitert
+const ZPDF = { ...ZPDF_ECHT, pdfDateien: (plan, p = {}) => ZPDF_ECHT.pdfDateien(plan, { ...p,
+  melde: (seite, nr, gesamt) => {
+    zpdfSeiten.push(seite);
+    if (zpdfFehlerAb && seite.titel === zpdfFehlerAb) throw new Error('Blatt im Test abgeschaltet');
+    if (typeof p.melde === 'function') p.melde(seite, nr, gesamt);
+  } }) };
 new Function(...BINDUNGEN, src)(
   () => {}, MODULE, store, WA, baueDateien, gesamtstuecklisteDateien,
   GES.umfang, GES.gesamtDaten, GES.dateiRumpf,
@@ -3516,6 +3515,12 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     !!eg && /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 3 /.test(alsText(eg))
     && !!og && /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 1 /.test(alsText(og)));
   ok('#98 ein Geschoss ohne Wand bekommt trotzdem seine PDF', !!og);
+  // Vektor-PDF (Felix Bauroth 07.12.2026): kein Blattbild mehr — Schrift Helvetica als
+  // Standardschrift, gepackte Seiteninhalte; der Fortschritt steht in der Statuszeile.
+  ok('Vektor-PDF: die Seiten tragen Text in Helvetica und gepackte Inhalte, kein Blattbild',
+    !!eg && /\/BaseFont \/Helvetica \/Encoding \/WinAnsiEncoding/.test(alsText(eg))
+    && (alsText(eg).match(/<< \/Filter \/FlateDecode \/Length \d+ >>\nstream\n/g) || []).length === 3
+    && !/\/Subtype \/Image/.test(alsText(eg)) && !/\/DCTDecode/.test(alsText(eg)));
 
   // Die Seitenreihenfolge steht im Dokument selbst: je Seite ein Lesezeichen mit
   // dem Blatt-Titel, in derselben Kette wie die Seiten.
@@ -3531,9 +3536,9 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   ok('#98 der Lageplan des leeren Geschosses steht als einziges Blatt darin',
     titel(og).length === 1 && /Lageplan/.test(titel(og)[0]));
 
-  // Gerastert wurde das VOLLSTAENDIGE Blatt — Zeichnung, Tabellen, Legende und
-  // Schriftfeld —, und zwar als REINE SVG-Zeichenkette: kein `foreignObject` und kein
-  // externer Verweis, sonst waere die Leinwand verunreinigt (#98/#107).
+  // Geschrieben wurde das VOLLSTAENDIGE Blatt — Zeichnung, Tabellen, Legende und
+  // Schriftfeld —, und zwar aus einer REINEN SVG-Zeichenkette: kein `foreignObject` und kein
+  // externer Verweis (#98/#107).
   const svgVon = (seite) => ZPDF.blattSvg(seite);
   const wandSeite = zpdfSeiten.find(x => x.art === 'wand');
   ok('#98 gerendert wird das vollstaendige Wandblatt (Schriftfeld und Stueckliste dabei)',
@@ -3550,7 +3555,7 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     && !/Wände im Geschoss/.test(svgVon(lpSeite))
     && /Nummernblase: feste Wandnummer/.test(svgVon(lpSeite))
     && /Wand_&lt;Geschosskürzel&gt;-&lt;Nummer&gt;/.test(svgVon(lpSeite)));
-  ok('#98/#107 jedes gerasterte Blatt ist selbstgenuegsam — kein foreignObject, kein externer Verweis',
+  ok('#98/#107 jedes geschriebene Blatt ist selbstgenuegsam — kein foreignObject, kein externer Verweis',
     zpdfSeiten.length === 4 && zpdfSeiten.every(seite => {
       const svg = svgVon(seite);
       const fremd = [...svg.matchAll(/(?:href|xlink:href|src)\s*=\s*"([^"]*)"/g)]
