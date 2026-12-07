@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261207-02",
+    datum: "2026-12-07",
+    typ: "fix",
+    issue: 36,
+    titel: "Geschossplan „Gemeinsam bearbeiten“: festes Raster, kurze Bezeichnungen, Gruppen; gemischte Werte per „i“",
+    testbitte: "Geschossplan, 3 Wände wählen → Gemeinsam bearbeiten: Häkchen und Felder bündig, Gruppen Wand/Anschlüsse/…; "
+      + "bei „gemischt“ Maus aufs „i“ zeigt die Einzelwerte, auch mit Tooltips aus",
+  },
+  {
     id: "chg-20261207-01",
     datum: "2026-12-07",
     typ: "feature",

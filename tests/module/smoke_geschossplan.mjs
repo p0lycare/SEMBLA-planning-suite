@@ -7285,7 +7285,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     S145.every(([id, name]) => {
       const a = gp('ax', 'gp-sammel-' + id + '-an');
       return !!a && a.name === null && a.beschreibung.length > 20
-        && html.includes(`<span>${name} ändern</span>`);
+        // Felix 07.12.: sichtbar nur die Bezeichnung, „ändern“ steht für Hilfsmittel im Namen.
+        && html.includes(`<span>${name}<span class="ax-sr"> ändern</span></span>`);
     }));
   ok('#145 Haekchen und Wertfeld zeigen NICHT auf denselben Text — es sind zwei Aussagen',
     S145.every(([id]) => gp('ax', 'gp-sammel-' + id).beschreibungId
@@ -8391,8 +8392,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     ['fugelinks', 'fugerechts'].every(m => blattS.includes(`id="gp-sammel-${m}-an"`)
       && blattS.includes(`id="gp-sammel-${m}"`) && blattS.includes(`id="gp-sammel-${m}-ist"`))
     && blattS.includes('id="gp-sammel-fugebeide"')
-    && blattS.includes('<span>Anschlussfuge linkes Ende ändern</span>')
-    && blattS.includes('<span>Anschlussfuge rechtes Ende ändern</span>')
+    && blattS.includes('<span>Anschlussfuge links<span class="ax-sr"> ändern</span></span>')
+    && blattS.includes('<span>Anschlussfuge rechts<span class="ax-sr"> ändern</span></span>')
     // [D-11] zwei weitere Felder (Bauteil links/rechts) tragen dieselbe Leerzeile.
     && (blattS.match(/– unterschiedlich –/g) || []).length === 4);
   ok('Sammel-Fugen: Tooltips/Namen fuer Haekchen, Wertfelder und Schnellwahl',

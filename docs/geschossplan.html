@@ -72,24 +72,56 @@
   #gp-sammel{border-top:1px solid var(--sb-line);margin-top:6px;padding-top:2px}
   #gp-sammel .row{align-items:center}
   #gp-sammel-info{font-size:12.5px}
-  #gp-sammelblatt .sfeld{display:flex;align-items:center;gap:8px;margin:4px 0;
-        padding:4px 0;border-bottom:1px dotted var(--sb-line)}
-  #gp-sammelblatt .sfeld:last-of-type{border-bottom:0}
-  #gp-sammelblatt .sfeld .chk{flex:1 1 190px;min-width:190px}
+  /* Raster des Popups (Felix, 07.12.): JEDE Zeile hat dieselben Spalten —
+     Häkchen+Bezeichnung | Eingabe | Ist-Wert. Häkchen haben eine feste Größe (vorher
+     erbten sie die Feldbreite von 150 px und verschoben die Bezeichnung), Bezeichnungen
+     stehen linksbündig ohne „… ändern“ (das steht nur noch für Hilfsmittel im Namen). */
+  #gp-sammelblatt{width:min(640px,calc(100% - 300px))}
+  #gp-sammelblatt .sfeld{display:grid;grid-template-columns:minmax(0,1fr) 186px 124px;
+        column-gap:10px;align-items:start;margin:0;padding:4px 0;
+        border-bottom:1px dotted var(--sb-line)}
+  /* Oben ausgerichtet mit Mindesthöhe einer Feldzeile: klappt eine Produktliste auf,
+     bleiben Häkchen und Bezeichnung stehen, statt mitzuwandern. */
+  #gp-sammelblatt .sfeld>.chk{grid-column:1;min-width:0;min-height:29px;gap:8px;text-align:left}
+  #gp-sammelblatt .sfeld>.chk>input[type=checkbox]{flex:0 0 auto;width:14px;height:14px;
+        margin:0;padding:0}
+  #gp-sammelblatt .sfeld>.chk>span{min-width:0;overflow-wrap:anywhere}
+  #gp-sammelblatt .sfeld>input,#gp-sammelblatt .sfeld>select,#gp-sammelblatt .sfeld>.pdd{
+        grid-column:2;width:100%;min-width:0;box-sizing:border-box}
+  /* Schnellwahl „beide Enden“: ohne Häkchen, eingerückt unter die Bezeichnungen. */
+  #gp-sammelblatt .sfeld.sschnell>.chk{padding-left:36px;color:var(--sb-muted)}
   #gp-sammelblatt input,#gp-sammelblatt select{border:1px solid var(--sb-line);
-        border-radius:7px;padding:5px 7px;font-size:13px;width:150px}
+        border-radius:7px;padding:5px 7px;font-size:13px}
   #gp-sammelblatt input[disabled],#gp-sammelblatt select[disabled]{opacity:.55}
-  #gp-sammelblatt .sist{flex:1 1 120px;font-size:11.5px;color:var(--sb-muted);text-align:right}
+  #gp-sammelblatt .sist{grid-column:3;font-size:11.5px;line-height:1.35;color:var(--sb-muted);
+        text-align:left;min-width:0;padding-top:7px;overflow-wrap:anywhere}
   #gp-sammelblatt .sist b{color:#33415c}
+  /* Zwischenüberschrift je Gruppe in eigener Zeile. */
+  #gp-sammelblatt .skopf{font-size:12px;font-weight:700;color:#33415c;margin:14px 0 2px;
+        padding-bottom:3px;border-bottom:1px solid var(--sb-line)}
+  /* Info-„i“ bei gemischten Ist-Werten: die Einzelwerte als Tooltip. Bewusst reines CSS
+     und NICHT die Tooltip-Schicht der Suite (`AX.tooltips`) — er gilt IMMER, auch wenn
+     die Tooltips in der Kopfleiste ausgeschaltet sind (Felix, 07.12.). */
+  #gp-sammelblatt .sinfo{position:relative;display:inline-flex;align-items:center;
+        justify-content:center;width:14px;height:14px;margin-left:3px;border-radius:50%;
+        background:#dbe4f0;color:#33415c;font:600 10px/1 Georgia,serif;font-style:italic;
+        cursor:help;vertical-align:1px}
+  #gp-sammelblatt .sinfo:focus-visible{outline:2px solid var(--sb-accent);outline-offset:1px}
+  #gp-sammelblatt .sinfo::after{content:attr(data-werte);display:none;position:absolute;
+        top:calc(100% + 5px);right:-4px;z-index:30;width:max-content;max-width:260px;
+        white-space:pre-line;text-align:left;font:400 11.5px/1.4 system-ui,sans-serif;
+        font-style:normal;color:#fff;background:#33415c;border-radius:6px;padding:5px 8px;
+        box-shadow:0 3px 12px rgba(20,32,46,.25)}
+  #gp-sammelblatt .sinfo:hover::after,#gp-sammelblatt .sinfo:focus::after{display:block}
   /* Gruppenüberschrift der Produktauswahl (#111): die Gliederung folgt dem Feld
      `gruppe` der Verwendungsrollen — dieselbe Reihenfolge wie in Modul 1. */
   #gp-sammelblatt .sgruppe{font-size:11px;font-weight:600;color:var(--sb-muted);
         text-transform:uppercase;letter-spacing:.04em;margin:9px 0 1px}
+  #gp-sammelblatt .skopf+.sgruppe,#gp-sammelblatt #gp-sammel-rollen>.sgruppe:first-child{margin-top:6px}
   /* Mehrfachauswahl-Dropdown je Verwendungsstelle (#108): DASSELBE Steuerelement wie
      in Modul 1 ([P-17]) — Häkchen je Produkt, nicht ein einzeln wählbares Feld. Die
      Regeln sind aus der Wandplanung (Modul 1) übernommen, damit beide Orte gleich
      aussehen. */
-  #gp-sammelblatt .pdd{flex:1 1 200px;min-width:180px}
   #gp-sammelblatt .pdd>summary{list-style:none;cursor:pointer;padding:5px 7px;
         border:1px solid var(--sb-line);border-radius:7px;background:#fff;font-size:12.5px;
         display:flex;justify-content:space-between;gap:6px;align-items:center}
@@ -490,9 +522,10 @@
           <button class="btn-s" id="gp-sammel-zu">Schließen</button></h4>
         <div class="hint" id="gp-sammel-ist" style="margin-top:0">–</div>
 
+        <div class="skopf">Wand</div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-hoehe-lab" for="gp-sammel-hoehe-an">
-            <input type="checkbox" id="gp-sammel-hoehe-an"><span>Wandhöhe ändern</span></label>
+            <input type="checkbox" id="gp-sammel-hoehe-an"><span>Wandhöhe<span class="ax-sr"> ändern</span></span></label>
           <input id="gp-sammel-hoehe" type="number" step="10" min="200" disabled>
           <span class="sist" id="gp-sammel-hoehe-ist">–</span>
         </div>
@@ -501,7 +534,7 @@
              eine solche Höhe ein benannter Konflikt und wird NIE gerundet. -->
         <div class="sfeld">
           <label class="chk" id="gp-sammel-ausgleich-lab" for="gp-sammel-ausgleich-an">
-            <input type="checkbox" id="gp-sammel-ausgleich-an"><span>Ausgleichslage ändern</span></label>
+            <input type="checkbox" id="gp-sammel-ausgleich-an"><span>Ausgleichslage<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-ausgleich" disabled>
             <option value="" disabled hidden>– gemischt –</option>
             <option value="an">aktiviert</option>
@@ -511,7 +544,7 @@
         </div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-wandtyp-lab" for="gp-sammel-wandtyp-an">
-            <input type="checkbox" id="gp-sammel-wandtyp-an"><span>Windsituation ändern</span></label>
+            <input type="checkbox" id="gp-sammel-wandtyp-an"><span>Windsituation<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-wandtyp" disabled>
             <option value="" disabled hidden>– gemischt –</option>
             <option value="mit_wind">mit Wind (Cpi)</option>
@@ -521,7 +554,7 @@
         </div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-brand-lab" for="gp-sammel-brand-an">
-            <input type="checkbox" id="gp-sammel-brand-an"><span>Brandschutzklasse ändern</span></label>
+            <input type="checkbox" id="gp-sammel-brand-an"><span>Brandschutzklasse<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-brand" disabled>
             <option value="" disabled hidden>– gemischt –</option>
             <option value="F0">F0</option>
@@ -531,7 +564,7 @@
         </div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-abdicht-lab" for="gp-sammel-abdicht-an">
-            <input type="checkbox" id="gp-sammel-abdicht-an"><span>Stoßfugen-Abdichtung ändern</span></label>
+            <input type="checkbox" id="gp-sammel-abdicht-an"><span>Stoßfugen-Abdichtung<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-abdicht" disabled>
             <option value="" disabled hidden>– gemischt –</option>
             <option value="nicht_abgedichtet">nicht abgedichtet</option>
@@ -539,13 +572,24 @@
           </select>
           <span class="sist" id="gp-sammel-abdicht-ist">–</span>
         </div>
+        <div class="skopf">Anschlüsse an den Wandenden</div>
+        <div class="sfeld sschnell">
+          <label class="chk" for="gp-sammel-fugebeide"><span>beide Enden</span></label>
+          <select id="gp-sammel-fugebeide">
+            <option value="">– Schnellwahl –</option>
+            <option value="keine">keine</option>
+            <option value="stoss">Stoßfuge 7,5 mm</option>
+            <option value="brandschutz">Brandschutzfuge 15 mm</option>
+          </select>
+          <span class="sist">setzt links und rechts</span>
+        </div>
         <!-- Anschlussfugen je Wandende (Felix Bauroth, 12/2026): dieselben zwei Felder wie in
              Modul 1, dazu die Schnellwahl „beide Enden“ (setzt beide Felder samt Häkchen, schreibt
              nichts). Reine Planungsangabe (`core: false`); verzahnte Enden werden beim Übernehmen
              übersprungen und in `#gp-sammel-fugen-hinweis` benannt, ebenso F30 ohne Brandschutzfuge. -->
         <div class="sfeld">
           <label class="chk" id="gp-sammel-fugelinks-lab" for="gp-sammel-fugelinks-an">
-            <input type="checkbox" id="gp-sammel-fugelinks-an"><span>Anschlussfuge linkes Ende ändern</span></label>
+            <input type="checkbox" id="gp-sammel-fugelinks-an"><span>Anschlussfuge links<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-fugelinks" disabled>
             <option value="" disabled hidden>– unterschiedlich –</option>
             <option value="keine">keine</option>
@@ -556,7 +600,7 @@
         </div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-fugerechts-lab" for="gp-sammel-fugerechts-an">
-            <input type="checkbox" id="gp-sammel-fugerechts-an"><span>Anschlussfuge rechtes Ende ändern</span></label>
+            <input type="checkbox" id="gp-sammel-fugerechts-an"><span>Anschlussfuge rechts<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-fugerechts" disabled>
             <option value="" disabled hidden>– unterschiedlich –</option>
             <option value="keine">keine</option>
@@ -565,23 +609,13 @@
           </select>
           <span class="sist" id="gp-sammel-fugerechts-ist">–</span>
         </div>
-        <div class="sfeld">
-          <label class="chk" for="gp-sammel-fugebeide"><span>Anschlussfuge beide Enden</span></label>
-          <select id="gp-sammel-fugebeide">
-            <option value="">– Schnellwahl –</option>
-            <option value="keine">keine</option>
-            <option value="stoss">Stoßfuge 7,5 mm</option>
-            <option value="brandschutz">Brandschutzfuge 15 mm</option>
-          </select>
-          <span class="sist">setzt linkes und rechtes Ende</span>
-        </div>
         <div class="hint" id="gp-sammel-fugen-hinweis" role="status" style="margin-top:2px" hidden></div>
         <!-- [D-11] Anschließendes Bauteil je Wandende (Felix Bauroth 06.12.2026): dieselben Werte
              wie in Modul 1. Verzahnte Enden sind immer SEMBLA-Wand und werden übersprungen;
              „freies Wandende“ setzt die Fuge dieses Endes auf „keine“. -->
         <div class="sfeld">
           <label class="chk" id="gp-sammel-bauteillinks-lab" for="gp-sammel-bauteillinks-an">
-            <input type="checkbox" id="gp-sammel-bauteillinks-an"><span>Bauteil linkes Ende ändern</span></label>
+            <input type="checkbox" id="gp-sammel-bauteillinks-an"><span>Bauteil links<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-bauteillinks" disabled>
             <option value="" disabled hidden>– unterschiedlich –</option>
             <option value="keine_angabe">nicht angegeben</option>
@@ -594,7 +628,7 @@
         </div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-bauteilrechts-lab" for="gp-sammel-bauteilrechts-an">
-            <input type="checkbox" id="gp-sammel-bauteilrechts-an"><span>Bauteil rechtes Ende ändern</span></label>
+            <input type="checkbox" id="gp-sammel-bauteilrechts-an"><span>Bauteil rechts<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-bauteilrechts" disabled>
             <option value="" disabled hidden>– unterschiedlich –</option>
             <option value="keine_angabe">nicht angegeben</option>
@@ -605,9 +639,33 @@
           </select>
           <span class="sist" id="gp-sammel-bauteilrechts-ist">–</span>
         </div>
+        <div class="skopf">Oberer Anschluss und Vorspannung</div>
+        <div class="sfeld">
+          <label class="chk" id="gp-sammel-topconn-lab" for="gp-sammel-topconn-an">
+            <input type="checkbox" id="gp-sammel-topconn-an"><span>Oberer Anschluss<span class="ax-sr"> ändern</span></span></label>
+          <select id="gp-sammel-topconn" disabled>
+            <option value="" disabled hidden>– gemischt –</option>
+            <option value="blech">Kopfblech</option>
+            <option value="spannplatte">Spannplatte (Standard)</option>
+          </select>
+          <span class="sist" id="gp-sammel-topconn-ist">–</span>
+        </div>
+        <div class="sfeld">
+          <label class="chk" id="gp-sammel-blech-lab" for="gp-sammel-blech-an">
+            <input type="checkbox" id="gp-sammel-blech-an"><span>Kopfblech-Modullänge<span class="ax-sr"> ändern</span></span></label>
+          <input id="gp-sammel-blech" type="number" step="10" min="200" disabled>
+          <span class="sist" id="gp-sammel-blech-ist">–</span>
+        </div>
+        <div class="sfeld">
+          <label class="chk" id="gp-sammel-ueber-lab" for="gp-sammel-ueber-an">
+            <input type="checkbox" id="gp-sammel-ueber-an"><span>Überstand Reststück<span class="ax-sr"> ändern</span></span></label>
+          <input id="gp-sammel-ueber" type="number" step="1" min="0" disabled>
+          <span class="sist" id="gp-sammel-ueber-ist">–</span>
+        </div>
+        <div class="skopf">Seiten / Oberfläche</div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-vorne-lab" for="gp-sammel-vorne-an">
-            <input type="checkbox" id="gp-sammel-vorne-an"><span>Funktion der Vorderseite ändern</span></label>
+            <input type="checkbox" id="gp-sammel-vorne-an"><span>Funktion der Vorderseite<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-vorne" disabled>
             <option value="" disabled hidden>– gemischt –</option>
             <option value="fassade">Fassade</option>
@@ -619,7 +677,7 @@
         </div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-hinten-lab" for="gp-sammel-hinten-an">
-            <input type="checkbox" id="gp-sammel-hinten-an"><span>Funktion der Rückseite ändern</span></label>
+            <input type="checkbox" id="gp-sammel-hinten-an"><span>Funktion der Rückseite<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-hinten" disabled>
             <option value="" disabled hidden>– gemischt –</option>
             <option value="fassade">Fassade</option>
@@ -628,28 +686,6 @@
             <option value="installation">Installationsebene</option>
           </select>
           <span class="sist" id="gp-sammel-hinten-ist">–</span>
-        </div>
-        <div class="sfeld">
-          <label class="chk" id="gp-sammel-topconn-lab" for="gp-sammel-topconn-an">
-            <input type="checkbox" id="gp-sammel-topconn-an"><span>Oberer Anschluss ändern</span></label>
-          <select id="gp-sammel-topconn" disabled>
-            <option value="" disabled hidden>– gemischt –</option>
-            <option value="blech">Kopfblech</option>
-            <option value="spannplatte">Spannplatte (Standard)</option>
-          </select>
-          <span class="sist" id="gp-sammel-topconn-ist">–</span>
-        </div>
-        <div class="sfeld">
-          <label class="chk" id="gp-sammel-blech-lab" for="gp-sammel-blech-an">
-            <input type="checkbox" id="gp-sammel-blech-an"><span>Kopfblech-Modullänge ändern</span></label>
-          <input id="gp-sammel-blech" type="number" step="10" min="200" disabled>
-          <span class="sist" id="gp-sammel-blech-ist">–</span>
-        </div>
-        <div class="sfeld">
-          <label class="chk" id="gp-sammel-ueber-lab" for="gp-sammel-ueber-an">
-            <input type="checkbox" id="gp-sammel-ueber-an"><span>Überstand Reststück ändern</span></label>
-          <input id="gp-sammel-ueber" type="number" step="1" min="0" disabled>
-          <span class="sist" id="gp-sammel-ueber-ist">–</span>
         </div>
 
         <!-- #139 Zwischenspannbleche: die Zeilen sind NUMMERIERT und entstehen aus den
@@ -660,7 +696,7 @@
              Auswahl abhängt, wird der Kasten bei jedem WECHSEL neu geschrieben und über
              EINEN delegierten Behandler bedient; der Bedienzustand lebt flüchtig in
              `GP.blechAn`/`GP.blechZiel`. -->
-        <div class="sgruppe" style="margin-top:12px">Zwischenspannbleche (Einlegeblech, [A-14])</div>
+        <div class="skopf">Zwischenspannbleche (Einlegeblech, [A-14])</div>
         <div id="gp-sammel-bleche"></div>
         <div class="hint" style="margin-top:2px">Gezählt wird <b>von unten</b>: „Blech 1“ ist der
           niedrigste manuell gesetzte Zwischenspannpunkt jeder Wand. Ziel ist immer eine
@@ -676,7 +712,7 @@
              `KAT.rollenVonModul(1)` und sind danach je Rolle über eine stabile Kennung
              bedienbar (`gp-sammel-rolle-<rolleId>`). Sie werden bewusst NICHT bei jedem
              `render()` neu geschrieben — das nähme ihre Ereignisbehandler mit. -->
-        <div class="sgruppe" style="margin-top:12px">Produktauswahl aus Modul 1</div>
+        <div class="skopf">Produkte (Auswahl aus Modul 1)</div>
         <div id="gp-sammel-rollen"></div>
         <div class="hint" style="margin-top:2px">Je Verwendungsstelle sind <b>mehrere Produkte</b>
           mit Häkchen wählbar — dasselbe Steuerelement wie in <b>Modul 1</b> ([P-17], #108).
@@ -3567,7 +3603,7 @@ function sammelRollenAufbauen(){
         + 'wählbar; wirksam wird die Auswahl nur mit gesetztem Häkchen.');
       h += `<div class="sfeld"><label class="chk" id="${k}-lab" for="${k}-an" ${ban.attrs}`
         + `><input type="checkbox" id="${k}-an" aria-describedby="${ban.id}"`
-        + `><span>${lab} ändern</span></label>${ban.html}`
+        + `><span>${lab}<span class="ax-sr"> ändern</span></span></label>${ban.html}`
         + `<details class="pdd" id="${k}" data-aus="1">`
         + `<summary aria-haspopup="listbox" ${bdd.attrs}>`
         + `<span class="psum" id="${k}-summ">keine Auswahl</span></summary>${bdd.html}`
@@ -3791,7 +3827,7 @@ function blecheAufbauen(st){
     h += `<div class="sfeld"><label class="chk" id="${k}-lab" for="${k}-an" ${ban.attrs}`
       + `><input type="checkbox" id="${k}-an" data-zp="${z.n}" data-art="an"`
       + ` aria-describedby="${ban.id}"${an ? ' checked' : ''}`
-      + `><span>Blech ${z.n} ändern</span></label>${ban.html}`
+      + `><span>Blech ${z.n}<span class="ax-sr"> ändern</span></span></label>${ban.html}`
       + `<select id="${k}" data-zp="${z.n}" data-art="ziel" ${bz.attrs}${an ? '' : ' disabled'}>`
       + optionen(ziel) + '</select>' + bz.html
       + `<span class="sist" id="${k}-ist">–</span></div>`;
@@ -3825,11 +3861,7 @@ function blechSync(ids){
     if (!el) continue;
     const fehltText = z.fehlt
       ? `fehlt bei ${z.fehlt} von ${z.gesamt} Wänden` : '';
-    el.innerHTML = 'Ist: ' + (
-      z.lagen.length === 0 ? `<b>–</b> (${esc(fehltText)})`
-      : (z.lagen.length === 1 && !z.fehlt) ? `<b>${esc(z.lagen[0])}</b>`
-      : `<b>gemischt</b> (${[...z.lagen.map(esc), ...(fehltText ? [esc(fehltText)] : [])]
-          .join(' · ')})`);
+    el.innerHTML = sammelIstHtml(z.lagen, fehltText ? [fehltText] : []);
     const feld = $(blechFeldId(z.n));
     if (feld) feld.disabled = GP.blechAn[String(z.n)] !== true;
   }
@@ -3952,6 +3984,25 @@ function sammelFelder(){
 }
 
 /**
+ * Ist-Anzeige einer Zeile im Sammel-Editor (Felix, 07.12.): ein eindeutiger Wert steht
+ * direkt da; mehrere Werte stehen nur als „gemischt“ mit einem Info-„i“, die Einzelwerte
+ * (und weitere Angaben wie „fehlt bei …“) zeigt dessen Tooltip. Der Tooltip ist reines
+ * CSS (`.sinfo::after`) und gilt deshalb IMMER, auch bei ausgeschalteten Suite-Tooltips;
+ * für Hilfsmittel stehen die Werte im Namen des „i“.
+ * @param {string[]} werte verschiedene Ist-Werte als Anzeigetext
+ * @param {string[]} [zusatz] weitere Angaben, nur im Tooltip
+ */
+function sammelIstHtml(werte, zusatz){
+  const z = zusatz || [];
+  if (werte.length === 1 && !z.length) return `Ist: <b>${esc(werte[0])}</b>`;
+  if (!werte.length && !z.length) return 'Ist: –';
+  const alle = [...werte, ...z];
+  return `Ist: <b>${werte.length ? 'gemischt' : '–'}</b><span class="sinfo" tabindex="0" `
+    + `role="img" data-werte="${esc(alle.join('\n'))}" `
+    + `aria-label="Einzelwerte: ${esc(alle.join('; '))}">i</span>`;
+}
+
+/**
  * Sammel-Editor an den Zustand angleichen (aus `kopfSync`). Die Schaltfläche in
  * der Werkzeugleiste erscheint ab ZWEI ausgewählten Wänden, das Popup nur, wenn
  * es geöffnet wurde. Vorbelegt wird nur beim WECHSEL der Auswahl — eine laufende
@@ -3986,19 +4037,13 @@ function sammelSync(){
         || 'kein wirksamer Bauteilkatalog ([L-12]).')}`);
   for (const f of SAMMEL_FELDER) {
     const w = st.werte[f.id];
-    $(sammelFeldId(f) + '-ist').innerHTML = 'Ist: ' + (
-      w.length === 0 ? '–'
-      : w.length === 1 ? `<b>${esc(f.text(w[0]))}</b>`
-      : `<b>gemischt</b> (${w.map(v => esc(f.text(v))).join(' · ')})`);
+    $(sammelFeldId(f) + '-ist').innerHTML = sammelIstHtml(w.map(v => f.text(v)));
   }
   // #111 Ist-Stand je Verwendungsstelle — verschiedene Ausgangswerte stehen als
   // „gemischt“ und werden ausdrücklich NICHT vorbelegt.
   if (offen) for (const r of sammelRollen()) {
     const w = st.rollen[r.id] || [];
-    $(rollenFeldId(r.id) + '-ist').innerHTML = 'Ist: ' + (
-      w.length === 0 ? '–'
-      : w.length === 1 ? `<b>${esc(rollenWertText(w[0], kat))}</b>`
-      : `<b>gemischt</b> (${w.map(v => esc(rollenWertText(v, kat))).join(' · ')})`);
+    $(rollenFeldId(r.id) + '-ist').innerHTML = sammelIstHtml(w.map(v => rollenWertText(v, kat)));
   }
   const schluessel = ids.slice().sort().join('|');
   if (GP.sammelFuer !== schluessel) {
