@@ -1922,6 +1922,14 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
       && kM.glieder.every(g => Math.abs(g.y - (bot + Z.BLECHKETTE_Y_MM)) < 5e-3)
       && (WBM.ausgleichspunkte || []).length > 0 && agpMax < +gesamt[2]
       && kM.kaesten.every(k => k.y >= +gesamt[2] + 1.3 - 5e-3 && k.y + k.h <= zB.hoehe_mm));
+    // [D-3] Felix 07.12.2026 („untere Masskette kollidiert mit Ausgleichsblechmarkierungen“ —
+    // betraf Modul 1): auch im Blatt beginnt die MASSZAHL des Gesamtmasses (Kasten ab +4,3 mm)
+    // mit Luft unter den Marken (bis +3,2 mm) — nicht nur die Masslinie.
+    {
+      const kG = /<rect x="[-\d.]+" y="([-\d.]+)" width="[-\d.]+" height="3.1"/.exec(zB.svg.slice(zB.svg.indexOf(gesamt[0])));
+      ok("[D-3] Blatt: Masszahl des Gesamtmasses beginnt mindestens 1 mm unter den Ausgleichspunktmarken",
+        !!kG && +kG[1] - agpMax >= 1);
+    }
     const WBAk = JSON.parse(JSON.stringify(WBM));
     delete WBAk.base_plate.teile;                      // Alt-Fall: ohne Kette
     ok("[Masskette] Nicht-Ziel: Masstab und viewBox bleiben unberuehrt",

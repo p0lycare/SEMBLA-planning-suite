@@ -1917,7 +1917,8 @@ setzeLaenge(2000); document.getElementById('hgt').value='2600'; WP.run();
     const w=WP.RESULT.wandelement, L=w.length_mm, H=w.height_mm;
     // Masstab aus DERSELBEN Quelle wie draw() — nicht nachgerechnet ([P-6]).
     const sc=WP.ansichtSc(), hPx=H*sc;
-    const vbW=Math.round(L*sc+2*PAD), vbH=Math.round(hPx+2*PAD);
+    // [D-3] unten ggf. breiterer Rand (untere Ketten unter den Ausgleichspunkten): `padB`.
+    const vbW=Math.round(L*sc+2*PAD), vbH=Math.round(hPx+PAD+WP.LASTDRAW.padB);
     const z=WP.zoomPct/100, rw=vbW*z, rh=vbH*z;
     const s=Math.min(rw/vbW, rh/vbH);
     return {L,H,sc,hPx,vbW,vbH,rw,rh,s,offX:(rw-vbW*s)/2,offY:(rh-vbH*s)/2,back:/Rückseite/.test(planEl.innerHTML)};
@@ -2091,7 +2092,7 @@ document.getElementById('hgt').value='2600'; WP.run();
   const planEl=document.getElementById('plan');
   const PAD=46;
   const view=()=>{ const w=WP.RESULT.wandelement, sc=WP.ansichtSc(), hPx=w.height_mm*sc;
-    const vbW=Math.round(w.length_mm*sc+2*PAD), vbH=Math.round(hPx+2*PAD);
+    const vbW=Math.round(w.length_mm*sc+2*PAD), vbH=Math.round(hPx+PAD+WP.LASTDRAW.padB);   // [D-3] padB
     return {L:w.length_mm,sc,hPx,vbW,vbH}; };
   const ev=(sx,sy)=>{ const v=view(); planEl._rect={left:0,top:0,width:v.vbW,height:v.vbH};
     return {clientX:sx, clientY:sy, pointerId:5, preventDefault(){}}; };
@@ -4952,8 +4953,12 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     // Oeffnungsfarbe #14b8c6 -> #0e9aa7; die Tuerhoehe steht nicht mehr in der Wand, sondern als
     // Kette links neben der Gesamthoehe; der linke Rand ist dafuer 16 px breiter und alles andere
     // genau um 16 px verschoben (Element fuer Element gegen den Stand davor verglichen).
+    // Erneut eingefroren am 2026-12-07 (Felix, untere Masskette kollidierte mit den
+    // Ausgleichspunktmarken, [D-3]): allein Gesamtbreite (+24 -> +52 px) und Abstand Wandkante ->
+    // Oeffnung (+10 -> +36 px) unter der Wand verschoben, dazu eine gestrichelte Hilfslinie am
+    // Oeffnungsrand; viewBox unten 14 px hoeher (Zeile fuer Zeile gegen den Stand davor verglichen).
     ok('[#140] (Nicht-Ziel) die 200-mm-Referenzansicht bleibt zeichenkettengleich (eingefroren)',
-      hash140(svg140())==='9e3d1aeb51f177fb');
+      hash140(svg140())==='ab629c706b341db9');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.
@@ -5641,6 +5646,53 @@ ok('ohne aktives Element: keine Produktauswahl möglich', (()=>{
     !/oeffnung-hoehen/.test(svg()) && WP.LASTDRAW.padL===WP.LASTDRAW.pad);
   ok('[D-3] Modul 1: Staffelungsmaße in Maßgrau statt Petrol',
     !svg().includes('#0a7f8c') && /fill="#46505e" text-anchor="middle">150 cm<\/text>/.test(svg()));
+}
+
+// ---------------------------------------------------------------------------
+// [D-3] Untere Maßketten unter den Ausgleichspunktmarken (Felix 07.12.2026: „Untere Maßkette
+// kollidiert mit Ausgleichsblechmarkierungen. Maßkette analog zur Seite etwas nach unten“).
+// ---------------------------------------------------------------------------
+{
+  const svg=()=>document.getElementById('plan').innerHTML;
+  const zeig=(w)=>{ const id=store.speichere(w.name, w); store.setzeAktiv(id); WP.applyWand(w); WP.run(); };
+  zeig(Object.assign(buildWall('Wand AGK',4000,2400,
+    [new Opening(4,10,0,10,'tuer'), new Opening(18,24,5,9,'fenster')]),{wandtyp:'ohne_wind'}));
+  const LD=WP.LASTDRAW, bot0=LD.pad+LD.hPx;
+  const marken=t=>[...t.matchAll(/<polygon points="([^"]+)" fill="[^"]+"\/>/g)]
+    .map(m=>m[1].split(/[ ,]/).map(Number)).filter(p=>p.length===6&&Math.abs(p[1]-(bot0+4))<1e-9);
+  const waag=t=>[...t.matchAll(/<line x1="[-\d.]+" y1="([-\d.]+)" x2="[-\d.]+" y2="\1" stroke="(?:#46505e|#0e9aa7)" stroke-width="1"\/>/g)]
+    .map(m=>+m[1]).filter(y=>y>bot0);
+  const kasten=t=>[...t.matchAll(/<rect x="[-\d.]+" y="([-\d.]+)" width="[-\d.]+" height="11" rx="1.5"/g)]
+    .map(m=>+m[1]).filter(y=>y>bot0-12);
+  const t=svg(), M=marken(t), mU=Math.max(...M.map(p=>p[3]));
+  ok('[D-3] untere Ketten: Prüfwand hat Ausgleichspunktmarken unter dem Bodenblech', M.length>=3);
+  ok('[D-3] untere Ketten: fest bei +36 (Wandkante → Öffnung) und +52 px (Gesamtbreite)',
+    JSON.stringify([...new Set(waag(t))].sort((a,b)=>a-b))===JSON.stringify([bot0+36,bot0+52]));
+  ok('[D-3] untere Ketten: keine Maßlinie und keine Maßzahl in der Zone der Marken',
+    waag(t).every(y=>y>mU) && kasten(t).every(y=>y>mU));
+  ok('[D-3] untere Ketten: gestrichelte Hilfslinie je Öffnungsrand von der Wandunterkante',
+    (t.match(new RegExp(`class="hilfslinie" x1="[-\\d.]+" y1="${bot0}" x2="[-\\d.]+" y2="${bot0+39}"`,'g'))||[]).length===2);
+  ok('[D-3] untere Ketten: unterer Rand 14 px breiter, nichts unten abgeschnitten',
+    LD.padB===LD.pad+14 && LD.vbH===Math.round(LD.hPx+LD.pad+LD.padB) && bot0+52+3<=LD.vbH);
+  // Editor offen: Griffe und ihre Beschriftung (bis Wandunterkante + 24) bleiben über der Kette.
+  WP.setAgEdit(true); WP.run();
+  const te=svg();
+  const edY=[...te.matchAll(/<text x="[-\d.]+" y="([-\d.]+)" font-size="9" fill="[^"]+" text-anchor="middle">[\d,]+<\/text>/g)]
+    .map(m=>+m[1]).filter(y=>y>bot0&&y<bot0+30);
+  ok('[D-3] untere Ketten: im Ausgleichspunkt-Editor liegt die Beschriftung der Griffe über der ersten Maßzahl',
+    edY.length>=3 && Math.max(...edY)+2<Math.min(...kasten(te)));
+  WP.setAgEdit(false); WP.run();
+  // Ohne Ausgleichspunkte: derselbe Abstand (einheitlich, ruhiger Plan).
+  zeig(Object.assign(buildWall('Wand AGK2',2000,2400,[new Opening(4,10,0,10,'tuer')]),{wandtyp:'ohne_wind'}));
+  WP.RESULT.wandelement.ausgleichspunkte=[]; document.getElementById('showDim').dispatch('change');   // nur neu zeichnen
+  const b2=WP.LASTDRAW.pad+WP.LASTDRAW.hPx;
+  ok('[D-3] untere Ketten: ohne Ausgleichspunkte gleicher Abstand',
+    JSON.stringify([...new Set(waag(svg()).filter(y=>y>b2))].sort((a,b)=>a-b))===JSON.stringify([b2+36,b2+52]));
+  // Bemaßung aus: unterer Rand wie zuvor.
+  const dimEl=document.getElementById('showDim');
+  dimEl.checked=false; dimEl.dispatch('change');
+  ok('[D-3] untere Ketten: Bemaßung aus ⇒ kein Zusatzrand unten', WP.LASTDRAW.padB===WP.LASTDRAW.pad);
+  dimEl.checked=true; dimEl.dispatch('change');
 }
 
 let fail=0; for(const [n,c] of checks){ console.log((c?'  ok  ':'FAIL  ')+n); if(!c)fail++; }

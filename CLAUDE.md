@@ -273,7 +273,16 @@ Ohne Öffnungen (oder ohne Bemaßung) bit-gleich. `oeffnungsKetten` liegt in `se
 (Modul 7 reicht es weiter). **Modul 1** (`dimLayer`, Felix 07.12.): dieselbe Kette, je Kette
 `OEFF_KETTE_PX` = 16 px weiter außen ab der Gesamthöhe (`left0-24-hoeheVersatz`); `draw()` rechnet
 `OKETTEN` vor `padL` (Kanten/`OK` dafür nach oben gezogen) und verbreitert `padL` um 16 px je Kette.
-Tests: Block „[Oeff]“ in `test-zeichnung.mjs`, Block „[D-3] … Modul 1“ in `smoke_wp.mjs`.
+**Untere Ketten (Felix 07.12.2026, „analog zur Seite nach unten“):** in Modul 1 lag der Abstand
+Wandkante → Öffnung (+10 px) auf den Ausgleichspunktmarken (bis +14 px, Editorbeschriftung bis
++24 px). Jetzt fest `UNTEN_KETTE_PX` = 36 (Öffnungsabstand, gestrichelte Hilfslinie vom
+Öffnungsrand an der Wandunterkante) und +52 px (Gesamtbreite, eine `OEFF_KETTE_PX` tiefer) — immer,
+auch ohne Ausgleichspunkte; mit Bemaßung wächst der untere Rand um `UNTEN_RAND_PX` = 14
+(`LASTDRAW.padB`, Y()/Zeigerumrechnung unverändert). `einpassFaktor()` rundet seitdem ab (sonst ragte
+die Wand bis 0,5 % aus dem Rahmen). Modul 7 unverändert: dort beginnt die Maßzahl des Gesamtmaßes
+(+4,3 mm) schon frei unter den Marken (bis +3,2 mm).
+Tests: Block „[Oeff]“ in `test-zeichnung.mjs`, Blöcke „[D-3] … Modul 1“ und „[D-3] untere Ketten“
+in `smoke_wp.mjs`.
 
 **Verzahnungsbereiche (`wandelement.interlocks`, #82).** Mehrere rechtwinklige Einzelwände können
 konstruktiv ineinandergreifen. Die Verzahnungsbereiche werden in **Modul 1** je Wand festgelegt

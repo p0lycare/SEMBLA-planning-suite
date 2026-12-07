@@ -477,6 +477,13 @@ let showDim=true, showRaster=false;
 // beide Wege zahlengleich.
 // [D-3] Abstand der Höhenketten der Öffnungen am linken Rand (Ansichtspixel je Kette).
 const OEFF_KETTE_PX=16;
+// [D-3] Untere Maßketten (Felix 07.12.2026, „analog zur Seite etwas nach unten“): unter dem
+// Bodenblech liegen die Ausgleichspunktmarken (bis Wandunterkante + 14 px) und im Editor deren
+// Griffe samt Beschriftung (bis + 24 px). Die erste Kette (Wandkante → Öffnung) steht deshalb
+// IMMER fest bei + UNTEN_KETTE_PX, die Gesamtbreite eine Kette (OEFF_KETTE_PX) tiefer —
+// unabhängig davon, ob die Wand Ausgleichspunkte hat (ruhiger Plan). Gestrichelte Hilfslinien
+// führen von der Wandunterkante zur Kette. Der untere Rand wächst dafür um UNTEN_RAND_PX.
+const UNTEN_KETTE_PX=36, UNTEN_RAND_PX=14;
 function dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,hoeheVersatz,ketten){
   if(padL==null) padL=pad; hoeheVersatz=hoeheVersatz||0; ketten=ketten||[];
   if(typeof OK!=='function') OK=n=>n*COURSE;
@@ -499,13 +506,17 @@ function dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,hoeheVersatz,ketten){
     s+=`<text x="${right0-2}" y="${top0+10}" font-size="8.5" fill="${G}" text-anchor="end">Raster 12,5 × 20 cm</text>`;
   }
   if(showDim){
-    s+=hD(left0,right0,bot0+24,mM(L));                 // Gesamtbreite
+    const yK0=bot0+UNTEN_KETTE_PX, yKG=yK0+OEFF_KETTE_PX;   // [D-3] untere Ketten, fest
+    s+=hD(left0,right0,yKG,mM(L));                     // Gesamtbreite
     s+=vD(top0,bot0,left0-24-hoeheVersatz,mM(H));      // Gesamthöhe ([D-11]: ggf. nach außen)
     for(const op of w.openings){
       const x0=op.g0*GRID,x1=op.g1*GRID,y1=OK(op.l1);
       const L_=Math.min(X(x0),X(x1)), R_=Math.max(X(x0),X(x1)), T_=Y(y1);
       s+=hD(L_,R_,T_-7,mC(x1-x0),A);                   // Öffnungsbreite (über Öffnung)
-      s+=hD(left0,L_,bot0+10,mC((L_-left0)/sc),A);     // seitl. Abstand (Wandkante → Öffnung)
+      // seitl. Abstand (Wandkante → Öffnung) unter den Ausgleichspunktmarken; Hilfslinie vom
+      // Öffnungsrand an der Wandunterkante bis knapp über die Kette (wie links, [D-3]).
+      if(L_>left0+1e-6) s+=`<line class="hilfslinie" x1="${L_}" y1="${bot0}" x2="${L_}" y2="${yK0+3}" stroke="${A}" stroke-width="0.6" stroke-dasharray="3 2"/>`;
+      s+=hD(left0,L_,yK0,mC((L_-left0)/sc),A);
     }
     // [D-3] Höhe und Brüstung (Felix 07.12.2026, wie Modul 7): nicht mehr in der Wandfläche,
     // sondern als Kette(n) links außen neben der Gesamthöhe — Wandunterkante → Brüstung →
@@ -1110,13 +1121,16 @@ function draw(w){
   // FESTER Masstab (#106): der viewBox waechst mit der Wand, statt die Wand in einen festen
   // viewBox zu pressen. Damit ist ein Stein in jeder Wand gleich gross — siehe ansichtSc().
   const sc=ansichtSc(), wPx=L*sc, hPx=H*sc;
-  const vbW=Math.round(wPx+padL+pad), vbH=Math.round(hPx+2*pad);
+  // [D-3] Unterer Rand: mit Bemaßung um UNTEN_RAND_PX breiter (untere Ketten unter den
+  // Ausgleichspunktmarken). Oben bleibt `pad` — Y() und alle Zeigerumrechnungen unverändert.
+  const padB=pad+(showDim?UNTEN_RAND_PX:0);
+  const vbW=Math.round(wPx+padL+pad), vbH=Math.round(hPx+pad+padB);
   svg.setAttribute('viewBox',`0 0 ${vbW} ${vbH}`);
   // Anzeigegroesse = viewBox-Groesse x Zoom: eine Einheit ist bei 100 % genau ein CSS-Pixel.
   // Ohne diese Zeile wuerde der Rahmen die Zeichnung auf seine Breite zurueckskalieren.
   svg.style.width=`calc(${vbW}px * var(--zoom))`;
   const X=p=>padL+(back?(L-p):p)*sc, Y=y=>pad+(hPx-y*sc);
-  LASTDRAW={pad,padL,sc,L,back,N:w.N_grid,hPx,vbW,vbH};
+  LASTDRAW={pad,padL,padB,sc,L,back,N:w.N_grid,hPx,vbW,vbH};
   // SVG-Defs für Verzahnungs-Schraffurmuster
   let s='<defs><pattern id="verzPattern" patternUnits="userSpaceOnUse" width="8" height="8">'
     +'<path d="M0,8 L8,0" stroke="#8b5cf6" stroke-width="1"/></pattern></defs>';
@@ -2454,7 +2468,9 @@ function einpassFaktor(){
   const r=(box && box.getBoundingClientRect) ? (box.getBoundingClientRect()||{}) : {};
   const rw=(r.width>0)?r.width:LASTDRAW.vbW, rh=(r.height>0)?r.height:LASTDRAW.vbH;
   const f=Math.min(rw/LASTDRAW.vbW, rh/LASTDRAW.vbH)*100;
-  return Math.max(ZOOM_MIN, Math.min(ZOOM_FIT, f));
+  // Abrunden: `setzeZoom` rundet auf ganze Prozent — aufgerundet ragte die Wand sonst um bis zu
+  // ein halbes Prozent aus dem Rahmen (sichtbar seit dem breiteren unteren Rand, [D-3]).
+  return Math.max(ZOOM_MIN, Math.min(ZOOM_FIT, Math.floor(f)));
 }
 function zoomEinpassen(){ zoomManuell=false; setzeZoom(einpassFaktor()); }
 /**
