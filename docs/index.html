@@ -2478,7 +2478,9 @@
             plan = null; zDateien = null;
           }
         }
-        if (!zipStamm && plan) zipStamm = plan.zipName;
+        // Das ZIP heißt wie der Zeichnungsordner: JJMMTT-<Projektkürzel>.zip (Felix 08.12.2026) —
+        // auch wenn im selben Lauf Archivdateien mitgehen.
+        if (plan && zDateien) zipStamm = zDateien.ordner;
       }
       // Ein Stand, der nicht neu rechenbar war, gehört VOR den Download: die Datei
       // trägt dann den gespeicherten Stand — genau wie Modul 7 in dieser Lage —, und

@@ -1059,7 +1059,8 @@ const bildSvg = (bytes, mime, w, h, mehr = "") =>
   ok("[N-9] der Planhintergrund steht als Bild im Seiteninhalt — geklippt, mit Deckung, in seiner Lage",
     lp1.bilder.length === 1 && lp1.statistik.bilder === 1
     && /\nq\n0 0 [\d.]+ [\d.]+ re\nW n\nq\n\/GS\d gs\n[\d.]+ 0 0 -[\d.]+ [-\d.]+ [-\d.]+ cm\n\/Im0 Do\nQ\nQ\n/.test(lp1.inhalt)
-    && lp1.deckungen.some((d) => d.ca === 0.7));
+    // Seit 08.12.2026: gemeinsame Standardtransparenz 75 % ⇒ Deckung 0,25 (vorher 30 % ⇒ 0,7).
+    && lp1.deckungen.some((d) => d.ca === 0.25));
   const z = LP.lageplanSvg(lpDaten, LP.normOptionen({ format: "a3", autoMasse: true }));
   const bildTag = /<image [^>]*? x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"/.exec(z.inner);
   ok("[N-9] Lage und Groesse des Bildes sind die des SVG (x, y, Breite, Hoehe in Papier-mm)",
@@ -1164,7 +1165,7 @@ ok("jede Seite traegt die A3-MediaBox in Punkten (420 × 297 mm)",
     && gleich(bild.strom, HG_PNG.idat)
     && new RegExp(`/XObject << /Im0 ${bild.nr} 0 R >>`).test(egSeiten[0].dict));
   ok("[N-9] die Deckung des Hintergrunds steht als ExtGState an der Lageplanseite (Transparenzgruppe)",
-    /\/ExtGState << [^>]*\/GS\d << \/ca 0\.7 \/CA 1 >>/.test(egSeiten[0].dict)
+    /\/ExtGState << [^>]*\/GS\d << \/ca 0\.25 \/CA 1 >>/.test(egSeiten[0].dict)
     && egSeiten[0].dict.includes("/Group << /S /Transparency /CS /DeviceRGB >>"));
   const st = dateien[0].seiten;
   ok("[Vektor] jede Datei bringt ihre Blattstatistik mit (Pfade, Texte, Bilder, Striche, Bildweg)",
@@ -1369,6 +1370,36 @@ ok("ein nicht darstellbares Blatt bricht den Lauf mit Blattnamen ab",
     geschrieben.length === 7 && geschrieben.map((g) => g.name).join(",") === alle.dateien.map((d) => d.datei).join(",")
     && geschrieben[0].seiten.length === 4 && geschrieben[2].seiten.length === 1
     && /^%PDF-1\./.test(Buffer.from(geschrieben[0].data).toString("latin1")));
+}
+
+// --- Natuerliche Folge der Wandmontageplaene (Felix Bauroth 08.12.2026) --------------
+// Ab 100 dreistellig: „Wand_EG-99“ steht VOR „Wand_EG-100“ — in der Sammelmappe wie im
+// Rest der Suite (`MAPPE.natVergleich`, dieselbe Funktion wie die Wandauswahl der Navbar).
+{
+  let n = MAPPE.leereMappe("Nat", { gebaeude: "Haus", geschoss: "EG", hoehe_mm: 2600 });
+  const gs = n.gebaeude[0].geschosse[0].id;
+  n = MAPPE.setzeGeschossKuerzel(n, gs, "EG");
+  for (const [id, y] of [["n-100", 62.5], ["n-99", 1062.5], ["n-7", 2062.5]]) {
+    n = MAPPE.setzeWand(n, gs, { id, lage: { start_mm: { x: 0, y }, richtung: "x", laenge_grid: 16 } });
+  }
+  const roh = JSON.parse(JSON.stringify(n));
+  const nr = { "n-100": 100, "n-99": 99, "n-7": 7 };
+  roh.gebaeude[0].geschosse[0].waende.forEach((w) => { w.nr = nr[w.id]; });
+  roh.gebaeude[0].wand_nr_max = 100;
+  n = MAPPE.normMappe(roh);
+  const el = Object.keys(nr).map((id) => ({ id, name: "x", wandelement: buildWall("x", 2000, 2600, []) }));
+  const b = PDF.blaetterFuerGeschoss({ mappe: n, geschossId: gs, elemente: el, leseEingaben });
+  ok("natuerliche Folge: Wand_EG-07, Wand_EG-99, Wand_EG-100",
+    b.seiten.filter((x) => x.art === "wand").map((x) => x.wand.name).join(",") === "Wand_EG-07,Wand_EG-99,Wand_EG-100");
+  ok("natVergleich: Zahl als Zahl, Fuehrungsnull egal",
+    MAPPE.natVergleich("Wand_EG-99", "Wand_EG-100") < 0 && MAPPE.natVergleich("Wand_EG-03", "Wand_EG-3") > 0
+    && MAPPE.natVergleich("Wand_EG-10", "Wand_EG-02") > 0);
+  // Ohne gemerkten Stand: die gemeinsamen Standards (75 %, automatische Masse an, Decken an).
+  const s0 = LP.standardOptionen();
+  ok("Positionsplan ohne Angabe = gemeinsame Standards (eine Quelle mit Modul 9)",
+    JSON.stringify(s0) === JSON.stringify({ ...(await import("../../docs/shared/storage.js")).POSITIONSPLAN_DARSTELLUNG_STANDARD })
+    && s0.transparenz === 75 && s0.masse === false && s0.autoMasse === true && s0.decken === true
+    && LP.TRANSPARENZ_STANDARD === 75);
 }
 
 // --- Bericht ---------------------------------------------------------------

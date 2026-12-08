@@ -14,6 +14,7 @@
  */
 
 import * as store from "./storage.js";
+import { natVergleich as MAPPE_natVergleich } from "./sembla-projektmappe.js";
 // Der EINE Accessibility-Baustein der Suite (#144/#145): kurze Namen, Erklaerungen als
 // echte Beschreibung im Accessibility Tree, Tooltip bei Hover UND Tastaturfokus. Die
 // Kopfleiste war vorher vollstaendig auf `title` gebaut — das ist weder ein tragfaehiger
@@ -272,42 +273,9 @@ function _renderPfad() {
     + teil("Wand", w ? w.name : null);
 }
 
-/**
- * Natuerlicher Namensvergleich fuer die Wandauswahl (Issue #101): Ziffernfolgen zaehlen
- * als ZAHL, alles andere zeichenweise. Damit steht „Wand 2" vor „Wand 10".
- *
- * BEWUSST von Hand statt `Intl.Collator(…, {numeric:true})`: dessen Ordnung der
- * Nicht-Ziffern haengt an der ICU-Fassung der Laufzeit — hier soll die Reihenfolge in
- * jedem Browser und im Test dieselbe sein. Verglichen wird deshalb nur mit `<`/`>` auf
- * Zeichenwerten (erst kleingeschrieben, dann als Stich in Originalschreibung), nie
- * gebietsabhaengig. Der Vergleich ist rein und beruehrt keine gespeicherten Daten.
- * @param {string} a @param {string} b
- */
-function _natVergleich(a, b) {
-  const bloecke = (s) => String(s == null ? "" : s).match(/\d+|\D+/g) || [];
-  const A = bloecke(a), B = bloecke(b);
-  const n = Math.max(A.length, B.length);
-  for (let i = 0; i < n; i++) {
-    const x = A[i], y = B[i];
-    if (x === undefined) return -1;          // kuerzerer Name zuerst
-    if (y === undefined) return 1;
-    const zx = /^\d/.test(x), zy = /^\d/.test(y);
-    if (zx !== zy) return zx ? -1 : 1;       // Zahl vor Text an derselben Stelle
-    if (zx) {
-      // Ziffernfolge beliebiger Laenge ohne Number() (keine Genauigkeitsgrenze):
-      // Fuehrungsnullen weg, dann laengere Zahl = groessere Zahl.
-      const nx = x.replace(/^0+(?=\d)/, ""), ny = y.replace(/^0+(?=\d)/, "");
-      if (nx.length !== ny.length) return nx.length - ny.length;
-      if (nx !== ny) return nx < ny ? -1 : 1;
-      if (x.length !== y.length) return x.length - y.length;   // „01" vor „001"
-      continue;
-    }
-    const xl = x.toLowerCase(), yl = y.toLowerCase();
-    if (xl !== yl) return xl < yl ? -1 : 1;
-    if (x !== y) return x < y ? -1 : 1;
-  }
-  return 0;
-}
+// Natuerlicher Namensvergleich (#101): seit 08.12.2026 die EINE gemeinsame Fassung aus
+// `sembla-projektmappe.js` — derselbe Vergleich sortiert auch die Wandmontageplaene im Export.
+function _natVergleich(a, b) { return MAPPE_natVergleich(a, b); }
 
 /** Stich bei gleichem Namen: die stabile, nie umgeschriebene `id` ([P-1]). */
 function _idVergleich(a, b) {

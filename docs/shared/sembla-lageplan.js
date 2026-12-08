@@ -79,7 +79,7 @@ import { findeGeschoss, kopfdaten as mappeKopfdaten, laengenAbgleich, normBlase,
 // #79: NUR der reine Normalisierer der Brandschutzklassifikation (F0/F30, Standard
 // F0) — kein Speicherzugriff, keine Lese- oder Schreibfunktion. Er liegt kanonisch in
 // storage.js, weil Modul 1 (Schreibweg) und der Geschosseditor dieselbe Stelle nutzen.
-import { normBrandklasse } from "./storage.js";
+import { normBrandklasse, POSITIONSPLAN_DARSTELLUNG_STANDARD } from "./storage.js";
 // [G-21] Fehler am T-Anschluss: derselbe Wortlaut wie in Modul 1 und im Geschossplan.
 import { tAnschlussFehler, tAnschlussFehlerText } from "./sembla-pruefhinweise.js";
 // Automatische Masse, Durchbrueche und Anschlussfugen-Enden (Felix Bauroth 02.12.2026): die
@@ -519,28 +519,21 @@ const PLANINHALT = "Positionsplan (Draufsicht)";  // vor 08.12.2026 „Lageplan�
 // -------------------------------------------------------- Darstellungsoptionen
 
 /**
- * Standard-Darstellungsoptionen. Das sind AUSSCHLIESSLICH Darstellungsoptionen und
- * werden bewusst NICHT gespeichert: Modul 9 legt keine neue Datenstruktur an und
- * schreibt keinen `eingaben`-Abschnitt.
+ * Standard-Darstellungsoptionen des Positionsplans. Seit 08.12.2026 (Felix Bauroth) gibt es
+ * GENAU EINE Quelle der Grundwerte: `POSITIONSPLAN_DARSTELLUNG_STANDARD` in `storage.js` —
+ * dieselben Werte, die Modul 9 und das Popup „Darstellung“ im Exportdialog ohne gemerkten
+ * Stand zeigen (A3, manuelle Masse aus, automatische an, Deckenanschluesse an, Waende
+ * kennzeichnen an, Raster aus, Vorabzug aus, Transparenz 75 %). Jeder Aufrufer ohne eigene
+ * Optionen (Sammelmappe, Einzel-Positionsplan, Blatt-, Dokument- und SVG-Datei) zeichnet
+ * damit denselben Stand; vorher galten hier eigene Grundwerte (manuelle Masse an,
+ * automatische und Decken aus, 30 %).
  */
 export function standardOptionen() {
-  // `masse` = die MANUELLEN (gesetzten, treibenden) Bemassungen; `autoMasse` = die
-  // automatischen Massketten samt Fugen-Teilmass und Durchbruch-Textblock (Felix 02.12.2026).
-  // `autoMasse` steht hier AUS, damit jeder bisherige Aufrufer bitgleich bleibt; Modul 9
-  // setzt sein Haekchen sichtbar vorbelegt, der zentrale PDF-Export schaltet es ein.
-  // `decken` = Deckenanschluesse als rotes Kreuz je Punkt (Felix 07.12.2026) — Vorgabe AUS
-  // (Felix: im Lageplan-Export standardmaessig aus); Modul 9 hat dafuer ein eigenes Haekchen.
-  return { format: "a3", masse: true, autoMasse: false, kennzeichnung: true, raster: false,
-    decken: false, wasserzeichen: false, transparenz: TRANSPARENZ_STANDARD };
+  return { ...POSITIONSPLAN_DARSTELLUNG_STANDARD };
 }
 
-/**
- * Standardtransparenz des Planhintergrunds in Prozent (#80, [N-9]): 30 % —
- * also 70 % Deckkraft. Der Grundriss ist damit klar zu erkennen, Wandkanten und
- * Masszahlen behalten aber ihren Kontrast. Der Wert ist eine Vorgabe, keine
- * Rechenregel; verstellt wird er in Modul 9 und nirgends gespeichert.
- */
-export const TRANSPARENZ_STANDARD = 30;
+/** Standardtransparenz des Planhintergrunds in Prozent (#80, [N-9]) — aus der gemeinsamen Vorgabe. */
+export const TRANSPARENZ_STANDARD = POSITIONSPLAN_DARSTELLUNG_STANDARD.transparenz;
 
 /** Prozentwert 0…100, ganzzahlig — ausserhalb wird geklemmt, Unsinn faellt auf `ersatz`. */
 function _prozent(v, ersatz) {
@@ -560,7 +553,7 @@ export function normOptionen(o) {
     raster: z.raster === undefined ? s.raster : !!z.raster,
     decken: z.decken === undefined ? s.decken : !!z.decken,
     wasserzeichen: !!z.wasserzeichen,
-    // #80/[N-9]: reine Darstellung, ganzzahlige Prozent, NIE gespeichert.
+    // #80/[N-9]: reine Darstellung, ganzzahlige Prozent.
     transparenz: _prozent(z.transparenz, s.transparenz),
   };
 }

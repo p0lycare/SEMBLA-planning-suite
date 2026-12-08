@@ -694,7 +694,8 @@ Fläche/Lage unverändert, zwei Ziffern passen in den Kreis). Gespeichert bleibt
 `wand.nr`; der Name ist abgeleitet — `SCHEMA_VERSION` **7 → 8** führt den idempotenten
 v7-Durchlauf (`_migriereWandnummern`) noch einmal aus und zieht die Namen in den Wandspeicher.
 Archive/Mappen mit alten Namen laden unverändert (`normMappe` benennt neu). Die schlichte
-Zeichenkettenfolge der Wandnamen (#107) ist damit bis 99 zugleich die natürliche.
+Zeichenkettenfolge der Wandnamen ist damit bis 99 zugleich die natürliche; der Export sortiert
+seit der Nacharbeit ohnehin natürlich (`MAPPE.natVergleich`).
 
 **Projekt-Kopfdaten leben am Projekt ([L-11]).** Bauherrschaft, Planverfasser, Phase, Plan-Nr.,
 Index und Gez. stehen in `mappe.projekt.kopfdaten` und **nirgends sonst**. Modul 0 schreibt
@@ -1181,7 +1182,10 @@ mindestens einem **Durchbruch** — nur `openings[].art === 'durchbruch'`, über
 `ZPDF.exportDateien(plan, wahl)` rein aus der unveränderten Blattfolge (`blaetterProjekt`; Wandseiten
 tragen dafür `wand: {id, name, nr, durchbruch}`), Namen über `sicherStamm` gesäubert, Kollisionen
 für ALLE Betroffenen mit `__<Kennung>`; `pdfDateien({dateien})` schreibt sie (Bilder je Blatt nur
-einmal aufbereitet). Der ZIP-Name bleibt `SEMBLA_Zeichnungen_<Projekt>.zip`.
+einmal aufbereitet). Das ZIP heißt wie der Ordner: `JJMMTT-<Projektkürzel>.zip` (Nacharbeit
+08.12.2026; auch wenn im selben Lauf Archivdateien mitgehen). Die Wandmontagepläne stehen in
+**natürlicher** Namensfolge (`MAPPE.natVergleich`, dieselbe Funktion wie die Wandauswahl der Navbar —
+„Wand_EG-99“ vor „Wand_EG-100“); das ersetzt die reine Zeichenkettenfolge aus #107.
 **Projektkürzel:** optionales Feld `mappe.projekt.kuerzel` (Projektdialog `pp-kuerzel`,
 `MAPPE.setzeProjektKuerzel`), nur vorhanden, wenn gesetzt (kein Formatsprung, alte Archive laden);
 `MAPPE.projektKuerzel(m)` = Kürzel, sonst Projektname mit `-` statt Leerzeichen.
@@ -1191,7 +1195,12 @@ im Exportdialog (`store.positionsplanDarstellung`/`setzePositionsplanDarstellung
 (`POSITIONSPLAN_DARSTELLUNG_STANDARD`): A3, manuelle Maße AUS, automatische AN, Deckenanschlüsse
 AN, Wände kennzeichnen AN, Raster AUS, Vorabzug AUS, Transparenz 75 %. Modul 9 liest ihn beim Laden
 und nach jedem Speicherereignis, schreibt bei jeder Änderung; `blaetterProjekt({darstellung})`
-zeichnet den Positionsplan damit. `LP.standardOptionen()` bleibt für übrige Aufrufer unverändert.
+zeichnet den Positionsplan damit. **Eine Quelle der Grundwerte:** `LP.standardOptionen()`/
+`TRANSPARENZ_STANDARD` liefern seit der Nacharbeit genau `POSITIONSPLAN_DARSTELLUNG_STANDARD` — jeder
+Aufrufer ohne eigene Optionen (Sammelmappe, Einzel-Positionsplan, Blatt-/Dokument-/SVG-Datei) zeichnet
+dieselben Standards (vorher eigene: manuelle Maße an, automatische/Decken aus, 30 %).
+`test-lageplan.mjs` reicht für seine älteren Fachprüfungen den früheren Optionssatz ausdrücklich
+als Aufrufer-Optionen durch (`ALT`), die neuen Standards prüft es am echten Modul.
 **Umbenennung (nur sichtbare Texte):** Modul 9 „Positionsplan“ (vorher „Lageplan“; Blatt-Planinhalt,
 Titel, `dateiRumpf` `SEMBLA_Positionsplan_…`), Modul 7 „Wandmontageplan“ (Navbar kurz „Wandplan“;
 Standard-Planinhalt `PLANINHALT_STANDARD`, der alte Standard „Wandabwicklung“ in gespeicherten

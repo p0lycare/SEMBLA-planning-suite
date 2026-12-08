@@ -139,6 +139,44 @@ export function wandName(kuerzel, nr) {
   return `${WANDNAME_PRAEFIX}${kuerzel}-${wandNrText(nr)}`;
 }
 
+/**
+ * Natuerlicher Namensvergleich (Issue #101; Wandauswahl der Navbar, seit 08.12.2026 auch die
+ * Wandmontageplaene im Zeichnungsexport): Ziffernfolgen zaehlen
+ * als ZAHL, alles andere zeichenweise. Damit steht „Wand 2" vor „Wand 10".
+ *
+ * BEWUSST von Hand statt `Intl.Collator(…, {numeric:true})`: dessen Ordnung der
+ * Nicht-Ziffern haengt an der ICU-Fassung der Laufzeit — hier soll die Reihenfolge in
+ * jedem Browser und im Test dieselbe sein. Verglichen wird deshalb nur mit `<`/`>` auf
+ * Zeichenwerten (erst kleingeschrieben, dann als Stich in Originalschreibung), nie
+ * gebietsabhaengig. Der Vergleich ist rein und beruehrt keine gespeicherten Daten.
+ * @param {string} a @param {string} b
+ */
+export function natVergleich(a, b) {
+  const bloecke = (s) => String(s == null ? "" : s).match(/\d+|\D+/g) || [];
+  const A = bloecke(a), B = bloecke(b);
+  const n = Math.max(A.length, B.length);
+  for (let i = 0; i < n; i++) {
+    const x = A[i], y = B[i];
+    if (x === undefined) return -1;          // kuerzerer Name zuerst
+    if (y === undefined) return 1;
+    const zx = /^\d/.test(x), zy = /^\d/.test(y);
+    if (zx !== zy) return zx ? -1 : 1;       // Zahl vor Text an derselben Stelle
+    if (zx) {
+      // Ziffernfolge beliebiger Laenge ohne Number() (keine Genauigkeitsgrenze):
+      // Fuehrungsnullen weg, dann laengere Zahl = groessere Zahl.
+      const nx = x.replace(/^0+(?=\d)/, ""), ny = y.replace(/^0+(?=\d)/, "");
+      if (nx.length !== ny.length) return nx.length - ny.length;
+      if (nx !== ny) return nx < ny ? -1 : 1;
+      if (x.length !== y.length) return x.length - y.length;   // „01" vor „001"
+      continue;
+    }
+    const xl = x.toLowerCase(), yl = y.toLowerCase();
+    if (xl !== yl) return xl < yl ? -1 : 1;
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
+}
+
 /** Kuerzel normalisieren (getrimmt, Grossbuchstaben); leer = null. @param {any} k */
 export function normKuerzel(k) {
   if (k == null) return null;

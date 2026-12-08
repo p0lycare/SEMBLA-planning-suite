@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261208-03",
+    datum: "2026-12-08",
+    typ: "fix",
+    issue: 107,
+    titel: "Zeichnungsexport: ZIP heißt wie der Ordner, Positionsplan überall mit denselben Standards, Wände natürlich sortiert",
+    testbitte: "Modul 0, Projekt exportieren: ZIP heißt JJMMTT-<Kürzel>.zip; ohne gemerkte Darstellung Transparenz 75 %, "
+      + "automatische Maße und Decken an; Projekt mit Wand_EG-99 und Wand_EG-100: 99 steht vorn",
+  },
+  {
     id: "chg-20261208-02",
     datum: "2026-12-08",
     typ: "feature",

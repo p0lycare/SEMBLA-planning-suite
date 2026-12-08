@@ -16,7 +16,31 @@
 
 import { readFileSync } from "node:fs";
 
-const LP = await import("../../docs/shared/sembla-lageplan.js");
+const LP_ECHT = await import("../../docs/shared/sembla-lageplan.js");
+// Seit 08.12.2026 (Felix) gelten fuer den Positionsplan die GEMEINSAMEN Standards aus
+// storage.js (manuelle Masse aus, automatische an, Decken an, 75 %). Die Fachpruefungen dieser
+// Datei wurden gegen den frueheren Grundsatz (manuelle Masse an, automatische/Decken aus,
+// 30 %) aufgebaut; sie laufen deshalb ausdruecklich mit DIESEM Optionssatz — gegeben wie von
+// einem Aufrufer, nicht als Vorgabe des Bausteins. Die neuen Standards selbst prueft der
+// Block „Optionen“ am echten Modul (`LP_ECHT`).
+const ALT = Object.freeze({ masse: true, autoMasse: false, decken: false, transparenz: 30 });
+const _mitAlt = (o) => ({ ...ALT, ...(o || {}) });
+const LP = {
+  ...LP_ECHT,
+  normOptionen: (o) => LP_ECHT.normOptionen(_mitAlt(o)),
+  standardOptionen: () => LP_ECHT.normOptionen(ALT),
+  TRANSPARENZ_STANDARD: ALT.transparenz,
+  ausdehnung: (d, o) => LP_ECHT.ausdehnung(d, _mitAlt(o)),
+  lageplanSvg: (d, o) => LP_ECHT.lageplanSvg(d, _mitAlt(o)),
+  schriftfeldHtml: (d, m, o) => LP_ECHT.schriftfeldHtml(d, m, _mitAlt(o)),
+  zusatzLegende: (d, o) => LP_ECHT.zusatzLegende(d, _mitAlt(o)),
+  zusatzLegendeHtml: (d, o) => LP_ECHT.zusatzLegendeHtml(d, _mitAlt(o)),
+  hintergrundHtml: (d, o) => LP_ECHT.hintergrundHtml(d, _mitAlt(o)),
+  blattHtml: (d, o) => LP_ECHT.blattHtml(d, _mitAlt(o)),
+  lageplanDokument: (d, o) => LP_ECHT.lageplanDokument(d, _mitAlt(o)),
+  lageplanSvgDatei: (d, o) => LP_ECHT.lageplanSvgDatei(d, _mitAlt(o)),
+  lageplanDateien: (d, o) => LP_ECHT.lageplanDateien(d, _mitAlt(o)),
+};
 const MAPPE = await import("../../docs/shared/sembla-projektmappe.js");
 const CON = await import("../../docs/shared/sembla-constraints.js");
 const MB = await import("../../docs/shared/sembla-massbild.js");
@@ -723,9 +747,12 @@ t("die Dateinamen sind aus der Auswahl abgeleitet und ohne Sonderzeichen",
 
 // --- Optionen sind reine Darstellung -------------------------------------
 
-t("Optionen: Standard ist A3 mit Bemassung und Wandkennzeichnung",
-  LP.standardOptionen().format === "a3" && LP.standardOptionen().masse === true
-  && LP.standardOptionen().kennzeichnung === true);
+t("Optionen: Standard = gemeinsame Vorgabe (A3, manuelle Masse aus, automatische an, Decken an, 75 %)",
+  (() => { const s0 = LP_ECHT.standardOptionen();
+    return s0.format === "a3" && s0.masse === false && s0.autoMasse === true && s0.decken === true
+      && s0.kennzeichnung === true && s0.raster === false && s0.wasserzeichen === false
+      && s0.transparenz === 75 && LP_ECHT.TRANSPARENZ_STANDARD === 75
+      && Object.keys(s0).every((k) => LP_ECHT.normOptionen({})[k] === s0[k]); })());
 t("Optionen: unbekannte Werte fallen auf den Standard zurueck",
   LP.normOptionen({ format: "a0" }).format === "a3");
 t("Optionen: ohne Bemassung verschwinden die Masse — die Waende bleiben",
@@ -761,8 +788,9 @@ t("das Modul bindet den Planbaustein nicht ein und importiert nichts dynamisch (
 // storage.js", sondern eng: ein einziger Import, und der holt nichts anderes.
 const storageImporte = [...quelle.matchAll(
   /import\s*([^;]*?)\s*from\s*["'][^"']*storage\.js["']/g)];
-t("#79 aus dem Speicher kommt genau EIN Import — und der holt nur normBrandklasse",
-  storageImporte.length === 1 && storageImporte[0][1].trim() === "{ normBrandklasse }");
+t("#79 aus dem Speicher kommt genau EIN Import — normBrandklasse und die gemeinsamen Darstellungsstandards",
+  storageImporte.length === 1
+  && storageImporte[0][1].trim() === "{ normBrandklasse, POSITIONSPLAN_DARSTELLUNG_STANDARD }");
 // Geprueft wird der CODE, nicht die Prosa: der Kopfkommentar von `lageplanDaten`
 // nennt `listeElemente()` als die Form der uebergebenen Liste — das ist eine
 // Erklaerung und kein Aufruf. Kommentare werden deshalb vorher entfernt.
@@ -1000,8 +1028,8 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     LP.normOptionen({ transparenz: 150 }).transparenz === 100
     && LP.normOptionen({ transparenz: -20 }).transparenz === 0
     && LP.normOptionen({ transparenz: 33.6 }).transparenz === 34
-    && LP.normOptionen({ transparenz: "abc" }).transparenz === LP.TRANSPARENZ_STANDARD
-    && LP.standardOptionen().transparenz === LP.TRANSPARENZ_STANDARD);
+    && LP_ECHT.normOptionen({ transparenz: "abc" }).transparenz === LP_ECHT.TRANSPARENZ_STANDARD
+    && LP_ECHT.standardOptionen().transparenz === LP_ECHT.TRANSPARENZ_STANDARD);
   t("#80 bei 0 % Transparenz ist das Bild deckend",
     bildVon(LP.lageplanSvg(dMit, { transparenz: 0 }).svg).opacity === "1");
   t("#80 bei 100 % Transparenz entfaellt das Bild vollstaendig",

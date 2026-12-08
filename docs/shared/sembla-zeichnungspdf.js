@@ -95,6 +95,7 @@ import { bodenblechStoesse, bodenblechTeile, STUECK_LABEL,
 // dieselbe Abfrage wie in `legendeHtml()`, damit der bedingte Eintrag gekoppelt bleibt.
 import { wirksameZwischenpunkte } from "./sembla-core.js";
 import * as MAPPE from "./sembla-projektmappe.js";
+import { natVergleich } from "./sembla-projektmappe.js";
 // [D-11] Kennzeichnung der Wandenden: Nummer der anschliessenden Wand frisch aus dem Geschoss.
 import { mitAnschlussAusOrt } from "./sembla-anschluss.js";
 import {
@@ -1025,7 +1026,8 @@ export function blaetterFuerGeschoss(p) {
   });
   // Automatische Masse (Felix Bauroth 02.12.2026): die gesammelte Ausgabe soll Wand-, Fugen- und
   // Durchbruchmasse enthalten — eingeschaltet wie im vorbelegten Haekchen von Modul 9.
-  const lp = lageplanBlattInhalt(daten, darst ? { ...darst, format } : { format, autoMasse: true });
+  // Ohne gemerkten Stand gelten die gemeinsamen Standards (`LP.standardOptionen`), keine eigenen.
+  const lp = lageplanBlattInhalt(daten, darst ? { ...darst, format } : { format });
   seiten.push({
     art: "lageplan",
     titel: lp.titel,
@@ -1041,19 +1043,17 @@ export function blaetterFuerGeschoss(p) {
   for (const e of (Array.isArray(p.elemente) ? p.elemente : [])) {
     if (e && e.id != null) nachId.set(String(e.id), e);
   }
-  // #107: sortiert wird ausschliesslich die AUSGABEFOLGE dieser Schleife — schlicht
-  // alphabetisch nach dem vollstaendigen Wandnamen als Zeichenkette. Ausdruecklich
-  // KEINE Zahl aus dem Namen und keine natuerliche Sortierung („Wand 10" steht damit
-  // vor „Wand 2"), und kein Bedienelement: das ist der Entscheid zu #107 und keine
-  // Voreinstellung. Gearbeitet wird auf einer FLACHEN KOPIE — `gs.waende` bleibt
-  // unberuehrt, und `lageplanDaten()` (oben) hat die unsortierte Mappe bekommen, damit
-  // die Nummernblasen des Lageplans wertgleich bleiben (Modul 9 unberuehrt).
-  // Bei Namensgleichheit sticht der urspruengliche Mappenindex: die Stabilitaet ist
-  // damit nachweisbar und haengt nicht an der Sortiergarantie der Laufzeit.
+  // #107: sortiert wird ausschliesslich die AUSGABEFOLGE dieser Schleife, nach dem
+  // vollstaendigen Wandnamen, ohne Bedienelement. Seit 08.12.2026 (Felix) NATUERLICH wie im
+  // Rest der Suite (vorher schlichte Zeichenkettenfolge): Ziffernfolgen zaehlen als Zahl,
+  // „Wand_EG-99“ steht vor „Wand_EG-100“ (`MAPPE.natVergleich`, ICU-unabhaengig, dieselbe
+  // Funktion wie die Wandauswahl der Navbar). Gearbeitet wird auf einer FLACHEN KOPIE —
+  // `gs.waende` bleibt unberuehrt, und `lageplanDaten()` (oben) hat die unsortierte Mappe
+  // bekommen, damit die Nummernblasen wertgleich bleiben (Modul 9 unberuehrt). Bei
+  // Namensgleichheit sticht der urspruengliche Mappenindex.
   const wandFolge = gs.waende
     .map((w, i) => ({ w, i }))
-    .sort((a, b) => String(a.w.name ?? "").localeCompare(
-      String(b.w.name ?? ""), "de", { sensitivity: "base" }) || a.i - b.i)
+    .sort((a, b) => natVergleich(a.w.name ?? "", b.w.name ?? "") || a.i - b.i)
     .map((e) => e.w);
   for (const w of wandFolge) {
     const el = nachId.get(String(w.id));

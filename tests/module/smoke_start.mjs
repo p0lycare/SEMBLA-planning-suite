@@ -3501,8 +3501,9 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   const lauf = zipCalls.slice(vorAbbruch);
   ok('#98 genau EIN ZIP-Download — keine Folge einzelner PDF-Downloads', lauf.length === 1);
   const dateien = lauf.length ? lauf[0].files : [];
-  ok('#98 der ZIP-Name nennt das Projekt',
-    lauf.length === 1 && lauf[0].name === 'SEMBLA_Zeichnungen_Zeichnungsprojekt.zip');
+  // Seit 08.12.2026 (Felix) heisst das ZIP wie der Ordner darin: JJMMTT-<Projektkuerzel>.zip.
+  ok('Der ZIP-Name ist der Ordnername JJMMTT-<Projektkürzel>.zip',
+    lauf.length === 1 && lauf[0].name === `${ordner}.zip`);
   ok('#98 genau eine Sammelmappe je Geschoss, keine weitere Datei',
     dateien.length === 2 && dateien.every(f => /\.pdf$/.test(f.name)));
   // 08.12.2026 (Felix): flach im Ordner JJMMTT-<Projektkuerzel>/, Name JJMMTT-<Projektkuerzel>_<Geschosskuerzel>.
@@ -3618,7 +3619,7 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   await zpdfLauf({ sammel: true });
   const kz = zipCalls.slice(vorKz);
   ok('Projektkürzel: Ordner und Sammelmappe tragen das (gesäuberte) Kürzel',
-    kz.length === 1 && kz[0].files.map(f => f.name).join(',')
+    kz.length === 1 && kz[0].name === `${heute}-ZP_1.zip` && kz[0].files.map(f => f.name).join(',')
       === `${heute}-ZP_1/${heute}-ZP_1_G1.pdf,${heute}-ZP_1/${heute}-ZP_1_OG.pdf`);
 
   // (g) Popup „Darstellung“: liest und schreibt DENSELBEN gemerkten Stand wie Modul 9.
