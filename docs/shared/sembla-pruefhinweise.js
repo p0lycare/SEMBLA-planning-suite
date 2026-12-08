@@ -61,6 +61,8 @@ export const HINWEIS_ARTEN = Object.freeze([
   { art: "a10_bodenblech_sonder", regel: "A-10", daten: v => v.bodenblech_sonderzuschnitte || [] },
   { art: "g17_ausgleichslage", regel: "G-17", daten: v => v.ausgleich_sonderzuschnitte || [] },
   { art: "v9_ungehaltene_steine", regel: "V-2", daten: v => v.ungehaltene_steine || [] },
+  // [V-14] Nachbarachse der automatischen Verzahnungsachse, die nicht entfallen kann.
+  { art: "v14_verzahnungsachse_nachbar", regel: "V-14", daten: v => v.verzahnungsachse_nachbar || [] },
   { art: "g12_verzahnung", regel: "G-12", daten: v => v.interlock_fehler || [] },
   // [G-21] T-Anschluss im Ausweichfall (Brueckenstein wechselseitig): die Fuge des Brueckensteins
   // steht zwei Lagen lang ueber der Fuge neben dem Partnerstein — zulaessig, aber zu pruefen.
@@ -264,6 +266,7 @@ const KURZ = {
   a34_deckenanschluss_durchbruch: "Deckenanschluss am Durchbruch", a30_aussparung: "Bodenblech-Aussparung",
   a10_bodenblech_sonder: "Bodenblech-Sonderzuschnitt", g17_ausgleichslage: "Ausgleichslage",
   v9_ungehaltene_steine: "ungehaltene Steine", g12_verzahnung: "Verzahnung",
+  v14_verzahnungsachse_nachbar: "Doppelachse an der Verzahnung",
   g21_wechselseitig: "T-Anschluss wechselseitig",
 };
 /** Kurzname eines Prüfhinweises samt Regel, z. B. „Bodenblech-Sonderzuschnitt [A-10]“. */

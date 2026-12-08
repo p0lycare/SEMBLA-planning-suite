@@ -610,6 +610,18 @@ class Bodenblech(unittest.TestCase):
         self.assertNotIn(31, st)
         self.assertFalse(w["validation"].get("blech_konflikte"))
 
+    def test_v14_eg27_verzahnungsachse_und_a22_plattenabstand(self):
+        # Felix 08.12.2026, EG-27 nachgebaut (anonymisiert).
+        w = build_wall("EG-27", 5250, 3000, [], None,
+                       {"rod_lengths_mm": [1050, 820], "rod_rest_mm": 100, "rod_overhang_mm": 10},
+                       [], [{"g0": 30, "g1": 31, "start_parity": 0}])
+        self.assertEqual([c["k"] for c in w["tension_columns"]],
+                         [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 30, 32, 34, 37, 39, 41])
+        self.assertNotIn("verzahnungsachse_nachbar", w["validation"])
+        ag = [p["x_mm"] for p in w["ausgleichspunkte"]]
+        self.assertEqual(len(ag), 16)
+        self.assertFalse([x for x in ag if 2500 < x < 2750])
+
     def test_alte_auswahl_mit_1125_und_875_wird_gefiltert(self):
         w = build_wall("bba", 5000, 2600, [],
                        prestress={"blech_lengths_mm": [1250, 1125, 875, 375, 250]})
@@ -1250,12 +1262,14 @@ class TestLagenkanten(unittest.TestCase):
     # (VERBAND_VOR_V12 bleibt).
     # Nochmals am 08.12.2026 fuer [A-23] (Felix): Auffuellungen am Achsversatz liegen auf ganzen
     # Millimetern von der Achse weg (207,5 -> 208 mm); sonst nichts geaendert.
+    # Und fuer [A-22] Mindestabstand 250 mm (Felix 08.12.2026): ein 375er Blech traegt nur noch
+    # seine Stossplatten, die Platte wandert auf das 1250er Blech.
     STRUKTUR_VOR_136 = {
         "ref1_glatte_wand": "4665892c539f59e866562001941227eeef8b26f8037d6a40763e312e7c449cae",
-        "ref2_wand_tuer": "5980b85387f220e04e8814e7d0e2bc729f10865f20ad4ff28b1019dcfc9d8144",
-        "ref3_wand_fenster": "24204f47adbd8bf446242ba318c98c336715adb61355a2dc3a148f30f979c063",
+        "ref2_wand_tuer": "2306fcc833907736d0c23bf8e0f8b3a86dbeba646d3e42d927b0bad09fe3ca35",
+        "ref3_wand_fenster": "541d4e31384dafa65991aa74a336fe0a5fd3417875aa2411f394203960df5d8d",
         "staffel": "eeb8750b81ee0f7affa4b1bf430b12ab02af3de5c0c96876906b2e5882d0ad73",
-        "zuschnitt": "3e04a0c445fd304b64ef16291d65d343d7b6c7986c1e960383202802e89a9226",
+        "zuschnitt": "47ad9f7a18a46ddcfffb7656136fb1ab3d7dedad7f2da11571b257d903a550c4",
     }
 
     @staticmethod

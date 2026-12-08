@@ -1030,6 +1030,12 @@ function run(){
     +' Stein(e) von keiner Achse durchgangen [V-2] — z. B. '+ug.slice(0,3).map(x=>'Lage '+(x.lage+1)
       +' ab Raster '+x.start_grid+' ('+x.typ+')').join(', ')
     +(ugManuell?'. Achse ergänzen oder „Zurück zu Auto".':'. Bitte melden — die automatische Verteilung muss jeden Stein halten.'));
+  // [V-14] Verzahnungsachse (Felix Bauroth 08.12.2026): die Nachbarachse konnte nicht entfallen,
+  // ohne dass ein Stein ungehalten bliebe — sie bleibt und wird zur Prüfung benannt.
+  const vn=vv.verzahnungsachse_nachbar||[];
+  if(vn.length) hinweis('v14_verzahnungsachse_nachbar','⚠ Spannachsen [V-14]: neben der Verzahnungsachse '
+    +vn.map(x=>'Rasterachse '+x.k+' bleibt die Nachbarachse '+x.nachbar).join(', ')
+    +' (125 mm) — sonst bliebe ein Stein ungehalten [V-2]; bitte prüfen.');
   // [G-20] Grenzwerte der Durchbrüche (Felix Bauroth 01.12.2026): je Verstoß ein quittierbarer
   // Prüfhinweis, kein Fehler. Die Regel lebt allein in sembla-durchbruch.js — derselbe Befund,
   // den der Geschossplan liest (Kennzeichnung „Durchbrüche (n)“, rote Wand bei offenem Hinweis).
@@ -2589,7 +2595,10 @@ function renderAchsHinweis(w){
   b.textContent='Spannachsen manuell ('+n+')';
   h.textContent='Spannachsen manuell gesetzt: '+n+' Achse(n) — die automatische Verteilung ist aus '
     +'und das Tool ändert sie nicht mehr. „Zurück zu Auto“ setzt zurück.'
-    +(ug ? ' ⚠ '+ug+' Stein(e) ohne Spannachse [V-2], siehe Warnung.' : '');
+    +(ug ? ' ⚠ '+ug+' Stein(e) ohne Spannachse [V-2], siehe Warnung.' : '')
+    // [V-14] (Felix Bauroth 08.12.2026) Manuelle Achsen bleiben manuell — bei Wänden mit
+    // Verzahnung aber der Hinweis, dass die Automatik die Verzahnungsachse jetzt selbst setzt.
+    +(((w.interlocks||[]).length) ? ' Automatik setzt Verzahnungsachse jetzt selbst – Zurück zu Auto prüfen.' : '');
 }
 function setManualCols(arr){ manualCols=(arr&&arr.length)?[...new Set(arr.map(Number))].sort((a,b)=>a-b):null; selAxis=null; run(); }
 function setAxisEdit(v){ axisEdit=!!v; if(axisEdit){ editMode=false; zpEdit=false; agEdit=false; dcEdit=false; asEdit=false; syncZpTool(); syncAgTool(); syncDcTool(); syncAsTool(); $('durchTool').style.background=''; $('durchTool').style.color=''; axGedrueckt('durchTool',false); }

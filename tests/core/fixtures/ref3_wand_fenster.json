@@ -91,10 +91,6 @@
       "art": "wandende"
     },
     {
-      "x_mm": 208,
-      "art": "auffuellung"
-    },
-    {
       "x_mm": 375,
       "art": "blechstoss"
     },
@@ -103,7 +99,11 @@
       "art": "blechstoss"
     },
     {
-      "x_mm": 1375,
+      "x_mm": 1167,
+      "art": "auffuellung"
+    },
+    {
+      "x_mm": 1583,
       "art": "auffuellung"
     },
     {

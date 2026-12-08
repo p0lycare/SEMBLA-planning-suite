@@ -961,6 +961,18 @@ WP.setAxisEdit(false);
     hin().hidden===false && hin().textContent.includes(n+' Achse(n)')
     && /automatische Verteilung ist aus/.test(hin().textContent) && /Zurück zu Auto/.test(hin().textContent)
     && !/ohne Spannachse/.test(hin().textContent));
+  ok('[V-14] ohne Verzahnung: kein Hinweis auf die Verzahnungsachse',
+    !/Verzahnungsachse/.test(hin().textContent));
+  // [V-14] (Felix 08.12.2026) Mit Verzahnung bleiben manuelle Achsen manuell — der Hinweis nennt
+  // aber, dass die Automatik die Verzahnungsachse jetzt selbst setzt.
+  WP.interlocks.push({ g0:8, breite:1, start_parity:0 }); WP.renderInterlocks(); WP.run();
+  ok('[V-14] manuelle Achsen mit Verzahnung: Hinweis „Automatik setzt Verzahnungsachse jetzt selbst – Zurück zu Auto prüfen"',
+    hin().textContent.includes('Automatik setzt Verzahnungsachse jetzt selbst – Zurück zu Auto prüfen')
+    && JSON.stringify(WP.RESULT.wandelement.prestress.columns_grid)===JSON.stringify([...autoK,frei].sort((a,b)=>a-b)));
+  WP.setManualCols(null);
+  ok('[V-14] Zurück zu Auto: die Automatik setzt die Verzahnungsachse 8 selbst',
+    WP.RESULT.wandelement.tension_columns.some(c=>c.k===8) && hin().hidden===true);
+  WP.interlocks.length=0; WP.renderInterlocks(); WP.setManualCols([...autoK, frei]);
   ok('[V-9] Hinweis folgt dem gespeicherten Element (columns_grid), nicht dem Editorzustand',
     JSON.stringify(store.aktivesWandelement().prestress.columns_grid)===JSON.stringify([...autoK,frei].sort((a,b)=>a-b)));
   // Zu wenige Achsen: [V-2] verletzt — Befund benannt in Warnung und Hinweis, nichts korrigiert.

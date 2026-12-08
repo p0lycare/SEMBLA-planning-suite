@@ -68,6 +68,7 @@ STANGE_UNGESCHNITTEN_TOLERANZ_MM = 10
 # GENAU HIER — der Achsversatz ist ausdruecklich variabel gehalten ([A-23]).
 AUSGLEICH_DICHTE_JE_M = 3   # Zielpunktzahl je Meter Wandlaenge ([A-20])
 AUSGLEICH_ACHSVERSATZ = 20  # mm Abstand einer Auffuellung zur Spannachse ([A-23])
+AUSGLEICH_MIN_ABSTAND = 250  # mm Mindestabstand zweier Ausgleichsplatten ([A-22], 08.12.2026)
 DECKENANSCHLUSS_MAX_MM = 1125  # groesster Abstand benachbarter Deckenanschluesse ([A-26])
 DECKENANSCHLUSS_MIN_MM = 750   # kleinster Abstand zweier Deckenanschluesse ([A-26], 2026-12-06)
 DECKENANSCHLUSS_RANDFELD = 3   # spaetestens in diesem Feld vom Wandende, nie in Feld 1 ([A-26])
@@ -673,6 +674,26 @@ def _bereichs_ausgleichspunkte(x0_mm, x1_mm, length_mm, stoss_x_mm, achsen_x_mm,
         reihe = sorted(luecken, key=lambda lk: (-lk["r"], lk["i"]))
         for j in range(rest - vergeben):
             reihe[j]["n"] += 1
+        # [A-22] Mindestabstand 250 mm auch nach dem Achsversatz; Ueberschuss wandert je Platte
+        # auf die Luecke mit freier Kapazitaet und dem groessten Plattenabstand (Gleichstand:
+        # kleinere Lueckennummer) — bit-gleich zum JS-Core.
+        ueber = 0
+        for lk in luecken:
+            lk["cap"] = _auffuell_kapazitaet(lk["a"], lk["b"], achsen_x_mm, versatz_mm)
+            if lk["n"] > lk["cap"]:
+                ueber += lk["n"] - lk["cap"]
+                lk["n"] = lk["cap"]
+        while ueber > 0:
+            best = None
+            for lk in luecken:
+                if lk["n"] >= lk["cap"]:
+                    continue
+                if best is None or (lk["b"] - lk["a"]) * (best["n"] + 1) > (best["b"] - best["a"]) * (lk["n"] + 1):
+                    best = lk
+            if best is None:
+                break
+            best["n"] += 1
+            ueber -= 1
 
     out = []
     for i, x0 in enumerate(stellen):
@@ -680,12 +701,24 @@ def _bereichs_ausgleichspunkte(x0_mm, x1_mm, length_mm, stoss_x_mm, achsen_x_mm,
         lk = luecken[i] if i < len(luecken) else None
         if not lk or lk["n"] <= 0:
             continue
-        for j in range(1, lk["n"] + 1):
-            # Gleichmaessige Teilung der Luecke — dasselbe Muster wie _balanced_fill(), damit
-            # Python und JS bit-gleich runden (Pythons `round` ist half-to-even == pyRound).
-            x = round(lk["a"] + (lk["b"] - lk["a"]) * j / (lk["n"] + 1))
-            out.append({"x_mm": _achsversatz(x, achsen_x_mm, versatz_mm), "art": "auffuellung"})
+        for x in _auffuell_lagen(lk["a"], lk["b"], lk["n"], achsen_x_mm, versatz_mm):
+            out.append({"x_mm": x, "art": "auffuellung"})
     return out
+
+
+def _auffuell_lagen(a, b, n, achsen_x_mm, versatz_mm):
+    """[A-22]/[A-23] n Auffuellungen gleichmaessig in [a, b], dann mit Achsversatz."""
+    return [_achsversatz(round(a + (b - a) * j / (n + 1)), achsen_x_mm, versatz_mm)
+            for j in range(1, n + 1)]
+
+
+def _auffuell_kapazitaet(a, b, achsen_x_mm, versatz_mm):
+    """[A-22] Hoechstzahl der Auffuellungen in [a, b] mit Plattenabstand >= 250 mm."""
+    for n in range((b - a) // AUSGLEICH_MIN_ABSTAND - 1, 0, -1):
+        x = [a] + _auffuell_lagen(a, b, n, achsen_x_mm, versatz_mm) + [b]
+        if all(x[i] - x[i - 1] >= AUSGLEICH_MIN_ABSTAND for i in range(1, len(x))):
+            return n
+    return 0
 
 
 def verteile_ausgleichspunkte(length_mm, stoss_x_mm=(), achsen_x_mm=(),
@@ -2131,6 +2164,7 @@ def build_wall(name: str, length_mm: int, height_mm: int,
         """Wird das Rasterintervall [a,b) von mindestens einer Achse aus S durchgangen?"""
         return any(k in S for k in range(a, b))
 
+    verz_nachbar = []   # [V-14]
     if _PS["columns_grid"]:
         # [V-9] Sonderkonstruktion: exakt die manuell gesetzten Achsen verwenden. Sie werden NICHT
         # ergaenzt (auch nicht um [V-2]/[V-4]/[V-12]) — der Anwender uebernimmt die Verteilung ganz.
@@ -2140,6 +2174,27 @@ def build_wall(name: str, length_mm: int, height_mm: int,
         # [V-3]/[V-11] Grundachsen: allein aus den Kopfsteinen (realer Verband, [G-11]).
         # [V-5] ist abgeloest: `_PS["start_axis_grid"]` wird hier NICHT gelesen (Altbestand).
         # [V-13] Die Auto-Verteilung als Funktion der aktiven 3-Felder-Stege (s. Betriebskopie).
+        # [V-14] Verzahnungsachsen: die Kammer jedes einfeldrigen Verzahnungsbereichs.
+        verz_achsen = {il["g0"] for il in _IL_interlocks if il["g1"] - il["g0"] == 1}
+
+        def _neben_verz(k):
+            return (k - 1) in verz_achsen or (k + 1) in verz_achsen
+
+        def _achsen_gueltig(S):
+            for a, b in stein_iv:
+                if not _gehalten(S, a, b):
+                    return False
+            ks = sorted(S)
+            if any(ks[i] - ks[i - 1] > _maxspan for i in range(1, len(ks))):
+                return False
+            for a, b in kopf:
+                if b - a != 3:
+                    continue
+                l, m, r = a in S, (a + 1) in S, (a + 2) in S
+                if l != r or (not l and not m):
+                    return False
+            return True
+
         def _auto_achsen(stege):
             ohne_g1 = [x["A"] for x in stege]
             ohne_g0 = [x["B"] for x in stege]
@@ -2155,6 +2210,8 @@ def build_wall(name: str, length_mm: int, height_mm: int,
             for k in range(N - 1):
                 if _top_lage[k] != _top_lage[k + 1]:
                     schutz.add(k); schutz.add(k + 1)
+            # [V-14] Verzahnungsachse: geschuetzt wie [V-7]/[V-8].
+            schutz |= verz_achsen
             colset |= schutz
             # [V-12] Zelle -> Anfang des i3-Kopfsteins, der sie enthaelt (-1: kein i3-Kopfstein).
             kopf_i3 = [-1] * N
@@ -2169,7 +2226,9 @@ def build_wall(name: str, length_mm: int, height_mm: int,
             for a, b in stein_iv:
                 if _gehalten(colset, a, b):
                     continue
-                frei = next((k for k in range(b - 1, a - 1, -1) if kopf_i3[k] < 0), -1)
+                # [V-14] bevorzugt eine Zelle, die nicht neben einer Verzahnungsachse liegt.
+                kand = [k for k in range(b - 1, a - 1, -1) if kopf_i3[k] < 0]
+                frei = next((k for k in kand if not _neben_verz(k)), kand[0] if kand else -1)
                 if frei >= 0:
                     colset.add(frei)
                     continue
@@ -2197,6 +2256,25 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                 fin.add(a); fin.add(a + 2)
                 if (a + 1) in fin and (a + 1) not in schutz and _maxspan >= 2:
                     fin.discard(a + 1)
+            # [V-14] Nachbarachse einer Verzahnungsachse entfaellt, wenn [V-2]/[V-4]/[V-12] halten.
+            for v in sorted(verz_achsen):
+                for n in (v - 1, v + 1):
+                    if n not in fin or n in schutz:
+                        continue
+                    ohne = fin - {n}
+                    if _achsen_gueltig(ohne):
+                        fin.discard(n)
+                        continue
+                    # Sonst versetzen: Zelle der dann ungehaltenen Steine, nicht neben einer
+                    # Verzahnungsachse — die naechste zu n zuerst, bei Gleichstand rechts.
+                    kand = {k for a, b in stein_iv if not _gehalten(ohne, a, b) for k in range(a, b)}
+                    reihe = sorted((c for c in kand if c not in ohne and not _neben_verz(c)
+                                    and c not in verz_achsen), key=lambda c: (abs(c - n), -c))
+                    for c in reihe:
+                        if _achsen_gueltig(ohne | {c}):
+                            fin.discard(n)
+                            fin.add(c)
+                            break
             return fin
 
         # [V-13] Mittelachse im 3-Felder-Steg; [V-2]/[V-4] (und [V-7]) haben Vorrang — scheitert
@@ -2211,6 +2289,10 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                 steg_befunde.append({"grund": "drei_felder_regulaer", "ursache": "weitere_achse", **x["pos"]})
             aktiv = [x for x in aktiv if not any(x is r for r in raus)]
         col_ks = sorted(k for k in fin if 0 <= k < N)
+        for v in sorted(verz_achsen):
+            for n in (v - 1, v + 1):
+                if n in fin:
+                    verz_nachbar.append({"k": v, "nachbar": n, "x_mm": CHAMBER_OFFSET + n * GRID})
     # [V-2] Nachweis der Steinabdeckung. Im Auto-Pfad ist die Liste konstruktionsbedingt leer und
     # dient als Selbstkontrolle; bei manuellen Achsen ([V-9]) ist sie der geforderte Abgleich gegen
     # die Muss-Regel. Sichtbar gemeldet, aber KEIN Baubarkeitsausschluss: die Sonderkonstruktion
@@ -2580,6 +2662,7 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                        **({"bodenblech_sonderzuschnitte": _bb_sonder} if _bb_sonder else {}),
                        # [V-2] Steine ohne Spannachse. Auto-Pfad: immer leer. Manuell: echter Befund.
                        "ungehaltene_steine": ungehaltene_steine,
+                       **({"verzahnungsachse_nachbar": verz_nachbar} if verz_nachbar else {}),
                        # [G-12] Ungueltige/fehlerhafte Verzahnungsbereiche (sichtbare Warnung, kein Baubarkeitsausschluss)
                        "interlock_fehler": _IL_fehler,
                        # [A-17] Abgewiesene manuelle Zwischenspannpunkte — benannt, nicht

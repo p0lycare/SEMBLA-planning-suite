@@ -48,6 +48,7 @@ export const STANGE_UNGESCHNITTEN_TOLERANZ_MM = 10;
 // GENAU HIER — der Achsversatz ist ausdruecklich variabel gehalten ([A-23]).
 export const AUSGLEICH_DICHTE_JE_M = 3;   // Zielpunktzahl je Meter Wandlaenge ([A-20])
 export const AUSGLEICH_ACHSVERSATZ = 20;  // Abstand einer Auffuellung zur Spannachse ([A-23])
+export const AUSGLEICH_MIN_ABSTAND = 250; // Mindestabstand zweier Ausgleichsplatten ([A-22], Felix 08.12.2026)
 export const DECKENANSCHLUSS_MAX_MM = 1125;  // groesster Abstand benachbarter Deckenanschluesse ([A-26])
 export const DECKENANSCHLUSS_MIN_MM = 750;   // kleinster Abstand zweier Deckenanschluesse ([A-26], 2026-12-06)
 export const DECKENANSCHLUSS_RANDFELD = 3;   // spaetestens in diesem Feld vom Wandende, nie in Feld 1 ([A-26])
@@ -1053,6 +1054,26 @@ function bereichsAusgleichspunkte(x0Mm, x1Mm, lengthMm, stossXMm, achsenXMm, ver
     }
     const reihe = luecken.slice().sort((p, q) => (q.r - p.r) || (p.i - q.i));
     for (let j = 0; j < rest - vergeben; j++) reihe[j].n++;
+    // [A-22] Mindestabstand (Felix Bauroth 08.12.2026): zwischen zwei Platten liegen mindestens
+    // AUSGLEICH_MIN_ABSTAND — auch NACH dem Achsversatz [A-23]. Jede Luecke traegt hoechstens
+    // `cap` Auffuellungen (ein Blech unter 500 mm also nur seine beiden Stossplatten). Was eine
+    // Luecke abgeben muss, wandert je Platte auf die Luecke mit freier Kapazitaet und dem
+    // GROESSTEN Plattenabstand (b-a)/(n+1) — Gleichstand: kleinere Lueckennummer —, damit die
+    // Gesamtzahl erhalten bleibt, soweit es der Abstand zulaesst (Ganzzahlvergleich, kein Runden).
+    let ueber = 0;
+    for (const lk of luecken) {
+      lk.cap = auffuellKapazitaet(lk.a, lk.b, achsenXMm, versatzMm);
+      if (lk.n > lk.cap) { ueber += lk.n - lk.cap; lk.n = lk.cap; }
+    }
+    for (; ueber > 0; ueber--) {
+      let best = null;
+      for (const lk of luecken) {
+        if (lk.n >= lk.cap) continue;
+        if (!best || (lk.b - lk.a) * (best.n + 1) > (best.b - best.a) * (lk.n + 1)) best = lk;
+      }
+      if (!best) break;
+      best.n++;
+    }
   }
 
   const out = [];
@@ -1060,14 +1081,33 @@ function bereichsAusgleichspunkte(x0Mm, x1Mm, lengthMm, stossXMm, achsenXMm, ver
     out.push({ x_mm: stellen[i], art: pflicht.get(stellen[i]) });
     const lk = luecken[i];
     if (!lk || lk.n <= 0) continue;
-    for (let j = 1; j <= lk.n; j++) {
-      // Gleichmaessige Teilung der Luecke — dasselbe Muster wie `balancedFill()`, damit JS und
-      // Python bit-gleich runden (`pyRound` ist Pythons `round`, half-to-even).
-      const x = pyRound(lk.a + (lk.b - lk.a) * j / (lk.n + 1));
-      out.push({ x_mm: achsversatz(x, achsenXMm, versatzMm), art: "auffuellung" });
-    }
+    for (const x of auffuellLagen(lk.a, lk.b, lk.n, achsenXMm, versatzMm))
+      out.push({ x_mm: x, art: "auffuellung" });
   }
   return out;
+}
+
+/** [A-22]/[A-23] Lagen von `n` Auffuellungen in der Luecke [a, b]: gleichmaessig geteilt, dann
+ *  mit Achsversatz. Gleiches Muster wie `balancedFill()` — JS und Python runden bit-gleich
+ *  (`pyRound` ist Pythons `round`, half-to-even). */
+function auffuellLagen(a, b, n, achsenXMm, versatzMm) {
+  const out = [];
+  for (let j = 1; j <= n; j++)
+    out.push(achsversatz(pyRound(a + (b - a) * j / (n + 1)), achsenXMm, versatzMm));
+  return out;
+}
+
+/** [A-22] Hoechstzahl der Auffuellungen in der Luecke [a, b], bei der zwei benachbarte Platten
+ *  (Pflichtpunkte eingeschlossen) nach dem Achsversatz mindestens AUSGLEICH_MIN_ABSTAND
+ *  auseinanderliegen. */
+function auffuellKapazitaet(a, b, achsenXMm, versatzMm) {
+  for (let n = Math.floor((b - a) / AUSGLEICH_MIN_ABSTAND) - 1; n > 0; n--) {
+    const x = [a, ...auffuellLagen(a, b, n, achsenXMm, versatzMm), b];
+    let ok = true;
+    for (let i = 1; i < x.length; i++) if (x[i] - x[i - 1] < AUSGLEICH_MIN_ABSTAND) { ok = false; break; }
+    if (ok) return n;
+  }
+  return 0;
 }
 
 /**
@@ -2397,6 +2437,8 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   const gehalten = (S, a, b) => { for (let k = a; k < b; k++) if (S.has(k)) return true; return false; };
 
   let colArr;
+  /** @type {Array<{k:number,nachbar:number,x_mm:number}>} [V-14] */
+  const verzNachbar = [];
   if (PS.columns_grid) {
     // [V-9] Sonderkonstruktion: exakt die manuell gesetzten Achsen verwenden. Sie werden NICHT
     // ergaenzt (auch nicht um [V-2]/[V-4]/[V-12]) — der Anwender uebernimmt die Verteilung ganz.
@@ -2413,6 +2455,21 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
     // [V-13] Die Auto-Verteilung als Funktion der aktiven 3-Felder-Stege: ohne Steg genau der
     // bisherige Ablauf (bit-gleich). `ohneG1`/`ohneG0` = Durchbrueche, deren stegseitige Kante
     // keine [V-8]-Zusatzachse bekommt.
+    // [V-14] Verzahnungsachsen: die Kammer jedes einfeldrigen Verzahnungsbereichs.
+    const verzAchsen = new Set(IL.interlocks.filter((il) => il.g1 - il.g0 === 1).map((il) => il.g0));
+    const nebenVerz = (k) => verzAchsen.has(k - 1) || verzAchsen.has(k + 1);
+    /** [V-2]/[V-4]/[V-12] fuer eine Achsmenge — Pruefung vor dem Entfernen einer Nachbarachse. */
+    const achsenGueltig = (S) => {
+      for (const [a, b] of steinIv) if (!gehalten(S, a, b)) return false;
+      const ks = [...S].sort((x, y) => x - y);
+      for (let i = 1; i < ks.length; i++) if (ks[i] - ks[i - 1] > maxSpan) return false;
+      for (const [a, b] of kopf) {
+        if (b - a !== 3) continue;
+        const l = S.has(a), m = S.has(a + 1), r = S.has(a + 2);
+        if (l !== r || (!l && !m)) return false;
+      }
+      return true;
+    };
     const autoAchsen = (stege) => {
       const ohneG1 = new Set(stege.map((x) => x.A)), ohneG0 = new Set(stege.map((x) => x.B));
       const colSet = grundachsen(kopf, N, stapel);
@@ -2427,6 +2484,10 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       }
       // [V-7] Stufenkanten: an jeder Höhenstufe ein Strang beidseitig der Kante.
       for (let k = 0; k < N - 1; k++) { if (topLage[k] !== topLage[k + 1]) { schutz.add(k); schutz.add(k + 1); } }
+      // [V-14] Verzahnungsachse (Felix Bauroth 08.12.2026): jede Verzahnung (L- und T-Stoss) mit
+      // einem Feld bekommt automatisch eine Spannachse in der Kammer des Verzahnungsfelds —
+      // geschuetzt wie [V-7]/[V-8]; die uebrigen Achsen werden darum herum geplant.
+      for (const v of verzAchsen) schutz.add(v);
       for (const k of schutz) colSet.add(k);
       // [V-12] Zelle -> Anfang des i3-Kopfsteins, der sie enthaelt (-1: kein i3-Kopfstein).
       const kopfI3 = new Array(N).fill(-1);
@@ -2439,8 +2500,14 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       // ersten i3 doppelt in Feld 1 und Feld 3". Rein additiv; die Mitte raeumt erst [V-12] ab.
       for (const [a, b] of steinIv) {
         if (gehalten(colSet, a, b)) continue;
-        let frei = -1;
-        for (let k = b - 1; k >= a; k--) if (kopfI3[k] < 0) { frei = k; break; }
+        // [V-14] Bevorzugt eine Zelle, die NICHT direkt neben einer Verzahnungsachse liegt (keine
+        // Doppelachse im 125-mm-Abstand); sonst wie bisher die rechteste freie Zelle.
+        let frei = -1, freiNeben = -1;
+        for (let k = b - 1; k >= a; k--) if (kopfI3[k] < 0) {
+          if (!nebenVerz(k)) { frei = k; break; }
+          if (freiNeben < 0) freiNeben = k;
+        }
+        if (frei < 0) frei = freiNeben;
         if (frei >= 0) { colSet.add(frei); continue; }
         let ziel = -1, zielD = Infinity;
         for (let k = a; k < b; k++) {
@@ -2466,6 +2533,24 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
         fin.add(a); fin.add(a + 2);
         if (fin.has(a + 1) && !schutz.has(a + 1) && maxSpan >= 2) fin.delete(a + 1);
       }
+      // [V-14] Die Nachbarachse einer Verzahnungsachse entfaellt, solange danach jeder Stein
+      // gehalten bleibt ([V-2]), kein Abstand ueber [V-4] liegt und jeder i3-Kopfstein symmetrisch
+      // bleibt ([V-12]). Geht das nicht, bleibt sie und wird benannt (Pruefhinweis).
+      for (const v of [...verzAchsen].sort((x, y) => x - y)) for (const n of [v - 1, v + 1]) {
+        if (!fin.has(n) || schutz.has(n)) continue;
+        const ohne = new Set(fin); ohne.delete(n);
+        if (achsenGueltig(ohne)) { fin.delete(n); continue; }
+        // Sonst die Nachbarachse VERSETZEN: eine Zelle der dann ungehaltenen Steine, die nicht
+        // neben einer Verzahnungsachse liegt — die naechste zu n zuerst, bei Gleichstand rechts.
+        const kand = new Set();
+        for (const [a, b] of steinIv) if (!gehalten(ohne, a, b)) for (let k = a; k < b; k++) kand.add(k);
+        const reihe = [...kand].filter((c) => !ohne.has(c) && !nebenVerz(c) && !verzAchsen.has(c))
+          .sort((x, y) => (Math.abs(x - n) - Math.abs(y - n)) || (y - x));
+        for (const c of reihe) {
+          const mit = new Set(ohne); mit.add(c);
+          if (achsenGueltig(mit)) { fin.delete(n); fin.add(c); break; }
+        }
+      }
       return fin;
     };
     // [V-13] Steg mit 3 Feldern: genau eine Achse mittig (Feld 2), keine im Randfeld, keine
@@ -2482,6 +2567,9 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       aktiv = aktiv.filter((x) => !raus.includes(x));
     }
     colArr = [...fin].filter(k => k >= 0 && k < N).sort((a, b) => a - b);
+    // [V-14] Nicht entfernbare Nachbarachse einer Verzahnungsachse: benannt.
+    for (const v of [...verzAchsen].sort((x, y) => x - y)) for (const n of [v - 1, v + 1])
+      if (fin.has(n)) verzNachbar.push({ k: v, nachbar: n, x_mm: CHAMBER_OFFSET + n * GRID });
   }
   // [V-2] Nachweis der Steinabdeckung. Im Auto-Pfad ist die Liste konstruktionsbedingt leer und
   // dient als Selbstkontrolle; bei manuellen Achsen ([V-9]) ist sie der geforderte Abgleich gegen
@@ -2856,6 +2944,9 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       ...(bbSonder.length ? { bodenblech_sonderzuschnitte: bbSonder } : {}),
       // [V-2] Steine ohne Spannachse. Auto-Pfad: immer leer. Manuelle Achsen: echter Befund.
       ungehaltene_steine: ungehalteneSteine,
+      // [V-14] Nachbarachse einer Verzahnungsachse, die nicht entfallen kann (Pruefhinweis).
+      // Der Schluessel entsteht NUR im Befundfall.
+      ...(verzNachbar.length ? { verzahnungsachse_nachbar: verzNachbar } : {}),
       // [G-12] Ungueltige/fehlerhafte Verzahnungsbereiche (sichtbare Warnung, kein Baubarkeitsausschluss)
       interlock_fehler: IL.fehler,
       // [A-17] Abgewiesene manuelle Zwischenspannpunkte — benannt, nicht angewandt, nie gerundet.

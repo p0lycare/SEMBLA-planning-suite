@@ -125,8 +125,13 @@ console.log("\nT-STOSS [A-32]:");
       deckung(alle, T.x, T.y) === 1 && deckung(alle, T.x - 60, T.y + 60) === 1);
     ok("[A-32]/[A-11] T sauber: die Blechfuge der anstossenden Wand liegt unter einem Stein der untersten Lage",
       unterStein(B, 15));
-    ok("[A-32] T sauber: keine Warnung", !("verzahnung_bodenblech" in A.validation)
-      && !("verzahnung_bodenblech" in B.validation));
+    // [V-14] (08.12.2026) Die anstossende Wand setzt ihre Verzahnungsachse jetzt selbst ins
+    // gekuerzte Feld — das ist der geteilte Spannpunkt [A-33] und steht nur als Info
+    // (`achse_auf_partnerblech`, kein Pruefauftrag), nie als Warnung.
+    ok("[A-32] T sauber: keine Warnung (nur die Info zur Verzahnungsachse [V-14])",
+      !("verzahnung_bodenblech" in A.validation)
+      && JSON.stringify((B.validation.verzahnung_bodenblech || []).map((h) => [h.grund, h.k]))
+         === '[["achse_auf_partnerblech",15]]');
     bomUndKette(A, "T/A durchlaufend");
     bomUndKette(B, "T/B gekuerzt");
     const erg = K.pruefeGeschoss([{ id: "A", lage: lA }, { id: "B", lage: lB }], [], null,

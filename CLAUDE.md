@@ -410,6 +410,18 @@ unverändert (kein `pruefOffen`). Tests: `test-pruefvermerk.mjs` („wandBefund�
 Fehlern“ in `smoke_geschossplan.mjs` (die älteren Blöcke dort nutzen ein Double, das das
 Grundrauschen synthetischer Wände ohne Katalog — [Z-5]/[Z-9]/[A-26]/Verzahnungshinweise — ausblendet).
 
+**Verzahnungsachse ([V-14], Felix Bauroth 08.12.2026, Todoist „Falsche Bodenblech-Größen“, EG-27).**
+Die Auto-Verteilung setzt an jeder einfeldrigen Verzahnung (L und T) selbst eine Achse in die
+Kammer des Felds (`verzAchsen` in `buildWall`, geschützt wie [V-7]/[V-8]); [V-2] meidet Zellen
+direkt daneben; eine Nachbarachse entfällt (oder wird versetzt), wenn [V-2]/[V-4]/[V-12] halten
+(`achsenGueltig`), sonst bleibt sie mit Prüfhinweis `validation.verzahnungsachse_nachbar` (Art
+`v14_verzahnungsachse_nachbar`). Manuelle Achsen ([V-9]) bleiben; Modul 1 nennt bei Wänden mit
+Verzahnung „Automatik setzt Verzahnungsachse jetzt selbst – Zurück zu Auto prüfen“. Orakel gleich.
+**Ausgleichsplatten ≥ 250 mm ([A-22], 08.12.2026):** je Lücke höchstens so viele Auffüllungen, dass
+zwei Platten auch nach dem Achsversatz ≥ `AUSGLEICH_MIN_ABSTAND` auseinanderliegen (Blech < 500 mm:
+nur Stoßplatten); Überschuss wandert auf die Lücke mit dem größten Plattenabstand. Tests: „[V-14] …“,
+„[A-22] …“ in `test-sembla-core.mjs`, EG-27 nachgebaut (auch in `test_sembla_core.py`).
+
 **Ausgleichspunkte auf ganzen Millimetern ([A-23], Felix 08.12.2026).** Eine an den Achsversatz
 geklemmte Auffüllung wird von der Achse weg auf ganze mm gerundet (Achse 62,5 + 125k ± 20 ⇒ z. B. 208
 statt 207,5), sonst lehnt [A-24] sie beim Übernehmen als „nicht ganzzahlig“ ab. Core + Orakel,

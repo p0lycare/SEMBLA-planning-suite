@@ -2382,12 +2382,13 @@ t("#136 ohne aktivierte Ausgleichslage bleibt die Wandhoehe ein Vielfaches der L
 // Fortgeschrieben am 08.12.2026 fuer [A-10] (nur noch 1250/625/375/250 mm): gewollt geaendert sind
 // nur die Bodenblechteilung, die Blechmenge und die daraus folgenden Ausgleichspunkte.
 // [A-23] 08.12.2026 (Felix): Auffuellungen am Achsversatz auf ganzen Millimetern (207,5 -> 208).
+// [A-22] 08.12.2026 (Felix): Plattenabstand mindestens 250 mm (375er Blech nur Stossplatten).
 const STRUKTUR_VOR_136 = {
   ref1_glatte_wand: "faf42cca090b52097c4704a8e935fdbfc622843a3a0a06743b0eda34bed0491b",
-  ref2_wand_tuer: "cbbb4b1c6922091bdbecd5c48c53bbfae5bc09c4a2ba83acd68e421791f20bc7",
-  ref3_wand_fenster: "e4ee0ce6802ce87354a93a1b824e99e896be037bcaf0bb9be16bb3ffa26c49d3",
+  ref2_wand_tuer: "c236658ac56fa5b02330776af2a767e787e612d3cac94b2ddf056ea42aed3a17",
+  ref3_wand_fenster: "247edf50ab1d8a0ec5d5b405b1a5246c04fd83661db5cfb17877d80d4f3346ec",
   staffel: "84c1a93fb713343aba8d64184a3420f85706b5236cbacc6d4937b6764b13381e",
-  zuschnitt: "f5806dccf48fd3aa8e3ac9bed836d7e0b7b3d50bc8a009ddd8b0e3837a046ca1",
+  zuschnitt: "b2177f9b3aaa2f8bf3b3244947c248f08dd7d7ac820afd1b0726efa6aedde053",
 };
 const VERGLEICHSWAENDE = {
   ref1_glatte_wand: () => buildReference("ref1_glatte_wand"),
@@ -2804,13 +2805,20 @@ t("[A-31] randseitige und mehrere Aussparungen: jeder Bereich unabhaengig, nicht
 });
 
 t("[A-23] geklemmte Auffuellung: ganze Millimeter, von der Achse weg (Felix 08.12.2026)", () => {
-  // ref2: die Auffuellung lag bei 207,5 mm (Achse 187,5 + 20) und war als manueller Punkt
-  // [A-24] „nicht ganzzahlig". Jetzt 208 mm — und laesst sich unveraendert uebernehmen.
-  const w = buildReference("ref2_wand_tuer");
-  const xs = w.ausgleichspunkte.map(p => p.x_mm);
-  assert(xs.includes(208) && !xs.includes(207.5), JSON.stringify(xs));
-  assert(xs.every(Number.isInteger), JSON.stringify(xs));
-  assert(normAusgleichspunkte(xs, w.length_mm).fehler.length === 0, "Uebernahme abgewiesen");
+  // Frueher lag eine Auffuellung z. B. bei 207,5 mm (Achse 187,5 + 20) und war als manueller
+  // Punkt [A-24] „nicht ganzzahlig". Jede Auffuellung liegt jetzt auf einem ganzen Millimeter —
+  // auch jede geklemmte — und laesst sich unveraendert uebernehmen.
+  let geklemmt = 0;
+  for (let n = 8; n <= 64; n++) {
+    const w = buildWall("k" + n, n * GRID, 2600, []);
+    const xs = w.ausgleichspunkte.map(p => p.x_mm);
+    assert(xs.every(Number.isInteger), `L=${n * GRID}: ${JSON.stringify(xs)}`);
+    assert(normAusgleichspunkte(xs, w.length_mm).fehler.length === 0, "Uebernahme abgewiesen");
+    const ax = w.tension_columns.map(c => c.x_mm);
+    for (const p of w.ausgleichspunkte) if (p.art === "auffuellung"
+      && Math.min(...ax.map(a => Math.abs(a - p.x_mm))) === AUSGLEICH_ACHSVERSATZ + 0.5) geklemmt++;
+  }
+  assert(geklemmt > 0, "keine geklemmte Auffuellung in der Reihe");
   // Links der Achse wird abgerundet (weg von der Achse): Achse 187,5, Punkt bei 170 -> 167.
   const l = verteileAusgleichspunkte(1000, [], [187.5], 20, null).map(p => p.x_mm);
   for (const x of l) assert(Number.isInteger(x) && Math.abs(x - 187.5) >= 20, JSON.stringify(l));
@@ -3288,7 +3296,8 @@ t("[A-11] T-Anschluss: kein Blechstoss an den Kanten des Partnersteins (Felix 08
   assert(!(w.validation.blech_konflikte || []).length, "Konflikt: " + JSON.stringify(w.validation.blech_konflikte));
   // Die Spannachsen haengen nicht am Bodenblech: dieselben wie mit jedem anderen Blechsatz.
   const achsen = (x) => x.tension_columns.map(c => c.k).join(",");
-  assert(achsen(w) === "1,4,7,10,13,16,19,22,25,28,31,34,37,39,41", achsen(w));
+  // [V-14] Verzahnungsachse 30 automatisch, Nachbar 31 entfaellt (statt dessen 32 fuer den i2).
+  assert(achsen(w) === "1,4,7,10,13,16,19,22,25,28,30,32,34,37,39,41", achsen(w));
   for (const bl of [[625], [375], [1250, 1125, 1000, 875, 750, 625, 500, 375, 250]])
     assert(achsen(buildWall("t", 5250, 3000, [], null, { ...PS, blech_lengths_mm: bl }, [], IL)) === achsen(w), "Achsen je Blechsatz");
   // Sweep: an keinem T mit ausgesparter unterster Lage liegt ein Stoss auf der Feldkante, ohne
@@ -3306,6 +3315,66 @@ t("[A-11] T-Anschluss: kein Blechstoss an den Kanten des Partnersteins (Felix 08
     const benannt = (x.validation.blech_konflikte || []).map(k => k.grid ?? k.x_mm / GRID);
     assert(kante.every(g => benannt.includes(g)), `L=${f.l} T=${f.il[0].g0}: Stoss ${kante} unbenannt`);
   });
+});
+
+t("[V-14] EG-27 nachgebaut: Verzahnungsachse 30 automatisch, keine Doppelachse 30/31 (Felix 08.12.2026)", () => {
+  // Anonymisierter Testfall, nachgebaut: 5250 x 3000, T-Anschluss in Feld 30, unterste Lage
+  // ausgespart. Bisher wurde die Achse 30 an jeder Verzahnung von Hand ergaenzt — neben der
+  // automatischen 31. Jetzt setzt die Automatik 30 selbst, die 31 entfaellt (der i2 31–32 der
+  // obersten Lage haengt an der 32). Wandende 37/39/41 (KKI 2) und 250er Blech bleiben.
+  const PS = { rod_lengths_mm: [1050, 820], rod_rest_mm: 100, rod_overhang_mm: 10 };
+  const w = buildWall("EG-27", 5250, 3000, [], null, PS, [], [{ g0: 30, g1: 31, start_parity: 0 }]);
+  const ks = w.tension_columns.map(c => c.k);
+  assert(ks.join() === "1,4,7,10,13,16,19,22,25,28,30,32,34,37,39,41", ks.join());
+  assert(!w.validation.verzahnungsachse_nachbar && !w.validation.ungehaltene_steine.length, "Befund");
+  assert(w.base_plate.teile.map(tl => tl.raster_mm).join() === "1250,1250,250,1250,1250", blechKurz(w));
+  // [A-22] Das 250er Blech (2500–2750) traegt nur seine beiden Stossplatten; die Gesamtzahl
+  // bleibt 16 (3 je Meter), die gesparte Platte liegt auf einem 1250er Blech.
+  const ag = w.ausgleichspunkte.map(p => p.x_mm);
+  assert(ag.join() === "0,312,625,958,1250,1562,1875,2188,2500,2750,3167,3583,4000,4417,4833,5250", ag.join());
+  assert(!ag.some(x => x > 2500 && x < 2750), "Platte im 250er Blech");
+  // Manuell gespeicherte Achsen bleiben manuell ([V-9]) — auch mit Verzahnung.
+  const cg = [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 30, 31, 34, 37, 39, 41];
+  const m = buildWall("EG-27m", 5250, 3000, [], null, { ...PS, columns_grid: cg }, [], [{ g0: 30, g1: 31, start_parity: 0 }]);
+  assert(m.tension_columns.map(c => c.k).join() === cg.join(), "manuell umgebaut");
+});
+t("[V-14] jede Verzahnung bekommt ihre Achse; Nachbar nur mit Hinweis (Core == Orakel)", () => {
+  const faelle = [];
+  for (const N of [8, 9, 12, 16, 20, 30]) for (const p of [0, 1]) for (let g0 = 0; g0 < N; g0++)
+    faelle.push({ l: N * GRID, h: 2600, ops: [], il: [{ g0, g1: g0 + 1, start_parity: p }] });
+  faelle.push({ l: 30 * GRID, h: 2000, ops: [], il: [{ g0: 0, g1: 1, start_parity: 1 },
+    { g0: 8, g1: 9, start_parity: 0 }, { g0: 29, g1: 30, start_parity: 1 }] });
+  const py = JSON.parse(execFileSync("python3", ["-c", PY_ORAKEL_T],
+    { input: JSON.stringify(faelle), encoding: "utf8", maxBuffer: 1 << 28 }));
+  let mitHinweis = 0, ohne = 0;
+  faelle.forEach((f, i) => {
+    const w = buildWall("t", f.l, f.h, [], null, null, [], f.il);
+    deepEqual(w, py[i], "vfall" + i);
+    if ((w.validation.interlock_fehler || []).length || (w.validation.t_anschluss_fehler || []).length) return;
+    const ks = w.tension_columns.map(c => c.k);
+    for (const il of f.il) assert(ks.includes(il.g0), `N=${f.l / GRID} g0=${il.g0}: keine Verzahnungsachse (${ks})`);
+    assert(!w.validation.ungehaltene_steine.length, "[V-2]");
+    for (let j = 1; j < ks.length; j++) assert(ks[j] - ks[j - 1] <= MAX_SPAN_GRID, "[V-4] " + ks);
+    const nb = new Set((w.validation.verzahnungsachse_nachbar || []).map(x => x.nachbar));
+    for (const il of f.il) for (const n of [il.g0 - 1, il.g0 + 1])
+      if (ks.includes(n)) assert(nb.has(n), `Nachbar ${n} ohne Hinweis (${ks})`);
+    if (nb.size) mitHinweis++; else ohne++;
+  });
+  assert(ohne > mitHinweis && mitHinweis > 0, `ohne ${ohne}, mit Hinweis ${mitHinweis}`);
+});
+t("[A-22] Plattenabstand mindestens 250 mm; Bleche unter 500 mm nur mit Stossplatten (Felix 08.12.2026)", () => {
+  for (let n = 4; n <= 64; n++) for (const bl of [null, [625], [375], [250]]) {
+    const w = buildWall("a", n * GRID, 2600, [], null, bl ? { blech_lengths_mm: bl } : null);
+    const p = w.ausgleichspunkte;
+    for (let i = 1; i < p.length; i++)
+      if (p[i].art === "auffuellung" || p[i - 1].art === "auffuellung")
+        assert(p[i].x_mm - p[i - 1].x_mm >= 250, `L=${n * GRID} ${bl}: ${p[i - 1].x_mm}→${p[i].x_mm}`);
+    for (const tl of w.base_plate.teile) if (tl.raster_mm < 500)
+      assert(!p.some(q => q.x_mm > tl.x0_mm && q.x_mm < tl.x0_mm + tl.raster_mm), `Platte in ${tl.raster_mm}er Blech`);
+  }
+  // Die gesparte Platte wandert: 2000 mm = 375 + 375 + 1250 traegt weiter 6 Platten (ceil 3/m).
+  const r = buildReference("ref2_wand_tuer").ausgleichspunkte.map(p => p.x_mm);
+  assert(r.join() === "0,375,750,1167,1583,2000", r.join());
 });
 
 // ---------------------------------------------------------------------------
