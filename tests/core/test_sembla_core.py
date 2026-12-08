@@ -600,6 +600,16 @@ class Bodenblech(unittest.TestCase):
         self.assertEqual(w["prestress"]["blech_lengths_mm"], [1250, 625, 375, 250])
         self.assertEqual(sc.norm_blech_laengen([1250, 300, 1500, 1000, 1000, 0, 625]), [1250, 625])
 
+    def test_a11_kein_blechstoss_an_der_kante_des_t_partnersteins(self):
+        # Felix 08.12.2026, nachgebaut: 5250 x 3000, T in Feld 30, unterste Lage ausgespart.
+        w = build_wall("t", 5250, 3000, [], None,
+                       {"rod_lengths_mm": [1050, 820], "rod_rest_mm": 100, "rod_overhang_mm": 10},
+                       [], [{"g0": 30, "g1": 31, "start_parity": 0}])
+        st = [t["x0_mm"] // GRID for t in w["base_plate"]["teile"][1:]]
+        self.assertNotIn(30, st)
+        self.assertNotIn(31, st)
+        self.assertFalse(w["validation"].get("blech_konflikte"))
+
     def test_alte_auswahl_mit_1125_und_875_wird_gefiltert(self):
         w = build_wall("bba", 5000, 2600, [],
                        prestress={"blech_lengths_mm": [1250, 1125, 875, 375, 250]})

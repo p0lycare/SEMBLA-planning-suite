@@ -2378,8 +2378,13 @@ def build_wall(name: str, length_mm: int, height_mm: int,
     _VK = verzahnungs_kuerzungen(_IL_interlocks, N, _lage1_fugen)
     _auspar_bereiche = (norm_bodenblech_aussparungen(list(_AS or []) + _VK["felder"], N)[1]
                         if _VK["felder"] else _AS_bereiche)
+    # [A-11] Auch die Kanten eines Verzahnungsfelds mit ausgesparter unterster Lage
+    # (start_parity 0) sind Steinstoesse: dort steht der Partnerstein auf diesem Blech.
+    _blech_stoesse = sorted(set(_lage1_fugen) | {g for il in _IL_interlocks
+                                                 if il["start_parity"] == 0
+                                                 for g in (il["g0"], il["g1"]) if 0 < g < N})
     boden_zerlegung = zerlege_bodenblech(length_mm, _PS["blech_lengths_mm"],
-                                         _lage1_fugen, _auspar_bereiche)
+                                         _blech_stoesse, _auspar_bereiche)
     boden_teile = boden_zerlegung["teile"]
     boden_module = len(boden_teile)          # Anzahl REALER Bodenblechteile
     kopf_module = math.ceil(top_edge_len / _PS["blech_mm"]) if _top == "blech" else 0

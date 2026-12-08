@@ -392,6 +392,12 @@ bleibt in der Stückliste (`blech_boden_sonder`), steht als Prüfhinweis `a10_bo
 Zeichnungs-PDF, `class="bbsonder"`), Legenden mit „Bodenblech Sonderzuschnitt – prüfen", in der
 Bodenblech-Maßkette rot mit ◆ und Fertigmaß (ohne Farbe erkennbar). Die Stangen-Sonderzuschnitte
 bleiben orange. [A-11] (kein Blechstoß auf Steinstoß) ist unverändert: beste Lösung, Verletzung wird gemeldet.
+**[A-11] am Verzahnungsfeld (Implementierungsfehler, behoben 08.12.2026):** spart die Wand in einem
+Verzahnungsfeld die unterste Lage aus (`start_parity 0`), steht dort der Stein der Partnerwand auf
+ihrem Bodenblech — die Feldkanten g0/g1 sind Steinstöße der untersten Lage, obwohl `joints_grid` sie
+nicht führt (nur Fugen zwischen eigenen Steinen). Die Zerlegung bekommt sie zusätzlich (`blechStoesse`
+in `buildWall`, Orakel `_blech_stoesse`); vorher lag z. B. an Felix' T-Wand 5250 mm ein Blechstoß bei
+3750 mm = Raster 30. Spannachsen hängen nicht am Bodenblech (Test „[A-11] T-Anschluss …“).
 
 **Rot im Geschossplan bei Fehlern (Felix Bauroth 08.12.2026).** Eine Wand ist in der Wandliste (Punkt
 und Rahmen `.wand-fehler`, Grund kurz als `.det.fehler`) und in der Zeichnung rot, sobald sie einen

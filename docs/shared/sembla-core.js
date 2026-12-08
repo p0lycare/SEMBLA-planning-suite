@@ -2635,8 +2635,16 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   const aussparBereiche = VK.felder.length
     ? normBodenblechAussparungen([...(AS.felder || []), ...VK.felder], N).bereiche
     : AS.bereiche;
+  // [A-11] Steinstoesse der untersten Lage sind auch die KANTEN eines Verzahnungsfelds, in dem
+  // diese Wand die unterste Lage ausspart (start_parity 0): dort steht der Stein der Partnerwand
+  // auf DIESEM Bodenblech, an g0/g1 stossen also zwei Steine. `joints_grid` fuehrt nur Fugen
+  // zwischen eigenen Steinen — ohne diese Kanten lag z. B. ein Blechstoss genau an einem
+  // T-Anschluss (Felix Bauroth 08.12.2026, Wand 5250 mm, Stoss bei 3750 mm = Raster 30).
+  const blechStoesse = [...new Set([...lage1Fugen,
+    ...IL.interlocks.filter((il) => il.start_parity === 0)
+      .flatMap((il) => [il.g0, il.g1]).filter((g) => g > 0 && g < N)])].sort((a, b) => a - b);
   const bodenZerlegung = zerlegeBodenblech(lengthMm, PS.blech_lengths_mm,
-    lage1Fugen, aussparBereiche);
+    blechStoesse, aussparBereiche);
   const bodenTeile = bodenZerlegung.teile;
   const bodenModule = bodenTeile.length;      // Anzahl REALER Bodenblechteile
   const kopfModule = (TOP === "blech") ? Math.ceil(topEdgeLen / PS.blech_mm) : 0;

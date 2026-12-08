@@ -3276,6 +3276,38 @@ t("[G-21] Paritaet JS <-> Python: ganzes Wandelement mit T-Anschluss (Sweep d, S
     py[i], `tfall${i}`));
 });
 
+t("[A-11] T-Anschluss: kein Blechstoss an den Kanten des Partnersteins (Felix 08.12.2026, Core == Orakel)", () => {
+  // Nachgebaut (keine Kundendaten): 5250 x 3000 mm, T-Anschluss in Feld 30, unterste Lage dort
+  // ausgespart (start_parity 0) — der Stein der Partnerwand steht auf DIESEM Bodenblech. Bisher
+  // 4 x 1250 + 250 mit Stoss bei 3750 mm = Raster 30, genau an der Steinkante.
+  const PS = { rod_lengths_mm: [1050, 820], rod_rest_mm: 100, rod_overhang_mm: 10 };
+  const IL = [{ g0: 30, g1: 31, start_parity: 0 }];
+  const w = buildWall("t", 5250, 3000, [], null, PS, [], IL);
+  const stoesse = w.base_plate.teile.slice(1).map(tl => tl.x0_mm / GRID);
+  assert(!stoesse.includes(30) && !stoesse.includes(31), "Stoss am T-Feld: " + blechKurz(w));
+  assert(!(w.validation.blech_konflikte || []).length, "Konflikt: " + JSON.stringify(w.validation.blech_konflikte));
+  // Die Spannachsen haengen nicht am Bodenblech: dieselben wie mit jedem anderen Blechsatz.
+  const achsen = (x) => x.tension_columns.map(c => c.k).join(",");
+  assert(achsen(w) === "1,4,7,10,13,16,19,22,25,28,31,34,37,39,41", achsen(w));
+  for (const bl of [[625], [375], [1250, 1125, 1000, 875, 750, 625, 500, 375, 250]])
+    assert(achsen(buildWall("t", 5250, 3000, [], null, { ...PS, blech_lengths_mm: bl }, [], IL)) === achsen(w), "Achsen je Blechsatz");
+  // Sweep: an keinem T mit ausgesparter unterster Lage liegt ein Stoss auf der Feldkante, ohne
+  // dass er als Konflikt benannt ist — und das Orakel rechnet dasselbe.
+  const faelle = [];
+  for (const N of [20, 30, 42]) for (let g0 = 2; g0 < N - 2; g0 += 3)
+    faelle.push({ l: N * GRID, h: 1400, ops: [], il: [{ g0, g1: g0 + 1, start_parity: 0 }] });
+  const py = JSON.parse(execFileSync("python3", ["-c", PY_ORAKEL_T],
+    { input: JSON.stringify(faelle), encoding: "utf8", maxBuffer: 1 << 28 }));
+  faelle.forEach((f, i) => {
+    const x = buildWall("t", f.l, f.h, [], null, null, [], f.il);
+    deepEqual(x, py[i], "afall" + i);
+    const st = x.base_plate.teile.slice(1).map(tl => tl.x0_mm / GRID);
+    const kante = [f.il[0].g0, f.il[0].g1].filter(g => st.includes(g));
+    const benannt = (x.validation.blech_konflikte || []).map(k => k.grid ?? k.x_mm / GRID);
+    assert(kante.every(g => benannt.includes(g)), `L=${f.l} T=${f.il[0].g0}: Stoss ${kante} unbenannt`);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // [G-22]/[V-13]/[A-34] Deckenanschluss und Durchbrueche (Felix Bauroth 02.12.2026). Nachgebaute
 // Testwaende (keine Kundendaten): 24 Felder x 2000 mm (10 Lagen), Durchbrueche oben offen in den
