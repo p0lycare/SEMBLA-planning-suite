@@ -227,8 +227,12 @@ const KANTE_ANTEIL = 0.11, KANTE_MAX_MM = 0.25;
 const VERZ_ANTEIL = 0.10, VERZ_MAX_MM = 0.25;
 const UMRISS_ANTEIL = 0.06, UMRISS_MAX_MM = 0.15;
 const MITTEL_ANTEIL = 0.06, MITTEL_MAX_MM = 0.13;
-/** Strich des Deckenanschluss-Kreuzes als Vielfaches des Wandumrisses (Felix 07.12.2026). */
-const DECKEN_FAKTOR = 1.6;
+/**
+ * Strich des Deckenanschluss-Kreuzes als Vielfaches des Wandumrisses (Felix 07.12.2026) — aus
+ * der gemeinsamen Konstante `DECKENANSCHLUSS_PLAN.strich_anteil` (Anteil der Wanddicke, 08.12.),
+ * die auch der Geschossplan benutzt: 0,096 / 0,06 = 1,6.
+ */
+const DECKEN_FAKTOR = DECKENANSCHLUSS_PLAN.strich_anteil / UMRISS_ANTEIL;
 /** Anteil der Wanddicke auf dem Papier, begrenzt. @param {number} dicke @param {number} anteil @param {number} max */
 const _wandBreite = (dicke, anteil, max) => Math.min(max, Math.max(WAND_LINIE_MIN_MM, anteil * dicke));
 

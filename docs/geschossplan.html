@@ -2067,14 +2067,22 @@ function durchbruchMasseSvg(w, erg, liste, seite = 1){
 //  Deckenanschlüsse im Grundriss (Felix Bauroth 07.12.2026, Todoist „Deckenanschlüsse
 //  im Geschossplan darstellen") — REINE ANZEIGE
 // ---------------------------------------------------------------------------
-/** Strichbreite des Kreuzes (Schirmpixel) — etwas kräftiger als die Wandkontur (1,6). */
-const DECKEN_STRICH_PX = 2.4;
-/** Mindest-Halbgröße des Kreuzes (Schirmpixel), damit es weit herausgezoomt sichtbar bleibt. */
-const DECKEN_HALB_MIN_PX = 4;
+/**
+ * Obergrenze der Strichbreite des Kreuzes (Schirmpixel) — NUR nah herangezoomt wirksam, damit
+ * der Strich dort nicht klobig wird (12 mm wären bei 0,5 mm/px 24 px). Dasselbe Prinzip wie im
+ * Lageplan, dessen Strich auf eine Papierbreite begrenzt ist. Eine Untergrenze gibt es bewusst
+ * NICHT: herausgezoomt wird der Strich mit der Wand schmaler.
+ */
+const DECKEN_STRICH_MAX_PX = 2.4;
 
 /**
  * Ein rotes Diagonalkreuz je Deckenanschluss jeder verorteten Wand, mittig in der Wanddicke
- * und etwa so groß wie sie. Die Punkte sind GENAU die aus Modul 1 (`WA.deckenanschlussPunkte`:
+ * und genau so groß wie sie. Größe UND Strich in WELTMASS (Felix 08.12.2026): das Kreuz zoomt
+ * wie im Lageplan mit der Wand mit — keine Schirmpixel-Mindestgröße (vorher Mindestgröße 4 px
+ * und Strich fest 2,4 px: herausgezoomt überdeckten die Kreuze die Wände).
+ * Strich = Wanddicke × `AM.DECKENANSCHLUSS_PLAN.strich_anteil` (dieselbe Konstante wie im
+ * Lageplan), also 12 mm bei 125 mm Wand, höchstens `DECKEN_STRICH_MAX_PX`; stumpfe Enden,
+ * damit das Kreuz in der Wand bleibt. Die Punkte sind GENAU die aus Modul 1 (`WA.deckenanschlussPunkte`:
  * gespeichertes Wandelement samt [A-33]-Sicht der geteilten Spannpunkte), Ort und Farbe aus
  * `sembla-automass.js` — dieselbe Ableitung wie im Lageplan. Ohne Maße und Nummern, nicht
  * treffbar (`pointer-events="none"`), die Auswahl der Wand bleibt ungestört.
@@ -2084,7 +2092,7 @@ function deckenanschluesseSvg(erg, els, verz){
   const gs = geschoss();
   const hole = id => els.get(id) || null;
   const farbe = AM.DECKENANSCHLUSS_PLAN.farbe;
-  const sw = r2(strich(DECKEN_STRICH_PX));
+  const anteil = AM.DECKENANSCHLUSS_PLAN.strich_anteil;
   const teile = [];
   for (const w of waende()) {
     const rect = CON.wandRechteck(w.lage, position(w.id, erg));
@@ -2094,15 +2102,17 @@ function deckenanschluesseSvg(erg, els, verz){
     if (!punkte.length) continue;
     const laengs = CON.normLage(w.lage).richtung === 'x';
     const pfad = [];
+    let sw = 0;
     for (const p of punkte) {
       const o = AM.deckenanschlussOrt(rect, laengs, p);
-      const h = Math.max(o.halb, DECKEN_HALB_MIN_PX * V.mm);
+      const h = o.halb;
+      sw = r2(Math.min(2 * o.halb * anteil, strich(DECKEN_STRICH_MAX_PX)));
       pfad.push(`M${r2(o.x - h)} ${r2(o.y - h)}L${r2(o.x + h)} ${r2(o.y + h)}`
         + `M${r2(o.x + h)} ${r2(o.y - h)}L${r2(o.x - h)} ${r2(o.y + h)}`);
     }
     teile.push(`<path class="decken-kreuz" data-decken-wand="${esc(w.id)}" data-anzahl="${punkte.length}"`
       + ` d="${pfad.join('')}" fill="none" stroke="${farbe}" stroke-width="${sw}"`
-      + ` stroke-linecap="square" pointer-events="none"/>`);
+      + ` stroke-linecap="butt" pointer-events="none"/>`);
   }
   return teile.length ? `<g class="decken" pointer-events="none">${teile.join('')}</g>` : '';
 }

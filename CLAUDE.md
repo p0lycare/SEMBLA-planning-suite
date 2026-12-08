@@ -285,7 +285,7 @@ Tests: Block „[Oeff]“ in `test-zeichnung.mjs`, Blöcke „[D-3] … Modul 1�
 in `smoke_wp.mjs`.
 
 **Deckenanschlüsse im Geschoss- und Lageplan (Felix Bauroth 07.12.2026, reine Anzeige).** Je
-Deckenanschluss ein **rotes Diagonalkreuz** mittig in der Wanddicke, etwa so groß wie sie, ohne
+Deckenanschluss ein **rotes Diagonalkreuz** mittig in der Wanddicke, so groß wie sie, ohne
 Maße/Nummern. Punkte: `deckenanschlussPunkte(geschoss, wandId, holeElement, verzahnungen?)`
 (`sembla-wandanlage.js`) = gespeicherte `deckenanschlusspunkte` samt [A-33]-Sicht
 (`mitGeteiltenSpannpunkten`) — genau das, was Modul 1 zeichnet, nichts nachgerechnet;
@@ -294,10 +294,15 @@ Maße/Nummern. Punkte: `deckenanschlussPunkte(geschoss, wandId, holeElement, ver
 Farbe = `DECKENANSCHLUSS.farbe` aus `sembla-montage.js`, Z-Winkel in Modul 1). **Geschossplan:**
 Häkchen „Deckenanschlüsse“ (`gp-decken`, `GP.deckenAn`, Vorgabe an, im Browser gemerkt als
 `decken` in `store.geschossAnsicht`), Ebene `.decken` nach den Wänden, vor den Maßen,
-`pointer-events="none"`, Strich 2,4 px (Wandkontur 1,6); Legendeneintrag „Deckenanschluss — rotes
+`pointer-events="none"`; **Größe und Strich in Weltmaß** (Felix 08.12.2026, wie im Lageplan, keine
+Schirmpixel-Mindestgröße — das Kreuz zoomt mit der Wand): Größe = Wanddicke, Strich =
+Wanddicke × `DECKENANSCHLUSS_PLAN.strich_anteil` (0,096 ⇒ 12 mm, stumpfe Enden), nur nah
+herangezoomt auf `DECKEN_STRICH_MAX_PX` = 2,4 px begrenzt (nicht klobig; Lageplan begrenzt ebenso
+auf Papierbreite), **keine** Untergrenze; Legendeneintrag „Deckenanschluss — rotes
 Kreuz in der Wand (kein Fehler)“, weil Rot dort auch Fehler heißt. **Lageplan:** Option `decken`
 (Vorgabe **aus**, Häkchen `lp-decken` „Deckenanschlüsse darstellen“), gilt für Vorschau, Druck und
-Export; `daten.waende[].decken`, Gruppe `.lpdecken` als gefüllte Fläche (Strich 1,6 × Umriss),
+Export; `daten.waende[].decken`, Gruppe `.lpdecken` als gefüllte Fläche (Strich 1,6 × Umriss = `strich_anteil` / Umriss-Anteil 0,06,
+dieselbe Konstante),
 Zusatzlegende Form `kreuz` (auch im Zeichnungs-PDF). Tests: Block „Deckenanschlüsse“ in
 `smoke_geschossplan.mjs`, `test-lageplan.mjs`, `smoke_lageplan.mjs`, `test-geteilter-spannpunkt.mjs`.
 

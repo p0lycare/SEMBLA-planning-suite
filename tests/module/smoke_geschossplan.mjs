@@ -8711,13 +8711,34 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   ok('Decken: Kreuz mittig in der Wanddicke am Achsort (x-Wand y = 62,5; y-Wand x = 3062,5)',
     pX.every((p, i) => { const [cx, cy] = mitte(kX.segs[2 * i]); return Math.abs(cx - p.x_mm) < 0.01 && Math.abs(cy - 62.5) < 0.01; })
     && pY.every((p, i) => { const [cx, cy] = mitte(kY.segs[2 * i]); return Math.abs(cx - 3062.5) < 0.01 && Math.abs(cy - p.x_mm) < 0.01; }));
-  ok('Decken: mindestens so groß wie die Wanddicke (Diagonale über ±62,5 mm)',
-    kX.segs.every(sg => Math.abs(sg[2] - sg[0]) >= 124.9 && Math.abs(sg[3] - sg[1]) >= 124.9));
-  const wandSw = +((GP.svg.split('<g class="wand').find(x => x.includes(`data-wand="${idDx}"`)) || '')
-    .match(/<rect[^>]*stroke-width="([-\d.]+)"/) || [0, 0])[1];
-  ok('Decken: Farbe = Rot des Z-Winkel-Symbols aus Modul 1, Strich kräftiger als die Wandkontur',
-    kX.farbe === '#c0392b' && kX.farbe === globalThis.window.SEMBLA.AM.DECKENANSCHLUSS_PLAN.farbe
-    && wandSw > 0 && kX.sw > wandSw);
+  // Felix 08.12.2026: Größe und Strich in WELTMASS wie im Lageplan — keine Schirmpixel.
+  const genauWand = (k) => k.segs.every(sg => Math.abs(Math.abs(sg[2] - sg[0]) - 125) < 0.01
+    && Math.abs(Math.abs(sg[3] - sg[1]) - 125) < 0.01);
+  ok('Decken: genau so groß wie die Wanddicke (Diagonale über ±62,5 mm, Weltmaß)',
+    genauWand(kX) && genauWand(kY));
+  const AM_DC = globalThis.window.SEMBLA.AM.DECKENANSCHLUSS_PLAN;
+  ok('Decken: Farbe = Rot des Z-Winkel-Symbols aus Modul 1',
+    kX.farbe === '#c0392b' && kX.farbe === AM_DC.farbe);
+  ok('Decken: gemeinsamer Strich-Anteil der Wanddicke (wie im Lageplan), stumpfe Enden, beide Wände gleich',
+    AM_DC.strich_anteil === 0.096 && kX.sw > 0 && kX.sw <= 125 * AM_DC.strich_anteil + 0.01
+    && kY.sw === kX.sw && /class="decken-kreuz"[^>]*stroke-linecap="butt"/.test(GP.svg));
+  {
+    // Zoom: die GRÖSSE ist immer die Wanddicke (Weltmaß). Der STRICH ist herausgezoomt 12 mm
+    // Weltmaß (zoomt mit der Wand, wird am Schirm schmaler — vorher fest 2,4 px und Mindestgröße
+    // 4 px: die Kreuze wuchsen über die Wände); nah herangezoomt höchstens 2,4 px (nicht klobig).
+    const pfade = () => [kreuz(idDx), kreuz(idDy)];
+    const gleichGross = (ks) => ks.every(k => k && genauWand(k));
+    for (let i = 0; i < 12; i++) $('gp-zoom-minus').dispatch('click');
+    const mmRaus = GP.blick.mm, raus = pfade();
+    ok('Decken: herausgezoomt Größe = Wanddicke und Strich = 12 mm Weltmaß (keine Pixel-Mindestgröße)',
+      mmRaus > 20 && gleichGross(raus) && raus.every(k => Math.abs(k.sw - 12) < 0.01)
+      && raus[0].sw / mmRaus < 2.4);
+    for (let i = 0; i < 40; i++) $('gp-zoom-plus').dispatch('click');
+    const mmRein = GP.blick.mm, rein = pfade();
+    ok('Decken: nah herangezoomt Größe = Wanddicke, Strich höchstens 2,4 px (schmaler als 12 mm)',
+      mmRein < 1 && gleichGross(rein) && rein.every(k => Math.abs(k.sw - 2.4 * mmRein) < 0.011 && k.sw < 12));
+    GP.zeigeAlles(); GP.render();
+  }
   ok('Decken: nur Symbol — keine Zahl/kein Text, nicht treffbar, Wand bleibt einmal adressierbar',
     !/<g class="decken"[^>]*>[^]*?<text/.test((GP.svg.match(/<g class="decken"[^]*?<\/g>/) || [''])[0])
     && /<g class="decken" pointer-events="none">/.test(GP.svg)

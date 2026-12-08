@@ -324,9 +324,16 @@ export { OEFFNUNG_FARBE } from "./sembla-oeffnung.js";
  * der ROTEN Kennfarbe des Z-Winkel-Symbols aus Modul 1 (`DECKENANSCHLUSS.farbe`, sembla-montage.js
  * — EINE Quelle, kein lokaler Hex-Wert), Strich etwas kräftiger als die Wandkontur; ohne Maße und
  * Nummern. Weil Rot im Geschossplan auch „Fehler“ heißt, benennt die Legende es ausdrücklich.
+ *
+ * `strich_anteil` (Felix 08.12.2026): Strichstärke des Kreuzes als ANTEIL DER WANDDICKE — EINE
+ * Quelle für Geschossplan und Lageplan, damit das Kreuz in beiden gleich aussieht. Im
+ * Geschossplan gilt es in Weltmaß (125 mm × 0,096 = 12 mm) und zoomt mit der Wand mit, ohne
+ * Schirmpixel-Mindestgröße (nur nah herangezoomt dort auf wenige Pixel begrenzt). Im Lageplan ist es das 1,6-Fache des
+ * Wandumriss-Anteils (0,06), dort wie der Umriss auf druckbare Papierbreiten begrenzt.
  */
 export const DECKENANSCHLUSS_PLAN = Object.freeze({
   farbe: DECKENANSCHLUSS.farbe,
+  strich_anteil: 0.096,
   name: "Deckenanschluss",
   legende: "Deckenanschluss — rotes Kreuz in der Wand (kein Fehler)",
 });

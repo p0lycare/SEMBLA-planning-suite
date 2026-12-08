@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261208-01",
+    datum: "2026-12-08",
+    typ: "fix",
+    issue: 36,
+    titel: "Geschossplan: Deckenanschluss-Kreuze zoomen mit der Wand mit – herausgezoomt nicht mehr zu groß",
+    testbitte: "Geschossplan weit heraus- und hineinzoomen: Kreuze bleiben so groß wie die Wanddicke, "
+      + "Strich schmal im selben Verhältnis wie im Lageplan (Modul Zeichnungen)",
+  },
+  {
     id: "chg-20261207-04",
     datum: "2026-12-07",
     typ: "fix",
