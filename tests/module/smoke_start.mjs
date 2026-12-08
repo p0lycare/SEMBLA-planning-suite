@@ -346,8 +346,8 @@ ok('[L-4] die neue Wand ist im Geschoss eingetragen — ohne erfundene Lage',
   && store.wandVerortung(idOhneWind).wand.lage === null);
 ok('[L-10] die Wand des aktiven Geschosses wird dabei aktiv gesetzt', store.aktivId() === idOhneWind);
 ok('Modul 0 zeigt die neue Wand ohne eigenes Zutun in der Baumliste — mit erzeugtem Namen',
-  store.holeElement(idOhneWind).name === 'Wand_G1-1'
-  && $('tr-baum').innerHTML.includes('Wand_G1-1'));
+  store.holeElement(idOhneWind).name === 'Wand_G1-01'
+  && $('tr-baum').innerHTML.includes('Wand_G1-01'));
 
 wandAnlegen(gs0, { name:'Wand mit Wind', wandtyp:'mit_wind' });
 ok('zweites Element mit eigenem Wandtyp', store.aktivesWandelement().wandtyp==='mit_wind');
@@ -407,10 +407,10 @@ ok('#67 bitgleich die bestehende Wandableitung (kein zweiter Mengenpfad)', (() =
   return zipCalls.length && zipCalls[0].files[0].data === soll[0].data
     && zipCalls[0].files[1].data === soll[1].data; })());
 // Der Wandname ist seit dem Entscheid vom 03.11.2026 erzeugt (Wand_<Kuerzel>-<Nr>): die
-// dritte Wand des Gebaeudes heisst `Wand_G1-3`, der mitgegebene Name „Wand kaputt" zaehlt nicht.
+// dritte Wand des Gebaeudes heisst `Wand_G1-03`, der mitgegebene Name „Wand kaputt" zaehlt nicht.
 ok('#67 ZIP-Name folgt Ebene und Wand',
-  store.holeElement(aktivId).name === 'Wand_G1-3'
-  && zipCalls.length && zipCalls[0].name === 'SEMBLA_Export_Wand_' + ARCHIV.sicherStamm('Wand_G1-3') + '.zip');
+  store.holeElement(aktivId).name === 'Wand_G1-03'
+  && zipCalls.length && zipCalls[0].name === 'SEMBLA_Export_Wand_' + ARCHIV.sicherStamm('Wand_G1-03') + '.zip');
 ok('Dialog schliesst nach dem Export', $('exp-overlay').hidden === true);
 
 // --- 4-IFC) Nachtrag zu #67: IFC4 je Wand ist wieder im Dialog -----------------------------
@@ -583,7 +583,7 @@ $('exp-go').dispatch('click');
 const wDatei = zipCalls.length ? zipCalls[0].files[0] : { name: '', data: '' };
 ok('#67 Wanddatei-Haekchen erzeugt genau eine JSON-Datei',
   zipCalls.length === 1 && zipCalls[0].files.length === 1
-  && wDatei.name === ARCHIV.wandPfad({ id: aktivId, name: 'Wand_G1-3' }));
+  && wDatei.name === ARCHIV.wandPfad({ id: aktivId, name: 'Wand_G1-03' }));
 ok('#67 die Wanddatei bleibt SEMBLA-Projekt v2 und bitgleich store.projektObjekt', (() => {
   const o = JSON.parse(wDatei.data || '{}');
   return o.format === 'SEMBLA-Projekt' && o.version === 2
@@ -1543,7 +1543,7 @@ globalThis.fetch = echtesFetch;
   // nicht bearbeitet" waere eine Sackgasse ([P-9]).
   ok('#68 der Projekt-Dialog nennt Modul 7 als Pflegeort der uebrigen Kopfdaten',
     /Planverfasser, Phase, Plan-Nr\., Index, Gez\./.test(html)
-    && /Modul 7 „Zeichnung“/.test(html)
+    && /Modul 7 „Wandmontageplan“/.test(html)
     && !/werden hier nicht bearbeitet/.test(html));
 
   // 8b) Mehrere Projekte nebeneinander ([L-6]) ------------------------------
@@ -1784,7 +1784,7 @@ globalThis.fetch = echtesFetch;
     ok('#88 sie ist unbemasst — es entsteht keine Bemassung und keine Fixierung',
       MAPPE.bemassungen(store.holeMappe(), gsNeu).length === 0);
     ok('#88 (must-not) kein Schema-, Mappen- oder Projektformatsprung, Mappe gueltig',
-      store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
+      store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
       && MAPPE.validiereMappe(store.holeMappe()).length === 0);
   }
   // #88: Ohne ableitbare Rasterlaenge wird KEINE Position erfunden — der Grund steht da.
@@ -1874,10 +1874,10 @@ globalThis.fetch = echtesFetch;
   ok('#85 es kommen GENAU ZWEI getrennte Abfragen — Struktur und Wandelemente',
     confirmFolge.length === 0 && confirmTexte.length === 2);
   ok('#85 die Zusatzfrage nennt Anzahl und Namen VOR dem Loeschen',
-    // Die Wand heisst seit dem Entscheid vom 03.11.2026 `Wand_<Kuerzel>-1` (erste Wand des
+    // Die Wand heisst seit dem Entscheid vom 03.11.2026 `Wand_<Kuerzel>-01` (erste Wand des
     // Gebaeudes), nicht mehr nach dem beim Anlegen mitgegebenen Namen.
     /1 zugeordnete\(s\) Wandelement\(e\)/.test(confirmTexte[1])
-    && /^Wand_[A-Z0-9]{1,2}-1$/.test(store.holeElement(idB).name)
+    && /^Wand_[A-Z0-9]{1,2}-01$/.test(store.holeElement(idB).name)
     && confirmTexte[1].includes(store.holeElement(idB).name));
   ok('[L-4] Projekt entfernt, Wandelemente bleiben erhalten',
     projekte().length === anzahlPrjVor - 1 && store.listeElemente().length === elementeVor
@@ -2237,7 +2237,7 @@ globalThis.fetch = echtesFetch;
   const nameOg = MAPPE.findeWand(store.holeMappe(), wOg).wand.name;
   ok('[L-13] die Archivwaende tragen die erzeugten Namen (Kuerzel + Gebaeudenummer)',
     nameEg === MAPPE.wandName(MAPPE.findeGeschoss(store.holeMappe(), gsEg).geschoss.kuerzel, 1)
-    && nameOg === 'Wand_OG-2' && store.holeElement(wEg).name === nameEg
+    && nameOg === 'Wand_OG-02' && store.holeElement(wEg).name === nameEg
     && store.holeElement(wOg).wandelement.name === nameOg);
   ok('[L-13] Ausgangsstand steht: 2 Geschosse, 2 Waende, 2 Planbilder',
     MAPPE.alleWaende(store.holeMappe()).length === 2
@@ -3290,7 +3290,7 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   await wand101('w101-1',  gsEg101, 1);
   await wand101('w101-2',  gsEg101, 2);
   await wand101('w101-10', gsEg101, 10);
-  const EG3 = 'Wand_EG-1,Wand_EG-2,Wand_EG-10';
+  const EG3 = 'Wand_EG-01,Wand_EG-02,Wand_EG-10';
 
   /** Die sichtbare Reihenfolge des Dropdowns: [{id, name, aktiv}]. */
   const optionen101 = () => [...String($('sb-active').innerHTML)
@@ -3305,10 +3305,10 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     store.holeElement('w101-10').name === 'Wand_EG-10'
     && store.holeElement('w101-10').wandelement.name === 'Wand_EG-10'
     && MAPPE.findeWand(store.holeMappe(), 'w101-10').wand.nr === 10);
-  ok('#101 das Dropdown sortiert natuerlich: Wand_EG-1, Wand_EG-2, Wand_EG-10',
+  ok('#101 das Dropdown sortiert natuerlich: Wand_EG-01, Wand_EG-02, Wand_EG-10',
     namen101() === EG3);
   ok('#101 Gegenprobe: der Storage liefert dabei die umgekehrte Reihenfolge (neueste zuerst)',
-    speicher101() === 'Wand_EG-10,Wand_EG-2,Wand_EG-1');
+    speicher101() === 'Wand_EG-10,Wand_EG-02,Wand_EG-01');
 
   // (b) Auswahl aendert die Reihenfolge nicht — geprueft auf dem automatischen Neuaufbau
   // ueber store.abonniere UND auf einem frischen Mount.
@@ -3330,7 +3330,7 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   store.speichere('Wand 2', { name: 'Wand 2', bearbeitet: true }, 'w101-2');
   mountNavbar(0);
   ok('#101 die Bearbeitung wandert im Storage nach vorn — Gegenprobe',
-    speicher101() === 'Wand_EG-2,Wand_EG-10,Wand_EG-1');
+    speicher101() === 'Wand_EG-02,Wand_EG-10,Wand_EG-01');
   ok('#101 trotz geaenderter Speicherreihenfolge bleibt die Sichtreihenfolge gleich',
     namen101() === EG3);
 
@@ -3342,23 +3342,23 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   ok('#101 Filterung erhalten: unverortete Wand dabei, Wand des fremden Geschosses nicht',
     namen101() === 'Wand 0,' + EG3
     && !ids101().includes('w101-3')
-    && store.holeElement('w101-3').name === 'Wand_OG-3'
+    && store.holeElement('w101-3').name === 'Wand_OG-03'
     && store.listeElemente().some(e => e.id === 'w101-3'));
 
   // (e) Gleiche sichtbare Namen: der Stich ist die unveraenderliche id, nicht die Zeit.
   // Eingetragene Waende eines Gebaeudes heissen nie gleich — gleich heissen kann aber eine
   // NICHT eingetragene Wand mit freiem Namen und eine eingetragene.
   await wand101('w101-b', gsEg101, 7);
-  await wand101('w101-a', null, null, 'Wand_EG-7');
+  await wand101('w101-a', null, null, 'Wand_EG-07');
   mountNavbar(0);
-  const gleich1 = optionen101().filter(o => o.name === 'Wand_EG-7').map(o => o.id).join(',');
+  const gleich1 = optionen101().filter(o => o.name === 'Wand_EG-07').map(o => o.id).join(',');
   await warte();
-  store.speichere('Wand_EG-7', { name: 'Wand_EG-7' }, 'w101-b');  // Zeitstempel der spaeteren id
+  store.speichere('Wand_EG-07', { name: 'Wand_EG-07' }, 'w101-b');  // Zeitstempel der spaeteren id
   mountNavbar(0);
-  const gleich2 = optionen101().filter(o => o.name === 'Wand_EG-7').map(o => o.id).join(',');
+  const gleich2 = optionen101().filter(o => o.name === 'Wand_EG-07').map(o => o.id).join(',');
   ok('#101 gleiche Namen sind ueber die stabile id eindeutig geordnet',
     gleich1 === 'w101-a,w101-b' && gleich2 === gleich1
-    && namen101() === 'Wand 0,Wand_EG-1,Wand_EG-2,Wand_EG-7,Wand_EG-7,Wand_EG-10');
+    && namen101() === 'Wand 0,Wand_EG-01,Wand_EG-02,Wand_EG-07,Wand_EG-07,Wand_EG-10');
 
   // (f) Nicht-Ziel: der Storage bleibt unberuehrt — Zusage „neueste zuerst" gilt weiter,
   // und kein Name/keine id/kein Zeitstempel wurde umgeschrieben.
@@ -3370,7 +3370,7 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     roh101.filter(e => e.id.startsWith('w101-')).length === 7
     && store.holeElement('w101-10').name === 'Wand_EG-10'
     && store.holeElement('w101-0').name === 'Wand 0'
-    && store.holeElement('w101-a').name === 'Wand_EG-7');
+    && store.holeElement('w101-a').name === 'Wand_EG-07');
 
   document.querySelector = alt101Query;
   globalThis.localStorage = alt101Storage;
@@ -3449,7 +3449,7 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   const nm98 = (id) => MAPPE.findeWand(store.projektMappe(zpdfPrjId), id).wand.name;
   const nA = nm98(wA), nB = nm98(wB), nV = nm98('w98-verwaist');
   ok('#98 Ausgangslage: die Wandnamen sind erzeugt und in Eintragsreihenfolge nummeriert',
-    nA === 'Wand_G1-1' && nB === 'Wand_G1-2' && nV === 'Wand_G1-3'
+    nA === 'Wand_G1-01' && nB === 'Wand_G1-02' && nV === 'Wand_G1-03'
     && store.holeElement(wA).name === nA && store.holeElement(wB).wandelement.name === nB);
 
   ok('#107 die Baumliste hat KEINE eigene Schaltflaeche fuer den Zeichnungsexport mehr',
@@ -3457,19 +3457,25 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     && !/Zeichnungen als PDF/.test($('tr-baum').innerHTML)
     && new RegExp('data-act="prj-export"').test($('tr-baum').innerHTML));
 
-  /** Ein Lauf ueber den zentralen Exportdialog — nur die Zeichnungen, keine Archivdatei. */
-  const zpdfLauf = async () => {
+  /** Ein Lauf ueber den zentralen Exportdialog — nur die Zeichnungen, keine Archivdatei.
+   *  Seit 08.12.2026 (Felix) drei kombinierbare Dateiarten; Standard hier: die Sammelmappe. */
+  const zpdfLauf = async (wahl = { sammel: true }) => {
     baumExportCsv('prj-export', zpdfPrjId);
     $('exp-overlay')._sel = [];                 // keine Datei der Archivauswahl gewaehlt
-    $('exp-zeichnungen').checked = true;
+    $('exp-zeichnungen-sammel').checked = !!wahl.sammel;
+    $('exp-zeichnungen-wand').checked = !!wahl.wand;
+    $('exp-zeichnungen-positionsplan').checked = !!wahl.positionsplan;
     $('exp-go').dispatch('click');
     await warte();
   };
+  const heute = ZPDF_ECHT.exportDatum(new Date());
+  const ordner = `${heute}-Zeichnungsprojekt`;
 
   baumExportCsv('prj-export', zpdfPrjId);
   ok('#107 der zentrale Exportdialog bietet die Zeichnungen an — und startet AUS',
     $('exp-zeichnungen-optionen').hidden === false
-    && $('exp-zeichnungen').checked === false);
+    && !$('exp-zeichnungen-sammel').checked && !$('exp-zeichnungen-wand').checked
+    && !$('exp-zeichnungen-positionsplan').checked);
   baumExportCsv('gs-export', zpdfEG);
   ok('#107 auf Geschoss- und Wandebene gibt es die Zeichnungswahl nicht',
     $('exp-zeichnungen-optionen').hidden === true);
@@ -3497,11 +3503,12 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   const dateien = lauf.length ? lauf[0].files : [];
   ok('#98 der ZIP-Name nennt das Projekt',
     lauf.length === 1 && lauf[0].name === 'SEMBLA_Zeichnungen_Zeichnungsprojekt.zip');
-  ok('#98 genau eine PDF je Geschoss, keine weitere Datei',
+  ok('#98 genau eine Sammelmappe je Geschoss, keine weitere Datei',
     dateien.length === 2 && dateien.every(f => /\.pdf$/.test(f.name)));
-  ok('#98 die Dateinamen benennen Gebaeude und Geschoss nachvollziehbar',
+  // 08.12.2026 (Felix): flach im Ordner JJMMTT-<Projektkuerzel>/, Name JJMMTT-<Projektkuerzel>_<Geschosskuerzel>.
+  ok('Dateinamen der Sammelmappen: JJMMTT-<Projektkürzel>_<Geschosskürzel>.pdf im Ordner JJMMTT-<Projektkürzel>/',
     dateien.map(f => f.name).join(',')
-      === 'zeichnungen/Gebaeude_1_Geschoss_1.pdf,zeichnungen/Gebaeude_1_OG_ohne_Wand.pdf');
+      === `${ordner}/${ordner}_G1.pdf,${ordner}/${ordner}_OG.pdf`);
 
   const alsText = (f) => Buffer.from(f.data).toString('latin1');
   ok('#98 jede Datei ist eine PDF mit vollstaendigem Rumpf',
@@ -3509,8 +3516,8 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
       && alsText(f).startsWith('%PDF-1.') && alsText(f).trimEnd().endsWith('%%EOF')
       && /\nxref\n/.test(alsText(f)) && /\/Root 1 0 R/.test(alsText(f))));
 
-  const eg = dateien.find(f => /Gebaeude_1_Geschoss_1\.pdf$/.test(f.name));
-  const og = dateien.find(f => /Gebaeude_1_OG_ohne_Wand\.pdf$/.test(f.name));
+  const eg = dateien.find(f => /_G1\.pdf$/.test(f.name));
+  const og = dateien.find(f => /_OG\.pdf$/.test(f.name));
   ok('#98 das EG traegt Lageplan + zwei Wandblaetter, das leere OG nur den Lageplan',
     !!eg && /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 3 /.test(alsText(eg))
     && !!og && /\/Type \/Pages \/Kids \[[^\]]+\] \/Count 1 /.test(alsText(og)));
@@ -3528,13 +3535,13 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     m[1].match(/..../g).map(h => String.fromCharCode(parseInt(h, 16))).join(''));
   const tEG = titel(eg);
   ok('#98 Seite 1 ist der Lageplan, danach folgt je Wand genau ein Blatt',
-    tEG.length === 3 && /Lageplan/.test(tEG[0])
+    tEG.length === 3 && /Positionsplan/.test(tEG[0])
     && tEG[1].includes(nA) && tEG[2].includes(nB));
   ok('#98 die Wandfolge ist die stabile Reihenfolge der Projektmappe',
     tEG.slice(1).join(' < ').indexOf(nA) >= 0
     && tEG.slice(1).join(' < ').indexOf(nA) < tEG.slice(1).join(' < ').indexOf(nB));
   ok('#98 der Lageplan des leeren Geschosses steht als einziges Blatt darin',
-    titel(og).length === 1 && /Lageplan/.test(titel(og)[0]));
+    titel(og).length === 1 && /Positionsplan/.test(titel(og)[0]));
 
   // Geschrieben wurde das VOLLSTAENDIGE Blatt — Zeichnung, Tabellen, Legende und
   // Schriftfeld —, und zwar aus einer REINEN SVG-Zeichenkette: kein `foreignObject` und kein
@@ -3582,6 +3589,56 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     zipCalls.length === vorFehler && trFehler()
     && /fehlgeschlagen/.test(trMsgTxt()) && trMsgTxt().includes(nB));
 
+
+  // (e) Einzel-PDFs und Positionsplan (Felix Bauroth 08.12.2026): kombinierbar, alle flach im
+  // Ordner JJMMTT-<Projektkuerzel>/; die Wandmontageplaene heissen JJMMTT-Wand_<GK>-<NN>.pdf.
+  const vorEinzel = zipCalls.length;
+  confirmFolge = [true];
+  await zpdfLauf({ wand: true, positionsplan: true });
+  const einzel = zipCalls.slice(vorEinzel);
+  const eNamen = einzel.length ? einzel[0].files.map(f => f.name) : [];
+  ok('Einzel-PDFs: ein Download mit Positionsplan je Geschoss und einer PDF je Wand',
+    einzel.length === 1 && eNamen.join(',') === [
+      `${ordner}/${heute}-Positionsplan_G1.pdf`,
+      `${ordner}/${heute}-${nA}.pdf`, `${ordner}/${heute}-${nB}.pdf`,
+      `${ordner}/${heute}-Positionsplan_OG.pdf`].join(','));
+  ok('Einzel-PDFs: Wandnamen zweistellig im Dateinamen',
+    eNamen.some(n => n.endsWith(`${heute}-Wand_G1-01.pdf`)));
+
+  // (f) Projektkuerzel aus dem Projektdialog bestimmt Ordner und Sammelmappe.
+  baum('prj-bearbeiten', zpdfPrjId);
+  $('pp-kuerzel').value = 'ZP 1';
+  await $('pp-speichern').dispatch('click');
+  ok('Projektkürzel: im Projekt gespeichert', store.projektMappe(zpdfPrjId).projekt.kuerzel === 'ZP 1');
+  baum('prj-bearbeiten', zpdfPrjId);
+  ok('Projektkürzel: der Dialog zeigt es wieder an', $('pp-kuerzel').value === 'ZP 1');
+  $('pp-cancel').dispatch('click');
+  const vorKz = zipCalls.length;
+  confirmFolge = [true];
+  await zpdfLauf({ sammel: true });
+  const kz = zipCalls.slice(vorKz);
+  ok('Projektkürzel: Ordner und Sammelmappe tragen das (gesäuberte) Kürzel',
+    kz.length === 1 && kz[0].files.map(f => f.name).join(',')
+      === `${heute}-ZP_1/${heute}-ZP_1_G1.pdf,${heute}-ZP_1/${heute}-ZP_1_OG.pdf`);
+
+  // (g) Popup „Darstellung“: liest und schreibt DENSELBEN gemerkten Stand wie Modul 9.
+  localStorage.removeItem('sembla:ui:lp-darstellung');
+  baumExportCsv('prj-export', zpdfPrjId);
+  $('exp-darstellung').dispatch('click');
+  ok('Darstellung: das Popup öffnet mit den Vorgaben (manuelle Maße aus, automatische an, Decken an, 75 %)',
+    $('lpd-overlay').hidden === false && $('lpd-masse').checked === false && $('lpd-automasse').checked === true
+    && $('lpd-decken').checked === true && $('lpd-kennz').checked === true && $('lpd-raster').checked === false
+    && $('lpd-wm').checked === false && $('lpd-trans').value === '75' && $('lpd-fmt').value === 'a3');
+  $('lpd-wm').checked = true; $('lpd-wm').dispatch('change');
+  $('lpd-trans').value = '40'; $('lpd-trans').dispatch('input');
+  ok('Darstellung: Änderungen landen sofort im gemeinsamen Speicher',
+    store.positionsplanDarstellung().wasserzeichen === true && store.positionsplanDarstellung().transparenz === 40);
+  $('lpd-schliessen').dispatch('click');
+  ok('Darstellung: Schließen lässt den Exportdialog offen', $('lpd-overlay').hidden === true
+    && $('exp-overlay').hidden === false);
+  $('exp-cancel').dispatch('click');
+  localStorage.removeItem('sembla:ui:lp-darstellung');
+
   confirmFolge = [];
 }
 
@@ -3625,8 +3682,8 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   ok('#144 auch Geschoss- und Wandaktionen sind eindeutig benannt',
     nameVon('gs-loeschen', gsAX) === 'Geschoss EG löschen'
     // Der Wandname ist erzeugt (Entscheid 03.11.2026): erste Wand des Gebaeudes im EG.
-    && store.holeElement(idAX).name === 'Wand_EG-1'
-    && nameVon('wand-loeschen', idAX) === 'Wand Wand_EG-1 in Geschoss EG löschen');
+    && store.holeElement(idAX).name === 'Wand_EG-01'
+    && nameVon('wand-loeschen', idAX) === 'Wand Wand_EG-01 in Geschoss EG löschen');
   ok('#144 gleiche Wandnamen bleiben unterscheidbar — der Name nennt das Geschoss, nicht die Kennung',
     !/aria-label="[^"]*w-[0-9a-z]/i.test(bh()));
   ok('#144 die Erklaerung steht als eigene Beschreibung da, nicht im Namen',
@@ -3776,7 +3833,7 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   const k3 = wandAnlegen(gsG1, { name: 'egal 3' });
   const kName = (id) => store.holeElement(id).name;
   ok('Wandnummer: je Gebaeude fortlaufend, das Kuerzel vom Geschoss',
-    kName(k1) === 'Wand_EG-1' && kName(k2) === 'Wand_EG-2' && kName(k3) === 'Wand_G1-3'
+    kName(k1) === 'Wand_EG-01' && kName(k2) === 'Wand_EG-02' && kName(k3) === 'Wand_G1-03'
     && MAPPE.findeGebaeude(kM(), kGeb).wand_nr_max === 3);
 
   // (c) Kuerzelaenderung am echten Dialog: die Waende heissen um, ihre Nummern bleiben.
@@ -3786,21 +3843,21 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   $('gp-speichern').dispatch('click');
   ok('Kuerzel: auch beim Bearbeiten wird ein doppeltes Kuerzel benannt abgewiesen, nichts benannt um',
     $('gp-overlay').hidden === false && /schon vergeben/.test($('gp-msg').textContent)
-    && kGs(gsE.id).kuerzel === 'EG' && kName(k1) === 'Wand_EG-1');
+    && kGs(gsE.id).kuerzel === 'EG' && kName(k1) === 'Wand_EG-01');
   $('gp-kuerzel').value = 'E1'; $('gp-kuerzel').dispatch('input');
   $('gp-speichern').dispatch('click');
   ok('Kuerzel: die Aenderung benennt alle Waende des Geschosses um — Nummern bleiben',
     $('gp-overlay').hidden === true && kGs(gsE.id).kuerzel === 'E1'
-    && kName(k1) === 'Wand_E1-1' && kName(k2) === 'Wand_E1-2'
-    && store.holeElement(k2).wandelement.name === 'Wand_E1-2'
+    && kName(k1) === 'Wand_E1-01' && kName(k2) === 'Wand_E1-02'
+    && store.holeElement(k2).wandelement.name === 'Wand_E1-02'
     && MAPPE.findeWand(kM(), k1).wand.nr === 1 && MAPPE.findeWand(kM(), k2).wand.nr === 2
-    && kName(k3) === 'Wand_G1-3' && /heißen jetzt Wand_E1-/.test(trMsgTxt()));
+    && kName(k3) === 'Wand_G1-03' && /heißen jetzt Wand_E1-/.test(trMsgTxt()));
 
   // (d) Eine geloeschte Nummer bleibt eine Luecke — nichts rueckt nach.
   confirmFolge = [];
   store.loesche(k1);
   ok('Wandnummer: nach dem Loeschen rueckt nichts nach, die naechste Nummer ist 4',
-    kName(k2) === 'Wand_E1-2' && kName(k3) === 'Wand_G1-3'
+    kName(k2) === 'Wand_E1-02' && kName(k3) === 'Wand_G1-03'
     && MAPPE.naechsteWandNr(kM(), kGeb) === 4);
 
   // (e) „Wandnummern neu berechnen…" im Projektdialog — nur nach Bestaetigung.
@@ -3824,8 +3881,8 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   ok('Wandnummern: „Ja" nummeriert lueckenlos neu (Geschoss fuer Geschoss), Zaehler gesetzt, Namen folgen',
     confirmFolge.length === 0
     && MAPPE.findeWand(kM(), k3).wand.nr === 1 && MAPPE.findeWand(kM(), k2).wand.nr === 2
-    && kName(k3) === 'Wand_G1-1' && kName(k2) === 'Wand_E1-2'
-    && store.holeElement(k3).wandelement.name === 'Wand_G1-1'
+    && kName(k3) === 'Wand_G1-01' && kName(k2) === 'Wand_E1-02'
+    && store.holeElement(k3).wandelement.name === 'Wand_G1-01'
     && MAPPE.findeGebaeude(kM(), kGeb).wand_nr_max === 2 && MAPPE.naechsteWandNr(kM(), kGeb) === 3
     && /höchste vergebene Nummer 2/.test($('pp-nummern-liste').innerHTML)
     && /neu berechnet/.test($('pp-msg').textContent));

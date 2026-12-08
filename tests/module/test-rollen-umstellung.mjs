@@ -59,13 +59,13 @@ ok("Aufbau: Katalog v6 ist dem Projekt zugeordnet", store.holeKatalog() && store
 
 const geschoss = store.holeMappe().gebaeude[0].geschosse[0];
 // Altstand: Wandelement mit dem Core-Fallback gerechnet (keine aufloesbare Stange).
-const alt = buildWall("Wand_T-1", 3250, 3000, [], null, {});
-const wandId = store.speichere("Wand_T-1", alt, undefined, { planung: { produkte: { quelle: { name: kat3.name }, rollen: {
+const alt = buildWall("Wand_T-01", 3250, 3000, [], null, {});
+const wandId = store.speichere("Wand_T-01", alt, undefined, { planung: { produkte: { quelle: { name: kat3.name }, rollen: {
   rod_std: ["gewindestange-m10-1000", "gewindestange-m10-850"],
   rod_rest: ["gewindestange-m10-100-rest"],
   blech_boden: ["blech-bodenblech-1250", "blech-bodenblech-625", "blech-bodenblech-375", "blech-bodenblech-250"],
 } } } });
-store.setzeMappe(MAPPE.setzeWand(store.holeMappe(), geschoss.id, { id: wandId, name: "Wand_T-1" }));
+store.setzeMappe(MAPPE.setzeWand(store.holeMappe(), geschoss.id, { id: wandId, name: "Wand_T-01" }));
 
 // =====================================================================
 //  1) Nachstellen: so sah es vorher aus
@@ -154,7 +154,7 @@ store.setzeMappe(MAPPE.setzeWand(store.holeMappe(), geschoss.id, { id: wandId, n
 // geschrieben wird.
 {
   const MON = await import("../../docs/shared/sembla-montage.js");
-  const neu = WA.legeWandAn(store, { name: "Wand_T-2", laenge_mm: 3000, hoehe_mm: 3000, wandtyp: "mit_wind" });
+  const neu = WA.legeWandAn(store, { name: "Wand_T-02", laenge_mm: 3000, hoehe_mm: 3000, wandtyp: "mit_wind" });
   const el = store.holeElement(neu.id);
   const altSt = [{ len_mm: 1050, art: "standard", quelle_mm: 1050 }, { len_mm: 1050, art: "standard", quelle_mm: 1050 },
     { len_mm: 805, art: "sonder", quelle_mm: 820 }, { len_mm: 100, art: "rest", quelle_mm: 100 }];

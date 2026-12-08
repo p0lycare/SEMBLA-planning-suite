@@ -216,8 +216,17 @@ export const PAD_MM = 14;
  * Eingaben ohne Schema-/Formatsprung gueltig bleiben, und ist immer `"a3"` (das kleinste
  * Grundformat). Das tatsaechliche Blatt bestimmt allein `blattFuer()`.
  */
+/**
+ * Standard-Planinhalt des Wandblatts: „Wandmontageplan“ (Felix Bauroth 08.12.2026, vorher
+ * „Wandabwicklung“). Der alte Standardwert steht in vielen gespeicherten Eingaben
+ * (`standardEingaben()` hat ihn vorbelegt) und wird beim Lesen wie „nicht gesetzt“
+ * behandelt — sonst hiesse jedes Bestandsblatt weiter „Wandabwicklung“.
+ */
+export const PLANINHALT_STANDARD = "Wandmontageplan";
+const PLANINHALT_ALT = "Wandabwicklung";
+
 export function standardOptionen() {
-  return { format: "a3", masse: true, steintypen: true, planinhalt: "Wandabwicklung", wasserzeichen: false };
+  return { format: "a3", masse: true, steintypen: true, planinhalt: PLANINHALT_STANDARD, wasserzeichen: false };
 }
 
 /**
@@ -232,7 +241,8 @@ export function normOptionen(o) {
     format: s.format,
     masse: z.masse === undefined ? s.masse : !!z.masse,
     steintypen: z.steintypen === undefined ? s.steintypen : !!z.steintypen,
-    planinhalt: (z.planinhalt === undefined || z.planinhalt === null || z.planinhalt === "") ? s.planinhalt : String(z.planinhalt),
+    planinhalt: (z.planinhalt === undefined || z.planinhalt === null || z.planinhalt === ""
+      || z.planinhalt === PLANINHALT_ALT) ? s.planinhalt : String(z.planinhalt),
     wasserzeichen: !!z.wasserzeichen,
     // Standardlaengen des Katalogs fuer die Stangenfarben ([D-4], `stangenFarbFolge`) — eine
     // LAUFZEITANGABE des Aufrufers (Modul 7, Export, PDF), keine Darstellungsoption: sie
@@ -859,7 +869,7 @@ function _bodenblechKetteSvg(w, X, bot0) {
 }
 
 /** Bildunterschrift/Kopfzeile der Zeichnung (Wand, Masse, Masstab). */
-export function zeichnungTitel(w, masstab, planinhalt = "Wandabwicklung") {
+export function zeichnungTitel(w, masstab, planinhalt = PLANINHALT_STANDARD) {
   // Direkt aus `length_mm`/`height_mm` — keine Meter-Schattenumrechnung (#64).
   return planinhalt + " · " + (w.name || "Wand") + " · "
     + _mm(w.length_mm) + " × " + _mm(w.height_mm) + " · M 1:" + masstab;
@@ -1945,7 +1955,7 @@ export function druckCss(blatt) {
  */
 export function zeichnungDokument(w, eingaben = {}, opts = {}) {
   const b = blattHtml(w, eingaben, opts);
-  const titel = "SEMBLA Zeichnung — " + (w.name || "Wandelement");
+  const titel = "SEMBLA Wandmontageplan — " + (w.name || "Wandelement");
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>${_esc(titel)}</title>`
     + `<style>body{margin:0;padding:8mm;background:#eceef1}${ZEICHNUNG_CSS}${druckCss(b.blatt)}</style>`
     + `</head><body>${b.html}</body></html>`;

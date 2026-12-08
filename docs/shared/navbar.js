@@ -35,9 +35,11 @@ export const MODULE = [
   { nr: 4, datei: "stueckliste.html", kurz: "Stückliste", titel: "Baustellenstückliste (Einbauteile)" },
   { nr: 5, datei: "montage.html",     kurz: "Montage",    titel: "Montageanleitung", versteckt: true },
   { nr: 6, datei: "ifc-3d.html",      kurz: "3D / IFC",   titel: "3D-Vorschau & IFC (experimentell)" },
-  { nr: 7, datei: "zeichnung.html",   kurz: "Zeichnung",  titel: "Technische Zeichnung (Wandabwicklung)" },
+  // Umbenannt (Felix Bauroth 08.12.2026): Modul 7 „Wandmontageplan“ (kurz „Wandplan“), Modul 9
+  // „Positionsplan“ (vorher „Lageplan“). Dateinamen und Speicherschluessel bleiben (Links/Lesezeichen).
+  { nr: 7, datei: "zeichnung.html",   kurz: "Wandplan",   titel: "Wandmontageplan" },
   { nr: 8, datei: "blog.html",        kurz: "Blog",       titel: "Umsetzungsplan & Änderungen" },
-  { nr: 9, datei: "lageplan.html",    kurz: "Lageplan",   titel: "Lageplan des Geschosses (Draufsicht)" },
+  { nr: 9, datei: "lageplan.html",    kurz: "Positionsplan", titel: "Positionsplan des Geschosses (Draufsicht)" },
   { nr: 10, datei: "katalog.html",    kurz: "Katalog",    titel: "Bauteilkatalog pflegen (Produkte, Preise, Baugruppen)" },
 ];
 

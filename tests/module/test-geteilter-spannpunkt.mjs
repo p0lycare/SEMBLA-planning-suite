@@ -205,7 +205,7 @@ console.log("\nT-STOSS unsauber und Lageplan-Warnungen [A-32]/[A-33]:");
   const erwartet = `Bodenbleche überlagern sich (${nA} / ${nB}, Rasterfeld 13 bzw. 15) – Startlage prüfen: `
     + `die durchlaufende Wand ${nA} belegt die unterste Lage; dort „unterste Lage ausgespart“ wählen ([A-32]).`;
   ok("[N-7]/[A-32] Lageplan: T-Fall mit Ueberlagerung ist „fehlerhaft“ — Grund und beide Wandnummern",
-    nA === "Wand_EG-1" && nB === "Wand_EG-2"
+    nA === "Wand_EG-01" && nB === "Wand_EG-02"
     && d.stand === "fehlerhaft" && d.vollstaendig === false && standText(d) === "fehlerhaft"
     && d.fehler.length === 1 && d.fehler[0].fall === "durchlaufend" && d.fehler[0].text === erwartet
     // kein zweites Mal als offener Punkt gezaehlt
@@ -275,7 +275,7 @@ console.log("\nOHNE PARTNER und BESTAND [A-33]:");
   ok("[A-33] Wand ohne Verzahnung: die Sicht ist dasselbe Objekt (bit-gleich)",
     geteiltAusSpeicher(G.store, "O", O) === O);
   ok("wandBezeichnung: fester Wandname steht fuer sich, freier Name in Anfuehrung",
-    wandBezeichnung("Wand_EG-3") === "Wand_EG-3" && wandBezeichnung("Ecke") === "Wand „Ecke“");
+    wandBezeichnung("Wand_EG-03") === "Wand_EG-03" && wandBezeichnung("Ecke") === "Wand „Ecke“");
 }
 
 // ---------------------------------------------------------------------------------------------

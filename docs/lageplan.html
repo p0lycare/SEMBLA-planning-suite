@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SEMBLA · Lageplan des Geschosses</title>
+<title>SEMBLA · Positionsplan des Geschosses</title>
 <style>
   .wrap{display:flex;gap:18px;padding:14px 20px 22px;align-items:flex-start;flex-wrap:wrap;max-width:1320px;margin:0 auto}
   .panel{background:var(--sb-panel);border:1px solid var(--sb-line);border-radius:12px;padding:16px 18px}
@@ -74,7 +74,7 @@
       <select id="lp-projekt" title="Projekt, dessen Geschoss ausgegeben wird."></select>
     </label>
     <label class="feld">Gebäude · Geschoss
-      <select id="lp-geschoss" title="Geschoss, dessen Lageplan ausgegeben wird."></select>
+      <select id="lp-geschoss" title="Geschoss, dessen Positionsplan ausgegeben wird."></select>
     </label>
     <div class="bezug" id="lp-bezug">–</div>
     <p class="hint" id="lp-hinweis" style="margin-top:8px"></p>
@@ -88,24 +88,27 @@
       </label>
       <!-- Zwei getrennte Schalter (Felix Bauroth 02.12.2026): die im Geschossplaner GESETZTEN
            (treibenden) Bemaßungen und die AUTOMATISCHEN Maßketten — Wand-, Verzahnungs- und
-           Durchbruchkanten, Anschlussfugen als Teilmaß, Breite/Höhe/UK der Durchbrüche. Beide
-           flüchtig wie alle Darstellungsoptionen; Vorschau, Druck und Export folgen ihnen. -->
-      <label class="f" title="Die im Geschossplaner gesetzten, treibenden Bemaßungen samt Startlagen-Kürzel L1/L2."><input type="checkbox" id="lp-masse" checked> Manuelle Maße darstellen</label>
+           Durchbruchkanten, Anschlussfugen als Teilmaß, Breite/Höhe/UK der Durchbrüche.
+           Seit 08.12.2026 (Felix) sind ALLE Darstellungsoptionen dieses Abschnitts gespeichert
+           (`store.positionsplanDarstellung`, Bedienvorliebe des Browsers) — derselbe Stand gilt
+           im Popup „Darstellung“ des Zeichnungsexports in Modul 0. Die Häkchen hier sind nur
+           die Vorbelegung bis zum Laden. -->
+      <label class="f" title="Die im Geschossplaner gesetzten, treibenden Bemaßungen samt Startlagen-Kürzel L1/L2."><input type="checkbox" id="lp-masse"> Manuelle Maße darstellen</label>
       <label class="f" title="Automatische Maßketten je Wand (wie im Geschossplan): Wandlänge, Oberflächen verzahnter Wände, Durchbruchkanten, Anschlussfugen als Teilmaß — dazu Breite, Höhe und Unterkante der Durchbrüche. Reine Anzeige, keine Bemaßung."><input type="checkbox" id="lp-automasse" checked> Automatische Maße darstellen</label>
       <!-- Deckenanschlüsse (Felix Bauroth 07.12.2026): rotes Kreuz je Anschlusspunkt in der Wand,
-           dieselben Punkte wie in Modul 1 und im Geschossplan. Vorgabe AUS; Vorschau, Druck und
-           Export folgen dem Häkchen. -->
-      <label class="f" title="Rotes Kreuz mittig in der Wand an jedem Deckenanschluss — dieselben Punkte wie in Modul 1 (Auto-Verteilung bzw. manuell gesetzt). Ohne Maße und Nummern; Rot kennzeichnet hier keinen Fehler."><input type="checkbox" id="lp-decken"> Deckenanschlüsse darstellen</label>
+           dieselben Punkte wie in Modul 1 und im Geschossplan. Vorgabe seit 08.12.2026 AN;
+           Vorschau, Druck und Export folgen dem Häkchen. -->
+      <label class="f" title="Rotes Kreuz mittig in der Wand an jedem Deckenanschluss — dieselben Punkte wie in Modul 1 (Auto-Verteilung bzw. manuell gesetzt). Ohne Maße und Nummern; Rot kennzeichnet hier keinen Fehler."><input type="checkbox" id="lp-decken" checked> Deckenanschlüsse darstellen</label>
       <label class="f"><input type="checkbox" id="lp-kennz" checked> Wände kennzeichnen</label>
       <label class="f"><input type="checkbox" id="lp-raster"> 125-mm-Raster andeuten</label>
       <label class="f"><input type="checkbox" id="lp-wm"> Vorabzug (Wasserzeichen)</label>
       <!-- #80/[N-9]: der kalibrierte Geschossplan als Hintergrund. Die Transparenz ist eine
-           reine Darstellungsoption (0–100 %) und wird NICHT gespeichert; bei 100 % entfällt
+           reine Darstellungsoption (0–100 %, seit 08.12.2026 gespeichert wie die übrigen); bei 100 % entfällt
            der Hintergrund ganz. Hochgeladen und kalibriert wird ausschließlich im
            Geschossplaner — hier gibt es keinen Uploadweg. -->
-      <label class="feld">Planhintergrund — Transparenz <span id="lp-transv">30 %</span>
-        <input type="range" id="lp-trans" min="0" max="100" step="1" value="30"
-               title="Transparenz des Geschossplans unter der Zeichnung. 0 % = deckend, 100 % = kein Hintergrund. Wird nicht gespeichert.">
+      <label class="feld">Planhintergrund — Transparenz <span id="lp-transv">75 %</span>
+        <input type="range" id="lp-trans" min="0" max="100" step="1" value="75"
+               title="Transparenz des Geschossplans unter der Zeichnung. 0 % = deckend, 100 % = kein Hintergrund. Gespeichert — gilt auch für den Zeichnungsexport in Modul 0.">
       </label>
       <p class="hint" id="lp-planstatus"></p>
     </div>
@@ -181,9 +184,10 @@
    Wandspeicher (nur Höhe, Wandtyp und Brandschutzklassifikation) und das Löserergebnis. Die
    Klassifikation wird ausschließlich in Modul 1 gewählt (#79) — hier steht sie nur da, es
    gibt kein Bedienelement dafür. Es gibt hier keinen Schreibweg —
-   weder für Wände, Lagen und Maße noch für Planbilder, und auch nicht für die
-   Darstellungsoptionen: die bleiben bewusst flüchtig, damit Modul 9 keine neue Datenstruktur
-   anlegt. Die Auswahl setzt ausdrücklich KEINEN aktiven Zeiger ([L-10]).
+   weder für Wände, Lagen und Maße noch für Planbilder. Die Darstellungsoptionen sind seit
+   08.12.2026 (Felix) eine gemerkte Bedienvorliebe des Browsers (`store.positionsplanDarstellung`,
+   gemeinsam mit dem Popup „Darstellung“ im Zeichnungsexport von Modul 0) — keine
+   Planungsdaten. Die Auswahl setzt ausdrücklich KEINEN aktiven Zeiger ([L-10]).
 
    EINZIGE Ausnahme (Felix Bauroth 02.12.2026): die Nummernblasen lassen sich ziehen. Ihre
    Lage ist eine Darstellungsangabe am Wandeintrag der Mappe (`wand.blase_mm`, Papier-mm
@@ -229,7 +233,7 @@ function zeige(text, ok){
   m.className = 'msg' + (text ? (ok ? ' ok' : ' err') : '');
 }
 
-/** Darstellungsoptionen aus den Bedienelementen lesen (normalisiert, nie gespeichert). */
+/** Darstellungsoptionen aus den Bedienelementen lesen (normalisiert). */
 function optionenAusUi(){
   return LP.normOptionen({
     format: $('lp-fmt').value,
@@ -689,11 +693,11 @@ function render(){
   // den Stand aus, behoben wird im Geschossplaner.
   if (DATEN.fehler.length) {
     // R03 Teil 4: überlagerte Bodenbleche sind ein Fehler — benannt mit Grund und beiden Wänden.
-    zeige(`Dieser Lageplan ist fehlerhaft: ${DATEN.fehler.map(f => f.text).join(' ')}`
+    zeige(`Dieser Positionsplan ist fehlerhaft: ${DATEN.fehler.map(f => f.text).join(' ')}`
       + (DATEN.meldungen.length ? ` Dazu ${DATEN.meldungen.length} offene(r) Punkt(e).` : '')
       + ' Behoben wird im Geschossplaner bzw. in Modul 1 (Verzahnung).', false);
   } else if (!DATEN.vollstaendig) {
-    zeige(`Dieser Lageplan ist nicht vollständig: ${DATEN.meldungen.length} Punkt(e) `
+    zeige(`Dieser Positionsplan ist nicht vollständig: ${DATEN.meldungen.length} Punkt(e) `
       + '— behoben wird im Geschossplaner; das Schriftfeld weist den Stand aus.', false);
   } else if (DATEN.hinweise.length) {
     zeige(`Vollständig; ${DATEN.hinweise.length} Hinweis(e) (kein Mangel).`, true);
@@ -737,8 +741,34 @@ function waehleGeschoss(id){
   frischeHintergrund();
 }
 
-/** Darstellungsoption geändert: neu zeichnen. Gespeichert wird dabei nichts. */
-function optionGeaendert(){ render(); }
+/**
+ * Darstellungsoption geändert: merken und neu zeichnen. Gemerkt wird der EINE Stand,
+ * den auch das Popup „Darstellung“ im Zeichnungsexport von Modul 0 liest und schreibt
+ * (Felix Bauroth 08.12.2026) — eine Bedienvorliebe, keine Planungsdaten.
+ */
+function optionGeaendert(){
+  const o = optionenAusUi();
+  if (store && typeof store.setzePositionsplanDarstellung === 'function') {
+    store.setzePositionsplanDarstellung({ format: o.format, masse: o.masse, autoMasse: o.autoMasse,
+      decken: o.decken, kennzeichnung: o.kennzeichnung, raster: o.raster,
+      wasserzeichen: o.wasserzeichen, transparenz: o.transparenz });
+  }
+  render();
+}
+
+/** Bedienelemente aus dem gemerkten Stand setzen (beim Laden und nach Änderung in einem anderen Tab). */
+function darstellungAusSpeicher(){
+  if (!store || typeof store.positionsplanDarstellung !== 'function') return;
+  const d = store.positionsplanDarstellung();
+  $('lp-fmt').value = d.format;
+  $('lp-masse').checked = d.masse;
+  $('lp-automasse').checked = d.autoMasse;
+  $('lp-decken').checked = d.decken;
+  $('lp-kennz').checked = d.kennzeichnung;
+  $('lp-raster').checked = d.raster;
+  $('lp-wm').checked = d.wasserzeichen;
+  $('lp-trans').value = String(d.transparenz);
+}
 
 /**
  * Export des ausgewählten Geschosses (Muss 9/11): druckbares HTML-Blatt und
@@ -813,7 +843,8 @@ window.__lpInit = function(){
   bindEvents();
   // Ein Wechsel im Speicher (andere Seite, andere Wand) frischt die Anzeige auf —
   // die getroffene Auswahl bleibt dabei stehen, solange sie es noch gibt.
-  store.abonniere(() => { projekteSync(); geschosseSync(); render(); frischeHintergrund(); });
+  store.abonniere(() => { darstellungAusSpeicher(); projekteSync(); geschosseSync(); render(); frischeHintergrund(); });
+  darstellungAusSpeicher();
   projekteSync();
   geschosseSync();
   render();

@@ -1087,7 +1087,7 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
   // Double bildet das nach, statt einen Namen zu fuehren, den es so nicht mehr gibt.
   const mappenName=(id)=>MAPPE.gebaeude.flatMap(g=>g.geschosse).flatMap(gs=>gs.waende).find(w=>w.id===id).name;
   ok('#44 Voraussetzung: die Mappe vergibt die Wandnamen je Gebäude (EG/OG, Nr. 1–4)',
-    ['w-a','w-b','w-c','w-weg'].map(mappenName).join('|')==='Wand_EG-1|Wand_EG-2|Wand_OG-3|Wand_EG-4');
+    ['w-a','w-b','w-c','w-weg'].map(mappenName).join('|')==='Wand_EG-01|Wand_EG-02|Wand_OG-03|Wand_EG-04');
   const NAME_WAISE=mappenName('w-weg');
   const EL={
     'w-a':{id:'w-a',name:mappenName('w-a'),wandelement:buildWall(mappenName('w-a'),3000,3000,[new Opening(6,10,4,10,'fenster')],null,OPT)},
@@ -2079,8 +2079,8 @@ ok('#70 im gesamten Lauf kein einziger Schreibzugriff auf eingaben.projekt',
   // angefasst" streng bleibt, wird erst geprueft, dass sich dabei ausschliesslich der Name
   // geaendert hat, und W1/W2 dann auf genau diesen Stand nachgezogen (gleiche
   // Schluesselreihenfolge, `name` gibt es schon).
-  ok('#94 realer Pfad: das Eintragen benennt die Waende Wand_EG-1/-2 und aendert sonst nichts',
-    [[id1,W1,'Wand_EG-1'],[id2,W2,'Wand_EG-2']].every(([id,w,soll]) => {
+  ok('#94 realer Pfad: das Eintragen benennt die Waende Wand_EG-01/-2 und aendert sonst nichts',
+    [[id1,W1,'Wand_EG-01'],[id2,W2,'Wand_EG-02']].every(([id,w,soll]) => {
       const e=echterStore.holeElement(id);
       return e.name===soll && e.wandelement.name===soll
         && JSON.stringify(e.wandelement)===JSON.stringify({ ...w, name:soll }); }));
@@ -2255,19 +2255,19 @@ ok('#70 im gesamten Lauf kein einziger Schreibzugriff auf eingaben.projekt',
   {
     SL4.setzeEbene('wand');
     const kopf = () => document.getElementById('printkopf').innerHTML;
-    const vorher = SL4.wandname === 'Wand_EG-1' && kopf().includes('Wand_EG-1');
+    const vorher = SL4.wandname === 'Wand_EG-01' && kopf().includes('Wand_EG-01');
     let abgewiesen = false;
     try { echterStore.umbenennen(id1, 'Freier Name'); } catch { abgewiesen = true; }
     ok('#70 realer Pfad: eine eingetragene Wand ist nicht frei umbenennbar (Name bleibt)',
-      vorher && abgewiesen && echterStore.holeElement(id1).name === 'Wand_EG-1'
-      && SL4.wandname === 'Wand_EG-1');
+      vorher && abgewiesen && echterStore.holeElement(id1).name === 'Wand_EG-01'
+      && SL4.wandname === 'Wand_EG-01');
     echterStore.setzeMappe(setzeGeschossKuerzel(echterStore.holeMappe(), GS, 'E1'));
     ok('#70 realer Pfad: Kuerzelwechsel bei gleicher id wird im Blattkopf nachgezogen',
-      echterStore.aktivId() === id1 && echterStore.holeElement(id1).name === 'Wand_E1-1'
-      && SL4.wandname === 'Wand_E1-1' && kopf().includes('Wand_E1-1') && !kopf().includes('Wand_EG-1'));
+      echterStore.aktivId() === id1 && echterStore.holeElement(id1).name === 'Wand_E1-01'
+      && SL4.wandname === 'Wand_E1-01' && kopf().includes('Wand_E1-01') && !kopf().includes('Wand_EG-01'));
     echterStore.setzeMappe(setzeGeschossKuerzel(echterStore.holeMappe(), GS, 'EG'));
     ok('#70 realer Pfad: zurueckgestellt — Name, Blattkopf und Wandelemente wie zuvor',
-      SL4.wandname === 'Wand_EG-1' && kopf().includes('Wand_EG-1')
+      SL4.wandname === 'Wand_EG-01' && kopf().includes('Wand_EG-01')
       && JSON.stringify(echterStore.holeElement(id1).wandelement) === JSON.stringify(W1)
       && JSON.stringify(echterStore.holeElement(id2).wandelement) === JSON.stringify(W2));
   }
@@ -2438,7 +2438,7 @@ ok('#70 im gesamten Lauf kein einziger Schreibzugriff auf eingaben.projekt',
     /import \* as AX from '\.\/shared\/sembla-ax\.js'/.test(html) && /AX=S\.AX;/.test(html)
     && !/function (benennung|modalDialog|tooltips|ungueltig)\(/.test(html));
   ok('#145 (must-not) die Zugaenglichkeit hat kein gespeichertes Feld angelegt',
-    echterStore.SCHEMA_VERSION === 7 && echterStore.PROJEKT_VERSION===2
+    echterStore.SCHEMA_VERSION === 8 && echterStore.PROJEKT_VERSION===2
     && !/aria|ax-b-|ax-tip/i.test(localStorage.getItem('sembla:elemente')||''));
   echterStore.setzeMengenUebersteuerung(KEN, null, WID);
   echterStore.setzeKommentar(KEN, null, WID);

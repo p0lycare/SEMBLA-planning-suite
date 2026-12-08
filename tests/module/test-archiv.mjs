@@ -463,15 +463,15 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
   // Eingetragene Waende heissen seit dem Entscheid 03.11.2026 IMMER
   // `Wand_<Kuerzel>-<Nr>` — in Eintragungsreihenfolge: wnd-vx zuerst, also Nr. 1.
   ok("[#83] die erzeugten Wandnamen sind nach dem Archivweg dieselben",
-    MAPPE.findeWand(p.mappe, "wnd-vx").wand.name === "Wand_EG-1"
-    && MAPPE.findeWand(p.mappe, "wnd-vy").wand.name === "Wand_EG-2"
-    && MAPPE.findeWand(p.mappeVor, "wnd-vx").wand.name === "Wand_EG-1"
-    && MAPPE.findeWand(p.mappeVor, "wnd-vy").wand.name === "Wand_EG-2");
+    MAPPE.findeWand(p.mappe, "wnd-vx").wand.name === "Wand_EG-01"
+    && MAPPE.findeWand(p.mappe, "wnd-vy").wand.name === "Wand_EG-02"
+    && MAPPE.findeWand(p.mappeVor, "wnd-vx").wand.name === "Wand_EG-01"
+    && MAPPE.findeWand(p.mappeVor, "wnd-vy").wand.name === "Wand_EG-02");
   ok("[#83] der Lageplan meldet die Stelle als zulaessige Verzahnung, nicht als Kollision",
     dNach.kollisionen.length === 0 && dNach.verzahnungen.length === 1
-    && dNach.verzahnungen[0].name_a === "Wand_EG-1" && dNach.verzahnungen[0].name_b === "Wand_EG-2");
+    && dNach.verzahnungen[0].name_a === "Wand_EG-01" && dNach.verzahnungen[0].name_b === "Wand_EG-02");
   ok("[#83] beide Wandnamen stehen dafuer auf dem Blatt",
-    /<h4>Verzahnungen<\/h4>/.test(bNach.html) && /„Wand_EG-1“ und „Wand_EG-2“/.test(bNach.html));
+    /<h4>Verzahnungen<\/h4>/.test(bNach.html) && /„Wand_EG-01“ und „Wand_EG-02“/.test(bNach.html));
   ok("[#83] der Vollstaendigkeitsvermerk weist an dieser Stelle keinen Mangel aus",
     dNach.vollstaendig === true && dNach.meldungen.length === 0
     && !/nicht vollständig/i.test(bNach.html));
@@ -516,7 +516,7 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
     && JSON.stringify(store.holeElement(kopieId).wandelement.interlocks) === JSON.stringify(PASSEND_X)
     // Kein Zusatz „(Kopie)“ mehr: bis zum Eintragen traegt sie den Namen der Quelle.
     && store.holeElement(kopieId).name === store.holeElement("wnd-vx").name
-    && store.holeElement(kopieId).name === "Wand_EG-1"
+    && store.holeElement(kopieId).name === "Wand_EG-01"
     && !/Kopie/.test(store.holeElement(kopieId).name));
   ok("[#83] sie ist unverortet und steht in keinem Geschoss",
     !MAPPE.findeWand(nachherMappe, kopieId)
@@ -618,7 +618,7 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
     const t = ARCHIV.berichtZeilen(gelesen).join(" | ");
     // Die Wandnamen sind die erzeugten (Wand_<Kuerzel>-<Nr>, Eintragungsreihenfolge).
     return /Exportprobe/.test(t) && /Geschosse \(1\): EG/.test(t)
-      && /Wand_EG-1\b/.test(t) && /Wand_EG-2\b/.test(t) && /kat-extern/.test(t);
+      && /Wand_EG-01\b/.test(t) && /Wand_EG-02\b/.test(t) && /kat-extern/.test(t);
   })());
   ok("[#86] vor der Bestaetigung ist der Zielspeicher unveraendert leer",
     store.listeProjekte().length === 0 && store.listeElemente().length === 0);
@@ -779,7 +779,7 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
 
   // --- Muss-not: kein neues gespeichertes Feld, kein Versionssprung --------
   ok("[#86] der Importweg legt kein neues Feld an und bricht keine Versionsachse",
-    store.SCHEMA_VERSION === 7 && store.PROJEKT_VERSION === 2
+    store.SCHEMA_VERSION === 8 && store.PROJEKT_VERSION === 2
     && MAPPE.MAPPE_VERSION === 2
     && MAPPE.alleWaende(store.holeMappe()).every(({ wand }) => wand.datei === null));
 }
@@ -914,7 +914,7 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
   // Geschoss-Gesamtstueckliste, [P-20]). Jedes ANDERE neue Feld an Geschoss, Wand
   // oder Gebaeude faellt hier weiterhin auf.
   ok("[#86] kein neues gespeichertes Feld, keine gebrochene Versionsachse",
-    store.SCHEMA_VERSION === 7 && store.PROJEKT_VERSION === 2 && MAPPE.MAPPE_VERSION === 2
+    store.SCHEMA_VERSION === 8 && store.PROJEKT_VERSION === 2 && MAPPE.MAPPE_VERSION === 2
     && JSON.stringify(Object.keys(neuGs1.geschoss).sort())
       === JSON.stringify(["bemassungen", "hoehe_mm", "id", "kuerzel", "mengen", "name", "plan", "ursprung_mm", "waende"])
     && neuGs1.geschoss.waende.every((w) => JSON.stringify(Object.keys(w).sort())
@@ -930,10 +930,10 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
     && MAPPE.findeWand(zMappe1, "q-eg1").wand.nr === 2
     && MAPPE.findeWand(zMappe1, "q-eg2").wand.nr === 3
     && zMappe1.gebaeude[0].wand_nr_max === 3
-    && MAPPE.findeWand(zMappe1, "q-eg1").wand.name === "Wand_EG-2"
-    && store.holeElement("q-eg1").name === "Wand_EG-2"
-    && store.holeElement("q-eg1").wandelement.name === "Wand_EG-2"
-    && store.holeElement("q-eg2").name === "Wand_EG-3");
+    && MAPPE.findeWand(zMappe1, "q-eg1").wand.name === "Wand_EG-02"
+    && store.holeElement("q-eg1").name === "Wand_EG-02"
+    && store.holeElement("q-eg1").wandelement.name === "Wand_EG-02"
+    && store.holeElement("q-eg2").name === "Wand_EG-03");
 
   // === Akzeptanztest 2: dasselbe Geschoss in ein NEU angelegtes Projekt ====
   globalThis.localStorage = new MemStorage();
@@ -951,8 +951,8 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
   ok("[#86] im NEU angelegten Projekt bleiben Quellnummern und Kuerzel erhalten",
     MAPPE.alleGeschosse(m2)[0].geschoss.kuerzel === "EG"
     && MAPPE.findeWand(m2, "q-eg1").wand.nr === 1 && MAPPE.findeWand(m2, "q-eg2").wand.nr === 2
-    && store.holeElement("q-eg1").name === "Wand_EG-1"
-    && store.holeElement("q-eg2").name === "Wand_EG-2");
+    && store.holeElement("q-eg1").name === "Wand_EG-01"
+    && store.holeElement("q-eg2").name === "Wand_EG-02");
   ok("[#86] Wandinhalte, Lage und Mass sind auch hier vollstaendig da", (() => {
     const gs = MAPPE.alleGeschosse(m2)[0].geschoss;
     return gs.waende.length === 2 && MAPPE.bemassungen(m2, gs.id).length === 1
@@ -985,7 +985,7 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
     u3.waende.length === 1 && u3.waende[0].id === "q-og1" && u3.bilder.length === 0
     // Der Dialog nennt die Wand mit ihrem QUELLnamen (q-og1 ist im Quellgebaeude die
     // dritte eingetragene Wand); im Ziel bekommt sie die naechste Nummer (s. u.).
-    && u3.ziel.geschossId === z3Gs && u3.ziel.wandName === "Wand_OG-3");
+    && u3.ziel.geschossId === z3Gs && u3.ziel.wandName === "Wand_OG-03");
   ok("[#86] der Dialog sagt VOR der Bestaetigung, dass Lage und Masse nicht mitreisen", (() => {
     const t = ARCHIV.uebernahmeZeilen(u3).concat(u3.hinweise).join(" | ");
     return /ohne Lage/i.test(t) && /NICHT mit/.test(t);
@@ -1009,8 +1009,8 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
     const t = MAPPE.findeWand(m3, "q-og1");
     // „Bestand“ hat kein Kuerzel mitbekommen → Vorschlag aus der Bezeichnung: „BE“.
     return t.geschoss.kuerzel === "BE" && t.wand.nr === 1 && m3.gebaeude[0].wand_nr_max === 1
-      && t.wand.name === "Wand_BE-1" && store.holeElement("q-og1").name === "Wand_BE-1"
-      && store.holeElement("q-og1").wandelement.name === "Wand_BE-1";
+      && t.wand.name === "Wand_BE-01" && store.holeElement("q-og1").name === "Wand_BE-01"
+      && store.holeElement("q-og1").wandelement.name === "Wand_BE-01";
   })());
   ok("[#86] weder Quellgeschoss noch fremde Waende noch Masse kommen dabei mit",
     MAPPE.alleGeschosse(m3).length === 1 && store.listeElemente().length === 1
@@ -1134,8 +1134,8 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
   ok("[Wandnr] Ausgangsstand: Nummern je Gebaeude, Luecke durch die geloeschte Wand",
     nrVon(mVor, "nr-a") === 1 && nrVon(mVor, "nr-b") === 2 && nrVon(mVor, "nr-c") === 3
     && !MAPPE.findeWand(mVor, "nr-d") && mVor.gebaeude[0].wand_nr_max === 4
-    && nameVon(mVor, "nr-c") === "Wand_O1-3" && store.holeElement("nr-c").name === "Wand_O1-3"
-    && store.holeElement("nr-a").wandelement.name === "Wand_EG-1");
+    && nameVon(mVor, "nr-c") === "Wand_O1-03" && store.holeElement("nr-c").name === "Wand_O1-03"
+    && store.holeElement("nr-a").wandelement.name === "Wand_EG-01");
 
   /** Archiv der aktuellen Mappe als ZIP-Eintraege (echter Export). */
   const archivEintraege = async () => {
@@ -1174,8 +1174,8 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
     store.speichere("frei E", wandEl("frei E", 1000), "nr-e");
     store.verorteWand("nr-e", qEg, { lage: null });
     const m = store.holeMappe();
-    return nrVon(m, "nr-e") === 5 && nameVon(m, "nr-e") === "Wand_EG-5"
-      && store.holeElement("nr-e").name === "Wand_EG-5" && m.gebaeude[0].wand_nr_max === 5;
+    return nrVon(m, "nr-e") === 5 && nameVon(m, "nr-e") === "Wand_EG-05"
+      && store.holeElement("nr-e").name === "Wand_EG-05" && m.gebaeude[0].wand_nr_max === 5;
   })());
 
   // --- Von Hand doppelt gesetzte Nummer in projekt.json -------------------
@@ -1193,8 +1193,8 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
     gelD.fehler.length === 0
     && nrVon(mD, "nr-a") === 1 && nrVon(mD, "nr-b") === 2
     && nrVon(mD, "nr-c") === 5 && mD.gebaeude[0].wand_nr_max === 5
-    && nameVon(mD, "nr-c") === "Wand_O1-5" && store.holeElement("nr-c").name === "Wand_O1-5"
-    && store.holeElement("nr-c").wandelement.name === "Wand_O1-5");
+    && nameVon(mD, "nr-c") === "Wand_O1-05" && store.holeElement("nr-c").name === "Wand_O1-05"
+    && store.holeElement("nr-c").wandelement.name === "Wand_O1-05");
 
   // --- Teiluebernahme EG in ein BESTEHENDES Projekt ------------------------
   // Ziel: eigenes „EG“ (Kuerzel belegt) mit einer Wand, Zaehler durch eine
@@ -1222,7 +1222,7 @@ ok("[#82] Altbestand erfindet keine Verzahnungsbereiche",
     neuGs.id !== zEg && neuGs.kuerzel === "E1"
     && nameVon(mT, "nr-a") === MAPPE.wandName(neuGs.kuerzel, 3)
     && store.holeElement("nr-a").name === MAPPE.wandName(neuGs.kuerzel, 3)
-    && nameVon(mT, "z-1") === "Wand_EG-1");
+    && nameVon(mT, "z-1") === "Wand_EG-01");
 }
 
 // --- Ausgabe --------------------------------------------------------------

@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261208-02",
+    datum: "2026-12-08",
+    typ: "feature",
+    issue: 107,
+    titel: "Zeichnungsexport: Sammelmappe, Einzel-PDF je Wand (_DB) und Positionsplan wählbar; Wandnummern zweistellig",
+    testbitte: "Modul 0, Projekt exportieren: drei Häkchen kombinieren, Ordner JJMMTT-<Kürzel>/ im ZIP prüfen; "
+      + "„Darstellung…“ ändern und in Modul 9 (jetzt „Positionsplan“) wiederfinden; Projektkürzel im Projektdialog",
+  },
+  {
     id: "chg-20261208-01",
     datum: "2026-12-08",
     typ: "fix",

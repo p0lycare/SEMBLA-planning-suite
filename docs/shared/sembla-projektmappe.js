@@ -120,11 +120,23 @@ export const KUERZEL_MUSTER = /^[A-Z0-9]{1,2}$/;
 export const WANDNAME_PRAEFIX = "Wand_";
 
 /**
+ * Die Wandnummer als Text — einheitlich mindestens ZWEISTELLIG (Felix Bauroth
+ * 08.12.2026): „03“, „12“, ab 100 dreistellig („100“). Gespeichert bleibt die Zahl
+ * (`wand.nr`); die Fuehrungsnull ist reine Schreibweise, damit Namen und Dateinamen
+ * auch schlicht alphabetisch richtig sortieren. Keine ganze Zahl ⇒ unveraendert als Text.
+ * @param {any} nr @returns {string}
+ */
+export function wandNrText(nr) {
+  return Number.isInteger(nr) && nr >= 0 ? String(nr).padStart(2, "0") : String(nr ?? "");
+}
+
+/**
  * Der Wandname — IMMER aus Geschosskuerzel und Wandnummer erzeugt, nie frei.
- * @param {string} kuerzel @param {number} nr @returns {string} z. B. „Wand_EG-12“
+ * Die Nummer steht zweistellig (`wandNrText`, seit 08.12.2026; vorher „Wand_EG-3“).
+ * @param {string} kuerzel @param {number} nr @returns {string} z. B. „Wand_EG-03“, „Wand_EG-12“
  */
 export function wandName(kuerzel, nr) {
-  return `${WANDNAME_PRAEFIX}${kuerzel}-${nr}`;
+  return `${WANDNAME_PRAEFIX}${kuerzel}-${wandNrText(nr)}`;
 }
 
 /** Kuerzel normalisieren (getrimmt, Grossbuchstaben); leer = null. @param {any} k */
@@ -497,6 +509,9 @@ export function normMappe(m) {
       id: p.id == null || p.id === "" ? neueId("prj") : String(p.id),
       name: (p.name == null ? "" : String(p.name)),
       kopfdaten: (p.kopfdaten && typeof p.kopfdaten === "object") ? { ...p.kopfdaten } : {},
+      // Projektkuerzel (Felix Bauroth 08.12.2026): optional, nur fuer Dateinamen des
+      // Zeichnungsexports. Fehlt es, bleibt die Mappe bitgleich (kein Feld, kein Formatsprung).
+      ...(_projektKuerzelNorm(p.kuerzel) ? { kuerzel: _projektKuerzelNorm(p.kuerzel) } : {}),
     },
     katalog: (o.katalog == null || o.katalog === "") ? null : String(o.katalog),
     gebaeude: (Array.isArray(o.gebaeude) ? o.gebaeude : []).map((g) => {
@@ -987,6 +1002,36 @@ export function setzeKopfdaten(m, patch) {
   }
   n.projekt.kopfdaten = kd;
   return n;
+}
+
+/** Projektkuerzel glaetten: getrimmt, leer = null. @param {any} k @returns {string|null} */
+function _projektKuerzelNorm(k) {
+  if (k == null) return null;
+  const s = String(k).trim();
+  return s ? s : null;
+}
+
+/**
+ * Projektkuerzel setzen (Felix Bauroth 08.12.2026) — optional, frei, nur fuer die
+ * Dateinamen des Zeichnungsexports (`JJMMTT-<Projektkuerzel>`). Leer hebt es auf.
+ * @param {any} m @param {string|null} kuerzel @returns {object} neue Mappe
+ */
+export function setzeProjektKuerzel(m, kuerzel) {
+  const n = _klon(m);
+  const k = _projektKuerzelNorm(kuerzel);
+  if (k) n.projekt.kuerzel = k; else delete n.projekt.kuerzel;
+  return n;
+}
+
+/**
+ * Das wirksame Projektkuerzel fuer Dateinamen: das gesetzte Kuerzel, sonst der
+ * Projektname mit Leerzeichen als „-“ (Felix 08.12.2026). Noch NICHT von
+ * dateiunzulaessigen Zeichen gesaeubert — das macht der Dateinamenbaustein.
+ * @param {any} m @returns {string}
+ */
+export function projektKuerzel(m) {
+  const n = normMappe(m);
+  return n.projekt.kuerzel || n.projekt.name.trim().replace(/\s+/g, "-");
 }
 
 /**

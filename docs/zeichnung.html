@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SEMBLA · Technische Zeichnung</title>
+<title>SEMBLA · Wandmontageplan</title>
 <style>
   .wrap{display:flex;gap:18px;padding:14px 20px 22px;align-items:flex-start;flex-wrap:wrap;max-width:1320px;margin:0 auto}
   .panel{background:var(--sb-panel);border:1px solid var(--sb-line);border-radius:12px;padding:16px 18px}
@@ -73,7 +73,7 @@
       <div class="hint" style="margin:6px 0 10px">Maßstab immer <b>1 : 20</b>. Das Blatt richtet sich nach
         der Wand: A3 quer, bei langen Wänden verlängert (Faltung auf A4), bei hohen Wänden A2 bis A0.</div>
       <label class="feld">Planinhalt
-        <input type="text" id="planinhalt" placeholder="Wandabwicklung">
+        <input type="text" id="planinhalt" placeholder="Wandmontageplan">
       </label>
       <label class="f" id="lbl-masse"><input type="checkbox" id="masse" checked> Bemaßung</label>
       <label class="f" id="lbl-steintypen"><input type="checkbox" id="steintypen" checked> Steintypen beschriften</label>
@@ -207,7 +207,7 @@ const AX_TEXTE = {
     + 'Blatt, Maßstab 1 : 20 und Druck bleiben gleich.'],
   'planinhalt': ['Planinhalt (Titel im Schriftfeld)',
     'Kurzer Titel dieser Zeichnung. Er steht im Schriftfeld des Blattes; bleibt das Feld leer, '
-    + 'gilt „Wandabwicklung“.'],
+    + 'gilt „Wandmontageplan“.'],
   'masse': ['Bemaßung',
     'Zeigt oder verbirgt die Maßketten der Wand. Die Zeichnung bleibt in beiden Fällen '
     + 'maßstabsgetreu; gerechnet wird nichts neu.'],

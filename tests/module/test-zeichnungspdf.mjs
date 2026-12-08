@@ -110,7 +110,7 @@ ok("#107 die Wandfolge ist die alphabetische Namensfolge",
 // der mitgegebene Name „Wand ohne Element" ist in `normMappe` ueberschrieben.
 const NAME_WEG = MAPPE.findeWand(m, "w-weg").wand.name;
 ok("[L-4] der verwaiste Eintrag wird namentlich benannt und uebersprungen",
-  NAME_WEG === "Wand_EG-3"
+  NAME_WEG === "Wand_EG-03"
   && egA.luecken.length === 1 && egA.luecken[0].includes(`„${NAME_WEG}“`)
   && /verwaister Eintrag/.test(egA.luecken[0]) && /L-4/.test(egA.luecken[0]));
 
@@ -137,7 +137,7 @@ const elS = (id, name) => ({ id, name, wandelement: buildWall(name, 1000, 2600, 
 // Verschieben im Bestand auch entstehen. Die mitgegebenen Namen ueberschreibt die Mappe.
 let s = MAPPE.leereMappe("Sortierprojekt", { gebaeude: "Haus S", geschoss: "EG", hoehe_mm: 2600 });
 const gsS_EG = s.gebaeude[0].geschosse[0].id;
-// Mappenreihenfolge C (Wand_EG-6), A (Wand_EG-3), B (Wand_EG-4) — plus ein verwaister
+// Mappenreihenfolge C (Wand_EG-06), A (Wand_EG-03), B (Wand_EG-04) — plus ein verwaister
 // Eintrag ([L-4]), der auch unter der Sortierung genau seine Meldung bekommt und kein Blatt.
 s = MAPPE.setzeWand(s, gsS_EG, { id: "s-c", name: "Wand C", nr: 6, lage: lageS(62.5) });
 s = MAPPE.setzeWand(s, gsS_EG, { id: "s-a", name: "Wand A", nr: 3, lage: lageS(1062.5) });
@@ -146,7 +146,7 @@ s = MAPPE.setzeWand(s, gsS_EG, { id: "s-weg", name: "Wand ohne Element", nr: 7, 
 
 // Zweites Geschoss: zwei Waende mit IDENTISCHEM mitgegebenem Namen. Gleiche Mappennamen
 // gibt es seit dem Entscheid nicht mehr (die Nummer ist je Gebaeude eindeutig) — die
-// Mappe vergibt Wand_OG-8 und Wand_OG-9. Sichtbar wird die Folge am Blatt-Titel, der
+// Mappe vergibt Wand_OG-08 und Wand_OG-09. Sichtbar wird die Folge am Blatt-Titel, der
 // aus dem Wandelement kommt; deshalb tragen die beiden dort unterscheidbare Namen.
 const zweitS = MAPPE.fuegeGeschossHinzu(s, s.gebaeude[0].id, "OG", 2600);
 s = zweitS.mappe;
@@ -155,7 +155,7 @@ s = MAPPE.setzeWand(s, gsS_OG, { id: "s-d1", name: "Wand D", lage: lageS(62.5) }
 s = MAPPE.setzeWand(s, gsS_OG, { id: "s-d2", name: "Wand D", lage: lageS(1062.5) });
 
 // Drittes Geschoss: ein Eintrag OHNE mitgegebenen Namen und die Gegenprobe zur
-// natuerlichen Sortierung („Wand_UG-10" vor „Wand_UG-2" — genau der Entscheid zu #107).
+// natuerlichen Sortierung („Wand_UG-10" vor „Wand_UG-02" — genau der Entscheid zu #107).
 const drittS = MAPPE.fuegeGeschossHinzu(s, s.gebaeude[0].id, "UG", 2600);
 s = drittS.mappe;
 const gsS_UG = drittS.id;
@@ -166,9 +166,9 @@ s = MAPPE.setzeWand(s, gsS_UG, { id: "s-10", name: "Wand 10", nr: 10, lage: lage
 const nameS = (id) => MAPPE.findeWand(s, id).wand.name;
 ok("#107 Pruefaufbau: die Mappennamen sind die festen Wandnamen — Mappenfolge ≠ Namensfolge",
   MAPPE.findeGeschoss(s, gsS_EG).geschoss.waende.map((w) => w.name).join(",")
-    === "Wand_EG-6,Wand_EG-3,Wand_EG-4,Wand_EG-7"
-  && ["s-d1", "s-d2"].map(nameS).join(",") === "Wand_OG-8,Wand_OG-9"
-  && ["s-2", "s-leer", "s-10"].map(nameS).join(",") === "Wand_UG-2,Wand_UG-1,Wand_UG-10");
+    === "Wand_EG-06,Wand_EG-03,Wand_EG-04,Wand_EG-07"
+  && ["s-d1", "s-d2"].map(nameS).join(",") === "Wand_OG-08,Wand_OG-09"
+  && ["s-2", "s-leer", "s-10"].map(nameS).join(",") === "Wand_UG-02,Wand_UG-01,Wand_UG-10");
 
 const ELEMENTE_S = [
   elS("s-c", "Wand C"), elS("s-a", "Wand A"), elS("s-b", "Wand B"),
@@ -204,11 +204,13 @@ ok("#107 zwei gleich mitgegebene Namen werden eindeutig — die Folge bleibt die
 const sortUG = PDF.blaetterFuerGeschoss({ mappe: s, geschossId: gsS_UG,
   elemente: ELEMENTE_S, leseEingaben });
 ok("#107 ein ohne Namen angelegter Eintrag bekommt seinen Wandnamen und faellt nicht heraus",
-  nameS("s-leer") === "Wand_UG-1"
+  nameS("s-leer") === "Wand_UG-01"
   && wandTitel(sortUG).length === 3 && /Ohne Namen/.test(wandTitel(sortUG)[0])
   && !sortUG.luecken.length);
-ok("#107 Gegenprobe: als Zeichenkette sortiert steht „Wand_UG-10\" VOR „Wand_UG-2\"",
-  /Wand 10/.test(wandTitel(sortUG)[1]) && /Wand 2/.test(wandTitel(sortUG)[2]));
+// Seit 08.12.2026 (Felix) steht die Wandnummer zweistellig im Namen: die schlichte
+// Zeichenkettenfolge ist damit zugleich die natuerliche („Wand_UG-02“ vor „Wand_UG-10“).
+ok("#107 zweistellige Nummern: als Zeichenkette sortiert steht „Wand_UG-02\" VOR „Wand_UG-10\"",
+  /Wand 2/.test(wandTitel(sortUG)[1]) && /Wand 10/.test(wandTitel(sortUG)[2]));
 
 // Die Sortierung ist AUSSCHLIESSLICH die Ausgabefolge: der Lageplan bekommt die
 // unsortierte Mappe, seine Nummernblasen tragen die FESTE Wandnummer (Entscheid
@@ -217,7 +219,7 @@ ok("#107 Gegenprobe: als Zeichenkette sortiert steht „Wand_UG-10\" VOR „Wand
 const lpS = LP.lageplanDaten({ mappe: s, geschossId: gsS_EG, elemente: ELEMENTE_S });
 ok("#107 der Lageplan zeigt in Mappenfolge die festen Wandnummern — nichts wird umnummeriert",
   lpS.waende.map((w) => `${w.nr}:${w.name}`).join("|")
-  === "6:Wand_EG-6|3:Wand_EG-3|4:Wand_EG-4|7:Wand_EG-7"
+  === "6:Wand_EG-06|3:Wand_EG-03|4:Wand_EG-04|7:Wand_EG-07"
   && sortEG.seiten[0].inhalt.includes(LP.lageplanSvg(lpS, LP.normOptionen({ format: "a3", autoMasse: true })).inner));
 ok("#107 die gespeicherte Reihenfolge der Projektmappe bleibt unberuehrt",
   MAPPE.findeGeschoss(s, gsS_EG).geschoss.waende.map((w) => w.id).join(",")
@@ -226,7 +228,7 @@ const lpM = LP.lageplanDaten({ mappe: m, geschossId: gsA_EG, elemente: ELEMENTE,
   hintergrund: HINTERGRUND });
 ok("#107 auch im Pruefgeschoss traegt der Lageplan die festen Wandnummern der Mappe",
   lpM.waende.map((w) => `${w.nr}:${w.name}`).join("|")
-  === "1:Wand_EG-1|2:Wand_EG-2|3:Wand_EG-3"
+  === "1:Wand_EG-01|2:Wand_EG-02|3:Wand_EG-03"
   && lpM.waende.every((w) => w.nr === MAPPE.findeWand(m, w.id).wand.nr));
 
 // --- 2) Es ist die KANONISCHE Zeichnung, nicht eine zweite ----------------
@@ -759,7 +761,7 @@ ok("[Vektor] transform und clip-path wirken im eigenen Zustand (q … Q)",
     um('<text x="5" y="5" font-size="2" transform="rotate(-90 5 5)">hoch<title>Erklärung</title></text>').inhalt
       .includes("q\n0 -1 1 0 0 10 cm\n0 0 0 rg\nBT\n/F1 2 Tf\n1 0 0 -1 5 5 Tm\n(hoch) Tj\nET\nQ"));
   ok("[Vektor] das Blatt traegt seinen Titel und die Legende als Text, Umlaute inklusive",
-    inhalte[0].inhalt.includes("(Lageplan EG \\267 Haus A \\267 Pruefprojekt \\227 1 : 50) Tj")
+    inhalte[0].inhalt.includes("(Positionsplan EG \\267 Haus A \\267 Pruefprojekt \\227 1 : 50) Tj")
     && inhalte[0].inhalt.includes("(Ma\\337stab) Tj") && inhalte[1].inhalt.includes("St\\374ckliste"));
 }
 
@@ -1177,7 +1179,7 @@ const titel = (bytes) => [...text(bytes).matchAll(/\/Title <FEFF([0-9A-F]+)>/g)]
   .map((mm) => mm[1].match(/..../g).map((h) => String.fromCharCode(parseInt(h, 16))).join(""));
 const tEG = titel(egPdf);
 ok("die Seitenreihenfolge steht als Lesezeichen im Dokument: Lageplan, dann die Waende",
-  tEG.length === 3 && /Lageplan/.test(tEG[0]) && /Wand A/.test(tEG[1]) && /Wand B/.test(tEG[2]));
+  tEG.length === 3 && /Positionsplan/.test(tEG[0]) && /Wand A/.test(tEG[1]) && /Wand B/.test(tEG[2]));
 ok("die Lesezeichen tragen die Blatt-Titel der Ausgabemodule",
   tEG[0] === plan.geschosse[0].seiten[0].titel && tEG[1] === plan.geschosse[0].seiten[1].titel);
 ok("Umlaute und Anfuehrungszeichen ueberstehen den Titel unbeschadet",
@@ -1220,7 +1222,7 @@ ok("ein nicht darstellbares Blatt bricht den Lauf mit Blattnamen ab",
   const planWebp = PDF.blaetterProjekt({ mappe: m, elemente: ELEMENTE, leseEingaben,
     hintergruende: new Map([[gsA_EG, { ...HINTERGRUND, url: datenUrl(webp, "image/webp") }]]) });
   ok("ein WebP-Planhintergrund ohne Dekodierhilfe bricht benannt ab; mit Hilfe entsteht die PDF",
-    await wirftAsync(() => PDF.pdfDateien(planWebp, { dekodiere: null }), /Lageplan.*WEBP.*nur im Browser.*nichts heruntergeladen/)
+    await wirftAsync(() => PDF.pdfDateien(planWebp, { dekodiere: null }), /Positionsplan.*WEBP.*nur im Browser.*nichts heruntergeladen/)
     && (await PDF.pdfDateien(planWebp, { dekodiere: async () => ({ breite: 3, hoehe: 2,
       rgba: new Uint8ClampedArray(24).fill(200) }) }))[0].seiten[0].bild_wege[0].weg === "dekodiert-flate");
 }
@@ -1270,10 +1272,103 @@ ok("ein nicht darstellbares Blatt bricht den Lauf mit Blattnamen ab",
   const s1 = b.seiten.find((x) => x.art === "wand" && / · x · /.test(x.titel));
   const s2 = b.seiten.find((x) => x.art === "wand" && / · y · /.test(x.titel));
   ok("[D-11] Wandblatt: „BS-Fuge 15 mm F30 · SEMBLA-Wand <Nummer der Nachbarwand>“",
-    !!s1 && s1.inhalt.includes(`BS-Fuge 15 mm F30 · SEMBLA-Wand ${n2}`) && n2 === "Wand_EG-2");
+    !!s1 && s1.inhalt.includes(`BS-Fuge 15 mm F30 · SEMBLA-Wand ${n2}`) && n2 === "Wand_EG-02");
   ok("[D-11] Wand ohne Angabe: keine Wandenden-Gruppe im Blatt",
     !!s2 && !/class="wandenden"/.test(s2.inhalt));
   ok("[D-11] gespeichertes Wandelement bleibt unberuehrt", !("anschluss_enden" in we1));
+}
+
+// --- Dateiarten und Dateinamen des Exports (Felix Bauroth 08.12.2026) ------------
+// Drei kombinierbare Arten (Sammelmappe je Geschoss, Wandmontageplan je Wand, Positionsplan
+// je Geschoss), alle flach im Ordner `JJMMTT-<Projektkuerzel>/`; `_DB` nur bei einem
+// Durchbruch (nicht Tuer/Fenster). Darstellung des Positionsplans aus dem gemerkten Stand.
+{
+  let k = MAPPE.leereMappe("Haus am See", { gebaeude: "Haus", geschoss: "Erdgeschoss", hoehe_mm: 2600 });
+  const gs = k.gebaeude[0].geschosse[0].id;
+  const og = MAPPE.fuegeGeschossHinzu(k, k.gebaeude[0].id, "OG", 2600);
+  k = og.mappe;
+  k = MAPPE.setzeGeschossKuerzel(k, gs, "EG");
+  for (const [id, y] of [["e-1", 62.5], ["e-2", 1062.5], ["e-3", 2062.5]]) {
+    k = MAPPE.setzeWand(k, gs, { id, lage: { start_mm: { x: 0, y }, richtung: "x", laenge_grid: 16 } });
+  }
+  const el = [
+    { id: "e-1", name: "x", wandelement: buildWall("x", 2000, 2600, []) },
+    // Tuer: KEIN Durchbruch
+    { id: "e-2", name: "x", wandelement: buildWall("x", 2000, 2600, [new Opening(6, 12, 0, 10, "tuer")]) },
+    // Durchbruch aus Modul 1
+    { id: "e-3", name: "x", wandelement: buildWall("x", 2000, 2600, [new Opening(6, 8, 4, 6, "durchbruch")]) },
+  ];
+  const plan = PDF.blaetterProjekt({ mappe: k, elemente: el, leseEingaben });
+  ok("Export: Wandnamen zweistellig (Wand_EG-01 … Wand_EG-03)",
+    MAPPE.alleWaende(k).map((e) => e.wand.name).join(",") === "Wand_EG-01,Wand_EG-02,Wand_EG-03");
+  ok("Export: Projektkuerzel faellt ohne Eintrag auf den Projektnamen mit „-“ zurueck",
+    plan.projektKuerzel === "Haus-am-See" && MAPPE.projektKuerzel(k) === "Haus-am-See");
+  ok("Export: das Datum ist JJMMTT in Ortszeit",
+    PDF.exportDatum(new Date(2026, 11, 8, 23, 59)) === "261208"
+    && PDF.exportDatum(new Date(2027, 0, 3, 0, 1)) === "270103");
+
+  const alle = PDF.exportDateien(plan, { sammel: true, wand: true, positionsplan: true, datum: "261208" });
+  const pfade = alle.dateien.map((d) => d.pfad);
+  ok("Export: alle Dateien flach im Ordner JJMMTT-<Projektkuerzel>/",
+    alle.ordner === "261208-Haus-am-See" && pfade.every((x) => /^261208-Haus-am-See\/[^/]+\.pdf$/.test(x)));
+  ok("Export: Sammelmappe, Positionsplan und Wandmontageplaene mit den vereinbarten Namen",
+    pfade.join("|") === [
+      "261208-Haus-am-See/261208-Haus-am-See_EG.pdf",
+      "261208-Haus-am-See/261208-Positionsplan_EG.pdf",
+      "261208-Haus-am-See/261208-Wand_EG-01.pdf",
+      "261208-Haus-am-See/261208-Wand_EG-02.pdf",
+      "261208-Haus-am-See/261208-Wand_EG-03_DB.pdf",
+      "261208-Haus-am-See/261208-Haus-am-See_OG.pdf",
+      "261208-Haus-am-See/261208-Positionsplan_OG.pdf",
+    ].join("|"));
+  ok("Export: _DB nur bei Durchbruch — eine Tuer zaehlt nicht",
+    pfade.filter((x) => /_DB\.pdf$/.test(x)).length === 1 && pfade.some((x) => /Wand_EG-02\.pdf$/.test(x)));
+  const sammelEG = alle.dateien.find((d) => d.art === "sammel");
+  ok("Export: die Sammelmappe traegt Positionsplan + alle Wandmontageplaene (dieselben Blaetter)",
+    sammelEG.seiten.length === 4 && sammelEG.seiten[0].art === "lageplan"
+    && sammelEG.seiten[0] === alle.dateien.find((d) => d.art === "positionsplan").seiten[0]
+    && sammelEG.seiten[3] === alle.dateien.find((d) => /_DB/.test(d.datei)).seiten[0]);
+  ok("Export: die Arten sind einzeln waehlbar",
+    PDF.exportDateien(plan, { wand: true, datum: "261208" }).dateien.every((d) => d.art === "wand")
+    && PDF.exportDateien(plan, { wand: true, datum: "261208" }).dateien.length === 3
+    && PDF.exportDateien(plan, { positionsplan: true, datum: "261208" }).dateien.length === 2
+    && PDF.exportDateien(plan, { datum: "261208" }).dateien.length === 0);
+
+  // Projektkuerzel gesetzt; unzulaessige Zeichen werden gesaeubert.
+  const kK = MAPPE.setzeProjektKuerzel(k, "  HaS/2 ");
+  const planK = PDF.blaetterProjekt({ mappe: kK, elemente: el, leseEingaben });
+  const dK = PDF.exportDateien(planK, { sammel: true, datum: "261208" });
+  ok("Export: gesetztes Projektkuerzel, Dateiname ohne unzulaessige Zeichen",
+    MAPPE.normMappe(kK).projekt.kuerzel === "HaS/2"
+    && dK.ordner === "261208-HaS_2" && dK.dateien[0].datei === "261208-HaS_2_EG.pdf");
+  ok("Projektkuerzel: leer hebt es auf; Mappen ohne Kuerzel bleiben ohne Feld",
+    !("kuerzel" in MAPPE.normMappe(MAPPE.setzeProjektKuerzel(kK, "")).projekt)
+    && !("kuerzel" in MAPPE.normMappe(k).projekt)
+    && MAPPE.normMappe(JSON.parse(JSON.stringify(MAPPE.mappeObjekt(kK)))).projekt.kuerzel === "HaS/2");
+
+  // Darstellung des Positionsplans: der gemerkte Stand geht in das Blatt.
+  const ohneMasse = PDF.blaetterProjekt({ mappe: k, elemente: el, leseEingaben,
+    darstellung: { format: "a4", masse: false, autoMasse: false, decken: false, kennzeichnung: true,
+      raster: false, wasserzeichen: true, transparenz: 75 } });
+  const lpA4 = ohneMasse.geschosse[0].seiten[0];
+  ok("Export: die gemerkte Darstellung gilt fuer den Positionsplan (Format, Wasserzeichen)",
+    lpA4.format === "a4" && plan.geschosse[0].seiten[0].format === "a3"
+    && lpA4.inhalt !== plan.geschosse[0].seiten[0].inhalt);
+
+  // Namenskollision (gleiches Geschosskuerzel in zwei Gebaeuden): alle Betroffenen eindeutig.
+  const kol = PDF.exportDateien({ projektKuerzel: "P", geschosse: [
+    { id: "g1", name: "A · EG", kuerzel: "EG", seiten: [{ art: "lageplan" }] },
+    { id: "g2", name: "B · EG", kuerzel: "EG", seiten: [{ art: "lageplan" }] }] },
+    { positionsplan: true, datum: "261208" });
+  ok("Export: gleiche Namen werden fuer ALLE Betroffenen eindeutig gemacht",
+    kol.dateien.map((d) => d.datei).join(",") === "261208-Positionsplan_EG__g1.pdf,261208-Positionsplan_EG__g2.pdf");
+
+  // pdfDateien schreibt die Dateiliste (eine PDF je Eintrag).
+  const geschrieben = await PDF.pdfDateien({ dateien: alle.dateien });
+  ok("Export: pdfDateien schreibt je Eintrag eine PDF mit der richtigen Seitenzahl",
+    geschrieben.length === 7 && geschrieben.map((g) => g.name).join(",") === alle.dateien.map((d) => d.datei).join(",")
+    && geschrieben[0].seiten.length === 4 && geschrieben[2].seiten.length === 1
+    && /^%PDF-1\./.test(Buffer.from(geschrieben[0].data).toString("latin1")));
 }
 
 // --- Bericht ---------------------------------------------------------------

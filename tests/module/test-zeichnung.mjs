@@ -115,7 +115,13 @@ ok("eingaben.zeichnung enthaelt NUR Darstellungsoptionen (keine Geometrie/Statik
   Object.keys(std).sort().join(",") === "format,masse,planinhalt,steintypen,wasserzeichen");
 ok("Format ist keine Wahl mehr: jedes gespeicherte Format wird zu a3 (Grundformat)",
   ["a0", "a4", "a3", undefined, 7].every(f => Z.normOptionen({ format: f }).format === "a3"));
-ok("leerer Planinhalt faellt auf den Standard zurueck", Z.normOptionen({ planinhalt: "" }).planinhalt === "Wandabwicklung");
+ok("leerer Planinhalt faellt auf den Standard zurueck", Z.normOptionen({ planinhalt: "" }).planinhalt === "Wandmontageplan");
+// Umbenennung (Felix 08.12.2026): der alte Standard „Wandabwicklung“ steht in vielen gespeicherten
+// Eingaben und gilt beim Lesen als „nicht gesetzt“; ein eigener Planinhalt bleibt.
+ok("alter Standard-Planinhalt „Wandabwicklung“ wird als Standard gelesen",
+  Z.normOptionen({ planinhalt: "Wandabwicklung" }).planinhalt === "Wandmontageplan"
+  && Z.normOptionen({ planinhalt: "Verlegeplan" }).planinhalt === "Verlegeplan"
+  && standardEingaben().zeichnung.planinhalt === "Wandmontageplan");
 ok("Altprojekt ohne eingaben.zeichnung liefert die Standardoptionen",
   JSON.stringify(Z.optionenAusEingaben({})) === JSON.stringify(std));
 ok("gespeicherte Optionen werden uebernommen",
@@ -2359,14 +2365,17 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   // das Blatt traegt seine Groesse jetzt selbst (`style`/`data-blatt` am `.zsheet`) und das
   // Schriftfeld die Zeile „Blatt" — sonst zeichengleich; das SVG ist unveraendert (die Wand
   // lag schon bei 1:20).
+  // 2026-12-08 (Felix, Umbenennung „Wandmontageplan“) alle vier neu eingefroren: allein der
+  // Standard-Planinhalt im Titel bzw. `aria-label` („Wandmontageplan“ statt „Wandabwicklung“)
+  // — mit dem alten Wort zurueckersetzt sind SVG und Blatt bit-gleich zum Stand davor.
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand bleibt zeichenkettengleich (eingefroren)",
-    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "5bda8485d6fc59e0"
+    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "95d4edbf419f4423"
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
     // kein Reststueck-Eintrag mehr, weil diese Wand keines hat). Das SVG ist unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "50c61948432a6799"
-    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "35f4ca156cd770be"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "69d4e512cfe24441");
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "7df6aab1075d8aaa"
+    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "7038f1b0cf44526e"
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "e98227581164448d");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 

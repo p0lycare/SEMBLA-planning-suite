@@ -140,7 +140,8 @@ store.setzeKopfdaten({ bauherr: "Landkreis", planverfasser: "Polycare",
  * erzeugten Namen tragen und sonst nichts am Wandelement anders ist.
  * @param {object} we @param {object} [eingaben] optionaler Eingaben-Patch
  */
-const ERZEUGTER_NAME = /^Wand_[A-Z0-9]{1,2}-[1-9]\d*$/;
+// Seit 08.12.2026 zweistellig (Wand_G1-01; ab 100 dreistellig).
+const ERZEUGTER_NAME = /^Wand_[A-Z0-9]{1,2}-(0[1-9]|[1-9]\d+)$/;
 let namenStimmig = true;
 function stelleAktiv(we, eingaben) {
   const id = store.speichere(we.name, we, undefined, eingaben);
@@ -192,7 +193,7 @@ ok("[#72] kein einleitender intro-Absatz mehr auf der Seite",
 // Wandelement ueber JSON durch (wie im Browser), es ist also nie dasselbe Objekt.
 ok("aktives Wandelement geladen", JSON.stringify(Z.wall) === JSON.stringify(W));
 ok("Wandinfo nennt den Namen als Text (kein Markup)",
-  W.name === "Wand_G1-1" && $("wandinfo").kinder[0]?.textContent === W.name && $("wandinfo").innerHTML === ""
+  W.name === "Wand_G1-01" && $("wandinfo").kinder[0]?.textContent === W.name && $("wandinfo").innerHTML === ""
   && $("wandinfo").kinder.length === 1 && $("wandinfo").kinder[0].tagName === "b");
 ok("Blatt-CSS aus dem gemeinsamen Baustein eingehaengt", $("zcss").textContent === ZEICHNUNG_CSS);
 ok("Uebersicht: Masse", $("ovDim").textContent === "3,000 × 2,60 m");
@@ -1233,7 +1234,7 @@ ok("Modul verweist fuer Dateien auf den zentralen Export", /zentralen Export/.te
     /import \* as AX from '\.\/shared\/sembla-ax\.js'/.test(html) && /AX=S\.AX;/.test(html)
     && !/function (benennung|modalDialog|tooltips|ungueltig)\(/.test(html));
   ok("[#145] (must-not) die Zugaenglichkeit hat kein gespeichertes Feld angelegt",
-    store.SCHEMA_VERSION === 7 && store.PROJEKT_VERSION === 2
+    store.SCHEMA_VERSION === 8 && store.PROJEKT_VERSION === 2
     && !/aria|ax-b-|ax-tip/i.test(localStorage.getItem("sembla:elemente") || "")
     && !/aria|ax-b-|ax-tip/i.test(localStorage.getItem("sembla:projekte") || ""));
 
@@ -1299,7 +1300,7 @@ ok("Modul verweist fuer Dateien auf den zentralen Export", /zentralen Export/.te
   $("print").dispatch("click");
   ok("[PDF-Name] beim Druck steht „Projekt – Wandname“ im Titel",
     globalThis.__printed === true && globalThis.__printTitel === "Rettungswache – " + W.name
-    && /G1-1$/.test(globalThis.__printTitel));
+    && /G1-01$/.test(globalThis.__printTitel));
   ok("[PDF-Name] Titel bleibt bis afterprint gesetzt", document.title === "Rettungswache – " + W.name);
   fireFenster("afterprint");
   ok("[PDF-Name] nach afterprint ist der Seitentitel wiederhergestellt", document.title === TITEL_SEITE);

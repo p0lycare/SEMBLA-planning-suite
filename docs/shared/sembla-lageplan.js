@@ -75,7 +75,7 @@ import {
   startlagenKuerzel, startlageTextLage,
 } from "./sembla-constraints.js";
 import { massKontext, massGeometrie, massTextLayout, massAnker, massPfad } from "./sembla-massbild.js";
-import { findeGeschoss, kopfdaten as mappeKopfdaten, laengenAbgleich, normBlase, PLANLAENGE_KNOPF } from "./sembla-projektmappe.js";
+import { findeGeschoss, kopfdaten as mappeKopfdaten, laengenAbgleich, normBlase, PLANLAENGE_KNOPF, wandNrText } from "./sembla-projektmappe.js";
 // #79: NUR der reine Normalisierer der Brandschutzklassifikation (F0/F30, Standard
 // F0) — kein Speicherzugriff, keine Lese- oder Schreibfunktion. Er liegt kanonisch in
 // storage.js, weil Modul 1 (Schreibweg) und der Geschosseditor dieselbe Stelle nutzen.
@@ -514,7 +514,7 @@ const _fmt = (n, d = 0) => (Number.isFinite(n) ? n : 0)
 const _leer = (v) => (v == null || v === "" ? "" : String(v));
 
 /** Der Planinhalt dieses Blattes — er ist fest, weil Modul 9 genau eine Ausgabe hat. */
-const PLANINHALT = "Lageplan (Draufsicht)";
+const PLANINHALT = "Positionsplan (Draufsicht)";  // vor 08.12.2026 „Lageplan“
 
 // -------------------------------------------------------- Darstellungsoptionen
 
@@ -1153,7 +1153,9 @@ export function blaseInhaltSvg(cx, cy, linie, nr, farbe) {
     + `<path d="${_ringPfad(cx, cy, MARKER_R_MM, LINIE_MM)}" fill="${farbe}" fill-rule="evenodd" stroke="none"/>`
     + `<text x="${_n(cx)}" y="${_n(cy + MARKER_FS_MM * 0.36)}" font-size="${MARKER_FS_MM}"`
     + ` text-anchor="middle"`
-    + ` fill="${FARBE.text}">${_esc(nr)}</text>`;
+    // Zweistellig wie im Wandnamen (Felix 08.12.2026): „03“. Die Flaeche (`blaseFlaeche`)
+    // rechnet weiter mit der Zahl — zwei Ziffern passen in den Kreis, die Lage bleibt gleich.
+    + ` fill="${FARBE.text}">${_esc(typeof nr === "number" ? wandNrText(nr) : nr)}</text>`;
 }
 
 /** Radius der Nummernblase (Papier-mm) — fuer die Bedienung in Modul 9. */
@@ -2010,7 +2012,7 @@ export function lageplanSvg(daten, opts) {
 
 /** Titel des Blattes — Projekt, Gebaeude, Geschoss, Massstab. */
 export function lageplanTitel(daten, masstab) {
-  return `Lageplan ${daten.geschoss.name} · ${daten.gebaeude.name} · ${daten.projekt.name}`
+  return `Positionsplan ${daten.geschoss.name} · ${daten.gebaeude.name} · ${daten.projekt.name}`
     + ` — 1 : ${masstab}`;
 }
 
@@ -2403,7 +2405,7 @@ export function druckCss(format = "a3") {
  */
 export function lageplanDokument(daten, opts) {
   const b = blattHtml(daten, opts);
-  const titel = "SEMBLA Lageplan — " + daten.projekt.name + " · " + daten.geschoss.name;
+  const titel = "SEMBLA Positionsplan — " + daten.projekt.name + " · " + daten.geschoss.name;
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">`
     + `<title>${_esc(titel)}</title>`
     + `<style>body{margin:0;padding:8mm;background:#eceef1}${LAGEPLAN_CSS}${druckCss(b.format)}</style>`
@@ -2492,7 +2494,7 @@ export function lageplanSvgDatei(daten, opts) {
 export function dateiRumpf(daten) {
   const sicher = (s) => String(s == null ? "" : s)
     .replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "unbenannt";
-  return `SEMBLA_Lageplan_${sicher(daten.projekt.name)}_${sicher(daten.geschoss.name)}`;
+  return `SEMBLA_Positionsplan_${sicher(daten.projekt.name)}_${sicher(daten.geschoss.name)}`;
 }
 
 /**

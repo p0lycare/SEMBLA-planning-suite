@@ -1540,7 +1540,7 @@ ok('#50 es gibt genau EINEN Weg nach Modul 1 — kein zweiter Navigationspfad',
 
 // --- 26) Kein Schema-/Formatbump (reine Bedienung) ------------------------
 ok('#50 Projektmappen- und Schemaversion bleiben unveraendert',
-  MAPPE.MAPPE_VERSION === 2 && store.SCHEMA_VERSION === 7
+  MAPPE.MAPPE_VERSION === 2 && store.SCHEMA_VERSION === 8
   && MAPPE.validiereMappe(store.holeMappe()).length === 0);
 
 // ==========================================================================
@@ -1922,7 +1922,7 @@ for (const taste of ['Delete', 'Backspace']) {
 
 // --- 39) Kein Bump, ein Schreibweg, kein zweites Massmodell --------------
 ok('#51 `linie_mm` ist ein optionales Darstellungsfeld der VORHANDENEN Bemassung',
-  MAPPE.MAPPE_VERSION === 2 && store.SCHEMA_VERSION === 7
+  MAPPE.MAPPE_VERSION === 2 && store.SCHEMA_VERSION === 8
   && MAPPE.validiereMappe(store.holeMappe()).length === 0
   && CON.normBemassung({ id: 'x', achse: 'x', von: null, bis: { wand: 'a', bezug: 'min' },
                          mass_mm: 10 }).linie_mm === null
@@ -3103,7 +3103,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
 
   // (g) Must-not — kein neues gespeichertes Feld, kein Versionssprung.
   ok('#88 (must-not) kein Schema-, Mappen- oder Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
   ok('#88 (must-not) die Initialposition steht als gewoehnliche Lage in der Mappe — kein Zusatzfeld',
     !/initial|kopie_versatz|dupl/i.test(localStorage.getItem('sembla:projekte')));
@@ -3519,7 +3519,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
   // Der Bauteilkatalog ist von #111 gar nicht beruehrt — weder Format noch Speicher.
   ok('#111 (must-not) kein Schema-, Mappen- oder Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2);
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2);
   ok('#111 (must-not) bei weniger als zwei ausgewaehlten Waenden geht das Popup zu',
     (() => {
       $('gp-sammel-knopf').dispatch('click');
@@ -3920,7 +3920,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     ok('#111 (Nicht-Ziel 5) kein neues gespeichertes Feld — die Auswahl steht nur in `eingaben`',
       !/sammelRollen|sammelOptFuer/.test(localStorage.getItem('sembla:elemente') || '')
       && !/produkte/.test(localStorage.getItem('sembla:projekte') || '')
-      && store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2
+      && store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2
       && store.PROJEKT_VERSION === 2 && MAPPE.validiereMappe(store.holeMappe()).length === 0);
   }
   globalThis.confirm = confirmEcht111;
@@ -4369,7 +4369,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && /setze: \(neu, v\) => \{ neu\.brandklasse = v; \}/.test(html)
     && /store\.normBrandklasse\(/.test(html));
   ok('#79 (must-not) kein Schema-, Mappen- oder Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
 
   // (g) Realer Nutzerpfad zu Ende gedacht: der in Modul 1 gesetzte Wert ueberlebt
@@ -4553,7 +4553,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && (rwSrc.match(/interlocks:/g) || []).length === 1
     && /interlocks: \(we\.interlocks \|\| \[\]\)\.map/.test(rwSrc));
   ok('#83 (must-not) kein Schema-, Mappen- oder Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
 }
 
@@ -4784,7 +4784,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     // Die Startparitaet wird hier nirgends ausgewertet — sie gehoert dem Kern ([K-13.1]).
     && !/start_parity\s*(?:===|!==|==|<|>)/.test(html));
   ok('#90 (must-not) kein Schema-, Mappen- oder Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
 }
 
@@ -4969,7 +4969,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && (html.match(/function trefferListe/g) || []).length === 1
     && /function treffer\(p\)\{?[\s\S]{0,120}trefferListe\(p\)/.test(html));
   ok('#88 (must-not) kein Schema-, Mappen- oder Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
 }
 
@@ -5333,7 +5333,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     + 'Katalog- oder Projektformatsprung',
     !/vorspannEingaenge/.test(localStorage.getItem('sembla:elemente') || '')
     && !/vorspannEingaenge/.test(localStorage.getItem('sembla:projekte') || '')
-    && store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2
+    && store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2
     && store.PROJEKT_VERSION === 2 && KAT.KATALOG_VERSION === store.listeKataloge()[0].version
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
   globalThis.confirm = confirmEcht117;
@@ -5558,7 +5558,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && /sw != null \? \{ kupplung_sw_mm: sw \} : \{\}/.test(waSrc));
   ok('#97 (must-not 2) kein neues gespeichertes Feld, kein Schema-, Mappen-, Katalog- '
     + 'oder Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2
     && store.PROJEKT_VERSION === 2
     && KAT.KATALOG_VERSION === store.listeKataloge()[0].version
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
@@ -5851,7 +5851,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && /spannplatte: \(eing, kat, topConn\) => \{/.test(waSrc));
   ok('#97/spm (must-not 2) kein neues gespeichertes Feld, kein Schema-, Mappen-, Katalog- '
     + 'oder Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2
     && store.PROJEKT_VERSION === 2
     && KAT.KATALOG_VERSION === store.listeKataloge()[0].version
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
@@ -6166,7 +6166,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && /const d = topConn === "blech"/.test(waSrc));
   ok('#97/spb (must-not 6) kein neues gespeichertes Feld, kein Schema-, Mappen-, '
     + 'Katalog- oder Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2
     && store.PROJEKT_VERSION === 2
     && KAT.KATALOG_VERSION === store.listeKataloge()[0].version
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
@@ -6548,7 +6548,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && /spannplatte: \(eing, kat, topConn\) => \{/.test(waSrc));
   ok('#97/zpm (must-not 6) kein neues gespeichertes Feld, kein Schema-, Mappen-, '
     + 'Katalog- oder Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2
     && store.PROJEKT_VERSION === 2
     && KAT.KATALOG_VERSION === store.listeKataloge()[0].version
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
@@ -6798,7 +6798,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     && (we136(a136).courses || []).filter(c => c.ausgleich === true).length === 1);
   ok('#136 (must-not 3) kein neues gespeichertes Feld, kein Schema-, Mappen- oder '
     + 'Projektformatsprung',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
     && MAPPE.validiereMappe(store.holeMappe()).length === 0);
   ok('#136 (must-not 1) der Editor rechnet die Zerlegung nicht selbst — die Ausgleichslage '
     + 'reist als EINGANG durch denselben einen Engine-Pfad',
@@ -7417,7 +7417,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
 
   // (g) Must-not: kein Datenmodell, kein Schema, kein zweiter Baustein.
   ok('#145 (must-not) die Zugaenglichkeit hat kein gespeichertes Feld angelegt',
-    store.SCHEMA_VERSION === 7 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
+    store.SCHEMA_VERSION === 8 && MAPPE.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2
     // \b: „variante“ (T-Anschluss, [G-21]) im Wandelement ist kein ARIA-Feld.
     && !/\baria|ax-b-|ax_tip/i.test(localStorage.getItem('sembla:projekte') || '')
     && !/\baria|ax-b-/i.test(localStorage.getItem('sembla:elemente') || ''));
@@ -8495,7 +8495,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   await warte();
   ok('Sammel-Fugen: „keine“ an beiden Enden ⇒ kein Feld mehr (wie Modul 1, kein neues Feld)',
     idsS.every(id => !('anschlussfugen' in weS(id)))
-    && store.SCHEMA_VERSION === 7 && store.PROJEKT_VERSION === 2);
+    && store.SCHEMA_VERSION === 8 && store.PROJEKT_VERSION === 2);
   GP.undo(); GP.undo(); GP.undo();
   await warte();
   ok('Sammel-Fugen: Rueckgaengig stellt den Ausgangsstand her',

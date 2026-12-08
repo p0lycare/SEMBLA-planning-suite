@@ -137,6 +137,12 @@ eval(script);
 globalThis.window.__lpInit();
 const lp = globalThis.window.__lp;
 
+// Darstellung (Felix Bauroth 08.12.2026): beim Laden aus dem gemerkten Stand — ohne
+// gemerkten Stand die neuen Vorgaben.
+ok('Darstellung: beim Laden gelten die Vorgaben (manuelle Maße aus, automatische an, Decken an, 75 %)',
+  $('lp-masse').checked === false && $('lp-automasse').checked === true && $('lp-decken').checked === true
+  && $('lp-kennz').checked === true && $('lp-raster').checked === false && $('lp-wm').checked === false
+  && $('lp-trans').value === '75' && $('lp-fmt').value === 'a3');
 ok('ohne Projekt wird das benannt statt ein Blatt erfunden',
   /Kein Projekt/.test($('lp-hinweis').innerHTML + $('lp-msg').textContent)
   && $('lp-blatt').innerHTML === '');
@@ -221,12 +227,21 @@ $('lp-masse').checked = true; $('lp-masse').dispatch('change');
 // Die Haken stehen im Markup auf `checked`; der DOM-Double liest kein Markup, deshalb
 // wird die Wandkennzeichnung hier ueber denselben Behandler eingeschaltet wie im Browser.
 $('lp-kennz').checked = true; $('lp-kennz').dispatch('change');
+// Deckenanschluesse sind seit 08.12.2026 vorbelegt; die folgenden Abschnitte pruefen den Stand ohne.
+$('lp-decken').checked = false; $('lp-decken').dispatch('change');
+// Ebenso die automatischen Masse (vorbelegt AN; der DOM-Double las frueher kein Markup und
+// startete deshalb ohne sie) — die Marker-Vergleiche unten beruhen auf dem Stand ohne.
+$('lp-automasse').checked = false; $('lp-automasse').dispatch('change');
 $('lp-print').dispatch('click');
 await warte();
-ok('[N-3] Anzeigen, Optionen und Drucken schreiben NICHTS in den Speicher',
-  JSON.stringify([...localStorage.m.entries()].sort()) === standVor);
+// Seit 08.12.2026 (Felix) merkt Modul 9 seine Darstellung als Bedienvorliebe
+// (`sembla:ui:lp-darstellung`, gemeinsam mit dem Exportdialog in Modul 0) — sonst nichts.
+const ohneLpd = (eintraege) => JSON.stringify(eintraege.filter(([k]) => k !== 'sembla:ui:lp-darstellung').sort());
+ok('[N-3] Anzeigen, Optionen und Drucken schreiben keine Planungsdaten — nur die gemerkte Darstellung',
+  ohneLpd([...localStorage.m.entries()]) === ohneLpd(JSON.parse(standVor))
+  && store.positionsplanDarstellung().format === 'a4' && store.positionsplanDarstellung().masse === true);
 ok('Drucken laeuft ueber den Browserdruck (PDF via „Als PDF speichern")', gedruckt === 1);
-ok('[N-3] Darstellungsoptionen werden bewusst nicht gespeichert (keine neue Datenstruktur)',
+ok('[N-3] Darstellungsoptionen landen nicht in den Planungsdaten (keine Eingaben, keine Mappe)',
   !/mergeEingaben/.test(html));
 $('lp-fmt').value = 'a3'; $('lp-fmt').dispatch('change');
 
@@ -250,8 +265,8 @@ ok('Muss 9: die Vorschau zeigt genau dasselbe Blatt-SVG wie der Export',
 // --- 5b) Zwei Mass-Schalter (Felix Bauroth 02.12.2026) am ECHTEN Pfad -----
 // „Manuelle Maße“ (gesetzte Bemassungen) und „Automatische Maße“ (Ketten wie im Geschossplan)
 // sind getrennt schaltbar; Vorschau und exportierte Bytes folgen demselben Optionssatz.
-ok('Mass-Schalter: Markup fuehrt beide Haken, „Automatische Maße“ vorbelegt',
-  /id="lp-masse" checked> Manuelle Maße darstellen/.test(html)
+ok('Mass-Schalter: Markup fuehrt beide Haken, „Automatische Maße“ vorbelegt (manuelle seit 08.12.2026 nicht)',
+  /id="lp-masse"> Manuelle Maße darstellen/.test(html)
   && /id="lp-automasse" checked> Automatische Maße darstellen/.test(html));
 {
   $('lp-automasse').checked = true; $('lp-automasse').dispatch('change');
@@ -283,9 +298,14 @@ ok('Mass-Schalter: Markup fuehrt beide Haken, „Automatische Maße“ vorbelegt
 
 // --- 5c) Deckenanschlüsse (Felix Bauroth 07.12.2026) am ECHTEN Pfad -------
 // Eigenes Häkchen, Vorgabe AUS; Vorschau, Druck und Export folgen demselben Optionssatz.
-ok('Decken-Schalter: Markup führt das Häkchen „Deckenanschlüsse darstellen“, nicht vorbelegt',
-  /<input type="checkbox" id="lp-decken"> Deckenanschlüsse darstellen/.test(html)
-  && $('lp-decken').checked === false && lp.optionen.decken === false
+// Seit 08.12.2026 (Felix) ist die Vorgabe AN; hier zuerst ausgeschaltet, dann wie bisher geprueft.
+ok('Decken-Schalter: Markup führt das Häkchen „Deckenanschlüsse darstellen“, vorbelegt',
+  /<input type="checkbox" id="lp-decken" checked> Deckenanschlüsse darstellen/.test(html)
+  && store.POSITIONSPLAN_DARSTELLUNG_STANDARD.decken === true);
+$('lp-decken').checked = false; $('lp-decken').dispatch('change');
+await warte();
+ok('Decken-Schalter: aus ⇒ keine Kreuze',
+  $('lp-decken').checked === false && lp.optionen.decken === false
   && !lp.blatt.svg.includes('class="lpdecken"'));
 {
   const anzahl = lp.daten.waende.reduce((a, w) => a + (w.decken ? w.decken.length : 0), 0);
@@ -423,11 +443,11 @@ ok('[Wandnummer] die Nummer ist die feste Wandnummer der Mappe',
   && daten.waende.every(w => w.nr === MAPPE.findeWand(mappeA(), w.id).wand.nr)
   && daten.waende.map(w => w.id).join(',') === [idA, idB, idC].join(','));
 ok('[Wandnummer] der Wandname ist `Wand_EG-<Nr>` — die Blasenzahl steht darin',
-  [idA, idB, idC].every(id => nameIn(id) === 'Wand_EG-' + nrVon(id))
+  [idA, idB, idC].every(id => nameIn(id) === 'Wand_EG-' + MAPPE.wandNrText(+nrVon(id)))
   && daten.waende.every(w => w.name === nameIn(w.id)));
 ok('[#73] jede verortete Wand traegt eine Nummernblase mit ihrer kurzen Nummer',
   marker.length === 3
-  && marker.every(g => g.text === nrVon(g.id) && /^\d+$/.test(g.text) && g.kreis && g.linie));
+  && marker.every(g => g.text === MAPPE.wandNrText(+nrVon(g.id)) && /^\d{2,}$/.test(g.text) && g.kreis && g.linie));
 ok('[#73] im Wandrechteck steht keine Nummer mehr',
   gruppen.length === 3 && gruppen.every(g => g.text === null));
 ok('[#73] die Blase der horizontalen Wand liegt ausserhalb, oberhalb des Rechtecks',
@@ -471,7 +491,7 @@ ok('[Wandnummer] auch die exportierten Dateien tragen keine Wandliste mehr',
 // Die Nummer ist die GESPEICHERTE Wandnummer der Mappe — der Lageplan legt fuer die
 // Blase nichts Eigenes ab (keine Blasenlage, keine zweite Nummer).
 ok('[Wandnummer] die Blase liest die gespeicherte Nummer — eigene Ablage gibt es nicht',
-  marker.every(g => String(MAPPE.findeWand(mappeA(), g.id).wand.nr) === g.text)
+  marker.every(g => MAPPE.wandNrText(MAPPE.findeWand(mappeA(), g.id).wand.nr) === g.text)
   && !/"(?:blase|marker|lp_nr)"/.test(JSON.stringify([...localStorage.m.entries()])));
 // [#73]: der Block „Vollstaendigkeit" unter der Wandliste ist ersatzlos entfallen —
 // samt Erfolgs-, Warn- und Hinweistexten, in Vorschau UND beiden Exportdateien.
@@ -533,14 +553,14 @@ ok('[#59] unverortete und verwaiste Eintraege tragen ebenfalls eine (feste) Numm
   && MAPPE.findeWand(mappeA(), idOG).wand.nr === 4
   && lp.daten.waende.map(w => w.id).join(',') === [idA, idB, idC, idFrei, 'verwaist-1', idKoll].join(','));
 ok('[#59] alle sechs Eintraege tragen den Namen `Wand_EG-<Nr>` ihrer festen Nummer',
-  lp.daten.waende.every(w => w.name === 'Wand_EG-' + w.nr && w.name === nameIn(w.id))
+  lp.daten.waende.every(w => w.name === 'Wand_EG-' + MAPPE.wandNrText(w.nr) && w.name === nameIn(w.id))
   // #89: die Spalte „Lage" ist entfallen — dass der unverortete Eintrag als solcher
   // erkennbar bleibt, traegt allein die Meldung ([N-7], nicht gekuerzt).
   && lp.daten.meldungen.some(m => m.art === 'unverortet'
     && m.text.includes(nameIn(idFrei))));
 ok('[#59]/[#73] die unverortete Wand bleibt ungezeichnet und bekommt keinen Marker',
   !lp.blatt.svg.includes(`data-wand="${idFrei}"`)
-  && markerVon(lp.blatt.svg).map(g => g.text).join(',') === '1,2,3,6,7'
+  && markerVon(lp.blatt.svg).map(g => g.text).join(',') === '01,02,03,06,07'
   && !markerVon(lp.blatt.svg).some(g => g.id === idFrei));
 ok('Muss 8: die Wandkennungen der Ausgabe sind die des Wandspeichers',
   lp.daten.waende.filter(w => !w.verwaist).every(w => !!store.holeElement(w.id)));
@@ -655,9 +675,10 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     && nah(hgBild.y, LP.PAD_MM + (rahmen.y - a.y_min) / lp.blatt.masstab)
     && nah(hgBild.breite, rahmen.breite / lp.blatt.masstab)
     && nah(hgBild.hoehe, rahmen.hoehe / lp.blatt.masstab));
-  ok('[N-9] die Standardtransparenz der Oberflaeche ist die des Bausteins',
-    lp.optionen.transparenz === LP.TRANSPARENZ_STANDARD
-    && hgBild.opacity === String((100 - LP.TRANSPARENZ_STANDARD) / 100));
+  // Seit 08.12.2026 (Felix) kommt die Vorgabe der Oberflaeche aus der gemerkten Darstellung: 75 %.
+  ok('[N-9] die Standardtransparenz der Oberflaeche ist die der gemerkten Darstellung (75 %)',
+    lp.optionen.transparenz === store.POSITIONSPLAN_DARSTELLUNG_STANDARD.transparenz
+    && lp.optionen.transparenz === 75 && hgBild.opacity === '0.25');
   ok('[N-9] alles Gezeichnete liegt ueber dem Hintergrund',
     ['<g class="lpwand', '<g class="lpseiten', '<g class="lpmarker', '<g class="lpmass']
       .every(k => lp.blatt.svg.indexOf(k) > lp.blatt.svg.indexOf('<g class="lpbg">'))
@@ -673,10 +694,11 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
   $('lp-trans').value = '70'; $('lp-trans').dispatch('change');
   await warte();
   const hg70 = bildVon(lp.blatt.svg);
-  ok('[N-9] die verstellte Transparenz wirkt und bleibt fluechtig',
+  ok('[N-9] die verstellte Transparenz wirkt und wird nur als Darstellung gemerkt',
     lp.optionen.transparenz === 70 && hg70.opacity === '0.3'
     && $('lp-transv').textContent === '70 %'
-    && JSON.stringify([...localStorage.m.entries()].sort()) === standVorHg);
+    && store.positionsplanDarstellung().transparenz === 70
+    && ohneLpd([...localStorage.m.entries()]) === ohneLpd(JSON.parse(standVorHg)));
   ok('[N-9] Maßstab und Wandgeometrie aendern sich durch die Transparenz nicht',
     lp.blatt.masstab === masstabVor
     && lp.blatt.svg.match(/<g class="lpwand[\s\S]*/)[0] === waendeVor);
@@ -1333,6 +1355,21 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
   ok('Zoom: im Druck gilt die Papiergroesse (transform:none) und die Leiste ist ausgeblendet',
     /@media print\{[\s\S]*?#lp-blatt \.lpsheet\{box-shadow:none;transform:none\}/.test(html)
     && /@media print\{[\s\S]*?\.lpbar/.test(html));
+}
+
+// --- Darstellung gemeinsam mit Modul 0 (Felix Bauroth 08.12.2026) --------------
+// Aendert der Exportdialog (oder ein anderer Tab) den gemerkten Stand, zieht Modul 9 beim
+// naechsten Speicherereignis nach — es gibt EINE Einstellung fuer beide Bedienorte.
+{
+  store.setzePositionsplanDarstellung({ wasserzeichen: true, raster: true, transparenz: 55 });
+  store.setzeMappe(store.projektMappe(prjA.projekt.id));     // irgendein Speicherereignis
+  await warte();
+  ok('Darstellung: Modul 9 übernimmt den in Modul 0 gemerkten Stand',
+    $('lp-wm').checked === true && $('lp-raster').checked === true && $('lp-trans').value === '55'
+    && lp.optionen.wasserzeichen === true && lp.optionen.transparenz === 55);
+  $('lp-wm').checked = false; $('lp-wm').dispatch('change');
+  ok('Darstellung: eine Änderung in Modul 9 landet im gemeinsamen Stand',
+    store.positionsplanDarstellung().wasserzeichen === false);
 }
 
 // --- Bericht -------------------------------------------------------------

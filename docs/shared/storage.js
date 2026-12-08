@@ -94,6 +94,7 @@ const K_UI_TOOLTIPS = "sembla:ui:tooltips";  // Bedienvorliebe (Tooltips an/aus)
 const K_UI_PRUEFKUERZEL = "sembla:ui:pruefkuerzel";  // zuletzt benutztes Prueferkuerzel ([P-25]), Bedienvorliebe
 const K_UI_GP_ANSICHT = "sembla:ui:gp-ansicht";      // Ansichtsschalter des Geschossplans (Modul 0.5), Bedienvorliebe
 const K_UI_WP_PANEL = "sembla:ui:wp-panel";        // auf-/zugeklappte Bereiche im Bedienpanel von Modul 1, Bedienvorliebe
+const K_UI_LP_DARSTELLUNG = "sembla:ui:lp-darstellung"; // Darstellung des Positionsplans (Modul 9 + Export Modul 0), Bedienvorliebe
 
 /** Aktuelle Schema-Version des INTERNEN localStorage-Stands. Aeltere Staende
  *  werden beim Laden einmalig migriert.
@@ -141,8 +142,12 @@ const K_UI_WP_PANEL = "sembla:ui:wp-panel";        // auf-/zugeklappte Bereiche 
  *  Mappenreihenfolge), der Zaehler `wand_nr_max` steht danach fest. Die Namen der
  *  eingetragenen Wandelemente werden auf `Wand_<Kuerzel>-<Nr>` gezogen (Eintrag UND
  *  `wandelement.name`). Kennungen, Lagen, Bemassungen, Eingaben und Zeiger bleiben
- *  unberuehrt; `MAPPE_VERSION` bleibt 2 (die Felder sind optional). */
-export const SCHEMA_VERSION = 7;
+ *  unberuehrt; `MAPPE_VERSION` bleibt 2 (die Felder sind optional).
+ *  v8: Wandnummer im Namen zweistellig (Felix Bauroth 08.12.2026): `Wand_EG-03` statt
+ *  `Wand_EG-3`. Der Name ist abgeleitet (`wandName`); die Migration fuehrt jede Mappe
+ *  noch einmal durch `normMappe` (wie v7, idempotent) und zieht die Namen in den
+ *  Wandspeicher nach. Nummern, Zaehler und Kennungen bleiben unberuehrt. */
+export const SCHEMA_VERSION = 8;
 
 /** Version des OEFFENTLICHEN Projekt-Dateiformats (Export/Import).
  *  Bleibt 2: `wandtyp`, `abdichtung`, `brandklasse`, `anschlussfugen`, `anschlussbauteile` ([D-11]) und `pruefvermerke` ([P-25]) (alle am
@@ -360,7 +365,8 @@ export function migrieren() {
     if (v < 4) _migriereProjektmappe();
     if (v < 5) _migriereProjekte();
     if (v < 6) _migriereLageMm();
-    if (v < 7) _migriereWandnummern();
+    // v8 (zweistellige Wandnummer im Namen) ist derselbe idempotente Durchlauf.
+    if (v < 8) _migriereWandnummern();
     localStorage.setItem(K_VERSION, String(SCHEMA_VERSION));
   }
   return SCHEMA_VERSION;
@@ -2062,7 +2068,7 @@ export function standardEingaben() {
     // Blattes ([D-7]). Keine Geometrie-, Statik- oder Produktwerte — die stehen im
     // Wandelement bzw. in den Abschnitten ihrer Eigentuemer und werden hier NICHT
     // gedoppelt. Kanonische Werte/Normalisierung: sembla-zeichnung.js.
-    zeichnung: { format: "a3", masse: true, steintypen: true, planinhalt: "Wandabwicklung", wasserzeichen: false },
+    zeichnung: { format: "a3", masse: true, steintypen: true, planinhalt: "Wandmontageplan", wasserzeichen: false },
     // Modul 4 — Stueckliste & Kosten. Preise liegen NICHT mehr hier: sie werden je
     // Position aus dem Bauteilkatalog aufgeloest ([P-14]). Editierbar bleibt die
     // Waehrung und — seit [P-20] — die MENGENUEBERSTEUERUNG je Stuecklistenposition
@@ -2482,6 +2488,50 @@ export function setzeGeschossAnsicht(werte) {
   const erg = geschossAnsicht();
   for (const k of Object.keys(erg)) if (werte && typeof werte[k] === "boolean") erg[k] = werte[k];
   try { localStorage.setItem(K_UI_GP_ANSICHT, JSON.stringify(erg)); }
+  catch { /* Vorliebe ist entbehrlich (z. B. gesperrter Speicher) */ }
+  return erg;
+}
+
+// --- Darstellung des Positionsplans (Modul 9 und Zeichnungsexport Modul 0) -----
+//
+// Felix Bauroth 08.12.2026: EINE gespeicherte Einstellung fuer beide Bedienorte — das
+// Popup „Darstellung“ im Exportdialog von Modul 0 und die Bedienelemente von Modul 9 lesen
+// und schreiben denselben Stand; der Zeichnungsexport zeichnet den Positionsplan damit.
+// Reine Bedienvorliebe dieses Browsers (wie die Ansicht des Geschossplans), keine
+// Planungsdaten: nicht im Projekt, nicht im Archiv, kein Schema-/Formatsprung.
+
+/** Standard, solange nichts gespeichert ist (Felix 08.12.2026). */
+export const POSITIONSPLAN_DARSTELLUNG_STANDARD = Object.freeze({
+  format: "a3", masse: false, autoMasse: true, decken: true, kennzeichnung: true,
+  raster: false, wasserzeichen: false, transparenz: 75,
+});
+
+/** Gespeicherten Stand (oder Teilangaben) auf die bekannten Felder glaetten. @param {any} roh */
+function _normLpDarstellung(roh, basis = POSITIONSPLAN_DARSTELLUNG_STANDARD) {
+  const erg = { ...basis };
+  if (!roh || typeof roh !== "object" || Array.isArray(roh)) return erg;
+  if (roh.format === "a3" || roh.format === "a4") erg.format = roh.format;
+  for (const k of ["masse", "autoMasse", "decken", "kennzeichnung", "raster", "wasserzeichen"]) {
+    if (typeof roh[k] === "boolean") erg[k] = roh[k];
+  }
+  const t = Number(roh.transparenz);
+  if (roh.transparenz !== "" && roh.transparenz != null && Number.isFinite(t)) {
+    erg.transparenz = Math.min(100, Math.max(0, Math.round(t)));
+  }
+  return erg;
+}
+
+/** Die gemerkte Darstellung des Positionsplans (fehlende Felder = Standard). */
+export function positionsplanDarstellung() {
+  let roh = null;
+  try { roh = JSON.parse(localStorage.getItem(K_UI_LP_DARSTELLUNG) || "null"); } catch { roh = null; }
+  return _normLpDarstellung(roh);
+}
+
+/** Darstellung merken (Teilangaben werden mit dem gemerkten Stand zusammengefuehrt). */
+export function setzePositionsplanDarstellung(werte) {
+  const erg = _normLpDarstellung(werte, positionsplanDarstellung());
+  try { localStorage.setItem(K_UI_LP_DARSTELLUNG, JSON.stringify(erg)); }
   catch { /* Vorliebe ist entbehrlich (z. B. gesperrter Speicher) */ }
   return erg;
 }

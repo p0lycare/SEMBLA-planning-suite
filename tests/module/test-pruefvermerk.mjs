@@ -161,7 +161,7 @@ console.log("[P-25] Speichern/Laden und Projektformat:");
     || (Array.isArray(imp) && imp[0] && imp[0].wandelement);
   ok("Import: Vermerk kommt verlustfrei zurück",
     !!impWe && JSON.stringify(impWe.pruefvermerke) === JSON.stringify(w.pruefvermerke));
-  ok("kein SCHEMA_VERSION-Sprung (7)", store.SCHEMA_VERSION === 7);
+  ok("kein SCHEMA_VERSION-Sprung über 8 (v8: Wandnummern zweistellig)", store.SCHEMA_VERSION === 8);
   ok("Kürzel-Vorliebe ist getrennt von den Planungsdaten", (() => {
     store.setzePruefKuerzel(" FB "); const a = store.pruefKuerzel();
     store.setzePruefKuerzel(""); return a === "FB" && store.pruefKuerzel() === "";

@@ -110,6 +110,9 @@ import {
 } from "./sembla-zeichnung.js";
 // Vektor-PDF (07.12.2026): SVG-Teilmenge → PDF-Pfade/Text, Bilder, PDF-Schreiber.
 import * as VEKTOR from "./sembla-pdfvektor.js";
+// Dateiname „_DB“ (Felix Bauroth 08.12.2026): hat die Wand einen Durchbruch (nur die
+// Oeffnungsart „Durchbruch“ aus Modul 1, nicht Tuer/Fenster)? Dieselbe Erkennung wie [G-20].
+import { durchbrueche } from "./sembla-durchbruch.js";
 
 // Der PDF-Schreiber und die Grenze der Bilddichte gehoeren zur Ausgabe dieses Bausteins.
 export { pdfBytes, BILD_DPI_MAX } from "./sembla-pdfvektor.js";
@@ -1000,7 +1003,12 @@ export function zipName(mappe) {
  * @returns {{seiten:Array<object>, luecken:string[]}}
  */
 export function blaetterFuerGeschoss(p) {
-  const format = (p.format === "a4" || p.format === "a3") ? p.format : "a3";
+  // Darstellung des Positionsplans (Felix Bauroth 08.12.2026): die in Modul 9 bzw. im Popup
+  // „Darstellung“ des Exportdialogs gemerkte Einstellung (`store.positionsplanDarstellung`).
+  // Ohne Angabe gilt der bisherige Stand (A3, automatische Masse an).
+  const darst = (p.darstellung && typeof p.darstellung === "object") ? p.darstellung : null;
+  const fRoh = p.format !== undefined ? p.format : (darst ? darst.format : undefined);
+  const format = (fRoh === "a4" || fRoh === "a3") ? fRoh : "a3";
   /** @type {Array<object>} */
   const seiten = [];
   /** @type {string[]} */
@@ -1017,7 +1025,7 @@ export function blaetterFuerGeschoss(p) {
   });
   // Automatische Masse (Felix Bauroth 02.12.2026): die gesammelte Ausgabe soll Wand-, Fugen- und
   // Durchbruchmasse enthalten — eingeschaltet wie im vorbelegten Haekchen von Modul 9.
-  const lp = lageplanBlattInhalt(daten, { format, autoMasse: true });
+  const lp = lageplanBlattInhalt(daten, darst ? { ...darst, format } : { format, autoMasse: true });
   seiten.push({
     art: "lageplan",
     titel: lp.titel,
@@ -1051,7 +1059,7 @@ export function blaetterFuerGeschoss(p) {
     const el = nachId.get(String(w.id));
     if (!el || !el.wandelement) {
       luecken.push(`${ort} · „${w.name || w.id}“: kein Wandelement im Wandspeicher — `
-        + "verwaister Eintrag ([L-4]); kein Wandblatt in der PDF.");
+        + "verwaister Eintrag ([L-4]); kein Wandmontageplan in der PDF.");
       continue;
     }
     // Kopfdaten nach [L-11] und Darstellungsoptionen nach [D-7] kommen aus
@@ -1075,12 +1083,15 @@ export function blaetterFuerGeschoss(p) {
         ...(Array.isArray(p.stangen_laengen_mm) ? { stangen_laengen_mm: p.stangen_laengen_mm } : {}),
       });
     } catch (e) {
-      luecken.push(`${ort} · „${w.name || w.id}“: das Wandblatt ist nicht ableitbar `
-        + `(${e && e.message ? e.message : String(e)}); kein Wandblatt in der PDF.`);
+      luecken.push(`${ort} · „${w.name || w.id}“: der Wandmontageplan ist nicht ableitbar `
+        + `(${e && e.message ? e.message : String(e)}); kein Wandmontageplan in der PDF.`);
       continue;
     }
     seiten.push({
       art: "wand",
+      // Fuer die Dateinamen des Exports (08.12.2026): Name, Nummer, Durchbruch ja/nein.
+      wand: { id: String(w.id), name: w.name || String(w.id), nr: w.nr ?? null,
+        durchbruch: durchbrueche(el.wandelement).length > 0 },
       titel: blatt.titel,
       inhalt: blatt.inhalt,
       format: blatt.format,
@@ -1121,19 +1132,93 @@ export function blaetterProjekt(p) {
     try {
       erg = blaetterFuerGeschoss({
         mappe: m, geschossId: o.geschoss.id, elemente: p.elemente,
-        leseEingaben: p.leseEingaben, format: p.format, stangen_laengen_mm: p.stangen_laengen_mm,
+        leseEingaben: p.leseEingaben, format: p.format, darstellung: p.darstellung,
+        stangen_laengen_mm: p.stangen_laengen_mm,
         hintergrund: p.hintergruende ? p.hintergruende.get(o.geschoss.id) : undefined,
       });
     } catch (e) {
       // Ein nicht ableitbares Geschoss bekommt KEINE halbe PDF, sondern einen Satz.
-      luecken.push(`${ort}: der Lageplan ist nicht ableitbar `
+      luecken.push(`${ort}: der Positionsplan ist nicht ableitbar `
         + `(${e && e.message ? e.message : String(e)}); keine PDF für dieses Geschoss.`);
       return;
     }
     for (const l of erg.luecken) luecken.push(l);
-    geschosse.push({ id: o.geschoss.id, name: ort, datei: namen[i], seiten: erg.seiten });
+    geschosse.push({ id: o.geschoss.id, name: ort, datei: namen[i], seiten: erg.seiten,
+      kuerzel: o.geschoss.kuerzel || "", gebaeude: o.gebaeude.name });
   });
-  return { geschosse, luecken, zipName: zipName(m) };
+  return { geschosse, luecken, zipName: zipName(m), projektKuerzel: MAPPE.projektKuerzel(m) };
+}
+
+// ------------------------------------------------- Dateien des Exports (08.12.2026)
+
+/**
+ * Datum des Exporttags als `JJMMTT` — ortsueblich (lokale Zeit), nicht UTC.
+ * @param {Date} [d] @returns {string} z. B. „261208“
+ */
+export function exportDatum(d = new Date()) {
+  const z = (n) => String(n).padStart(2, "0");
+  return z(d.getFullYear() % 100) + z(d.getMonth() + 1) + z(d.getDate());
+}
+
+/** Die drei waehlbaren Dateiarten des Zeichnungsexports (Felix Bauroth 08.12.2026). */
+export const EXPORT_ARTEN = Object.freeze(["sammel", "wand", "positionsplan"]);
+
+/**
+ * Die Dateien des Zeichnungsexports aus der Blattfolge (Felix Bauroth 08.12.2026,
+ * Todoist „Zeichnungsexport in Modul 0: Auswahl zw. Einzel-PDFs oder Sammel-PDF“).
+ * Drei kombinierbare Arten, alle FLACH in einem Ordner `JJMMTT-<Projektkuerzel>/`:
+ *
+ *   sammel         je Geschoss Positionsplan + alle Wandmontageplaene
+ *                  → `JJMMTT-<Projektkuerzel>_<Geschosskuerzel>.pdf`
+ *   wand           je Wand ein Wandmontageplan
+ *                  → `JJMMTT-Wand_<Geschosskuerzel>-<NN>.pdf`, mit Durchbruch `…_DB.pdf`
+ *   positionsplan  je Geschoss der Positionsplan → `JJMMTT-Positionsplan_<Geschosskuerzel>.pdf`
+ *
+ * Die Blaetter sind dieselben Objekte wie in `plan.geschosse` (nichts wird neu gerechnet).
+ * Dateinamen sind von unzulaessigen Zeichen gesaeubert (`sicherStamm`); kollidieren zwei
+ * Namen (z. B. gleiches Geschosskuerzel in zwei Gebaeuden), bekommen ALLE betroffenen die
+ * Kennung angehaengt — wie `pdfNamen`.
+ *
+ * @param {{geschosse:Array<{id:string,name:string,kuerzel?:string,seiten:Array<any>}>,
+ *   projektKuerzel?:string}} plan
+ * @param {{sammel?:boolean, wand?:boolean, positionsplan?:boolean, datum?:string,
+ *   projektKuerzel?:string}} wahl
+ * @returns {{ordner:string, dateien:Array<{name:string, datei:string, pfad:string, art:string,
+ *   seiten:Array<any>}>}}
+ */
+export function exportDateien(plan, wahl = {}) {
+  const datum = wahl.datum || exportDatum();
+  const pk = sicherStamm(wahl.projektKuerzel || plan.projektKuerzel || "Projekt");
+  const ordner = `${datum}-${pk}`;
+  /** @type {Array<{stamm:string, id:string, name:string, art:string, seiten:Array<any>}>} */
+  const roh = [];
+  for (const g of plan.geschosse || []) {
+    const gk = sicherStamm(g.kuerzel || g.name);
+    const lp = g.seiten.filter((x) => x.art === "lageplan");
+    const waende = g.seiten.filter((x) => x.art === "wand");
+    if (wahl.sammel) {
+      roh.push({ stamm: `${datum}-${pk}_${gk}`, id: g.id, name: g.name, art: "sammel", seiten: g.seiten });
+    }
+    if (wahl.positionsplan && lp.length) {
+      roh.push({ stamm: `${datum}-Positionsplan_${gk}`, id: g.id, name: `${g.name} · Positionsplan`,
+        art: "positionsplan", seiten: lp });
+    }
+    if (wahl.wand) {
+      for (const sw of waende) {
+        const w = sw.wand || {};
+        const stamm = `${datum}-${sicherStamm(w.name || w.id)}${w.durchbruch ? "_DB" : ""}`;
+        roh.push({ stamm, id: String(w.id || ""), name: `${g.name} · ${w.name || w.id}`,
+          art: "wand", seiten: [sw] });
+      }
+    }
+  }
+  const zaehler = new Map();
+  for (const r of roh) zaehler.set(r.stamm, (zaehler.get(r.stamm) || 0) + 1);
+  const dateien = roh.map((r) => {
+    const datei = (zaehler.get(r.stamm) > 1 ? `${r.stamm}__${sicherStamm(r.id)}` : r.stamm) + ".pdf";
+    return { name: r.name, datei, pfad: `${ordner}/${datei}`, art: r.art, seiten: r.seiten };
+  });
+  return { ordner, dateien };
 }
 
 // ------------------------------------------------------------- Vektor-PDF
@@ -1205,7 +1290,8 @@ export function pdfHinweise(plan) {
  * Jede Datei traegt neben `name`/`data` die Blattstatistik (`seiten`): Bytes des
  * Seiteninhalts, Zahl der Pfade/Texte/Bilder, Strichbreiten, Weg jedes Bildes.
  *
- * @param {{geschosse:Array<{name:string,datei:string,seiten:Array<any>}>}} plan
+ * @param {{geschosse?:Array<{name:string,datei:string,seiten:Array<any>}>,
+ *   dateien?:Array<{name:string,datei:string,seiten:Array<any>}>}} plan
  * @param {{dekodiere?:null|((bytes:Uint8Array, mime:string, ziel:any)=>Promise<any>),
  *   melde?:(seite:any, nr:number, gesamt:number)=>void}} [p]
  *   `melde` wird VOR jedem Blatt gerufen (Fortschrittsanzeige)
@@ -1214,11 +1300,16 @@ export function pdfHinweise(plan) {
 export async function pdfDateien(plan, p = {}) {
   const dekodiere = p.dekodiere !== undefined ? p.dekodiere
     : (typeof createImageBitmap === "function" ? VEKTOR.bildPunkte : null);
-  const gesamt = plan.geschosse.reduce((n, g) => n + g.seiten.length, 0);
+  // Seit 08.12.2026 auch die Dateiliste aus `exportDateien()` (`{dateien}`); sonst wie
+  // bisher eine Datei je Geschoss (`{geschosse}`).
+  const liste = Array.isArray(plan.dateien) ? plan.dateien : plan.geschosse;
+  /** @type {Map<any, any>} */
+  const bildCache = new Map();
+  const gesamt = liste.reduce((n, g) => n + g.seiten.length, 0);
   let nr = 0;
   /** @type {Array<{name:string, data:Uint8Array, seiten:Array<object>}>} */
   const dateien = [];
-  for (const g of plan.geschosse) {
+  for (const g of liste) {
     const seiten = [], berichte = [];
     for (const s of g.seiten) {
       nr++;
@@ -1226,7 +1317,12 @@ export async function pdfDateien(plan, p = {}) {
         if (typeof p.melde === "function") p.melde(s, nr, gesamt);
         const v = blattPdfInhalt(s);
         const bilder = [];
-        for (const b of v.bilder) bilder.push({ name: b.name, objekt: await VEKTOR.bildObjekt(b, { dekodiere }), quelle: b });
+        for (const b of v.bilder) {
+          // Dasselbe Blatt kann in mehreren Dateien stehen (Sammelmappe UND Einzel-PDF,
+          // 08.12.2026): sein Bild wird nur einmal aufbereitet.
+          if (!bildCache.has(b)) bildCache.set(b, await VEKTOR.bildObjekt(b, { dekodiere }));
+          bilder.push({ name: b.name, objekt: bildCache.get(b), quelle: b });
+        }
         const roh = VEKTOR.inhaltBytes(v.inhalt);
         const gepackt = await VEKTOR.flate(roh);
         seiten.push({ titel: s.titel, papier_mm: s.papier_mm, inhalt: gepackt || roh, gepackt: !!gepackt,

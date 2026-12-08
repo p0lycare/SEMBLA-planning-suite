@@ -92,13 +92,13 @@ const wA = daten.waende.find((w) => w.id === "w-a");
 // ueberschrieben. Erwartet wird deshalb der Name der Mappe, nicht der Aufrufwert.
 t("Muss 8: die Wandkennung ist die stabile Mappen-/Speicherkennung",
   !!wA && wA.id === "w-a" && wA.name === MAPPE.findeWand(MAPPE0, "w-a").wand.name
-  && wA.name === "Wand_EG-1");
+  && wA.name === "Wand_EG-01");
 t("[Wandnummer] die Nummer ist die FESTE Wandnummer der Mappe (`wand.nr`), nicht Index+1",
   daten.waende.map((w) => w.nr).join(",") === "1,2,3,4"
   && daten.waende.every((w) => w.nr === MAPPE.findeWand(MAPPE0, w.id).wand.nr)
   && daten.waende.map((w) => w.id).join(",") === "w-a,w-b,w-c,w-d");
 t("[Wandnummer] die Nummer gilt je GEBAEUDE — die einzige OG-Wand traegt 5, nicht 1",
-  datenOG.waende[0].nr === 5 && datenOG.waende[0].name === "Wand_OG-5");
+  datenOG.waende[0].nr === 5 && datenOG.waende[0].name === "Wand_OG-05");
 t("Laenge kommt aus der Lage, Hoehe und Wandtyp aus dem Wandelement ([P-1])",
   wA.laenge_mm === 2000 && wA.hoehe_mm === 2600 && wA.wandtyp === "mit_wind");
 const wD = daten.waende.find((w) => w.id === "w-d");
@@ -199,7 +199,7 @@ t("[#59] jede Wand traegt eine eindeutige Nummer — auch unverortete und verwai
   LANG.waende.map((w) => `${w.id}=${w.nr}`).join(",") === "L1=1,L2=2,L3=3,L4=4,L5=5"
   && new Set(LANG.waende.map((w) => w.nr)).size === 5);
 t("[#73] jede verortete Wand traegt eine Nummernblase mit ihrer kurzen Nummer",
-  langMarker.map((g) => g.id + ":" + g.text).join(",") === "L1:1,L2:2,L3:3,L5:5"
+  langMarker.map((g) => g.id + ":" + g.text).join(",") === "L1:01,L2:02,L3:03,L5:05"
   && langMarker.every((g) => g.kreis && g.linie));
 t("[#73] keine Nummer steht mehr als Text im Wandrechteck",
   langGruppen.length === 4 && langGruppen.every((g) => g.text === null));
@@ -234,7 +234,7 @@ t("[#59] `title` und `data-wand` behalten vollen Namen und stabile Kennung",
   langGruppen.every((g) => g.title === LANG.waende.find((w) => w.id === g.id).name)
   && langGruppen.map((g) => g.id).join(",") === "L1,L2,L3,L5");
 t("[#59] die unverortete Wand wird weiterhin nicht gezeichnet, sondern gemeldet",
-  !langBlatt.svg.includes('data-wand="L4"') && LANG.waende[3].name === "Wand_EG-4"
+  !langBlatt.svg.includes('data-wand="L4"') && LANG.waende[3].name === "Wand_EG-04"
   && LANG.meldungen.some((x) => x.art === "unverortet" && x.text.includes(LANG.waende[3].name)));
 t("[#73] die unverortete und die verwaiste Wand bekommen keine erfundene Markerlage",
   !langMarker.some((g) => g.id === "L4")
@@ -261,7 +261,8 @@ t("[Wandnummer] die Blasenzahl ist die Zahl im Wandnamen — Zeichnung und Name 
   langMarker.length === 4 && langMarker.every((g) => {
     const w = LANG.waende.find((x) => x.id === g.id);
     const m = w && WANDNAME.exec(w.name);
-    return !!m && m[2] === String(g.text) && String(w.nr) === g.text;
+    // Zweistellig seit 08.12.2026 (Felix): Blase „03“ wie im Namen „Wand_EG-03“.
+    return !!m && m[2] === String(g.text) && MAPPE.wandNrText(w.nr) === g.text;
   }));
 // #89: die Spalte „Lage" ist entfallen — sie stand doppelt. Dass der unverortete
 // Eintrag als solcher erkennbar bleibt, traegt allein die Meldung ([N-7]).
@@ -270,7 +271,7 @@ t("[#59]/[#89] der unverortete Eintrag behaelt seine Nummer — ohne erfundene L
   && LANG.meldungen.some((x) => x.art === "unverortet"
     && x.text.includes(LANG.waende[3].name)));
 t("[#59] der verwaiste Eintrag behaelt Nummer und Namen ([L-4])",
-  LANG.waende[4].nr === 5 && LANG.waende[4].name === "Wand_EG-5"
+  LANG.waende[4].nr === 5 && LANG.waende[4].name === "Wand_EG-05"
   && LANG.waende[4].verwaist === true && LANG.waende[4].hoehe_mm === null);
 t("[#59] das vollstaendige Blatt traegt die Zeichnung mit den Blasen",
   langBlatt.html.includes(langBlatt.svg));
@@ -280,7 +281,7 @@ t("[#59] Vorschau, Dokument und SVG-Datei zeigen bitgenau dieselbe Nummerierung"
     const svgD = LP.lageplanSvgDatei(LANG, langBlatt.optionen);
     const s = (x) => markerVon(x).map((g) => g.id + ":" + g.text).join(",");
     return s(dok) === s(langBlatt.svg) && s(svgD) === s(langBlatt.svg)
-      && s(dok) === "L1:1,L2:2,L3:3,L5:5" && !dok.includes("Wände im Geschoss");
+      && s(dok) === "L1:01,L2:02,L3:03,L5:05" && !dok.includes("Wände im Geschoss");
   })());
 t("[#59] die Nummer ist reine Darstellung — keine zweite Wandkennung im Datensatz",
   LANG.waende.every((w) => w.id !== String(w.nr))
@@ -311,25 +312,25 @@ t("[#73] der Block „Darstellung“ mit der Legende bleibt auf dem Blatt besteh
   const blasen = (svg) => markerVon(svg).map((g) => g.id + ":" + g.text).sort().join(",");
   const dVor = LP.lageplanDaten({ mappe: m, geschossId: gs, elemente: elF });
   t("[Wandnummer] Pruefaufbau: drei Waende mit den Nummern 1, 2, 3 und passenden Namen",
-    blasen(LP.blattHtml(dVor).svg) === "f1:1,f2:2,f3:3"
-    && dVor.waende.map((w) => w.name).join(",") === "Wand_EG-1,Wand_EG-2,Wand_EG-3");
+    blasen(LP.blattHtml(dVor).svg) === "f1:01,f2:02,f3:03"
+    && dVor.waende.map((w) => w.name).join(",") === "Wand_EG-01,Wand_EG-02,Wand_EG-03");
 
   // (a) Loeschen der ERSTEN Wand: keine Nachrueckung, die 1 bleibt eine Luecke.
   const mOhne = MAPPE.entferneWand(m, "f1");
   const dOhne1 = LP.lageplanDaten({ mappe: mOhne, geschossId: gs, elemente: elF });
   const bOhne1 = LP.blattHtml(dOhne1);
   t("[Wandnummer] nach dem Loeschen einer frueheren Wand behaelt die Blase ihre feste Nummer",
-    blasen(bOhne1.svg) === "f2:2,f3:3"
+    blasen(bOhne1.svg) === "f2:02,f3:03"
     && dOhne1.waende.map((w) => `${w.id}=${w.nr}`).join(",") === "f2=2,f3=3"
     && dOhne1.waende.every((w) => w.name === MAPPE.findeWand(mOhne, w.id).wand.name
-      && w.name === `Wand_EG-${w.nr}`));
+      && w.name === `Wand_EG-${String(w.nr).padStart(2, "0")}`));
   t("[Wandnummer] die geloeschte Nummer bleibt eine Luecke — eine neue Wand bekommt die 4",
     (() => {
       const mNeu = MAPPE.setzeWand(mOhne, gs, { id: "f4", name: "frei gewaehlt",
         lage: { start_mm: { x: 0, y: 3062.5 }, richtung: "x", laenge_grid: 16 } });
       const d = LP.lageplanDaten({ mappe: mNeu, geschossId: gs, elemente: elF });
-      return blasen(LP.blattHtml(d).svg) === "f2:2,f3:3,f4:4"
-        && MAPPE.findeWand(mNeu, "f4").wand.name === "Wand_EG-4"
+      return blasen(LP.blattHtml(d).svg) === "f2:02,f3:03,f4:04"
+        && MAPPE.findeWand(mNeu, "f4").wand.name === "Wand_EG-04"
         && !d.waende.some((w) => w.nr === 1);
     })());
 
@@ -341,8 +342,8 @@ t("[#73] der Block „Darstellung“ mit der Legende bleibt auf dem Blatt besteh
       roh.gebaeude[0].wand_nr_max = 7;
       const mL = MAPPE.normMappe(roh);
       const d = LP.lageplanDaten({ mappe: mL, geschossId: gs, elemente: elF });
-      return blasen(LP.blattHtml(d).svg) === "f1:1,f2:4,f3:7"
-        && d.waende.map((w) => w.name).join(",") === "Wand_EG-1,Wand_EG-4,Wand_EG-7";
+      return blasen(LP.blattHtml(d).svg) === "f1:01,f2:04,f3:07"
+        && d.waende.map((w) => w.name).join(",") === "Wand_EG-01,Wand_EG-04,Wand_EG-07";
     })());
 
   // (c) Die Reihenfolge der Mappe aendert keine Nummer (frueher: Index+1).
@@ -354,7 +355,7 @@ t("[#73] der Block „Darstellung“ mit der Legende bleibt auf dem Blatt besteh
       const d = LP.lageplanDaten({ mappe: mU, geschossId: gs, elemente: elF });
       return d.waende.map((w) => w.id).join(",") === "f3,f2,f1"
         && d.waende.map((w) => w.nr).join(",") === "3,2,1"
-        && blasen(LP.blattHtml(d).svg) === "f1:1,f2:2,f3:3";
+        && blasen(LP.blattHtml(d).svg) === "f1:01,f2:02,f3:03";
     })());
 
   // (d) Vorschau, Druck-HTML, SVG-Datei und Exportbytes tragen dieselbe Zahl.
@@ -365,7 +366,7 @@ t("[#73] der Block „Darstellung“ mit der Legende bleibt auf dem Blatt besteh
       const dateien = LP.lageplanDateien(dOhne1, bOhne1.optionen);
       const svgB = dateien.find((f) => /\.svg$/.test(f.name)).data;
       const htmB = dateien.find((f) => /\.html$/.test(f.name)).data;
-      return [dok, svgD, svgB, htmB].every((x) => blasen(x) === "f2:2,f3:3");
+      return [dok, svgD, svgB, htmB].every((x) => blasen(x) === "f2:02,f3:03");
     })());
 }
 
@@ -565,7 +566,7 @@ t("[#59] die SVG-Exportdatei nennt dieselben Angaben in derselben Reihenfolge",
   svgFelder(svgDateiK).map((p) => p[0]).join("|") === KOPF_SOLL.join("|"));
 t("[#59] die SVG-Exportdatei traegt die Einheit mm und die entfernten Angaben nicht",
   svgFelder(svgDateiK).find((p) => p[0] === "Einheit")[1] === "mm"
-  && svgFelder(svgDateiK).find((p) => p[0] === "Planinhalt")[1] === "Lageplan (Draufsicht)"
+  && svgFelder(svgDateiK).find((p) => p[0] === "Planinhalt")[1] === "Positionsplan (Draufsicht)"
   && !/Bauherrschaft Muster|POLYCARE|LP 3|A3 quer/.test(svgDateiK));
 t("[#59] auch in der SVG-Datei bleiben leere Felder platzhalterfrei — sie entfallen",
   (() => { const s = LP.lageplanSvgDatei(daten0);
@@ -626,7 +627,7 @@ t("[N-7] die unverortete Wand wird namentlich benannt",
   && /^Wand_EG-\d+$/.test(nameIn(mKrumm, "w-frei")));
 t("[N-7] der verwaiste Eintrag wird namentlich benannt ([L-4])",
   arten.includes("verwaist") && text.includes(nameIn(mKrumm, "w-d"))
-  && nameIn(mKrumm, "w-d") === "Wand_EG-4");
+  && nameIn(mKrumm, "w-d") === "Wand_EG-04");
 t("[N-7] der Widerspruch wird mit Differenz in mm benannt ([K-6])",
   arten.includes("widerspruch") && /500 mm/.test(text));
 t("[N-7] die Kollision wird mit Ueberlappungsmass benannt ([K-13])",
@@ -718,7 +719,7 @@ t("Muss 10: die SVG-Datei ist eigenstaendig und in Papier-Millimetern",
 t("Muss 10: die SVG-Datei nennt Projekt, Geschoss und Massstab fuer sich lesbar",
   /Pruefprojekt/.test(svgDatei) && /EG/.test(svgDatei) && /1 : /.test(svgDatei));
 t("die Dateinamen sind aus der Auswahl abgeleitet und ohne Sonderzeichen",
-  /^SEMBLA_Lageplan_Pruefprojekt_EG$/.test(LP.dateiRumpf(daten)));
+  /^SEMBLA_Positionsplan_Pruefprojekt_EG$/.test(LP.dateiRumpf(daten)));
 
 // --- Optionen sind reine Darstellung -------------------------------------
 
@@ -1292,7 +1293,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
         && Math.abs(g.linie.y1 - (g.kreis.y + g.kreis.r)) < 0.002;
     }));
   t("[#59] Nummer und Zuordnung bleiben unveraendert — nur die Lage weicht aus",
-    nahMarker.map((g) => g.id + ":" + g.text).join(",") === "n1:1,n2:2,n3:3,n4:4,n5:5,n6:6");
+    nahMarker.map((g) => g.id + ":" + g.text).join(",") === "n1:01,n2:02,n3:03,n4:04,n5:05,n6:06");
   t("[#59] die Blasenlage steht nirgends im Datenstand (fluechtig, kein neues Feld)",
     !JSON.stringify(NAH.waende).includes("cx")
     && NAH.waende.every((w) => !("marker" in w) && !("blase" in w)));
@@ -1648,8 +1649,8 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   // die mitgegebenen „Wand X"/„Wand Y" werden in `normMappe` ueberschrieben.
   const NX = MAPPE.findeWand(mV, "v-x").wand.name, NY = MAPPE.findeWand(mV, "v-y").wand.name;
   const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  t("#83 Pruefaufbau: die beiden Waende heissen Wand_EG-1 und Wand_EG-2",
-    NX === "Wand_EG-1" && NY === "Wand_EG-2");
+  t("#83 Pruefaufbau: die beiden Waende heissen Wand_EG-01 und Wand_EG-02",
+    NX === "Wand_EG-01" && NY === "Wand_EG-02");
   const dOhne = LP.lageplanDaten({ mappe: mV, geschossId: gsV, elemente: elVerz(null) });
   const dVerz = LP.lageplanDaten({ mappe: mV, geschossId: gsV, elemente: elVerz(PASSEND) });
 
@@ -1834,7 +1835,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
           interlocks: [{ g0: 0, g1: 16, start_parity: 1 }] } }];
       const d = LP.lageplanDaten({ mappe: doppelt, geschossId: gsV, elemente: el });
       const NP = MAPPE.findeWand(doppelt, "v-p").wand.name;
-      return NP === "Wand_EG-3"
+      return NP === "Wand_EG-03"
         && d.meldungen.some((x) => x.art === "kollision" && x.text.includes(NP))
         && d.vollstaendig === false
         // Die zulaessige Verzahnung der beiden anderen bleibt davon unberuehrt.
@@ -1955,7 +1956,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
   const AX = MAPPE.findeWand(st.mappeVor, "wnd-vx").wand.name;
   const AY = MAPPE.findeWand(st.mappeVor, "wnd-vy").wand.name;
   t("#83 der Archivweg erhaelt Wandnamen und feste Wandnummern",
-    AX === "Wand_EG-1" && AY === "Wand_EG-2"
+    AX === "Wand_EG-01" && AY === "Wand_EG-02"
     && MAPPE.findeWand(st.mappe, "wnd-vx").wand.name === AX
     && MAPPE.findeWand(st.mappe, "wnd-vy").wand.name === AY
     && dA.waende.map((w) => `${w.id}=${w.nr}`).join(",") === "wnd-vx=1,wnd-vy=2");

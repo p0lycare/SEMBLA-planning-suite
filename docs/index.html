@@ -153,12 +153,20 @@
     <h3 id="pp-titel">Projekt anlegen</h3>
     <p class="sub">Die <b>Kopfdaten</b> gehören zum Projekt ([L-11]). Gepflegt wird hier nur die
       <b>Bauherrenschaft</b>; die übrigen Kopfdaten (Planverfasser, Phase, Plan-Nr., Index, Gez.)
-      bleiben am Projekt gespeichert und werden in <b>Modul 7 „Zeichnung“</b> gepflegt — dort,
+      bleiben am Projekt gespeichert und werden in <b>Modul 7 „Wandmontageplan“</b> gepflegt — dort,
       wo das Schriftfeld sichtbar ist (#68).</p>
     <div class="row">
       <div class="field" style="flex:1"><label for="pp-name">Projektname</label>
         <input id="pp-name" type="text" style="width:100%" placeholder="z. B. Aschersleben AWG"></div>
+      <!-- Projektkürzel (Felix Bauroth 08.12.2026): optional, nur für die Dateinamen des
+           Zeichnungsexports (JJMMTT-<Projektkürzel>). Leer ⇒ Projektname mit „-“ statt Leerzeichen. -->
+      <div class="field"><label for="pp-kuerzel">Projektkürzel <span class="muted">(optional)</span></label>
+        <input id="pp-kuerzel" type="text" style="width:140px" maxlength="40" placeholder="z. B. ASL-AWG"
+          aria-describedby="pp-kuerzel-hinweis"></div>
     </div>
+    <div class="hint" id="pp-kuerzel-hinweis">Das Projektkürzel steht in den Dateinamen des
+      Zeichnungsexports (z.&nbsp;B. <code>JJMMTT-ASL-AWG_EG.pdf</code>). Leer bleibt der Projektname
+      (Leerzeichen als „-“).</div>
     <div class="subh">Kopfdaten</div>
     <div class="row">
       <div class="field"><label for="pp-bauherr">Bauherrenschaft</label><input id="pp-bauherr" type="text"></div>
@@ -465,26 +473,62 @@
         Reihenfolge, in Excel mit echten Zahlenzellen. Die übrigen Dateien (JSON, IFC, PDF,
         Einkaufsliste als CSV) bleiben unberührt.</div>
     </div>
-    <!-- Zeichnungen als PDF (#98/#107). Ausgelöst wird das hier, im EINEN Exportdialog —
-         die frühere eigene Projekt-Schaltfläche ist ersatzlos entfallen: sie stand neben
-         „Exportieren“ und erzeugte einen zweiten Download für denselben Bezug. Das Häkchen
-         ist wie der Preisschalter und die Mengenfassung KEINE Datei der Archivauswahl
-         (deshalb steht es außerhalb von #exp-opts), sondern eine Ausgabeentscheidung dieses
-         Laufs: es startet AUS, wird nirgends gespeichert und schreibt nichts. Angeboten wird
-         es nur auf der Projektebene — die Blattfolge ist eine PDF je Geschoss des Projekts. -->
-    <div class="opt-zusatz" id="exp-zeichnungen-optionen" style="margin:-2px 0 10px 30px;font-size:12.5px;color:var(--sb-muted)">
-      <label style="display:flex;gap:6px;align-items:flex-start"><input type="checkbox" id="exp-zeichnungen" style="margin-top:2px"
-        aria-labelledby="exp-zeichnungen-titel" aria-describedby="exp-zeichnungen-text">
-        <span><b id="exp-zeichnungen-titel">Zeichnungen als PDF (je Geschoss eine)</b><br>
-        <span id="exp-zeichnungen-text">Je Geschoss dieses Projekts eine PDF im selben ZIP (Ordner <code>zeichnungen/</code>):
-        Seite&nbsp;1 der frisch abgeleitete Lageplan (Modul&nbsp;9), danach je zugeordneter Wand
-        das vollständige Wandblatt (Modul&nbsp;7) in Reihenfolge der Projektmappe. Die Blätter
-        werden als Vektor-PDF geschrieben (Text markierbar, Schrift Helvetica); ein hinterlegter
-        Geschossplan bleibt in seiner Originalauflösung.</span></span></label>
+    <!-- Zeichnungen als PDF (#98/#107; Auswahl der Dateiarten seit 08.12.2026, Felix Bauroth).
+         Ausgelöst wird das hier, im EINEN Exportdialog. Die drei Häkchen sind wie der
+         Preisschalter und die Mengenfassung KEINE Dateien der Archivauswahl (deshalb außerhalb
+         von #exp-opts), sondern Ausgabeentscheidungen dieses Laufs: sie starten AUS, sind
+         kombinierbar, werden nirgends gespeichert und schreiben nichts. Angeboten nur auf der
+         Projektebene. Alle PDFs liegen flach im Ordner JJMMTT-<Projektkürzel>/ des ZIP.
+         „Darstellung…“ öffnet die gemerkte Darstellung des Positionsplans (dieselbe wie in
+         Modul 9) — freiwillig, der Export läuft auch ohne. -->
+    <div class="opt-zusatz" id="exp-zeichnungen-optionen" style="margin:-2px 0 10px 30px;font-size:12.5px;color:var(--sb-muted)"
+         role="group" aria-labelledby="exp-zeichnungen-titel" aria-describedby="exp-zeichnungen-text">
+      <div><b id="exp-zeichnungen-titel">Zeichnungen als PDF</b></div>
+      <label style="display:flex;gap:6px;align-items:flex-start;margin-top:3px"><input type="checkbox" id="exp-zeichnungen-sammel" style="margin-top:2px">
+        <span>Sammelmappe je Geschoss (Positionsplan + alle Wandmontagepläne) —
+          <code>JJMMTT-&lt;Projektkürzel&gt;_&lt;Geschoss&gt;.pdf</code></span></label>
+      <label style="display:flex;gap:6px;align-items:flex-start;margin-top:3px"><input type="checkbox" id="exp-zeichnungen-wand" style="margin-top:2px">
+        <span>Wandmontagepläne, eine PDF je Wand — <code>JJMMTT-Wand_EG-03.pdf</code>,
+          mit Durchbruch <code>…_DB.pdf</code></span></label>
+      <label style="display:flex;gap:6px;align-items:flex-start;margin-top:3px"><input type="checkbox" id="exp-zeichnungen-positionsplan" style="margin-top:2px">
+        <span>Positionsplan je Geschoss — <code>JJMMTT-Positionsplan_&lt;Geschoss&gt;.pdf</code></span></label>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap">
+        <button type="button" class="btn-s" id="exp-darstellung">Darstellung…</button>
+        <span>Darstellung des Positionsplans — dieselbe Einstellung wie in Modul&nbsp;9.</span>
+      </div>
+      <div id="exp-zeichnungen-text" style="margin-top:3px">Alle PDFs liegen im ZIP im Ordner
+        <code>JJMMTT-&lt;Projektkürzel&gt;/</code> (JJMMTT = heutiges Datum). Wandmontagepläne in der
+        Reihenfolge der Wandnamen. Die Blätter werden als Vektor-PDF geschrieben (Text markierbar,
+        Schrift Helvetica); ein hinterlegter Geschossplan bleibt in seiner Originalauflösung.</div>
     </div>
     <div class="modal-actions">
       <button class="btn-s" id="exp-cancel">Abbrechen</button>
       <button class="btn-p" id="exp-go">ZIP herunterladen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Darstellung des Positionsplans (Felix Bauroth 08.12.2026): dieselben Einstellungen wie in
+     Modul 9, gelesen und geschrieben über `store.positionsplanDarstellung` — EIN gemerkter Stand
+     für beide Bedienorte. Jede Änderung gilt sofort; der Zeichnungsexport nutzt ihn. -->
+<div class="overlay" id="lpd-overlay" hidden style="z-index:60">
+  <div class="modal" id="lpd-modal" style="max-width:420px">
+    <h3 id="lpd-titel">Darstellung des Positionsplans</h3>
+    <p class="sub">Gilt für den Positionsplan im Zeichnungsexport <b>und</b> in Modul&nbsp;9 — es ist
+      dieselbe gespeicherte Einstellung. Änderungen gelten sofort.</p>
+    <div class="field"><label for="lpd-fmt">Blattformat</label>
+      <select id="lpd-fmt"><option value="a3">A3 quer</option><option value="a4">A4 quer</option></select></div>
+    <label style="display:flex;gap:7px;align-items:center;margin:7px 0"><input type="checkbox" id="lpd-masse"> Manuelle Maße darstellen</label>
+    <label style="display:flex;gap:7px;align-items:center;margin:7px 0"><input type="checkbox" id="lpd-automasse"> Automatische Maße darstellen</label>
+    <label style="display:flex;gap:7px;align-items:center;margin:7px 0"><input type="checkbox" id="lpd-decken"> Deckenanschlüsse darstellen</label>
+    <label style="display:flex;gap:7px;align-items:center;margin:7px 0"><input type="checkbox" id="lpd-kennz"> Wände kennzeichnen</label>
+    <label style="display:flex;gap:7px;align-items:center;margin:7px 0"><input type="checkbox" id="lpd-raster"> 125-mm-Raster andeuten</label>
+    <label style="display:flex;gap:7px;align-items:center;margin:7px 0"><input type="checkbox" id="lpd-wm"> Vorabzug (Wasserzeichen)</label>
+    <div class="field"><label for="lpd-trans">Planhintergrund — Transparenz <span id="lpd-transv">75 %</span></label>
+      <input type="range" id="lpd-trans" min="0" max="100" step="1" value="75"
+        title="Transparenz des Geschossplans unter der Zeichnung. 0 % = deckend, 100 % = kein Hintergrund."></div>
+    <div class="modal-actions">
+      <button class="btn-p" id="lpd-schliessen">Schließen</button>
     </div>
   </div>
 </div>
@@ -558,8 +602,8 @@
       5:'Lagenweise Montageanleitung mit Vorspann-Schritten.',
       6:'Experimentell: 3D-Vorschau der Wand, optional mit echter Steingeometrie (OBJ-Upload). '
         + 'Die IFC4-Datei je Wand kommt aus dem Export hier in Modul 0.',
-      7:'Technische Zeichnung: maßstabsgetreue Wandabwicklung mit Bemaßung und Schriftfeld, immer im Maßstab 1:20 (das Blatt richtet sich nach der Wand).',
-      9:'Lageplan eines Geschosses: technische Draufsicht aller Wände mit Maßen, Legende und '
+      7:'Wandmontageplan: maßstabsgetreue Wandansicht mit Bemaßung und Schriftfeld, immer im Maßstab 1:20 (das Blatt richtet sich nach der Wand).',
+      9:'Positionsplan eines Geschosses: technische Draufsicht aller Wände mit Maßen, Legende und '
         + 'Schriftfeld (A3/A4) — reine Ausgabe, gezeichnet wird im Geschossplaner.',
       10:'Bauteilkatalog pflegen: Produkte, Preise und Baugruppen jedes gespeicherten Katalogs, '
         + 'dazu der getrennte Katalogimport/-export. Zugeordnet wird ein Katalog hier in Modul 0 ([L-12]).',
@@ -1559,6 +1603,7 @@
     const kd = m ? (m.projekt.kopfdaten || {}) : {};
     $('pp-titel').textContent = m ? 'Projekt bearbeiten: ' + m.projekt.name : 'Projekt anlegen';
     $('pp-name').value = m ? m.projekt.name : '';
+    $('pp-kuerzel').value = m && m.projekt.kuerzel ? m.projekt.kuerzel : '';
     for (const [key, feld] of Object.entries(PP_FELDER)) $(feld).value = kd[key] != null ? kd[key] : '';
     // Nur die ANLAGE belegt den Standardkatalog vor — ein bestehendes Projekt behaelt
     // seine (auch bewusst leere) Zuordnung und wird nie automatisch umgestellt (#68).
@@ -1726,6 +1771,7 @@
       if (!m) throw new Error('Projekt ist nicht mehr vorhanden.');
       if (m.projekt.name !== name) m = MAPPE.benenneUm(m, m.projekt.id, name);
       m = MAPPE.setzeKopfdaten(m, patch);
+      m = MAPPE.setzeProjektKuerzel(m, $('pp-kuerzel').value);
       // Die Vorlage ist noch keine gespeicherte Ressource — ihre Referenz entsteht erst unten.
       m = MAPPE.setzeKatalogRef(m, (mitVorlage || !wahl) ? null : wahl);
       const g = store.setzeMappe(m);
@@ -2282,15 +2328,65 @@
     // AUS. Sie sind der teuerste Teil des Laufs (jedes Blatt wird abgeleitet und geschrieben) und dürfen
     // deshalb nicht aus einem früheren Export nachhängen.
     $('exp-zeichnungen-optionen').hidden = kontext.ebene !== 'projekt';
-    $('exp-zeichnungen').checked = false;
+    for (const id of EXP_ZEICHNUNGEN) $(id).checked = false;
     overlay.hidden = false;
     expAX.oeffne(letzterAusloeser);
   }
-  function schliesseExport(){ overlay.hidden = true; expKontext = null; expAX.schliesse(); }
+  function schliesseExport(){ lpdSchliesse(); overlay.hidden = true; expKontext = null; expAX.schliesse(); }
+
+  // Die drei Dateiarten des Zeichnungsexports (Felix Bauroth 08.12.2026) — kombinierbar.
+  const EXP_ZEICHNUNGEN = ['exp-zeichnungen-sammel', 'exp-zeichnungen-wand', 'exp-zeichnungen-positionsplan'];
+  /** Die gewählten Dateiarten (nur auf der Projektebene sichtbar). */
+  function expZeichnungsWahl(){
+    if ($('exp-zeichnungen-optionen').hidden) return { sammel: false, wand: false, positionsplan: false };
+    return { sammel: !!$('exp-zeichnungen-sammel').checked, wand: !!$('exp-zeichnungen-wand').checked,
+      positionsplan: !!$('exp-zeichnungen-positionsplan').checked };
+  }
+
+  // --- Popup „Darstellung“ (Felix Bauroth 08.12.2026) ----------------------------
+  // Dieselben Einstellungen wie Modul 9; gelesen und geschrieben wird DERSELBE gemerkte
+  // Stand (`store.positionsplanDarstellung`). Jede Änderung wird sofort gemerkt — es gibt
+  // keinen zweiten, nur hier gültigen Stand und kein „Übernehmen“.
+  const lpdOverlay = $('lpd-overlay');
+  const lpdAX = AX.modalDialog({ overlay: lpdOverlay, dialog: $('lpd-modal'), escape: false,
+    titelId: 'lpd-titel', abbruch: () => lpdSchliesse(),
+    erstFokus: () => $('lpd-schliessen'), ersatzFokus: () => $('exp-go') });
+  const LPD_FELDER = { masse: 'lpd-masse', autoMasse: 'lpd-automasse', decken: 'lpd-decken',
+    kennzeichnung: 'lpd-kennz', raster: 'lpd-raster', wasserzeichen: 'lpd-wm' };
+  function lpdAusSpeicher(){
+    const d = store.positionsplanDarstellung();
+    $('lpd-fmt').value = d.format;
+    for (const [k, id] of Object.entries(LPD_FELDER)) $(id).checked = !!d[k];
+    $('lpd-trans').value = String(d.transparenz);
+    $('lpd-transv').textContent = d.transparenz + ' %';
+  }
+  function lpdGeaendert(){
+    const w = { format: $('lpd-fmt').value, transparenz: Number($('lpd-trans').value) };
+    for (const [k, id] of Object.entries(LPD_FELDER)) w[k] = !!$(id).checked;
+    const d = store.setzePositionsplanDarstellung(w);
+    $('lpd-transv').textContent = d.transparenz + ' %';
+  }
+  function lpdOeffne(){
+    lpdAusSpeicher();
+    lpdOverlay.hidden = false;
+    lpdAX.oeffne($('exp-darstellung'));
+  }
+  function lpdSchliesse(){
+    if (lpdOverlay.hidden) return;
+    lpdOverlay.hidden = true;
+    lpdAX.schliesse();
+  }
+  $('exp-darstellung').addEventListener('click', lpdOeffne);
+  $('lpd-schliessen').addEventListener('click', lpdSchliesse);
+  lpdOverlay.addEventListener('click', (ev) => { if (ev.target === lpdOverlay) lpdSchliesse(); });
+  for (const id of ['lpd-fmt', ...Object.values(LPD_FELDER), 'lpd-trans']) $(id).addEventListener('change', lpdGeaendert);
+  $('lpd-trans').addEventListener('input', lpdGeaendert);
   $('exp-cancel').addEventListener('click', schliesseExport);
   overlay.addEventListener('click', (ev) => { if (ev.target === overlay) schliesseExport(); });
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
+    // Das Popup „Darstellung“ liegt ÜBER dem Exportdialog: Escape schließt zuerst nur es.
+    if (!lpdOverlay.hidden) { lpdSchliesse(); return; }
     if (!overlay.hidden) schliesseExport();
     if (!arcOverlay.hidden) arcSchliesse();     // Abbruch schreibt nichts ([L-13])
     if (!piOverlay.hidden) piSchliesse();       // dito: der Importdialog schreibt nie selbst
@@ -2306,7 +2402,8 @@
     // Die Zeichnungs-PDFs (#98/#107) sind keine Datei der Archivauswahl, sondern eine
     // eigene Ausgabe desselben Laufs — sie zählen deshalb hier mit, wenn es um „ist
     // überhaupt etwas gewählt?" geht.
-    const mitZeichnungen = !$('exp-zeichnungen-optionen').hidden && $('exp-zeichnungen').checked;
+    const zWahl = expZeichnungsWahl();
+    const mitZeichnungen = zWahl.sammel || zWahl.wand || zWahl.positionsplan;
     if (!auswahl.length && !mitZeichnungen) { trZeige('Bitte mindestens eine Datei auswählen.', false); return; }
     if (!expKontext) { trZeige('Kein Exportbezug — Dialog bitte über die Baumliste öffnen.', false); return; }
     try {
@@ -2361,6 +2458,7 @@
       // Die Blattfolge entsteht VOR der Bestätigung und ohne die PDF zu schreiben: erst
       // danach wird gerechnet, was Zeit kostet ([P-9] — kein Download vor der Aussage).
       let plan = null;
+      let zDateien = null;
       if (mitZeichnungen) {
         trZeige(`Zeichnungen für „${k.mappe.projekt.name}“ werden abgeleitet …`, true);
         plan = await zpdfPlan(k.mappe, frisch, katalog);
@@ -2371,6 +2469,14 @@
         if (!plan.geschosse.length) {
           luecken.push('Keine PDF erzeugt: ' + (plan.luecken.join(' ') || 'Das Projekt hat kein Geschoss.'));
           plan = null;
+        }
+        if (plan) {
+          // Dateien und Ordner (Felix Bauroth 08.12.2026): JJMMTT = Exporttag, lokal.
+          zDateien = ZPDF.exportDateien(plan, { ...zWahl, datum: ZPDF.exportDatum(new Date()) });
+          if (!zDateien.dateien.length) {
+            luecken.push('Keine PDF erzeugt: das Projekt hat keine Wand mit Wandmontageplan.');
+            plan = null; zDateien = null;
+          }
         }
         if (!zipStamm && plan) zipStamm = plan.zipName;
       }
@@ -2394,13 +2500,15 @@
       // Erst jetzt die PDF schreiben (Vektor: Pfade und Text; der Planhintergrund als Bild in
       // Originalauflösung) — und wenn ein Blatt scheitert, bricht der GANZE Lauf mit
       // Nennung ab: eine PDF, der eine Wand fehlt, sieht vollständig aus und ist es nicht.
-      let seiten = 0;
-      if (plan) {
+      let seiten = 0, pdfZahl = 0;
+      if (plan && zDateien) {
         trZeige('Blätter werden geschrieben …', true);
-        const pdfs = await ZPDF.pdfDateien(plan, {
+        const pdfs = await ZPDF.pdfDateien({ dateien: zDateien.dateien }, {
           melde: (seite, nr, gesamt) => trZeige(`Blatt ${nr} von ${gesamt} wird geschrieben …`, true) });
-        for (const f of pdfs) dateien.push({ name: 'zeichnungen/' + f.name, data: f.data });
-        seiten = plan.geschosse.reduce((n, g) => n + g.seiten.length, 0);
+        // Alle PDFs flach in EINEM Ordner `JJMMTT-<Projektkürzel>/`.
+        for (const f of pdfs) dateien.push({ name: zDateien.ordner + '/' + f.name, data: f.data });
+        seiten = zDateien.dateien.reduce((n, d) => n + d.seiten.length, 0);
+        pdfZahl = pdfs.length;
       }
       if (!dateien.length) {
         trZeige('Keine Datei erzeugt: ' + (luecken.join(' ') || 'leere Auswahl.'), false); return;
@@ -2409,7 +2517,7 @@
       downloadZip((zipStamm || 'SEMBLA_Export') + '.zip', dateien);
       schliesseExport();
       trZeige('Exportiert: ' + dateien.length + ' Datei(en) im ZIP.'
-        + (plan ? ` Darin ${plan.geschosse.length} PDF (je Geschoss eine) mit ${seiten} Blatt.` : '')
+        + (pdfZahl ? ` Darin ${pdfZahl} PDF mit zusammen ${seiten} Blatt (Ordner ${zDateien.ordner}/).` : '')
         + (luecken.length ? ' ⚠ Unvollständig: ' + luecken.join(' ') : ''), !luecken.length);
     } catch (e) {
       trZeige('Export fehlgeschlagen: ' + fehlerText(e), false);
@@ -2481,6 +2589,9 @@
     return ZPDF.blaetterProjekt({
       mappe: m,
       elemente,
+      // Darstellung des Positionsplans: der gemerkte Stand aus Modul 9 bzw. dem Popup
+      // „Darstellung“ (Felix Bauroth 08.12.2026).
+      darstellung: store.positionsplanDarstellung(),
       // Kopfdaten nach [L-11] aus dem Projekt der Wand (Rückfall: Altbestand).
       leseEingaben: (id) => store.eingabenMitKopfdaten(id),
       hintergruende,

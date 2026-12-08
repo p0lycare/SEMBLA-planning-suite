@@ -688,6 +688,13 @@ einmal durchnummeriert (Geschoss für Geschoss, Wände in Mappenreihenfolge) und
 `MAPPE_VERSION` bleibt 2. Archiv: ganzes Projekt ⇒ Nummern/Zähler reisen mit; Teilübernahme in ein
 bestehendes Gebäude ⇒ dessen nächste Nummern, in ein neu angelegtes Projekt ⇒ Quellnummern bleiben.
 Lageplan (Modul 9) und Lageplan-PDF: die Blase zeigt `wand.nr`, die Wandtabelle ist entfallen.
+**Seit 08.12.2026 (Felix) zweistellig:** `wandName` schreibt die Nummer über `MAPPE.wandNrText`
+mit Führungsnull (`Wand_EG-03`, ab 100 dreistellig), die Blase im Positionsplan ebenso („03“,
+Fläche/Lage unverändert, zwei Ziffern passen in den Kreis). Gespeichert bleibt die Zahl
+`wand.nr`; der Name ist abgeleitet — `SCHEMA_VERSION` **7 → 8** führt den idempotenten
+v7-Durchlauf (`_migriereWandnummern`) noch einmal aus und zieht die Namen in den Wandspeicher.
+Archive/Mappen mit alten Namen laden unverändert (`normMappe` benennt neu). Die schlichte
+Zeichenkettenfolge der Wandnamen (#107) ist damit bis 99 zugleich die natürliche.
 
 **Projekt-Kopfdaten leben am Projekt ([L-11]).** Bauherrschaft, Planverfasser, Phase, Plan-Nr.,
 Index und Gez. stehen in `mappe.projekt.kopfdaten` und **nirgends sonst**. Modul 0 schreibt
@@ -1161,6 +1168,38 @@ Seiteninhalte Flate-gepackt (`CompressionStream`, ohne ihn ungepackt). Im Zeichn
 - **Geprüft** in Node und mit MuPDF (öffnet fehlerfrei, Text extrahierbar); **nicht geprüft:** echter
   Browser (`bildPunkte`, Download), Acrobat/PDF-XChange. Tests: `tests/module/test-zeichnungspdf.mjs`
   (Blöcke „[Vektor]“, „[Bild]“, „[N-9]“), `smoke_start.mjs` („Vektor-PDF“).
+
+**Zeichnungsexport: Dateiarten, Dateinamen, Darstellung (Felix Bauroth 08.12.2026, Todoist
+6j7vFMWFmw24wqj5).** Statt eines Häkchens bietet der Exportdialog von Modul 0 (Projektebene) drei
+**kombinierbare** Dateiarten (`exp-zeichnungen-sammel`/`-wand`/`-positionsplan`, starten AUS, nicht
+gespeichert): Sammelmappe je Geschoss (Positionsplan + alle Wandmontagepläne,
+`JJMMTT-<Projektkürzel>_<Geschosskürzel>.pdf`), eine PDF je Wand (`JJMMTT-Wand_EG-03.pdf`, mit
+mindestens einem **Durchbruch** — nur `openings[].art === 'durchbruch'`, über `durchbrueche()` aus
+`sembla-durchbruch.js` — Suffix `_DB`) und Positionsplan je Geschoss
+(`JJMMTT-Positionsplan_<Geschosskürzel>.pdf`). Alles flach im ZIP-Ordner `JJMMTT-<Projektkürzel>/`
+(statt `zeichnungen/`); JJMMTT = Exporttag in Ortszeit (`ZPDF.exportDatum`). Die Dateiliste baut
+`ZPDF.exportDateien(plan, wahl)` rein aus der unveränderten Blattfolge (`blaetterProjekt`; Wandseiten
+tragen dafür `wand: {id, name, nr, durchbruch}`), Namen über `sicherStamm` gesäubert, Kollisionen
+für ALLE Betroffenen mit `__<Kennung>`; `pdfDateien({dateien})` schreibt sie (Bilder je Blatt nur
+einmal aufbereitet). Der ZIP-Name bleibt `SEMBLA_Zeichnungen_<Projekt>.zip`.
+**Projektkürzel:** optionales Feld `mappe.projekt.kuerzel` (Projektdialog `pp-kuerzel`,
+`MAPPE.setzeProjektKuerzel`), nur vorhanden, wenn gesetzt (kein Formatsprung, alte Archive laden);
+`MAPPE.projektKuerzel(m)` = Kürzel, sonst Projektname mit `-` statt Leerzeichen.
+**Darstellung des Positionsplans:** EIN gemerkter Stand für Modul 9 und das Popup „Darstellung…“
+im Exportdialog (`store.positionsplanDarstellung`/`setzePositionsplanDarstellung`, Schlüssel
+`sembla:ui:lp-darstellung`, Bedienvorliebe des Browsers, nicht im Projekt/Archiv). Vorgaben
+(`POSITIONSPLAN_DARSTELLUNG_STANDARD`): A3, manuelle Maße AUS, automatische AN, Deckenanschlüsse
+AN, Wände kennzeichnen AN, Raster AUS, Vorabzug AUS, Transparenz 75 %. Modul 9 liest ihn beim Laden
+und nach jedem Speicherereignis, schreibt bei jeder Änderung; `blaetterProjekt({darstellung})`
+zeichnet den Positionsplan damit. `LP.standardOptionen()` bleibt für übrige Aufrufer unverändert.
+**Umbenennung (nur sichtbare Texte):** Modul 9 „Positionsplan“ (vorher „Lageplan“; Blatt-Planinhalt,
+Titel, `dateiRumpf` `SEMBLA_Positionsplan_…`), Modul 7 „Wandmontageplan“ (Navbar kurz „Wandplan“;
+Standard-Planinhalt `PLANINHALT_STANDARD`, der alte Standard „Wandabwicklung“ in gespeicherten
+Eingaben gilt beim Lesen als nicht gesetzt). Dateinamen `lageplan.html`/`sembla-lageplan.js`,
+Funktionsnamen und Speicherschlüssel bleiben (Links, Lesezeichen, Importe, Tests). Kommentare und
+ältere Doku sagen weiter „Lageplan“. Tests: `test-zeichnungspdf.mjs` („Dateiarten und Dateinamen“),
+`smoke_start.mjs` (#98 (e)–(g)), `smoke_lageplan.mjs` („Darstellung gemeinsam mit Modul 0“),
+`smoke_storage.mjs` (v8, „LP-Darstellung“).
 
 **Die Nummernblasen weichen aus, statt sich zu überdecken (#59).** Die seit #73 außenliegende Blase
 saß an **fester** Papier-mm-Stelle quer zur Wand; bei dicht benachbarten oder bemaßten Wänden lag sie

@@ -166,7 +166,7 @@ t("migration: 'nein' -> ohne_wind", nachM["alt-AltNein"].wandelement.wandtyp ===
 t("migration: ohne Feld -> mit_wind", nachM["alt-AltOhneFeld"].wandelement.wandtyp === "mit_wind");
 t("migration: Alt-Feld bleibt erhalten (kein Datenverlust)",
   nachM["alt-AltNein"].eingaben.statik.mitWind === "nein");
-t("migration: Schema-Version hochgesetzt", localStorage.getItem("sembla:version") === "7");
+t("migration: Schema-Version hochgesetzt", localStorage.getItem("sembla:version") === "8");
 
 // idempotent: erneutes migrieren aendert nichts mehr
 nachM["alt-AltNein"].wandelement.wandtyp = "ohne_wind";
@@ -209,7 +209,7 @@ t("export: Projektformat bleibt v2", store.projektObjekt(idAlt).version === 2);
     !localStorage.getItem("sembla:elemente").includes("brandklasse"));
   t("[#79] es gibt keine Brandklassen-Migration und keinen Schemasprung", (() => {
     store.migrieren();
-    return localStorage.getItem("sembla:version") === "7" && store.SCHEMA_VERSION === 7
+    return localStorage.getItem("sembla:version") === "8" && store.SCHEMA_VERSION === 8
       && !("brandklasse" in store.holeElement(idBk).wandelement);
   })());
 
@@ -389,7 +389,7 @@ t("produkte: reisen im Projekt-JSON mit (nur IDs)",
   && pK.eingaben.planung.produkte.rollen.rod_std.join(",") === "rod-m10-1100"
   && !JSON.stringify(pK.eingaben.planung).includes("Latte 40×60"));
 t("produkte: oeffentliches Projektformat bleibt Version 2", pK.version === 2 && store.PROJEKT_VERSION === 2);
-t("produkte: interne Schema-Version ist 7 (Wandnummern)", store.SCHEMA_VERSION === 7);
+t("produkte: interne Schema-Version ist 8 (Wandnummern zweistellig)", store.SCHEMA_VERSION === 8);
 t("produkte: Katalog-Formatversion getrennt", KAT.KATALOG_VERSION === 2);
 const idKimp = store.importiereText(JSON.stringify(pK), "Katalogwand.json");
 t("produkte: nach Projekt-Import wieder geladen",
@@ -500,7 +500,7 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
     mig.gebaeude.length === 1 && mig.gebaeude[0].geschosse.length === 1);
   t("[L-7] beide Bestandswaende uebernommen", PM.alleWaende(mig).length === 2);
   t("[L-7] Namen nach der Wandnummer erzeugt (v7), Kennungen erhalten",
-    PM.findeWand(mig, "w-b1").wand.name === "Wand_G1-1" && PM.findeWand(mig, "w-b1").wand.nr === 1);
+    PM.findeWand(mig, "w-b1").wand.name === "Wand_G1-01" && PM.findeWand(mig, "w-b1").wand.nr === 1);
   t("[L-7] KEINE Lagedaten erfunden", PM.alleWaende(mig).every((e) => e.wand.lage === null));
   t("[L-7] Wandelemente unveraendert (kein Datenverlust)",
     store.holeElement("w-b1").wandelement.length_mm === 2000
@@ -508,7 +508,7 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   t("[L-3] Mappe traegt keine Wandgeometrie",
     !localStorage.getItem("sembla:projekte").includes("courses"));
   t("[L-7] Zeiger auf die aktive Wand bleibt bestehen", store.aktivId() === "w-b2");
-  t("migration: Schema-Version auf 7", localStorage.getItem("sembla:version") === "7");
+  t("migration: Schema-Version auf 8", localStorage.getItem("sembla:version") === "8");
   t("[L-6] die Mappe liegt als LISTE mit genau einem Projekt vor",
     JSON.parse(localStorage.getItem("sembla:projekte")).length === 1
     && localStorage.getItem("sembla:projektmappe") === null);
@@ -646,7 +646,7 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
       gebaeude: [{ id: "g", geschosse: [{ id: "g", waende: [] }] }] }); return false; } catch { return true; }
   })());
   t("mappe: eigene Formatversion, getrennt von Projekt/Katalog/Schema",
-    PM.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2 && store.SCHEMA_VERSION === 7);
+    PM.MAPPE_VERSION === 2 && store.PROJEKT_VERSION === 2 && store.SCHEMA_VERSION === 8);
   t("mappe: eigener Speicherschluessel (nicht im Wandspeicher)",
     !!localStorage.getItem("sembla:projekte")
     && !localStorage.getItem("sembla:elemente").includes("start_mm"));
@@ -967,8 +967,8 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   // Kein Formatsprung und keine Migration: der Abschnitt ist optional und wird beim LESEN
   // aus `standardEingaben()` aufgefuellt.
   t("[P-20] die Versionsachsen bleiben unveraendert",
-    store.PROJEKT_VERSION === 2 && store.SCHEMA_VERSION === 7
-    && store.migrieren() === 7);
+    store.PROJEKT_VERSION === 2 && store.SCHEMA_VERSION === 8
+    && store.migrieren() === 8);
 
   // --- Kommentar je Position ([P-20], #81) ---------------------------------
   // Reine Zusatzangabe an DERSELBEN Positionskennung. Geprueft wird der Speicherweg:
@@ -1041,7 +1041,7 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   t("[P-20] ein Altprojekt ohne den Abschnitt laedt ohne Kommentare",
     Object.keys(store.holeKommentare(idAltM)).length === 0);
   t("[P-20] der Kommentar bringt keinen Schema- oder Formatsprung",
-    store.PROJEKT_VERSION === 2 && store.SCHEMA_VERSION === 7 && store.migrieren() === 7);
+    store.PROJEKT_VERSION === 2 && store.SCHEMA_VERSION === 8 && store.migrieren() === 8);
 }
 
 // 17) [#82]: Verzahnungsbereiche ueberstehen Export, Import und Duplizieren unveraendert
@@ -1198,7 +1198,7 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
     t("[#85] Ja: der Geschosseintrag ist ebenfalls weg", geschossWeg(f.p, f.eg));
     t("[#85] Ja: die Bilanz nennt entfernte und erhaltene Wandelemente",
       erg.entfernt.length === 2 && erg.erhalten.length === 0
-      && erg.entfernt.map((w) => w.name).sort().join(",") === "Wand_EG-1,Wand_EG-2");
+      && erg.entfernt.map((w) => w.name).sort().join(",") === "Wand_EG-01,Wand_EG-02");
     t("[#85] Ja: kein Wandelement ausserhalb der geloeschten Struktur",
       store.holeElement(f.w3) !== null && store.holeElement(f.wF) !== null
       && store.wandVerortung(f.w3) !== null && store.wandVerortung(f.wF) !== null);
@@ -1314,8 +1314,8 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
       !(localStorage.getItem("sembla:projekte") || "").includes("mitWaenden")
       && !(localStorage.getItem("sembla:elemente") || "").includes("mitWaenden"));
     t("[#85] die Versionsachsen bleiben unveraendert",
-      store.SCHEMA_VERSION === 7 && store.PROJEKT_VERSION === 2
-      && PM.MAPPE_VERSION === 2 && store.migrieren() === 7);
+      store.SCHEMA_VERSION === 8 && store.PROJEKT_VERSION === 2
+      && PM.MAPPE_VERSION === 2 && store.migrieren() === 8);
   }
 }
 
@@ -1430,7 +1430,7 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
     !(KAT.VORLAGE_FELD in KAT.katalogObjekt(kataloge()[vId]))
     && !("id" in KAT.katalogObjekt(kataloge()[vId])));
   t("[#102] die Versionsachsen bleiben unveraendert",
-    store.SCHEMA_VERSION === 7 && store.PROJEKT_VERSION === 2
+    store.SCHEMA_VERSION === 8 && store.PROJEKT_VERSION === 2
     && KAT.KATALOG_VERSION === 2 && PM.MAPPE_VERSION === 2);
 }
 
@@ -1462,13 +1462,13 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   store.migrieren();
   const roh7 = JSON.parse(localStorage.getItem("sembla:projekte"))[0];
   t("Wandnummer v7: Migration schreibt Kuerzel, Nummern und Zaehler fest in den Speicher",
-    localStorage.getItem("sembla:version") === "7"
+    localStorage.getItem("sembla:version") === "8"
     && roh7.gebaeude[0].geschosse.map((g) => g.kuerzel).join(",") === "EG,OG"
     && roh7.gebaeude[0].geschosse.flatMap((g) => g.waende.map((w) => w.nr)).join(",") === "1,2,3"
     && roh7.gebaeude[0].wand_nr_max === 3);
   t("Wandnummer v7: Eintrag UND wandelement.name tragen den erzeugten Namen",
-    store.holeElement("v-a").name === "Wand_EG-1" && store.holeElement("v-a").wandelement.name === "Wand_EG-1"
-    && store.holeElement("v-c").name === "Wand_OG-3" && store.holeElement("v-c").wandelement.name === "Wand_OG-3");
+    store.holeElement("v-a").name === "Wand_EG-01" && store.holeElement("v-a").wandelement.name === "Wand_EG-01"
+    && store.holeElement("v-c").name === "Wand_OG-03" && store.holeElement("v-c").wandelement.name === "Wand_OG-03");
   t("Wandnummer v7: Geometrie, Aenderungszeitpunkt und nicht eingetragene Waende bleiben unberuehrt",
     store.holeElement("v-b").wandelement.length_mm === 1000 && store.holeElement("v-b").geaendert === "2"
     && store.holeElement("v-x").name === "Lose" && store.holeElement("v-x").wandelement.name === "Lose");
@@ -1480,7 +1480,7 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   // (b) Speichern mit veraltetem Namen schreibt ihn nicht zurueck (Modul 1/Undo-Pfad)
   store.speichere("Nord alt", { ...store.holeElement("v-a").wandelement, name: "Nord alt" }, "v-a");
   t("Wandnummer: speichere() einer eingetragenen Wand erzwingt den erzeugten Namen",
-    store.holeElement("v-a").name === "Wand_EG-1" && store.holeElement("v-a").wandelement.name === "Wand_EG-1");
+    store.holeElement("v-a").name === "Wand_EG-01" && store.holeElement("v-a").wandelement.name === "Wand_EG-01");
   t("Wandnummer: freies Umbenennen nur fuer eine NICHT eingetragene Wand",
     (() => { store.umbenennen("v-x", "Lose 2"); return store.holeElement("v-x").name === "Lose 2"; })()
     && (() => { try { store.umbenennen("v-a", "X"); return false; } catch { return true; } })());
@@ -1489,29 +1489,29 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   const idNeu = store.speichere("egal", buildWall("egal", 2000, 2600, []));
   store.verorteWand(idNeu, "gs-og", { lage: null });
   t("Wandnummer: eine neue Wand bekommt die naechste Nummer (4)",
-    store.holeElement(idNeu).name === "Wand_OG-4" && store.wandVerortung(idNeu).wand.nr === 4);
+    store.holeElement(idNeu).name === "Wand_OG-04" && store.wandVerortung(idNeu).wand.nr === 4);
   store.loesche("v-b");
   const idNeu2 = store.speichere("egal", buildWall("egal", 2000, 2600, []));
   store.verorteWand(idNeu2, "gs-eg", { lage: null });
   t("Wandnummer: nach Loeschen der 2 rueckt nichts nach, die naechste ist 5",
-    store.holeElement("v-a").name === "Wand_EG-1" && store.holeElement("v-c").name === "Wand_OG-3"
-    && store.holeElement(idNeu2).name === "Wand_EG-5" && store.holeMappe().gebaeude[0].wand_nr_max === 5);
+    store.holeElement("v-a").name === "Wand_EG-01" && store.holeElement("v-c").name === "Wand_OG-03"
+    && store.holeElement(idNeu2).name === "Wand_EG-05" && store.holeMappe().gebaeude[0].wand_nr_max === 5);
   const idKopie = store.dupliziere("v-a");
   t("Wandnummer: die Kopie traegt kein „(Kopie)“", !/Kopie/.test(store.holeElement(idKopie).name));
   store.verorteWand(idKopie, "gs-eg", { lage: null });
   t("Wandnummer: die eingetragene Kopie bekommt die naechste Nummer (6)",
-    store.holeElement(idKopie).name === "Wand_EG-6" && store.holeElement(idKopie).wandelement.name === "Wand_EG-6"
-    && store.holeElement("v-a").name === "Wand_EG-1");
+    store.holeElement(idKopie).name === "Wand_EG-06" && store.holeElement(idKopie).wandelement.name === "Wand_EG-06"
+    && store.holeElement("v-a").name === "Wand_EG-01");
 
   // (d) Verschieben: im Gebaeude bleibt die Nummer, in ein anderes Projekt die naechste dort
   store.verorteWand("v-a", "gs-og", { lage: null });
   t("Wandnummer: Verschieben ins OG behaelt die Nummer, nur das Kuerzel wechselt",
-    store.holeElement("v-a").name === "Wand_OG-1" && store.wandVerortung("v-a").wand.nr === 1);
+    store.holeElement("v-a").name === "Wand_OG-01" && store.wandVerortung("v-a").wand.nr === 1);
   const p2 = store.fuegeProjektHinzu("Zweites Projekt", { geschoss: "EG" });
   const gsP2 = PM.alleGeschosse(p2)[0].geschoss.id;
   store.verorteWand("v-c", gsP2, { lage: null });
   t("Wandnummer: in ein anderes Projekt verschoben gilt dessen Zaehler (1)",
-    store.holeElement("v-c").name === "Wand_EG-1" && store.projektMappe("p-v6").gebaeude[0].wand_nr_max === 6);
+    store.holeElement("v-c").name === "Wand_EG-01" && store.projektMappe("p-v6").gebaeude[0].wand_nr_max === 6);
   store.setzeAktivesProjekt("p-v6");
 
   // (e) Ein aelterer Mappenstand (Rueckgaengig, ueberschreibender Import) senkt den Zaehler nicht
@@ -1526,13 +1526,13 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   const idNeu4 = store.speichere("egal", buildWall("egal", 2000, 2600, []));
   store.verorteWand(idNeu4, "gs-eg", { lage: null });
   t("Wandnummer: die einmal vergebene 7 kommt nie wieder — die naechste ist 8",
-    store.holeElement(idNeu4).name === "Wand_EG-8");
+    store.holeElement(idNeu4).name === "Wand_EG-08");
 
   // (f) Kuerzel aendern ueber den Speicher: Namen im Wandspeicher folgen
   store.setzeMappe(PM.setzeGeschossKuerzel(store.projektMappe("p-v6"), "gs-eg", "E0"));
   t("Wandnummer: Kuerzelaenderung benennt alle Waende des Geschosses im Wandspeicher um",
-    store.holeElement(idNeu2).name === "Wand_E0-5" && store.holeElement(idNeu2).wandelement.name === "Wand_E0-5"
-    && store.holeElement(idKopie).name === "Wand_E0-6" && store.holeElement("v-a").name === "Wand_OG-1");
+    store.holeElement(idNeu2).name === "Wand_E0-05" && store.holeElement(idNeu2).wandelement.name === "Wand_E0-05"
+    && store.holeElement(idKopie).name === "Wand_E0-06" && store.holeElement("v-a").name === "Wand_OG-01");
 
   // (g) Neu berechnen — die einzige Stelle, an der der Zaehler sinken darf
   const reihenfolge = PM.alleWaende(store.projektMappe("p-v6")).map((e) => e.wand.id);
@@ -1541,10 +1541,68 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
     PM.alleWaende(neu).map((e) => e.wand.nr).join(",") === reihenfolge.map((_, i) => i + 1).join(",")
     && neu.gebaeude[0].wand_nr_max === reihenfolge.length);
   t("Wandnummer: neu berechnen zieht die Namen in den Wandspeicher",
-    reihenfolge.every((id, i) => store.holeElement(id).name.endsWith("-" + (i + 1))));
+    reihenfolge.every((id, i) => store.holeElement(id).name.endsWith("-" + String(i + 1).padStart(2, "0"))));
   t("Wandnummer: neu berechnen fuer ein unbekanntes Gebaeude wird benannt abgewiesen",
     (() => { try { store.nummeriereWaendeNeu("g-gibtsnicht"); return false; }
              catch (e) { return /Unbekanntes Gebäude/.test(e.message); } })());
+}
+
+// Wandnummer zweistellig (Felix Bauroth 08.12.2026) — Migration v7 -> v8 -----------------
+// Ein Stand mit v7-Namen („Wand_EG-3“) wird beim Laden auf „Wand_EG-03“ gezogen; Nummern,
+// Zaehler, Kennungen und Aenderungszeitpunkte bleiben, ab 100 dreistellig.
+{
+  localStorage.m.clear();
+  const wA = buildWall("Wand_EG-3", 2000, 2600, []), wB = buildWall("Wand_EG-100", 1000, 2600, []);
+  localStorage.setItem("sembla:elemente", JSON.stringify({
+    "v8-a": { id: "v8-a", name: "Wand_EG-3", wandelement: wA, erstellt: "x", geaendert: "1" },
+    "v8-b": { id: "v8-b", name: "Wand_EG-100", wandelement: wB, erstellt: "x", geaendert: "2" },
+  }));
+  localStorage.setItem("sembla:projekte", JSON.stringify([{
+    format: "SEMBLA-Projektmappe", version: 2, projekt: { id: "p-v7", name: "Bestand v7" }, katalog: null,
+    gebaeude: [{ id: "g-v7", name: "Haus", wand_nr_max: 100, geschosse: [
+      { id: "gs-v7", name: "EG", kuerzel: "EG", waende: [
+        { id: "v8-a", name: "Wand_EG-3", nr: 3, lage: null },
+        { id: "v8-b", name: "Wand_EG-100", nr: 100, lage: null }] },
+    ] }],
+  }]));
+  localStorage.setItem("sembla:aktiv:projekt", "p-v7");
+  localStorage.setItem("sembla:version", "7");
+  store.migrieren();
+  const roh8 = JSON.parse(localStorage.getItem("sembla:projekte"))[0];
+  t("Wandnummer v8: Migration setzt die Version auf 8, Nummern und Zaehler bleiben",
+    localStorage.getItem("sembla:version") === "8"
+    && roh8.gebaeude[0].geschosse[0].waende.map((w) => w.nr).join(",") === "3,100"
+    && roh8.gebaeude[0].wand_nr_max === 100);
+  t("Wandnummer v8: Mappe, Eintrag UND wandelement.name zweistellig (ab 100 dreistellig)",
+    roh8.gebaeude[0].geschosse[0].waende.map((w) => w.name).join(",") === "Wand_EG-03,Wand_EG-100"
+    && store.holeElement("v8-a").name === "Wand_EG-03" && store.holeElement("v8-a").wandelement.name === "Wand_EG-03"
+    && store.holeElement("v8-b").name === "Wand_EG-100");
+  t("Wandnummer v8: Kennung und Aenderungszeitpunkt bleiben unberuehrt",
+    store.holeElement("v8-a").id === "v8-a" && store.holeElement("v8-a").geaendert === "1");
+}
+
+// Bedienvorliebe: Darstellung des Positionsplans (Modul 9 + Exportdialog Modul 0, Felix 08.12.2026)
+{
+  const K = "sembla:ui:lp-darstellung";
+  const STD = { format: "a3", masse: false, autoMasse: true, decken: true, kennzeichnung: true,
+    raster: false, wasserzeichen: false, transparenz: 75 };
+  const gleich = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  localStorage.removeItem(K);
+  t("LP-Darstellung: ohne gemerkten Stand gelten die neuen Vorgaben (manuelle Maße aus, Decken an, 75 %)",
+    gleich(store.positionsplanDarstellung(), STD) && gleich({ ...store.POSITIONSPLAN_DARSTELLUNG_STANDARD }, STD));
+  const projekteVor = localStorage.getItem("sembla:projekte");
+  const elementeVor = localStorage.getItem("sembla:elemente");
+  store.setzePositionsplanDarstellung({ masse: true, transparenz: 40, format: "a4" });
+  t("LP-Darstellung: Teilangabe gemerkt, Rest bleibt",
+    gleich(store.positionsplanDarstellung(), { ...STD, format: "a4", masse: true, transparenz: 40 }));
+  t("LP-Darstellung: weder Projektmappen noch Wandspeicher beruehrt",
+    localStorage.getItem("sembla:projekte") === projekteVor && localStorage.getItem("sembla:elemente") === elementeVor);
+  store.setzePositionsplanDarstellung({ transparenz: 250, format: "a0", decken: "ja" });
+  t("LP-Darstellung: Unsinn wird geklemmt bzw. verworfen",
+    gleich(store.positionsplanDarstellung(), { ...STD, format: "a4", masse: true, transparenz: 100 }));
+  localStorage.setItem(K, "{kaputt");
+  t("LP-Darstellung: kaputtes JSON ⇒ Vorgaben", gleich(store.positionsplanDarstellung(), STD));
+  localStorage.removeItem(K);
 }
 
 // Bedienvorliebe: Ansichtsschalter des Geschossplans (Modul 0.5, Felix 02.12.2026)
