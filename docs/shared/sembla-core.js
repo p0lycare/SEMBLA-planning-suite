@@ -19,8 +19,19 @@ export const BLECH = 1000;              // Standard-Modullänge des Kopfblechs (
 export const BLECH_MIN_MM = 250;        // kleinste Bodenblech-Standardlänge (2 Raster)
 export const BLECH_MAX_MM = 1250;       // groesste Bodenblech-Standardlänge (10 Raster)
 export const BLECH_SPIEL = 2;           // Bauteilmass = Rastermass - 2 mm ([A-12])
-/** Volle Standardreihe 250…1250 mm im 125-mm-Raster (deterministischer Fallback, [A-10]). */
-export const BLECH_LAENGEN = [1250, 1125, 1000, 875, 750, 625, 500, 375, 250];
+/** Volle Katalogreihe 250…1250 mm im 125-mm-Raster. Steht so im Katalog, ist aber NICHT
+ *  insgesamt waehlbar — siehe `BLECH_LAENGEN_ZULAESSIG`. */
+export const BLECH_LAENGEN_REIHE = [1250, 1125, 1000, 875, 750, 625, 500, 375, 250];
+/** [A-10] Zulaessige Bodenblech-Standardlaengen (Felix Bauroth 08.12.2026): AKTUELL nur dieser
+ *  Satz. Die EINE Stelle, an der das festgelegt ist — Fallback, Filter gespeicherter Auswahlen
+ *  (`normBlechLaengen`), Auswahl in Modul 1/Sammel-Editor und Katalog lesen von hier. Die
+ *  uebrigen Laengen der Reihe (1125/1000/875/750/500) bleiben im Katalog, sind aber vorerst
+ *  nicht waehlbar und gehen in keine Zerlegung ein. */
+export const BLECH_LAENGEN_ZULAESSIG = Object.freeze([1250, 625, 375, 250]);
+/** Deterministischer Fallback des Vorratssatzes ([A-10]) = der zulaessige Satz. */
+export const BLECH_LAENGEN = BLECH_LAENGEN_ZULAESSIG.slice();
+/** Ist `mm` eine zulaessige Bodenblech-Standardlaenge ([A-10])? @param {any} mm */
+export const blechLaengeZulaessig = (mm) => BLECH_LAENGEN_ZULAESSIG.includes(Number(mm));
 export const CHAMBER_OFFSET = 62.5;     // Kammerzentrum -> Lattice x = 62.5 + 125k
 export const MAX_SPAN_GRID = 3;         // Vorspannung max. alle 3 Raster (375mm)
 export const FORBIDDEN_N = new Set([1, 4]);
@@ -700,10 +711,16 @@ export function wirksameZwischenpunkte(w) {
 // mit genau diesen Regeln zerlegt ([A-29]). Ohne Aussparungen ist der einzige Bereich die ganze
 // Wand — dann ist das Ergebnis bit-genau das bisherige.
 
-/** Vorratssatz auf zulaessige Bodenblech-Standardlaengen eingrenzen. @param {number[]} l */
+/**
+ * Vorratssatz auf zulaessige Bodenblech-Standardlaengen eingrenzen ([A-10]). Seit 08.12.2026
+ * (Felix Bauroth) heisst das: nur Laengen aus `BLECH_LAENGEN_ZULAESSIG`. Eine gespeicherte
+ * Auswahl mit nicht mehr zulaessigen Laengen (z. B. 1125/875 aus aelteren Projekten) verliert
+ * diese beim Rechnen still — sie werden nie verbaut.
+ * @param {number[]} l
+ */
 export function normBlechLaengen(l) {
   return normLaengen(l).filter((x) => Number.isInteger(x) && x % GRID === 0
-    && x >= BLECH_MIN_MM && x <= BLECH_MAX_MM);
+    && x >= BLECH_MIN_MM && x <= BLECH_MAX_MM && BLECH_LAENGEN_ZULAESSIG.includes(x));
 }
 
 // ---------- Bodenblech-Aussparungen ([A-28]/[A-29]/[A-30], #138) ----------
@@ -1660,8 +1677,14 @@ function normPrestress(p) {
   // Modullaenge des Kopfblechs). Ist das Feld AUSDRUECKLICH gesetzt und leer, hat der Aufrufer
   // die Auswahl bereits ausgewertet: dann wird keine Standardlaenge erfunden, die Zerlegung
   // meldet `keine_standardlaenge` und weist das Bodenblech als Sonderzuschnitt aus.
+  // [A-10] (08.12.2026) Bleibt von einer NICHT leeren gespeicherten Auswahl nach dem Filter auf
+  // den zulaessigen Satz nichts uebrig (Altbestand nur mit 1125/875 …), gilt der neue Satz —
+  // keine Wand verliert dadurch ihr Bodenblech an einen Sonderzuschnitt.
   const blechExplizit = Array.isArray(p && p.blech_lengths_mm);
-  const blechL = blechExplizit ? normBlechLaengen(p.blech_lengths_mm) : BLECH_LAENGEN.slice();
+  let blechL = blechExplizit ? normBlechLaengen(p.blech_lengths_mm) : BLECH_LAENGEN.slice();
+  if (blechExplizit && !blechL.length
+      && normLaengen(p.blech_lengths_mm).some((x) => BLECH_LAENGEN_REIHE.includes(x)))
+    blechL = BLECH_LAENGEN.slice();
   // Oberer Anschluss ([A-2], #92): DEFAULT ist die SPANNPLATTE. Fehlt das Feld oder traegt es
   // einen unbekannten Wert, gilt der beschlossene Standard — Kopfblech bleibt waehlbar, muss
   // dafuer aber AUSGESPROCHEN werden. Ein gespeichertes "blech" wird hier nie umgeschrieben.
@@ -2637,6 +2660,10 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
     for (const col of columns)
       if (kFeld.has(col.k)) vzHinweise.push({ grund: "achse_auf_partnerblech", k: col.k, x_mm: col.x_mm });
   }
+  // [A-10] Sonderzuschnitte des Bodenblechs als Pruefhinweis (s. `validation`).
+  const bbSonder = bodenTeile.filter((tl) => tl.art === "sonder").map((tl) => ({
+    x0_mm: tl.x0_mm, x1_mm: tl.x0_mm + tl.raster_mm, raster_mm: tl.raster_mm,
+    bauteil_mm: tl.bauteil_mm }));
   const topPlate = (TOP === "blech")
     ? { rolle: "kopfblech", laenge_mm: topEdgeLen, breite_mm: THICK, dicke_mm: PS.kopfblech_dicke_mm, modul_mm: PS.blech_mm, module: kopfModule }
     : null;
@@ -2800,6 +2827,11 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       // [A-32] Bodenblech im Verband: Faelle zur manuellen Pruefung — benannt, KEIN
       // Baubarkeitsausschluss. Der Schluessel entsteht NUR im Befundfall.
       ...(vzHinweise.length ? { verzahnung_bodenblech: vzHinweise } : {}),
+      // [A-10] (Felix Bauroth 08.12.2026) Jeder Bodenblech-Sonderzuschnitt — der Bereich geht
+      // mit dem zulaessigen Satz nicht exakt auf — ist ein Pruefhinweis (Modul 1) und wird in
+      // den Plaenen rot markiert. Er bleibt in der Stueckliste; KEIN Baubarkeitsausschluss.
+      // Der Schluessel entsteht NUR im Befundfall.
+      ...(bbSonder.length ? { bodenblech_sonderzuschnitte: bbSonder } : {}),
       // [V-2] Steine ohne Spannachse. Auto-Pfad: immer leer. Manuelle Achsen: echter Befund.
       ungehaltene_steine: ungehalteneSteine,
       // [G-12] Ungueltige/fehlerhafte Verzahnungsbereiche (sichtbare Warnung, kein Baubarkeitsausschluss)

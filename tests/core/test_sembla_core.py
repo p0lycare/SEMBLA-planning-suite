@@ -592,16 +592,40 @@ class Bodenblech(unittest.TestCase):
                         + ("S" if t["art"] == "sonder" else "")
                         for t in w["base_plate"]["teile"])
 
-    def test_fallback_ist_volle_standardreihe(self):
+    def test_fallback_ist_der_zulaessige_satz(self):
+        # [A-10] (Felix Bauroth 08.12.2026): zulaessig sind nur 1250/625/375/250 mm.
+        self.assertEqual(list(sc.BLECH_LAENGEN_ZULAESSIG), [1250, 625, 375, 250])
+        self.assertEqual(sc.BLECH_LAENGEN, [1250, 625, 375, 250])
         w = build_wall("bb", 5000, 2600, [])
-        self.assertEqual(w["prestress"]["blech_lengths_mm"], list(sc.BLECH_LAENGEN))
-        self.assertEqual(sc.norm_blech_laengen([1250, 300, 1500, 1000, 1000, 0]), [1250, 1000])
+        self.assertEqual(w["prestress"]["blech_lengths_mm"], [1250, 625, 375, 250])
+        self.assertEqual(sc.norm_blech_laengen([1250, 300, 1500, 1000, 1000, 0, 625]), [1250, 625])
+
+    def test_alte_auswahl_mit_1125_und_875_wird_gefiltert(self):
+        w = build_wall("bba", 5000, 2600, [],
+                       prestress={"blech_lengths_mm": [1250, 1125, 875, 375, 250]})
+        self.assertEqual(w["prestress"]["blech_lengths_mm"], [1250, 375, 250])
+        self.assertFalse([t for t in w["base_plate"]["teile"] if t["raster_mm"] in (1125, 875)])
+        # Bleibt nach dem Filter nichts uebrig, gilt der zulaessige Satz (kein Sonderzuschnitt).
+        n = build_wall("bbn", 5000, 2600, [], prestress={"blech_lengths_mm": [1125, 875]})
+        self.assertEqual(n["prestress"]["blech_lengths_mm"], [1250, 625, 375, 250])
+        self.assertTrue(all(t["art"] == "standard" for t in n["base_plate"]["teile"]))
+        self.assertNotIn("bodenblech_sonderzuschnitte", n["validation"])
+        # Die reine Zerlegung verbaut eine unzulaessige Laenge ebenfalls nie.
+        r = sc.zerlege_bodenblech(2625, [1125, 875, 375], [])
+        self.assertEqual([t["raster_mm"] for t in r["teile"]], [375] * 7)
+
+    def test_jede_rasterlaenge_ab_250_geht_mit_dem_satz_exakt_auf(self):
+        for n in range(2, 49):
+            r = sc.zerlege_bodenblech(n * GRID, sc.BLECH_LAENGEN, [])
+            with self.subTest(mm=n * GRID):
+                self.assertTrue(all(t["art"] == "standard" for t in r["teile"]))
 
     def test_5000er_wand_nur_standardteile_stossfrei(self):
         w = build_wall("bb5", 5000, 2600, [], prestress={"top_connection": "blech"})
-        self.assertEqual(self.kurz(w), "1125/1123+1125/1123+1125/1123+1125/1123+500/498")
+        self.assertEqual(self.kurz(w), "625/623+1250/1248+625/623+1250/1248+1250/1248")
         self.assertTrue(all(t["art"] == "standard" for t in w["base_plate"]["teile"]))
         self.assertEqual(sum(t["raster_mm"] for t in w["base_plate"]["teile"]), 5000)
+        self.assertNotIn("bodenblech_sonderzuschnitte", w["validation"])
         self.assertEqual(w["base_plate"]["module"], 5)
         self.assertEqual(w["bom"]["stahlblech_module"], 5 + w["top_plate"]["module"])
         self.assertEqual(w["validation"]["blech_konflikte"], [])
@@ -635,6 +659,9 @@ class Bodenblech(unittest.TestCase):
         w = build_wall("bbs", 250, 2600, [], prestress={"blech_lengths_mm": [375]})
         self.assertEqual(self.kurz(w), "250/248S")
         self.assertEqual(len([t for t in w["base_plate"]["teile"] if t["art"] == "sonder"]), 1)
+        # [A-10] (08.12.2026) Jeder Sonderzuschnitt ist zugleich ein Pruefhinweis.
+        self.assertEqual(w["validation"]["bodenblech_sonderzuschnitte"],
+                         [{"x0_mm": 0, "x1_mm": 250, "raster_mm": 250, "bauteil_mm": 248}])
         self.assertEqual(w["validation"]["blech_konflikte"], [])
         self.assertTrue(w["validation"]["buildable"])
 
@@ -665,10 +692,9 @@ class Bodenblech(unittest.TestCase):
         self.assertEqual(r["konflikte"], [])
 
     def test_geringste_teilezahl_schlaegt_groessenpraeferenz(self):
-        # Groesste zuerst ergaebe 1000+1000+375+250S (4 Teile, davon einer Sonder);
-        # exakt und kuerzer sind 3 x 875.
-        r = sc.zerlege_bodenblech(2625, [1000, 875, 375], [])
-        self.assertEqual([t["raster_mm"] for t in r["teile"]], [875, 875, 875])
+        # Groesste zuerst ergaebe 625+125S (davon einer Sonder); exakt sind 2 x 375.
+        r = sc.zerlege_bodenblech(750, sc.BLECH_LAENGEN, [])
+        self.assertEqual([t["raster_mm"] for t in r["teile"]], [375, 375])
         self.assertTrue(all(t["art"] == "standard" for t in r["teile"]))
         self.assertEqual(r["konflikte"], [])
 
@@ -678,13 +704,13 @@ class Bodenblech(unittest.TestCase):
         ohne = sc.zerlege_bodenblech(2500, sc.BLECH_LAENGEN, [])
         self.assertEqual([t["raster_mm"] for t in ohne["teile"]], [1250, 1250])
         r = sc.zerlege_bodenblech(2500, sc.BLECH_LAENGEN, [10])
-        self.assertEqual([t["raster_mm"] for t in r["teile"]], [1125, 1125, 250])
+        self.assertEqual([t["raster_mm"] for t in r["teile"]], [625, 1250, 625])
         self.assertTrue(all(t["art"] == "standard" for t in r["teile"]))
         self.assertEqual(r["konflikte"], [])
 
     def test_zerlege_bodenblech_ist_reine_funktion(self):
         r = sc.zerlege_bodenblech(3000, sc.BLECH_LAENGEN, [])
-        self.assertEqual([t["raster_mm"] for t in r["teile"]], [1250, 1250, 500])
+        self.assertEqual([t["raster_mm"] for t in r["teile"]], [1250, 1250, 250, 250])
         self.assertEqual(r["konflikte"], [])
 
 
@@ -1200,12 +1226,17 @@ class TestLagenkanten(unittest.TestCase):
     # GEWOLLT nur `deckenanschlusspunkte` (ref2/ref3/staffel/zuschnitt) und der neue Pruefhinweis
     # `validation.deckenanschluss_abstand` (ref1/ref2/ref3/zuschnitt, unvermeidbar bei 1–2 m);
     # Verband, Achsen und BOM sind unveraendert.
+    # Fortgeschrieben am 08.12.2026 fuer [A-10] (Felix, Todoist „Falsche Bodenblech-Groessen"):
+    # zulaessig sind nur noch 1250/625/375/250 mm. Geaendert haben sich GEWOLLT nur die
+    # Bodenblechteilung (`base_plate`, `prestress.blech_lengths_mm`), die Blechmenge in der BOM
+    # und die daraus folgenden Ausgleichspunkte; Verband und Achsen sind unveraendert
+    # (VERBAND_VOR_V12 bleibt).
     STRUKTUR_VOR_136 = {
-        "ref1_glatte_wand": "7da8ca9d7313bb6fcfc14fcd78600427c0856af84255bd3ab14e507fa0500ac8",
-        "ref2_wand_tuer": "18d1311c08affeafb51b43ce214cb0cdf336a6dd440592d1f367205fd3df48ae",
-        "ref3_wand_fenster": "68699c79fc91c3467c92fe2766bebebfb188191d01008055395f529269f49157",
-        "staffel": "3c394b0f7fc50b4d4c7c182dbb0989c6863b66b0f407223eb36b98e8921620b1",
-        "zuschnitt": "08ca21a981644794491775444bbd6d9db7116aded8964adf4681199dea514e38",
+        "ref1_glatte_wand": "4665892c539f59e866562001941227eeef8b26f8037d6a40763e312e7c449cae",
+        "ref2_wand_tuer": "626344e41e3826ed177b1260e6d63a2510b2bbd69b6e99cc8a88965071a32c03",
+        "ref3_wand_fenster": "6c1a1127423efd05f907aea0e0d8e7e8eae1e100e5a3ca050e836ed1160e5e2b",
+        "staffel": "eeb8750b81ee0f7affa4b1bf430b12ab02af3de5c0c96876906b2e5882d0ad73",
+        "zuschnitt": "b2af3d2e0298bd93a1f13c0e782c13c1e23bdfe1a557757c5990bb0017ed7f9c",
     }
 
     @staticmethod
@@ -1412,7 +1443,7 @@ class BodenblechAussparungen(unittest.TestCase):
             for l in lu:
                 self.assertTrue(t["x0_mm"] >= l["x1_mm"]
                                 or t["x0_mm"] + t["raster_mm"] <= l["x0_mm"])
-        self.assertEqual(self.kurz(w), "125:750 1125:750")
+        self.assertEqual(self.kurz(w), "125:250 375:250 625:250 1125:375 1500:375")
         self.assertEqual(w["validation"]["blech_konflikte"], [])
 
     def test_summe_der_rastermasse_plus_luecken_ist_die_wandlaenge(self):
@@ -1433,8 +1464,11 @@ class BodenblechAussparungen(unittest.TestCase):
         self.assertEqual(w["validation"]["blech_konflikte"],
                          [{"grund": "bereich_unbaubar", "x_mm": 0, "x0_mm": 0,
                            "x1_mm": 125, "laenge_mm": 125}])
-        self.assertEqual(self.kurz(w), "0:125S 250:1250 1500:500")
+        self.assertEqual(self.kurz(w), "0:125S 250:1250 1500:250 1750:250")
         self.assertTrue(w["validation"]["buildable"])
+        # [A-10] (08.12.2026) Der 125-mm-Rest bleibt Sonderzuschnitt UND ist ein Pruefhinweis.
+        self.assertEqual(w["validation"]["bodenblech_sonderzuschnitte"],
+                         [{"x0_mm": 0, "x1_mm": 125, "raster_mm": 125, "bauteil_mm": 123}])
 
     def test_unzulaessige_felder_verworfen_und_benannt(self):
         w = self.wand([2, 2.5, 99, -1, 2])
@@ -1518,10 +1552,10 @@ class TestAusgleichspunkteJeBereich(unittest.TestCase):
         self.assertEqual(arten.get(2375), "bereichsende")
         self.assertEqual(arten.get(2625), "bereichsende")
         self.assertFalse([p for p in w["ausgleichspunkte"] if 2375 < p["x_mm"] < 2625])
-        # Ohne Aussparung liegt bei 2250 ein Stosspunkt — mit Aussparung ist er ueberholt.
+        # Ohne Aussparung liegt bei 2500 ein Stosspunkt — mit Aussparung ist er ueberholt.
         ohne = {p["x_mm"]: p["art"] for p in self._wand(None)["ausgleichspunkte"]}
-        self.assertEqual(ohne.get(2250), "blechstoss")
-        self.assertNotIn(2250, arten)
+        self.assertEqual(ohne.get(2500), "blechstoss")
+        self.assertNotIn(2500, arten)
 
     def test_randseitige_und_mehrere_aussparungen(self):
         for g in ([0, 1], [38, 39], [8, 9, 25, 26], [0, 1, 19, 20, 38, 39]):
@@ -1603,9 +1637,12 @@ class TestBodenblechImVerband(unittest.TestCase):
                 self.assertEqual("verzahnung_bodenblech" in w["validation"], p == 1)
 
     def test_warnung_sonderzuschnitt_und_achse(self):
-        s = self._w(3000, [{"g0": 0, "g1": 1, "start_parity": 1}], {"blech_lengths_mm": [1000]}, 2000)
+        s = self._w(3000, [{"g0": 0, "g1": 1, "start_parity": 1}], {"blech_lengths_mm": [1250]}, 2000)
         self.assertIn({"grund": "sonderzuschnitt", "x0_mm": 125, "x1_mm": 3000, "laenge_mm": 2875,
-                       "fertigmass_mm": 873}, s["validation"]["verzahnung_bodenblech"])
+                       "fertigmass_mm": 373}, s["validation"]["verzahnung_bodenblech"])
+        # [A-10] Derselbe Sonderzuschnitt steht auch im allgemeinen Pruefhinweis.
+        self.assertEqual(s["validation"]["bodenblech_sonderzuschnitte"],
+                         [{"x0_mm": 2625, "x1_mm": 3000, "raster_mm": 375, "bauteil_mm": 373}])
         b = self._w(2000, [{"g0": 0, "g1": 3, "start_parity": 1}], None, 2000)
         ks = [c["k"] for c in b["tension_columns"] if c["k"] < 3]
         self.assertTrue(ks)

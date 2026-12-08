@@ -25,7 +25,7 @@ import { buildWall, Opening, wandLagenKanten } from "../../docs/shared/sembla-co
 import { standardEingaben } from "../../docs/shared/storage.js";
 import { einbauteile, semblaBomItems } from "../../docs/shared/sembla-bom.js";
 import { stangenEnden, stangenStuecke, STUECK_FARBE, STUECK_LABEL,
-         bodenblechTeile, bodenblechStoesse, BLECHSTOSS, abschnittSvg, montageAbschnitte,
+         bodenblechTeile, bodenblechStoesse, BLECHSTOSS, BLECH_SONDER, abschnittSvg, montageAbschnitte,
          // #138: die kanonischen Bodenblech-Aussparungen und ihr Darstellungsschluessel ([A-28]).
          bodenblechAussparungen, AUSSPARUNG,
          // #110: die gemeinsame Symbolquelle der Spannkomponenten — das Blatt darf dafuer
@@ -1808,10 +1808,10 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
 // Druck-HTML und die eigenstaendige SVG-Datei dieselbe Zeichenkette tragen ([D-6]).
 {
   // Blechrechtecke an der y-Position des Wandfusses; #5b6673 = FARBE.stahl,
-  // #e8702a = STUECK_FARBE.sonder, #fff = BLECHSTOSS.farbe (Stossmarke, #91).
+  // #e60000 = BLECH_SONDER.farbe ([A-10], rot seit 08.12.2026), #fff = BLECHSTOSS.farbe (#91).
   const rects = (svg) => {
-    const alle = [...svg.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"[^>]*fill="(#5b6673|#e8702a)"/g)]
-      .map(m => ({ x: +m[1], y: +m[2], w: +m[3], h: +m[4], sonder: m[5] === "#e8702a" }));
+    const alle = [...svg.matchAll(/<rect(?: class="bbsonder")? x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)"[^>]*fill="(#5b6673|#e60000)"/g)]
+      .map(m => ({ x: +m[1], y: +m[2], w: +m[3], h: +m[4], sonder: m[5] === "#e60000" }));
     return alle.length ? alle.filter(r => r.y === alle[0].y) : [];
   };
   const stossX = (svg) => {
@@ -1829,12 +1829,12 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
       .sort((a, b) => a.x - b.x);
   };
   ok("[D-4] Testfarben sind die kanonischen Werte (Blech, Sonderzuschnitt, Stossmarke)",
-    Z.FARBE.stahl === "#5b6673" && STUECK_FARBE.sonder === "#e8702a"
+    Z.FARBE.stahl === "#5b6673" && BLECH_SONDER.farbe === "#e60000"
     && BLECHSTOSS.farbe === "#fff");
 
   // (a) Mehrteilig mit ungleichen Teilen: genau die kanonischen Stoesse, keine Modulfugen
   const WBM = buildWall("Blech-mehr", 4625, 2600, [], null,
-    { blech_lengths_mm: [1250, 1125], top_connection: "blech" });
+    { blech_lengths_mm: [1250, 625, 375, 250], top_connection: "blech" });
   const tM = bodenblechTeile(WBM);
   ok("[A-10] Testwand hat mehrere Bodenblechteile ungleicher Laenge (Voraussetzung)",
     tM.length > 2 && new Set(tM.map(t => t.raster_mm)).size > 1);
@@ -1874,7 +1874,7 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     && rel(r5, stossX(svg5)).every((v, i) => Math.abs(v - rel(rM, stossX(svgM))[i]) < 1e-6));
 
   // (c) Erzwungener Sonderzuschnitt: eigene Position und Farbe — seit dem AGW-Termin vom
-  // 2026-09-28 OHNE Schraffur (nur orange gefuellt).
+  // 2026-09-28 OHNE Schraffur, seit 08.12.2026 ([A-10]) ROT statt orange.
   const WBS = buildWall("Blech-sonder", 2000, 2600, [], null, { blech_lengths_mm: [1250] });
   const tS = bodenblechTeile(WBS);
   ok("[A-10] erzwungener Sonderzuschnitt am Wandende (Voraussetzung)",
@@ -1889,16 +1889,18 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     [...svg.matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="#3a4350"/g)]
       .map(m => ({ x1: +m[1], y0: +m[2], x2: +m[3], y1: +m[4] }))
       .filter(t => t.x1 === t.x2 && t.y1 > t.y0 && t.x1 > r.x && t.x1 < r.x + r.w);
-  ok("[#91] Sonderzuschnitt ist nur orange gefuellt, ohne Schraffur (2026-09-28)",
-    schraffur(svgS, rS[1]).length === 0 && schraffur(svgS, rS[0]).length === 0);
+  ok("[A-10] Sonderzuschnitt ist rot gefuellt und rot umrandet, ohne Schraffur",
+    schraffur(svgS, rS[1]).length === 0 && schraffur(svgS, rS[0]).length === 0
+    && /<rect class="bbsonder" [^>]*fill="#e60000" stroke="#e60000"/.test(svgS));
   ok("[D-4] die Legende benennt Blechstoss und Bodenblech-Sonderzuschnitt in Worten",
     /Blechstoß \(Bodenblech\)/.test(Z.legendeHtml(WBS))
-    && Z.legendeHtml(WBS).includes(`Bodenblech ${STUECK_LABEL.sonder}</span>`)
+    && Z.legendeHtml(WBS).includes(`${BLECH_SONDER.label}</span>`)
+    && Z.legendeHtml(WBS).includes(BLECH_SONDER.farbe)
     && !Z.legendeHtml(WBS).includes("schraffiert"));
 
   // (d) EIN Zeichenpfad: Vorschau, Druck-HTML und eigenstaendige SVG-Datei sind gleich
-  const blechGruppe = svgS.slice(svgS.indexOf(`fill="${STUECK_FARBE.sonder}"`) - 120,
-                                svgS.indexOf(`fill="${STUECK_FARBE.sonder}"`) + 40);
+  const blechGruppe = svgS.slice(svgS.indexOf(`fill="${BLECH_SONDER.farbe}"`) - 120,
+                                svgS.indexOf(`fill="${BLECH_SONDER.farbe}"`) + 40);
   ok("[D-6] Vorschau, Druck-HTML und SVG-Datei tragen dieselbe Blech-Zeichenkette",
     blechGruppe.length > 40
     && Z.blattHtml(WBS, eingaben, { format: "a3" }).html.includes(blechGruppe)
@@ -1910,7 +1912,7 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   // wie in Modul 5 — massstaeblich und mit einem eigenen, vom Blechstoss verschiedenen Symbol.
   {
     const WBL = buildWall("Blech-luecke", 4000, 2600, [], null,
-      { blech_lengths_mm: [1250, 1125, 1000, 875, 750, 625, 500, 375, 250],
+      { blech_lengths_mm: [1250, 625, 375, 250],
         base_plate_aussparungen_grid: [0, 16, 17] });
     const luecken = bodenblechAussparungen(WBL);
     ok("[A-28] Testwand fuehrt zwei kanonische Luecken (Voraussetzung)",
@@ -1998,11 +2000,14 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
       && dS[1].mass_mm === 748 && dS[1].text === "◆ 748"
       && !!posS && posS.fertigmass_mm === 748 && posS.label.startsWith("Bodenblech Sonderzuschnitt 748 mm")
       && kS.glieder[1].art === "sonder" && kS.glieder[1].mass === "748");
+    ok("[A-10] Masskette: die Zahl des Sonderzuschnitts steht rot, die der Standardbleche nicht",
+      new RegExp('fill="' + BLECH_SONDER.farbe + '" text-anchor="middle">◆ 748<').test(svgSk)
+      && !new RegExp('fill="' + BLECH_SONDER.farbe + '" text-anchor="middle">1250<').test(svgSk));
     ok("[Masskette] Lage bleibt Rastermass: der Sonderzuschnitt schliesst exakt an der Wandkante",
       dS[1].x1_mm === WBS.length_mm && Math.abs(kS.glieder[1].x2 - (rS[1].x + rS[1].w)) < 5e-3);
     // (iii) Aussparungen sind eine Luecke in der Kette — kein Glied, keine Zahl darueber
     const WBLk = buildWall("Blech-luecke-k", 4000, 2600, [], null,
-      { blech_lengths_mm: [1250, 1125, 1000, 875, 750, 625, 500, 375, 250],
+      { blech_lengths_mm: [1250, 625, 375, 250],
         base_plate_aussparungen_grid: [0, 16, 17] });
     const dL = Z.bodenblechKette(WBLk), lL = bodenblechAussparungen(WBLk);
     ok("[Masskette] [A-28] jede Aussparung ist eine Luecke der Kette (kein Glied ueberdeckt sie)",
@@ -2368,14 +2373,17 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   // 2026-12-08 (Felix, Umbenennung „Wandmontageplan“) alle vier neu eingefroren: allein der
   // Standard-Planinhalt im Titel bzw. `aria-label` („Wandmontageplan“ statt „Wandabwicklung“)
   // — mit dem alten Wort zurueckersetzt sind SVG und Blatt bit-gleich zum Stand davor.
+  // 2026-12-08 ([A-10], Felix: nur noch 1250/625/375/250 mm) alle vier neu eingefroren: allein
+  // die Bodenblechteilung (Bleche, Stossmarken, Kette, Ausgleichspunkte) — mit der alten vollen
+  // Reihe als zulaessigem Satz ergeben sich exakt die vorigen Werte.
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand bleibt zeichenkettengleich (eingefroren)",
-    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "95d4edbf419f4423"
+    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "273a5c12188d50f6"
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
     // kein Reststueck-Eintrag mehr, weil diese Wand keines hat). Das SVG ist unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "7df6aab1075d8aaa"
-    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "7038f1b0cf44526e"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "e98227581164448d");
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "2650ace7d0679198"
+    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "ece08f2e806d2edc"
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "1f64fcdc41fba38b");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 

@@ -370,6 +370,23 @@ Core → Archivexport → ZIP → Import in einen leeren Speicher → Lageplanbl
 unzulässige Überlagerung denselben Weg als Kollision übersteht. **Kein** neues Feld, **kein**
 Schema-/Format-Sprung.
 
+**Zulässige Bodenblechlängen ([A-10], Felix Bauroth 08.12.2026, Todoist „Falsche Bodenblech-Größen").**
+Zulässig sind **aktuell nur 1250 / 625 / 375 / 250 mm** (Rastermaß; Bauteil je −2 mm nach [A-12]).
+Festgelegt an **genau einer** Stelle: `BLECH_LAENGEN_ZULAESSIG` in `sembla-core.js` (Gegenstück in
+`sembla_core.py`); `BLECH_LAENGEN` (Fallback ohne Auswahl) ist dieser Satz, `BLECH_LAENGEN_REIHE` die
+volle Katalogreihe 250…1250. `normBlechLaengen()` filtert jede Auswahl auf den Satz — eine gespeicherte
+Auswahl mit 1125/1000/875/750/500 verliert diese beim Rechnen; bleibt nichts übrig, gilt der Satz.
+Der Katalog führt die übrigen Längen weiter (`blech-bodenblech-*`), `KAT.produktGesperrt()` nimmt sie
+aber aus `rollenOptionen` (Modul 1, Sammel-Editor) und aus der Vorbelegung (`produktrollenVorschlag`).
+Mit dem Satz geht jede Rasterlänge ≥ 250 mm exakt auf; ein **Sonderzuschnitt** entsteht nur noch bei
+125-mm-Bereichen (Aussparung [A-28]/[A-29], Verzahnung [A-32]) oder einer eingeschränkten Auswahl. Er
+bleibt in der Stückliste (`blech_boden_sonder`), steht als Prüfhinweis `a10_bodenblech_sonder`
+(`validation.bodenblech_sonderzuschnitte`, nur im Befundfall) in Modul 1 und ist **rot** markiert —
+`BLECH_SONDER` in `sembla-montage.js`, gezeichnet vom gemeinsamen `bodenblechSvg()` (Modul 1/5/7,
+Zeichnungs-PDF, `class="bbsonder"`), Legenden mit „Bodenblech Sonderzuschnitt – prüfen", in der
+Bodenblech-Maßkette rot mit ◆ und Fertigmaß (ohne Farbe erkennbar). Die Stangen-Sonderzuschnitte
+bleiben orange. [A-11] (kein Blechstoß auf Steinstoß) ist unverändert: beste Lösung, Verletzung wird gemeldet.
+
 **Bodenblech im Verband ([A-32], Miro R03, bestätigt Felix Bauroth 03.11.2026).** An Ecke und
 T-Anschluss liegt unter der Verzahnung **nur ein** Bodenblech. Liegt ein Verzahnungsbereich am
 **Wandende** (`g0 == 0` oder `g1 == N`) und **belegt** die Wand dort die unterste Lage

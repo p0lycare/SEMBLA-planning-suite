@@ -37,12 +37,7 @@
     "blech_mm": 1000,
     "blech_lengths_mm": [
       1250,
-      1125,
-      1000,
-      875,
-      750,
       625,
-      500,
       375,
       250
     ],
@@ -60,18 +55,24 @@
     "breite_mm": 125,
     "dicke_mm": null,
     "modul_mm": 1000,
-    "module": 2,
+    "module": 3,
     "teile": [
       {
         "x0_mm": 0,
-        "raster_mm": 1125,
-        "bauteil_mm": 1123,
+        "raster_mm": 375,
+        "bauteil_mm": 373,
         "art": "standard"
       },
       {
-        "x0_mm": 1125,
-        "raster_mm": 875,
-        "bauteil_mm": 873,
+        "x0_mm": 375,
+        "raster_mm": 375,
+        "bauteil_mm": 373,
+        "art": "standard"
+      },
+      {
+        "x0_mm": 750,
+        "raster_mm": 1250,
+        "bauteil_mm": 1248,
         "art": "standard"
       }
     ]
@@ -90,19 +91,19 @@
       "art": "wandende"
     },
     {
+      "x_mm": 207.5,
+      "art": "auffuellung"
+    },
+    {
       "x_mm": 375,
-      "art": "auffuellung"
-    },
-    {
-      "x_mm": 750,
-      "art": "auffuellung"
-    },
-    {
-      "x_mm": 1125,
       "art": "blechstoss"
     },
     {
-      "x_mm": 1542.5,
+      "x_mm": 750,
+      "art": "blechstoss"
+    },
+    {
+      "x_mm": 1375,
       "art": "auffuellung"
     },
     {
@@ -529,7 +530,7 @@
     "kopplungsmuttern_basis": 8,
     "spannplatten": 2,
     "spannmuttern": 10,
-    "stahlblech_module": 4,
+    "stahlblech_module": 5,
     "stahlblech_mm": 4000,
     "stahlblech_dicke_mm": null,
     "stossfugen": 53,

@@ -10,6 +10,7 @@ import {
   InvalidDimensionError, InvalidOpeningError,
   kombiniereLaengen, quelleFuerMass, kombiniereSegment, kombiniereStangenschema,
   zerlegeBodenblech, verzahnungsKuerzungen, normBlechLaengen, BLECH_LAENGEN, BLECH_SPIEL,
+  BLECH_LAENGEN_ZULAESSIG, blechLaengeZulaessig,
   lagenOberkantenInnen, autoZwischenpunkt, normZwischenpunkte, zwischenpunkteSegment,
   wirksameZwischenpunkte, COURSE,
   lagenKanten, wandLagenKanten, hoehenZerlegung, AUSGLEICH_KONFLIKT,
@@ -357,16 +358,41 @@ t("Fallback ohne Laengensatz ist bit-genau der Altstand", () => {
 console.log("BODENBLECH [A-10]/[A-11]/[A-12] (Paritaetsvertrag mit dem Python-Orakel):");
 const blechKurz = (w) => w.base_plate.teile
   .map(tl => tl.raster_mm + "/" + tl.bauteil_mm + (tl.art === "sonder" ? "S" : "")).join("+");
-t("[A-10] Fallback ist die volle Standardreihe 375…1250 mm", () => {
+t("[A-10] Fallback ist der zulaessige Satz 1250/625/375/250 mm (Felix 08.12.2026)", () => {
+  assert(JSON.stringify(BLECH_LAENGEN_ZULAESSIG) === "[1250,625,375,250]", "Satz");
+  assert(JSON.stringify(BLECH_LAENGEN) === "[1250,625,375,250]", "Fallback = Satz");
   const w = buildWall("bb", 5000, 2600, []);
-  assert(JSON.stringify(w.prestress.blech_lengths_mm) === JSON.stringify(BLECH_LAENGEN),
+  assert(JSON.stringify(w.prestress.blech_lengths_mm) === "[1250,625,375,250]",
     JSON.stringify(w.prestress.blech_lengths_mm));
-  assert(JSON.stringify(normBlechLaengen([1250, 300, 1500, 1000, 1000, 0]))
-    === "[1250,1000]", "nur Vielfache von 125 im Bereich 375…1250");
+  assert(JSON.stringify(normBlechLaengen([1250, 300, 1500, 1000, 1000, 0, 625]))
+    === "[1250,625]", "nur zulaessige Laengen");
+});
+t("[A-10] alte Auswahl mit 1125/875 wird beim Rechnen ignoriert", () => {
+  const w = buildWall("bba", 5000, 2600, [], null, { blech_lengths_mm: [1250, 1125, 875, 375, 250] });
+  assert(JSON.stringify(w.prestress.blech_lengths_mm) === "[1250,375,250]",
+    JSON.stringify(w.prestress.blech_lengths_mm));
+  assert(!w.base_plate.teile.some(tl => tl.raster_mm === 1125 || tl.raster_mm === 875), blechKurz(w));
+  // Bleibt nach dem Filter nichts uebrig, gilt der zulaessige Satz (kein Sonderzuschnitt).
+  const n = buildWall("bbn", 5000, 2600, [], null, { blech_lengths_mm: [1125, 875] });
+  assert(JSON.stringify(n.prestress.blech_lengths_mm) === "[1250,625,375,250]",
+    JSON.stringify(n.prestress.blech_lengths_mm));
+  assert(n.base_plate.teile.every(tl => tl.art === "standard"), blechKurz(n));
+  assert(!("bodenblech_sonderzuschnitte" in n.validation), "kein Pruefhinweis");
+  // Auch die reine Zerlegung verbaut eine unzulaessige Laenge nie.
+  assert(zerlegeBodenblech(2625, [1125, 875, 375], []).teile.every(tl => tl.raster_mm === 375),
+    "nur 375");
+  assert(!blechLaengeZulaessig(1125) && !blechLaengeZulaessig(875) && blechLaengeZulaessig(625),
+    "blechLaengeZulaessig");
+});
+t("[A-10] jede Rasterlaenge ab 250 mm geht mit dem Satz exakt auf", () => {
+  for (let n = 2; n <= 48; n++)
+    assert(zerlegeBodenblech(n * GRID, BLECH_LAENGEN, []).teile.every(tl => tl.art === "standard"),
+      "Sonderzuschnitt bei " + n * GRID);
 });
 t("[A-10]/[A-11] 5000-mm-Wand: nur Standardteile, Summe = Wandlaenge, stossfrei", () => {
   const w = buildWall("bb5", 5000, 2600, [], null, { top_connection: "blech" });
-  assert(blechKurz(w) === "1125/1123+1125/1123+1125/1123+1125/1123+500/498", blechKurz(w));
+  assert(blechKurz(w) === "625/623+1250/1248+625/623+1250/1248+1250/1248", blechKurz(w));
+  assert(!("bodenblech_sonderzuschnitte" in w.validation), "kein Sonderzuschnitt-Hinweis");
   assert(w.base_plate.teile.every(tl => tl.art === "standard"), "nur Standardlaengen");
   assert(w.base_plate.teile.reduce((a, tl) => a + tl.raster_mm, 0) === 5000, "Summe");
   assert(w.base_plate.module === 5 && w.bom.stahlblech_module === 5 + w.top_plate.module, "Aggregat");
@@ -400,6 +426,10 @@ t("[A-10] nicht deckbare Laenge -> genau EIN gekennzeichneter Sonderzuschnitt", 
   const w = buildWall("bbs", 250, 2600, [], null, { blech_lengths_mm: [375] });
   assert(blechKurz(w) === "250/248S", blechKurz(w));
   assert(w.base_plate.teile.filter(tl => tl.art === "sonder").length === 1, "genau einer");
+  // [A-10] (08.12.2026) Jeder Sonderzuschnitt ist zugleich ein Pruefhinweis.
+  assert(JSON.stringify(w.validation.bodenblech_sonderzuschnitte)
+    === '[{"x0_mm":0,"x1_mm":250,"raster_mm":250,"bauteil_mm":248}]',
+    JSON.stringify(w.validation.bodenblech_sonderzuschnitte));
   assert(w.validation.blech_konflikte.length === 0 && w.validation.buildable, "kein Konflikt");
 });
 t("[A-10] ausdruecklich leerer Vorratssatz: gemeldet, keine Laenge erfunden", () => {
@@ -440,11 +470,10 @@ t("[A-10] exakte Standardkombination schlaegt jeden Sonderzuschnitt (2500 aus 10
   assert(r.teile.every(tl => tl.art === "standard"), "kein Sonderzuschnitt");
   assert(r.teile.reduce((a, tl) => a + tl.raster_mm, 0) === 2500 && r.konflikte.length === 0);
 });
-t("[A-10] geringste Teilezahl schlaegt die reine Groessenpraeferenz (2625 aus 1000/875/375)", () => {
-  // Groesste zuerst ergaebe 1000+1000+375+250S (4 Teile, davon einer Sonder);
-  // exakt und kuerzer sind 3 x 875.
-  const r = zerlegeBodenblech(2625, [1000, 875, 375], []);
-  assert(r.teile.map(tl => tl.raster_mm).join("+") === "875+875+875",
+t("[A-10] exakte Kombination schlaegt die reine Groessenpraeferenz (750 aus dem Satz)", () => {
+  // Groesste zuerst ergaebe 625+125S (davon einer Sonder); exakt sind 2 x 375.
+  const r = zerlegeBodenblech(750, BLECH_LAENGEN, []);
+  assert(r.teile.map(tl => tl.raster_mm).join("+") === "375+375",
     JSON.stringify(r.teile.map(tl => tl.raster_mm)));
   assert(r.teile.every(tl => tl.art === "standard") && r.konflikte.length === 0);
 });
@@ -454,14 +483,14 @@ t("[A-11] Stossregel schlaegt die geringste Teilezahl (2500, Steinstoss auf Rast
   assert(zerlegeBodenblech(2500, BLECH_LAENGEN, []).teile.map(tl => tl.raster_mm).join("+")
     === "1250+1250", "Gegenprobe ohne Stoss");
   const r = zerlegeBodenblech(2500, BLECH_LAENGEN, [10]);
-  assert(r.teile.map(tl => tl.raster_mm).join("+") === "1125+1125+250",
+  assert(r.teile.map(tl => tl.raster_mm).join("+") === "625+1250+625",
     JSON.stringify(r.teile.map(tl => tl.raster_mm)));
   assert(r.teile.every(tl => tl.art === "standard"), "kein Sonderzuschnitt zum Ausweichen");
   assert(r.konflikte.length === 0, "stossfrei, also nichts zu melden");
 });
 t("zerlegeBodenblech ist eine reine Funktion (ohne Stossmenge keine Konflikte)", () => {
   const r = zerlegeBodenblech(3000, BLECH_LAENGEN, []);
-  assert(r.teile.map(tl => tl.raster_mm).join("+") === "1250+1250+500", JSON.stringify(r.teile));
+  assert(r.teile.map(tl => tl.raster_mm).join("+") === "1250+1250+250+250", JSON.stringify(r.teile));
   assert(r.konflikte.length === 0);
 });
 
@@ -1657,9 +1686,9 @@ t("[A-20]/[A-21] 3,25-m-Wand: zehn Punkte, beide Wandenden eingerechnet (Core ==
   deepEqual(js.ausgleichspunkte.filter((p) => p.art === "wandende").map((p) => p.x_mm),
     [0, 3250]);
   // [A-21] Jede Bodenblech-Stossmitte traegt einen Pflichtpunkt. Diese Wand hat echte Stoesse
-  // (1250 + 1125 + 875) — die Zusicherung laeuft also nicht ins Leere.
+  // (1250 + 375 + 375 + 1250) — die Zusicherung laeuft also nicht ins Leere.
   const stoesse = js.base_plate.teile.slice(0, -1).map((tl) => tl.x0_mm + tl.raster_mm);
-  assert(stoesse.length === 2, "Testvoraussetzung Blechstoesse: " + JSON.stringify(stoesse));
+  assert(stoesse.length === 3, "Testvoraussetzung Blechstoesse: " + JSON.stringify(stoesse));
   for (const x of stoesse)
     assert(js.ausgleichspunkte.some((p) => p.x_mm === x && p.art === "blechstoss"),
       "Pflichtpunkt fehlt an der Stossmitte " + x);
@@ -2339,12 +2368,14 @@ t("#136 ohne aktivierte Ausgleichslage bleibt die Wandhoehe ein Vielfaches der L
 // test_sembla_core.py (VERBAND_VOR_V12) mit den unveraenderten Hashes von davor fest.
 // Fortgeschrieben am 06.12.2026 fuer [A-26] (erst Randpunkte, dann gleichmaessig, >= 750 mm):
 // gewollt geaendert sind nur `deckenanschlusspunkte` und `validation.deckenanschluss_abstand`.
+// Fortgeschrieben am 08.12.2026 fuer [A-10] (nur noch 1250/625/375/250 mm): gewollt geaendert sind
+// nur die Bodenblechteilung, die Blechmenge und die daraus folgenden Ausgleichspunkte.
 const STRUKTUR_VOR_136 = {
-  ref1_glatte_wand: "a7333e9bd3a2f4e06c7eedbb5b20e120d73a02ec6da3214a722ee324fe708455",
-  ref2_wand_tuer: "d5e6625ab5e8fe45a4fd6183d149601443ce304f203f76c48121a0a9cfb06f0d",
-  ref3_wand_fenster: "c388444a4232318dbf2f0bf7b4ddcc1a6ca5d8833032378611402eb4fe13e77f",
-  staffel: "d8fb42004698754375824803ed2fa51d003781e01ed5de3e96a4ce2efd812182",
-  zuschnitt: "b8d49a665ce284e312cee3eb02a43f3c18087392ca18bb3711a1e58f4e886acc",
+  ref1_glatte_wand: "faf42cca090b52097c4704a8e935fdbfc622843a3a0a06743b0eda34bed0491b",
+  ref2_wand_tuer: "94fb35ec826b77f07aafc2de3e77f3f7134644564b1fbef611f6407b0f86763c",
+  ref3_wand_fenster: "9171a8ec2b9ddb9130cfca9edeacbe4a1bc40d7957051fd9c31302e2dc324a3f",
+  staffel: "84c1a93fb713343aba8d64184a3420f85706b5236cbacc6d4937b6764b13381e",
+  zuschnitt: "c88cb60c312029e62153264e013ff323be7b966a4ff78bf3042da1d85ed765ad",
 };
 const VERGLEICHSWAENDE = {
   ref1_glatte_wand: () => buildReference("ref1_glatte_wand"),
@@ -2588,8 +2619,8 @@ t("[A-28] Aussparungen am Anfang, in der Mitte und am Ende: disjunkte Luecken, k
   for (const tl of w.base_plate.teile) for (const l of lu)
     assert(tl.x0_mm >= l.x1_mm || tl.x0_mm + tl.raster_mm <= l.x0_mm,
       "Teil ueberbrueckt Luecke: " + teilKurz(w));
-  // Jeder verbleibende Bereich ist FUER SICH gesliced: zwei Bereiche à 750 mm -> je ein Teil.
-  assert(teilKurz(w) === "125:750 1125:750", teilKurz(w));
+  // Jeder verbleibende Bereich ist FUER SICH gesliced (zwei Bereiche à 750 mm, stossfrei).
+  assert(teilKurz(w) === "125:250 375:250 625:250 1125:375 1500:375", teilKurz(w));
   assert(w.validation.blech_konflikte.length === 0, JSON.stringify(w.validation.blech_konflikte));
 });
 
@@ -2613,8 +2644,12 @@ t("[A-29] unbaubarer Kurzbereich: benannter Konflikt, nichts wird ueberbrueckt",
   assert(JSON.stringify(k) === '[{"grund":"bereich_unbaubar","x_mm":0,"x0_mm":0,"x1_mm":125,'
     + '"laenge_mm":125}]', JSON.stringify(k));
   // Die Aussparung bleibt stehen — der Kurzbereich wird NICHT mit dem Nachbarn verbunden.
-  assert(teilKurz(w) === "0:125S 250:1250 1500:500", teilKurz(w));
+  assert(teilKurz(w) === "0:125S 250:1250 1500:250 1750:250", teilKurz(w));
   assert(w.validation.buildable, "kein Baubarkeitsausschluss");
+  // [A-10] (08.12.2026) Der 125-mm-Rest bleibt Sonderzuschnitt UND ist ein Pruefhinweis.
+  assert(JSON.stringify(w.validation.bodenblech_sonderzuschnitte)
+    === '[{"x0_mm":0,"x1_mm":125,"raster_mm":125,"bauteil_mm":123}]',
+    JSON.stringify(w.validation.bodenblech_sonderzuschnitte));
   // Dasselbe Ergebnis im Python-Orakel (Geometrie, Teile, Mengen, Konflikte).
   deepEqual(w, orakel({ name: "as", length_mm: 2000, height_mm: 2600,
     prestress: { base_plate_aussparungen_grid: [1] } }));
@@ -2726,9 +2761,9 @@ t("[A-31] mittige Aussparung: Pflichtpunkte an beiden neuen Segmentenden", () =>
   // Kein Punkt IN der Luecke — auch keine Auffuellung.
   assert(!w.ausgleichspunkte.some((q) => q.x_mm > 2375 && q.x_mm < 2625), "Punkt in der Aussparung");
   // Und kein verwaister Punkt am ueberholten frueheren Stoss (ohne Aussparung liegt dort einer).
-  assert(agWand(null).ausgleichspunkte.some((q) => q.x_mm === 2250 && q.art === "blechstoss"),
-    "Testvoraussetzung: frueherer Stoss bei 2250");
-  assert(!p.has(2250), "verwaister Punkt am ueberholten Stoss");
+  assert(agWand(null).ausgleichspunkte.some((q) => q.x_mm === 2500 && q.art === "blechstoss"),
+    "Testvoraussetzung: frueherer Stoss bei 2500");
+  assert(!p.has(2500), "verwaister Punkt am ueberholten Stoss");
   // Jeder gemeldete Stosspunkt ist ein REALER Stoss zweier Bodenbleche.
   const enden = new Set(w.base_plate.teile.map((tl) => tl.x0_mm + tl.raster_mm));
   const starts = new Set(w.base_plate.teile.map((tl) => tl.x0_mm));
@@ -3030,7 +3065,7 @@ const A32 = [
   { l: 4000, h: 2400, il: [{ g0: 12, g1: 13, start_parity: 0 }] },
   { l: 3000, h: 2000, il: [{ g0: 0, g1: 1, start_parity: 1 }, { g0: 23, g1: 24, start_parity: 1 }],
     ps: { base_plate_aussparungen_grid: [1, 10] } },
-  { l: 3000, h: 2000, il: [{ g0: 0, g1: 1, start_parity: 1 }], ps: { blech_lengths_mm: [1000] } },
+  { l: 3000, h: 2000, il: [{ g0: 0, g1: 1, start_parity: 1 }], ps: { blech_lengths_mm: [1250] } },
   { l: 2000, h: 2000, il: [{ g0: 0, g1: 3, start_parity: 1 }] },
   { l: 1500, h: 2000, il: [{ g0: 0, g1: 2, start_parity: 1 }] },
   { l: 375, h: 1000, il: [{ g0: 0, g1: 3, start_parity: 1 }] },

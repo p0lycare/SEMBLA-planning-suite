@@ -50,7 +50,7 @@ import { stangenStuecke, topLagen, stueckFarbe, STUECK_FARBE, STUECK_LABEL,
          bodenblechSvg, bodenblechTeile, bodenblechStoesse,
          // #91: Kennfarbe und Klartext der Blechstossmarke — dieselbe Quelle, aus der das
          // Blatt-SVG die Marke zeichnet; eine zweite Werteliste hier waere Drift ([D-4]).
-         BLECHSTOSS,
+         BLECHSTOSS, BLECH_SONDER,
          // #138: die kanonischen Bodenblech-Aussparungen und ihr Darstellungsschluessel —
          // dieselbe Quelle, aus der `bodenblechSvg()` die Luecken zeichnet ([A-28]/[D-4]).
          bodenblechAussparungen, AUSSPARUNG,
@@ -841,9 +841,10 @@ function _bodenblechKetteSvg(w, X, bot0) {
   if (!glieder.length) return "";
   const C = FARBE.mass, T = 1.3, F = 2.4, LW = 0.3, yk = bot0 + BLECHKETTE_Y_MM;
   const breite = t => t.length * 1.44 + 1.6;               // wie die Beschriftung in `_bemassung`
-  const lab = (x, y, t) => `<rect x="${_n(x - breite(t) / 2)}" y="${_n(y - 2.7)}" width="${_n(breite(t))}" `
+  // [A-10] Der Sonderzuschnitt steht mit ◆ und in der Kennfarbe `BLECH_SONDER` (rot, „pruefen").
+  const lab = (x, y, t, f = C) => `<rect x="${_n(x - breite(t) / 2)}" y="${_n(y - 2.7)}" width="${_n(breite(t))}" `
     + `height="3.1" rx="0.5" fill="#fff" fill-opacity="0.85"/>`
-    + `<text x="${_n(x)}" y="${_n(y - 0.4)}" font-size="${F}" fill="${C}" text-anchor="middle">${t}</text>`;
+    + `<text x="${_n(x)}" y="${_n(y - 0.4)}" font-size="${F}" fill="${f}" text-anchor="middle">${t}</text>`;
   const strich = x => `<line x1="${_n(x - T)}" y1="${_n(yk + T)}" x2="${_n(x + T)}" y2="${_n(yk - T)}" `
     + `stroke="${C}" stroke-width="${LW}"/>`;
   // Zeile 0 = ueber der Linie (nur wenn die Zahl zwischen die eigenen Teilstriche passt),
@@ -863,7 +864,7 @@ function _bodenblechKetteSvg(w, X, bot0) {
       z = frei[0] + ab <= l ? 1 : (frei[1] + ab <= l ? 2 : (frei[0] <= frei[1] ? 1 : 2));
       frei[z - 1] = m + bw / 2;
     }
-    s += lab(m, ZEILE_Y[z], g.text);
+    s += lab(m, ZEILE_Y[z], g.text, g.art === "sonder" ? BLECH_SONDER.farbe : C);
   }
   return s + `</g>`;
 }
@@ -1640,7 +1641,7 @@ export function legendeHtml(w, opts = {}) {
         ? `<span>${i(`linear-gradient(90deg,${FARBE.stahl} 0 40%,${BLECHSTOSS.farbe} 40% 60%,`
             + `${FARBE.stahl} 60% 100%)`, "plate")}${BLECHSTOSS.label} (Bodenblech)</span>` : "")
     + (bodenblechTeile(w).some(t => t.art === "sonder")
-        ? `<span>${i(FARBE.stange_sonder, "plate")}Bodenblech ${STUECK_LABEL.sonder}</span>` : "")
+        ? `<span>${i(BLECH_SONDER.farbe, "plate")}${BLECH_SONDER.label}</span>` : "")
     // Bodenblech-Aussparung ([A-28]/#138): genannt GENAU DANN, wenn die Wand wirklich eine
     // Luecke fuehrt. Das Feld traegt — wie im Blatt — einen LEEREN, gestrichelten Umriss statt
     // eines Blechfeldes: dort liegt kein Blech, und die Aussparung darf mit der weissen

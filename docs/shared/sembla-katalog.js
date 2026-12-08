@@ -36,6 +36,9 @@
  * ES-Modul: laeuft im Browser und in den Node-Tests per `import`. Maße in mm.
  */
 
+// [A-10] Die zulaessigen Bodenblechlaengen stehen an GENAU EINER Stelle im Rechenkern.
+import { blechLaengeZulaessig } from "./sembla-core.js";
+
 /** Version des OEFFENTLICHEN Katalog-Dateiformats. */
 export const KATALOG_VERSION = 2;
 
@@ -1115,7 +1118,7 @@ export function rollenOptionen(katalog, rolleId, gewaehlt = []) {
   if (!r || !katalog || !Array.isArray(katalog.produkte)) return [];
   const gew = new Set((gewaehlt || []).map(String));
   return katalog.produkte
-    .filter((p) => p.kategorie === r.kategorie)
+    .filter((p) => p.kategorie === r.kategorie && !produktGesperrt(rolleId, p))
     .map((p) => ({
       id: String(p.id),
       name: String(p.bezeichnung || "").trim() || String(p.id),
@@ -1135,6 +1138,31 @@ export function auswahlZusammenfassung(optionen) {
   if (!gew.length) return "keine Auswahl";
   if (gew.length === 1) return "1 Produkt: " + gew[0].name;
   return gew.length + " Produkte";
+}
+
+/**
+ * Mass, unter dem ein Produkt einer Rolle als Laenge gefuehrt wird: das erste belegte Feld aus
+ * `rolle.mass.felder` (beim Bodenblech `breite_mm` = Rastermass, [A-10]). Sonst `null`.
+ * @param {string} rolleId @param {any} p
+ */
+function _rollenLaenge(rolleId, p) {
+  const r = rolle(rolleId), felder = (r && r.mass && r.mass.felder) || [];
+  for (const f of felder) { const v = +(p && p[f]); if (Number.isFinite(v) && v > 0) return v; }
+  return null;
+}
+
+/**
+ * Ist ein Produkt fuer diese Rolle VORERST GESPERRT? Bodenbleche ([A-10], Felix Bauroth
+ * 08.12.2026): zulaessig sind nur die Laengen aus `BLECH_LAENGEN_ZULAESSIG` (Rechenkern). Die
+ * uebrigen Laengen der Reihe (1125/1000/875/750/500) bleiben im Katalog, werden aber in
+ * Modul 1 und im Sammel-Editor nicht angeboten und nicht vorbelegt; eine alte Auswahl wirkt
+ * beim Rechnen nicht (der Kern filtert). Andere Rollen sind nie gesperrt.
+ * @param {string} rolleId @param {any} p
+ */
+export function produktGesperrt(rolleId, p) {
+  if (rolleId !== "blech_boden") return false;
+  const l = _rollenLaenge(rolleId, p);
+  return l != null && !blechLaengeZulaessig(l);
 }
 
 /** Wird diese Rolle zur Auswahl angeboten? (Default ja, [P-18]). @param {any} r */
@@ -1228,6 +1256,7 @@ export function produktrollenVorschlag(katalog) {
     for (const rid of p.rollen) {
       const r = rolle(String(rid));
       if (!r || !_waehlbar(r) || r.kategorie !== p.kategorie) continue;
+      if (produktGesperrt(r.id, p)) continue;               // [A-10] vorerst nicht waehlbar
       const id = String(p.id);
       if (!out[r.id]) out[r.id] = [];
       if (!out[r.id].includes(id)) out[r.id].push(id);

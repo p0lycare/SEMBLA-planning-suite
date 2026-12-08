@@ -48,24 +48,24 @@ t("Materialannahmen übersteuerbar (fcd senkt Randdruck-Reserve)", ()=>{
 
 // ---- [A-10] Bodenblech-Vorratssatz ueberlebt die Auslegungsiteration -------------------
 // `psOf` reicht die Prestress-Hardware Feld fuer Feld weiter. Faellt `blech_lengths_mm` dabei
-// heraus, greift in JEDER Iteration der Core-Fallback der vollen Standardreihe 375…1250 — die
+// heraus, greift in JEDER Iteration der Core-Fallback (zulaessiger Satz 1250/625/375/250) — die
 // Wand haette nach der Auslegung eine andere Blechaufteilung als davor, mit Laengen, die niemand
 // gewaehlt hat. Geprueft wird deshalb am Ergebnis der VOLLEN Auslegung, nicht an psOf selbst.
 const rasterMasse=(w)=>w.base_plate.teile.map(t=>t.raster_mm);
 
 t("[A-10] gewaehlter Vorratssatz ueberlebt die Auto-Auslegung", ()=>{
   const r=autoAuslegung({...base, length_mm:4500,
-    prestress:{blech_lengths_mm:[1250,1000]}, load:{qk_area:0.5,gammaQ:1.5}});
+    prestress:{blech_lengths_mm:[1250,250]}, load:{qk_area:0.5,gammaQ:1.5}});
   A(r.status==="konvergiert", "status "+r.status);
-  A(JSON.stringify(r.wandelement.prestress.blech_lengths_mm)==="[1250,1000]",
+  A(JSON.stringify(r.wandelement.prestress.blech_lengths_mm)==="[1250,250]",
     "Vorratssatz im Wandelement: "+JSON.stringify(r.wandelement.prestress.blech_lengths_mm));
   const m=rasterMasse(r.wandelement);
-  A(m.length>0 && m.every(x=>x===1250||x===1000), "nur gewaehlte Rastermaße: "+m.join(","));
+  A(m.length>0 && m.every(x=>x===1250||x===250), "nur gewaehlte Rastermaße: "+m.join(","));
   A(m.reduce((a,b)=>a+b,0)===4500, "Teile decken die Wandlaenge: "+m.join("+"));
 });
 
 t("[A-10] Aufteilung ist vor und nach der Auslegung dieselbe", ()=>{
-  const vorg={...base, length_mm:4500, prestress:{blech_lengths_mm:[1250,1000]},
+  const vorg={...base, length_mm:4500, prestress:{blech_lengths_mm:[1250,250]},
     load:{qk_area:0.5,gammaQ:1.5}};
   // Vor der Auslegung: derselbe Vorratssatz ohne Iteration (fester Nachweis-Modus).
   const fest=nachweisPruefen({...vorg, prestress:{...vorg.prestress, max_span_grid:3, force_kN:60}});
@@ -84,11 +84,16 @@ t("[A-10] enger Vorratssatz erzwingt genau seine Laengen (kein Fallback-Blech)",
 t("[A-10] ohne Feld gilt unveraendert der Core-Fallback", ()=>{
   const ohne=autoAuslegung({...base, length_mm:4500, load:{qk_area:0.5,gammaQ:1.5}});
   const eng =autoAuslegung({...base, length_mm:4500,
-    prestress:{blech_lengths_mm:[1000]}, load:{qk_area:0.5,gammaQ:1.5}});
-  // Der Fallback nimmt die groesstmoeglichen Teile der vollen Reihe; der enge Satz kann das nicht.
+    prestress:{blech_lengths_mm:[250]}, load:{qk_area:0.5,gammaQ:1.5}});
+  // Der Fallback nimmt groessere Teile des zulaessigen Satzes; der enge Satz kann das nicht.
   A(JSON.stringify(rasterMasse(ohne.wandelement))!==JSON.stringify(rasterMasse(eng.wandelement)),
     "Fallback unterscheidet sich vom engen Satz");
   A(rasterMasse(ohne.wandelement).some(x=>x>1000), "Fallback nutzt Laengen ueber 1000 mm");
+  // [A-10] (08.12.2026) Eine alte Auswahl nur aus nicht mehr zulaessigen Laengen wirkt wie der Fallback.
+  const alt =autoAuslegung({...base, length_mm:4500,
+    prestress:{blech_lengths_mm:[1125,875]}, load:{qk_area:0.5,gammaQ:1.5}});
+  A(JSON.stringify(rasterMasse(alt.wandelement))===JSON.stringify(rasterMasse(ohne.wandelement)),
+    "alte Auswahl 1125/875 -> zulaessiger Satz: "+rasterMasse(alt.wandelement).join(","));
 });
 
 // Ein KOPFBLECH-Fall: `top_connection` wird ausdruecklich gewaehlt, damit die Erwartung an

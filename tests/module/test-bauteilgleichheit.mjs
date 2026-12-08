@@ -86,7 +86,7 @@ window.SEMBLA={ buildWall, Opening, GRID, COURSE, autoAuslegung: ENG.autoAuslegu
   stangenStuecke: MONT.stangenStuecke, bodenblechSvg: MONT.bodenblechSvg,
   stangenFarbFolge: MONT.stangenFarbFolge, stangenLegende: MONT.stangenLegende,
   bodenblechTeile: MONT.bodenblechTeile, bodenblechStoesse: MONT.bodenblechStoesse,
-  BLECHSTOSS: MONT.BLECHSTOSS, bodenblechAussparungen: MONT.bodenblechAussparungen,
+  BLECHSTOSS: MONT.BLECHSTOSS, BLECH_SONDER: MONT.BLECH_SONDER, bodenblechAussparungen: MONT.bodenblechAussparungen,
   AUSSPARUNG: MONT.AUSSPARUNG, ZWISCHENPUNKT: MONT.ZWISCHENPUNKT,
   bodenblechLeereLuecken: MONT.bodenblechLeereLuecken, bodenblechVerzahnung: MONT.bodenblechVerzahnung,
   PARTNERBLECH: MONT.PARTNERBLECH,

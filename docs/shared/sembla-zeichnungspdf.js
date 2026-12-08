@@ -87,7 +87,7 @@ import {
 import { bodenblechStoesse, bodenblechTeile, STUECK_LABEL,
          // #91: Kennfarbe und Klartext der Blechstossmarke — dieselbe Quelle, aus der das
          // eingebettete Blatt-SVG die Marke zeichnet; eine zweite Werteliste waere Drift.
-         BLECHSTOSS,
+         BLECHSTOSS, BLECH_SONDER,
          // #110: Kennfarbe und Klartext des Einlegeblechs — derselbe Schluessel, den das
          // Blatt-SVG benutzt; eine zweite Werteliste hier waere Drift ([D-4]).
          ZWISCHENPUNKT, DECKENANSCHLUSS, AUSGLEICHSPUNKT } from "./sembla-montage.js";
@@ -715,8 +715,8 @@ export function legendeWand(w, opts = {}) {
       ? [{ form: "stoss", marke_farbe: FARBE_Z.stahl, strich_farbe: BLECHSTOSS.farbe,
         text: `${BLECHSTOSS.label} (Bodenblech)` }] : []),
     ...(bodenblechTeile(el).some((t) => t.art === "sonder")
-      ? [{ form: "plate", marke_farbe: FARBE_Z.stange_sonder,
-        text: `Bodenblech ${STUECK_LABEL.sonder}` }] : []),
+      ? [{ form: "plate", marke_farbe: BLECH_SONDER.farbe,
+        text: BLECH_SONDER.label }] : []),
     // #110: Einlegeblech der Zwischenspannpunkte — an GENAU DERSELBEN Abfrage wie im
     // HTML (`wirksameZwischenpunkte`), an derselben Stelle der Reihe, mit demselben
     // Wortlaut und derselben Kennfarbe. Eine Wand ohne wirksamen Punkt bekommt ihn nicht.

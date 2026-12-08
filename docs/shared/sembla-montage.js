@@ -90,6 +90,7 @@ const _FREMDE_KENNFARBEN = [
 /** Alle belegten Kennfarben, gegen die eine erzeugte Stangenfarbe geprueft wird. */
 export function belegteKennfarben() {
   return [STUECK_FARBE.sonder, STUECK_FARBE.rest, BLECHSTOSS.farbe, AUSSPARUNG.farbe,
+    BLECH_SONDER.farbe,
     AUSGLEICHSPUNKT.farbe, SPANN_FARBE.platte, SPANN_FARBE.mutter, SPANN_FARBE.schraube,
     SPANN_FARBE.kupplung, ZWISCHENPUNKT.farbe,
     DECKENANSCHLUSS.farbe, ..._FREMDE_KENNFARBEN];
@@ -265,6 +266,17 @@ export const BLECHSTOSS = { farbe: "#fff", label: "Blechstoß" };
  * darin; die Unterscheidung traegt damit auch im Schwarz-Weiss-Ausdruck.
  */
 export const AUSSPARUNG = { farbe: "#8a6a00", label: "Bodenblech-Aussparung" };
+
+/**
+ * Darstellungsschluessel des BODENBLECH-SONDERZUSCHNITTS ([D-4], [A-10], Felix Bauroth
+ * 08.12.2026): ROT gefuellt mit rotem Rand — im Wandmodul (Modul 1), in Modul 5 und auf den
+ * Plaenen (Modul 7, Zeichnungs-PDF), alle ueber `bodenblechSvg()`. Rot heisst hier „pruefen":
+ * der Bereich geht mit den zulaessigen Standardlaengen nicht exakt auf (Pruefhinweis
+ * `a10_bodenblech_sonder`). Der Sonderzuschnitt der GEWINDESTANGEN bleibt orange
+ * (`STUECK_FARBE.sonder`). Ohne Farbe kennzeichnet ihn die Bodenblech-Masskette (Modul 7) mit
+ * ◆ und Fertigmass — dasselbe Symbol wie in der Stueckliste.
+ */
+export const BLECH_SONDER = { farbe: "#e60000", label: "Bodenblech Sonderzuschnitt – prüfen" };
 
 /**
  * Darstellungsschluessel des PARTNERBLECHS ([D-4], [A-32], Miro R03) — Kennfarbe und Klartext
@@ -1769,9 +1781,9 @@ const FARBE = {
  * zwischen den Modulen nicht auseinanderlaufen; eine modul-eigene Blechzeichnung waere
  * genau die zweite Wahrheit, die [A-1]/[D-4] ausschliessen.
  *
- * Getragen wird die Unterscheidung Standardteil/Sonderzuschnitt allein von der
- * Kennfarbe aus `STUECK_FARBE` (derselbe Schluessel wie beim Stangenzuschnitt): der
- * Sonderzuschnitt ist orange GEFUELLT, OHNE Schraffur. Die frueher zusaetzlich gezeichneten
+ * Getragen wird die Unterscheidung Standardteil/Sonderzuschnitt von der Kennfarbe
+ * `BLECH_SONDER`: seit 08.12.2026 (Felix Bauroth, [A-10]) ist der Sonderzuschnitt ROT GEFUELLT
+ * mit rotem Rand (vorher orange wie der Stangenzuschnitt), OHNE Schraffur. Die frueher zusaetzlich gezeichneten
  * senkrechten Schraffurstriche sind nach dem AGW-Termin vom 2026-09-28 entfallen (von Tibor
  * freigegeben). Bewusst in Kauf genommen: im Schwarz-Weiss-Ausdruck ist
  * der Sonderzuschnitt damit nicht mehr vom Standardteil zu unterscheiden; die Plaene gehen
@@ -1802,9 +1814,11 @@ export function bodenblechSvg(w, X, Y, sc, bth, opts = {}) {
     // die Ausgaben von Modul 5 und Modul 7 bleiben also zeichengleich.
     const bw = t.raster_mm * sc;
     const x = Math.min(X(t.x0_mm), X(t.x0_mm + t.raster_mm));
-    s += `<rect x="${n(x)}" y="${n(y0)}" width="${n(bw)}" height="${n(bth)}" `
-      + `fill="${t.art === "sonder" ? STUECK_FARBE.sonder : FARBE.stahl}" `
-      + `stroke="${FARBE.stahl_rand}" stroke-width="${n(rand)}"/>`;
+    const sonder = t.art === "sonder";
+    s += `<rect${sonder ? ` class="bbsonder"` : ""} x="${n(x)}" y="${n(y0)}" width="${n(bw)}" `
+      + `height="${n(bth)}" fill="${sonder ? BLECH_SONDER.farbe : FARBE.stahl}" `
+      + `stroke="${sonder ? BLECH_SONDER.farbe : FARBE.stahl_rand}" `
+      + `stroke-width="${n(sonder ? rand * 1.6 : rand)}"/>`;
   }
   // Stossfugen an den KUMULIERTEN Rastermassen — WEISS und genau blechhoch (#91).
   // Sie liegen vollstaendig IM Blechstreifen (Oberkante `y0` bis Unterkante `y0 + bth`):
@@ -2208,10 +2222,10 @@ function _zuschnittLegende(w, ab, x0, y, folge, xMax = Infinity) {
       + txt(lx, yy, t) });
   }
   if (sonderBlech) {
-    const t = `Bodenblech ${STUECK_LABEL.sonder}`;
+    const t = BLECH_SONDER.label;
     teile.push({ t, svg: (lx, yy) =>
-      `<rect x="${lx}" y="${yy - 7}" width="14" height="6" fill="${STUECK_FARBE.sonder}" `
-      + `stroke="${FARBE.stahl_rand}" stroke-width="0.5"/>` + txt(lx, yy, t) });
+      `<rect x="${lx}" y="${yy - 7}" width="14" height="6" fill="${BLECH_SONDER.farbe}" `
+      + `stroke="${BLECH_SONDER.farbe}" stroke-width="0.8"/>` + txt(lx, yy, t) });
   }
   if (ausgespart) {
     // Das Feld zeigt die Marke SO, WIE SIE IM BLATT STEHT: ein leerer, gestrichelter Umriss mit

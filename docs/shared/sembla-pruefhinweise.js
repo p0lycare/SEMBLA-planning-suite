@@ -56,6 +56,9 @@ export const HINWEIS_ARTEN = Object.freeze([
   // [A-34] Override am oben offenen Durchbruch: Punkt darunter / Abstand über 1125 mm darüber.
   { art: "a34_deckenanschluss_durchbruch", regel: "A-34", daten: v => v.deckenanschluss_durchbruch || [] },
   { art: "a30_aussparung", regel: "A-30", daten: v => v.aussparung_fehler || [] },
+  // [A-10] Bodenblech-Sonderzuschnitt (Felix Bauroth 08.12.2026): ein Bereich geht mit den
+  // zulaessigen Standardlaengen nicht exakt auf. Bleibt in der Stueckliste, ist rot markiert.
+  { art: "a10_bodenblech_sonder", regel: "A-10", daten: v => v.bodenblech_sonderzuschnitte || [] },
   { art: "g17_ausgleichslage", regel: "G-17", daten: v => v.ausgleich_sonderzuschnitte || [] },
   { art: "v9_ungehaltene_steine", regel: "V-2", daten: v => v.ungehaltene_steine || [] },
   { art: "g12_verzahnung", regel: "G-12", daten: v => v.interlock_fehler || [] },

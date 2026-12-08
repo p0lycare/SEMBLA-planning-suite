@@ -175,10 +175,15 @@ console.log("\nWARNFAELLE und BESTAND [A-32]:");
 {
   // Sonderzuschnitt durch die Kuerzung: 3000 mm aus nur 1000 mm geht ohne Kuerzung exakt auf,
   // mit Kuerzung nicht — benannt, nicht still hingenommen.
-  const S = buildWall("S", 3000, 2000, [], null, { blech_lengths_mm: [1000] }, [], V(0, 1, 1));
+  // [A-10] Seit 08.12.2026 geht mit dem zulaessigen Satz jede Laenge >= 250 mm auf; der
+  // Sonderzuschnitt wird deshalb ueber eine eingeschraenkte Auswahl (nur 1250) erzwungen.
+  const S = buildWall("S", 3000, 2000, [], null, { blech_lengths_mm: [1250] }, [], V(0, 1, 1));
   ok("[A-32]/[A-10] nicht aus Standardlaengen zerlegbar: sichtbare Warnung mit Fertigmass",
     (S.validation.verzahnung_bodenblech || []).some((h) => h.grund === "sonderzuschnitt"
-      && h.x0_mm === 125 && h.x1_mm === 3000 && h.fertigmass_mm === 873));
+      && h.x0_mm === 125 && h.x1_mm === 3000 && h.fertigmass_mm === 373));
+  ok("[A-10] derselbe Sonderzuschnitt steht auch im allgemeinen Pruefhinweis (rot markiert)",
+    JSON.stringify(S.validation.bodenblech_sonderzuschnitte)
+      === '[{"x0_mm":2625,"x1_mm":3000,"raster_mm":375,"bauteil_mm":373}]');
   // Steinfuge genau an der Kuerzungsgrenze: breiter Bereich, Grenze trifft eine Fuge der Lage 1.
   let gefunden = null;
   for (const b of [2, 3, 4, 5, 6]) for (const L of [1500, 1750, 2000, 2250, 2500]) {

@@ -31,7 +31,7 @@ import {
   abschnittMasstab, bauteilMasse,
   montageSeiten, montageSeitenHtml, montageDokument, posCm, UEBERSTAND_MM,
   STUECK_FARBE, STUECK_LABEL, stueckFarbe, stueckArt, stangenEnden, stangenStuecke,
-  topLagen, oberkantenAbschnitte, bodenblechTeile, bodenblechStoesse, BLECHSTOSS,
+  topLagen, oberkantenAbschnitte, bodenblechTeile, bodenblechStoesse, BLECHSTOSS, BLECH_SONDER,
   // #138: die kanonischen Bodenblech-Aussparungen und ihr Darstellungsschluessel ([A-28]).
   bodenblechAussparungen, AUSSPARUNG,
   SPANN_FARBE, SPANN_MM, SPANN_EINHEIT, kupplungDurchmesser,
@@ -725,14 +725,14 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
   // Alle Blechrechtecke eines Bildes an der y-Position des Wandfusses, in Zeichenreihenfolge.
   // Literale Regexe (keine `new RegExp`-Zeichenketten): die Farbwerte stehen ausgeschrieben,
   // damit die Zusicherung nicht an einer Escaping-Ebene haengt. #5b6673 = FARBE.stahl,
-  // #e8702a = STUECK_FARBE.sonder, #13202e = FARBE.kontur (Stosslinie).
-  const RE_BLECH = /<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*fill="(#5b6673|#e8702a)"/g;
+  // #e60000 = BLECH_SONDER.farbe ([A-10], rot seit 08.12.2026), #13202e = FARBE.kontur.
+  const RE_BLECH = /<rect(?: class="bbsonder")? x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"[^>]*fill="(#5b6673|#e60000)"/g;
   ok("[D-4] Testfarben sind die kanonischen Werte des Darstellungsschluessels",
-    STUECK_FARBE.sonder === "#e8702a" && Z_FARBE.stahl === "#5b6673"
-    && BLECHSTOSS.farbe === "#fff");
+    BLECH_SONDER.farbe === "#e60000" && Z_FARBE.stahl === "#5b6673"
+    && BLECHSTOSS.farbe === "#fff" && STUECK_FARBE.sonder === "#e8702a");
   const rects = (svg) => {
     const alle = [...svg.matchAll(RE_BLECH)]
-      .map(m => ({ x: +m[1], y: +m[2], w: +m[3], h: +m[4], sonder: m[5] === "#e8702a" }));
+      .map(m => ({ x: +m[1], y: +m[2], w: +m[3], h: +m[4], sonder: m[5] === "#e60000" }));
     return alle.length ? alle.filter(r => r.y === alle[0].y) : [];
   };
   // Stosslinien beginnen auf der OBERKANTE des Blechstreifens; die gleichfarbige weisse
@@ -749,7 +749,7 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
   const stossX = (svg) => stossLinien(svg).map(l => l.x);
 
   // (a) Mehrteilig, ungleiche Teile -> genau die kanonischen Stoesse, KEINE Modulfugen
-  const WM = buildWall("Blech-mehr", 4625, 2600, [], null, { blech_lengths_mm: [1250, 1125] });
+  const WM = buildWall("Blech-mehr", 4625, 2600, [], null, { blech_lengths_mm: [1250, 625, 375, 250] });
   const teileM = bodenblechTeile(WM);
   ok("[A-10] Testwand hat mehrere Bodenblechteile ungleicher Laenge (Voraussetzung)",
     teileM.length > 2 && new Set(teileM.map(t => t.raster_mm)).size > 1
@@ -805,17 +805,19 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
   ok("Sonderzuschnitt steht an seiner Position und ist farblich gekennzeichnet",
     rS.length === 2 && !rS[0].sonder && rS[1].sonder
     && Math.abs(rS[1].x - (rS[0].x + rS[0].w)) < 1e-9);
-  // Seit dem AGW-Termin vom 2026-09-28 ist der Sonderzuschnitt NUR orange gefuellt: die
-  // frueheren senkrechten Schraffurstriche INNERHALB des Teils duerfen nicht mehr vorkommen
-  // (im Schwarz-Weiss-Ausdruck bewusst nicht mehr unterscheidbar).
+  // Seit dem AGW-Termin vom 2026-09-28 ohne Schraffur; seit 08.12.2026 ([A-10], Felix Bauroth)
+  // ROT gefuellt mit rotem Rand statt orange: die frueheren senkrechten Schraffurstriche
+  // INNERHALB des Teils duerfen nicht mehr vorkommen.
   const schraffur = (svg, r) =>
     [...svg.matchAll(/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)" stroke="#3a4350"/g)]
       .map(m => ({ x1: +m[1], y0: +m[2], x2: +m[3], y1: +m[4] }))
       .filter(t => t.x1 === t.x2 && t.y1 > t.y0 && t.x1 > r.x && t.x1 < r.x + r.w);
-  ok("[#91] Sonderzuschnitt ist nur orange gefuellt, ohne Schraffur (2026-09-28)",
-    schraffur(bildS, rS[1]).length === 0 && schraffur(bildS, rS[0]).length === 0);
+  ok("[A-10] Sonderzuschnitt ist rot gefuellt und rot umrandet, ohne Schraffur",
+    schraffur(bildS, rS[1]).length === 0 && schraffur(bildS, rS[0]).length === 0
+    && /<rect class="bbsonder" [^>]*fill="#e60000" stroke="#e60000"/.test(bildS)
+    && !/fill="#e8702a"[^>]*\/>/.test(bildS.slice(0, bildS.indexOf('class="bbsonder"') + 200)));
   ok("[D-4] die Legende benennt Blechstoss und Bodenblech-Sonderzuschnitt in Worten",
-    /Blechstoß/.test(bildS) && /Bodenblech Sonderzuschnitt</.test(bildS)
+    /Blechstoß/.test(bildS) && bildS.includes(BLECH_SONDER.label + "<")
     && !/schraffiert/.test(bildS));
 
   // (c) Alt-Wandelement ohne `teile`: EIN durchgehendes Blech, nichts erfunden
@@ -825,7 +827,7 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
   // Blechstoss EINDEUTIG unterschieden — andere Farbe UND anderes Symbol.
   {
     const WL = buildWall("Blech-luecke", 4000, 2600, [], null,
-      { blech_lengths_mm: [1250, 1125, 1000, 875, 750, 625, 500, 375, 250],
+      { blech_lengths_mm: [1250, 625, 375, 250],
         base_plate_aussparungen_grid: [0, 16, 17] });
     const luecken = bodenblechAussparungen(WL);
     ok("[A-28] Testwand fuehrt zwei kanonische Luecken, davon eine aus zwei Feldern",
@@ -1676,7 +1678,10 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
       // 2026-10-29 ([V-3]/[V-11]/[V-12], Miro R01) neu eingefroren: allein die Achslage hat sich
       // geaendert — der alte Kern mit den neuen Achsen als manuelle Achsen ([V-9]) zeichnet
       // zeichengleich.
-      kurz(kontur) === "0226203d9a4c456e" && kurz(bilder) === "dcf5635a16a113af");
+      // 2026-12-08 ([A-10], Felix: nur noch 1250/625/375/250 mm) neu eingefroren: allein die
+      // Bodenblechteilung hat sich geaendert — mit der alten vollen Reihe als zulaessigem Satz
+      // ergeben sich exakt die vorigen Werte.
+      kurz(kontur) === "f164b959961f894a" && kurz(bilder) === "a9cf279c88dfe7e2");
   }
   // Die Marke ist DARSTELLUNG: aus ihr wird nichts abgeleitet, und die Punktliste bleibt die
   // eine Quelle der Menge ([A-18]).
@@ -1788,17 +1793,19 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
   // 2026-12-07 (Felix, einheitliches dunkleres Tuerkis) alle drei neu eingefroren: allein
   // #14b8c6 -> #0e9aa7; zurueckgetauscht ergeben sich exakt die Werte vom 06.12.
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand bleibt zeichenkettengleich (eingefroren)",
-    kurz(konturSvg(W200, null, 900, 250)) === "a9a8a27ed6791a0f"
+    // 2026-12-08 ([A-10], nur noch 1250/625/375/250 mm) alle drei neu eingefroren: allein die
+    // Bodenblechteilung; mit der alten vollen Reihe als Satz ergeben sich exakt die Werte davor.
+    kurz(konturSvg(W200, null, 900, 250)) === "eea4b57a01f58920"
     // 2026-10-07 ([D-4]) neu eingefroren: nur der Stangen-Legendentext der Bilder hat sich
     // geaendert („Gewindestange <Länge> mm"), und die Sichtstuecke der Abschnitte tragen
     // zusaetzlich ihre reale `len_mm`; Reihen, Kanten und Geometrie sind gleich.
     // 2026-10-07 erneut: Spannkomponenten der Bilder aus den gemeinsamen Bausteinen, Stange
     // masstaeblich (Bauteile Modul 1/5/7 gleich); Reihen, Kanten und Kontur unveraendert.
-    && kurz(bilder200) === "a42d854c990194f4"
+    && kurz(bilder200) === "5d7ad0c023e6bc5c"
     // 2026-10-29 ([V-3]/[V-11]/[V-12], Miro R01) neu eingefroren: allein die Achslage hat sich
     // geaendert — der alte Kern mit den neuen Achsen als manuelle Achsen ([V-9]) liefert
     // Kontur, Baugruppenbilder und Zeichnung zeichengleich.
-    && kurz(JSON.stringify(montageSeiten(W200))) === "e06224f593de489a");
+    && kurz(JSON.stringify(montageSeiten(W200))) === "b6472f09c12968a8");
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand nennt keine Ausgleichslage",
     !/Ausgleichslage/.test(montageSeiten(W200).map(s => s.html).join("")));
 }

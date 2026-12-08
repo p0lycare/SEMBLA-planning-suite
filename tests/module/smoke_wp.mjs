@@ -115,7 +115,7 @@ globalThis.window.SEMBLA={ buildWall, Opening, GRID, COURSE, autoAuslegung, nach
   // #97: dieselbe Teilfolge und derselbe Klartext fuer die Zuschnittlegende — sie nennt
   // genau die Marken, die `bodenblechSvg()` zeichnet ([D-4]).
   bodenblechTeile: MONT.bodenblechTeile, bodenblechStoesse: MONT.bodenblechStoesse,
-  BLECHSTOSS: MONT.BLECHSTOSS,
+  BLECHSTOSS: MONT.BLECHSTOSS, BLECH_SONDER: MONT.BLECH_SONDER,
   // #138: die kanonischen Bodenblech-Aussparungen und ihr Darstellungsschluessel — dieselbe
   // Quelle, aus der Modul 5 und Modul 7 die Luecken zeichnen ([A-28]/[D-4]).
   bodenblechAussparungen: MONT.bodenblechAussparungen, AUSSPARUNG: MONT.AUSSPARUNG,
@@ -492,8 +492,11 @@ ok('[#63] Legende nennt genau die vorhandenen Stueckarten plus Kopplung', legend
   ok('[#112] ein einstueckiger Strang bekommt keine Haarlinie', (()=>{
     const wd=WP.RESULT.wandelement;
     const eins=buildWall(wd.name,1000,800,[],wd.sides,{rod_lengths_mm:[3000]},[]);
+    // Nur die WAAGERECHTEN Haarlinien zaehlen — die senkrechte weisse Blechstossmarke (#91)
+    // ist keine; seit [A-10] (08.12.2026) besteht das 1000-mm-Bodenblech aus 625 + 375.
     return stoesse(eins)===0
-      && (ZEICH.zeichnungSvg(eins,{}).svg.match(/stroke="#fff"/g)||[]).length===0; })());
+      && [...ZEICH.zeichnungSvg(eins,{}).svg.matchAll(/<line x1="[-\d.]+" y1="([-\d.]+)" x2="[-\d.]+" y2="([-\d.]+)" stroke="#fff"/g)]
+        .filter(m=>m[1]===m[2]).length===0; })());
 
   // MUSS-NICHT der Rueckmeldung vom 2026-09-09: ausser der Reihenfolge aendert sich NICHTS.
   // Die Wandansicht rechnet ihren Massstab aus der Fenstergroesse, ein Nachbau der Abbildung
@@ -1079,7 +1082,9 @@ document.getElementById('hgt').value='2600'; WP.run();
 // sondern das GESPEICHERTE Wandelement geprueft (`store.aktivesWandelement()`). Genau das ist
 // der Speicher-Lade-Umlauf: run() -> vorgaben() -> Engine -> Core -> persistAktiv -> Speicher.
 // ---------------------------------------------------------------------------------------------
-setzeLaenge(2000); document.getElementById('hgt').value='2600';
+// [A-10] (08.12.2026) 1875 statt 2000 mm: mit dem neuen Blechsatz liegt bei 2000 mm ein
+// Auffuellpunkt auf 207,5 mm (Achsversatz [A-23]), den der Override als nicht ganzzahlig abweist.
+setzeLaenge(1875); document.getElementById('hgt').value='2600';
 document.getElementById('modus').value='auto'; WP.setZpEdit(false); WP.setAxisEdit(false); WP.run();
 {
   const svg=()=>document.getElementById('plan').innerHTML;
@@ -1088,7 +1093,7 @@ document.getElementById('modus').value='auto'; WP.setZpEdit(false); WP.setAxisEd
   // Ausgangslage: verteilt nach [A-20]…[A-23], nichts davon gespeichert.
   const auto=xs();
   ok('[#96] Auto: die Verteilung liefert Punkte (2,0 m -> ceil(3*2) = 6)',
-    auto.length===6 && auto[0]===0 && auto[auto.length-1]===2000);
+    auto.length===6 && auto[0]===0 && auto[auto.length-1]===1875);
   ok('[#96] Auto wird NICHT gespeichert (kein Feld im Wandelement)',
     !('ausgleich_override_mm' in ps()) && WP.manualAg===null
     && WP.ausgleichspunkte.every(p=>p.art!=='manuell'));
@@ -1150,15 +1155,15 @@ document.getElementById('modus').value='auto'; WP.setZpEdit(false); WP.setAxisEd
     && (WP.RESULT.wandelement.validation.ausgleich_fehler||[]).length===2
     && /Ausgleichspunkte \[A-24\]/.test(document.getElementById('warns').textContent));
   // Speicher-Lade-Umlauf: das gespeicherte Element zurueck ins Formular -> dieselbe Liste.
-  WP.setManualAg([250,1250,1900]);
+  WP.setManualAg([250,1250,1800]);
   const gespeichert=JSON.parse(JSON.stringify(store.aktivesWandelement()));
   ok('[#96] Umlauf: der Override steht so im gespeicherten Element',
-    JSON.stringify(gespeichert.prestress.ausgleich_override_mm)==='[250,1250,1900]');
+    JSON.stringify(gespeichert.prestress.ausgleich_override_mm)==='[250,1250,1800]');
   WP.applyWand(gespeichert); WP.run();
   ok('[#96] Umlauf: Laden liefert dieselbe Override-Liste zurueck',
-    JSON.stringify(WP.manualAg)==='[250,1250,1900]'
-    && JSON.stringify(xs())==='[250,1250,1900]'
-    && JSON.stringify(store.aktivesWandelement().prestress.ausgleich_override_mm)==='[250,1250,1900]');
+    JSON.stringify(WP.manualAg)==='[250,1250,1800]'
+    && JSON.stringify(xs())==='[250,1250,1800]'
+    && JSON.stringify(store.aktivesWandelement().prestress.ausgleich_override_mm)==='[250,1250,1800]');
   // Zurueck zu Auto: Override verschwindet vollstaendig, die Verteilung ist wieder da.
   WP.agAuto();
   ok('[#96] Zurueck zu Auto: Override entfernt, nichts Verteiltes gespeichert',
@@ -1850,8 +1855,8 @@ WP.asClear(); WP.run();
 
   const ohne=JSON.stringify(xs());
   const ohneBom=BOM.semblaBom(we()).ausgleichspunkte;
-  ok('[A-31] Ausgangslage: ohne Aussparung ein Stosspunkt bei 2250 mm',
-    art(2250)==='blechstoss' && art(0)==='wandende' && art(5000)==='wandende');
+  ok('[A-31] Ausgangslage: ohne Aussparung ein Stosspunkt bei 2500 mm',
+    art(2500)==='blechstoss' && art(0)==='wandende' && art(5000)==='wandende');
 
   // (1) MITTIGE Aussparung: Felder 19+20 -> 2375 mm … 2625 mm.
   WP.setAsEdit(true); klick(19); klick(20); WP.run();
@@ -1859,8 +1864,8 @@ WP.asClear(); WP.run();
     art(2375)==='bereichsende' && art(2625)==='bereichsende');
   ok('[A-31] kein Ausgleichspunkt IN der Aussparung',
     !xs().some(x=>x>2375 && x<2625));
-  ok('[A-31] kein verwaister Punkt am ueberholten frueheren Stoss (2250 mm)',
-    !xs().includes(2250));
+  ok('[A-31] kein verwaister Punkt am ueberholten frueheren Stoss (2500 mm)',
+    !xs().includes(2500));
   ok('[A-31] jeder Stosspunkt ist ein REALER Stoss zweier Bodenbleche',
     (()=>{ const t=we().base_plate.teile;
       const enden=new Set(t.map(tl=>tl.x0_mm+tl.raster_mm)), start=new Set(t.map(tl=>tl.x0_mm));
@@ -2103,7 +2108,8 @@ document.getElementById('hgt').value='2600'; WP.run();
   const gleich=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const ps=()=>store.aktivesWandelement().prestress;
   const badge=()=>document.getElementById('achsBadge');
-  const frisch=()=>{ WP.applyWand(Object.assign(buildWall('EM',2000,2600,[]),{wandtyp:'ohne_wind'}));
+  // [A-10] (08.12.2026) 1875 statt 2000 mm — s. #96: bei 2000 mm laege ein Auto-Punkt auf 207,5 mm.
+  const frisch=()=>{ WP.applyWand(Object.assign(buildWall('EM',1875,2600,[]),{wandtyp:'ohne_wind'}));
     document.getElementById('modus').value='auto'; WP.setzeZoom(100); WP.run(); };
   const xAchse=k=>sxVon(62.5+GRID*k);
 
@@ -2204,7 +2210,7 @@ document.getElementById('hgt').value='2600'; WP.run();
 
     // (8) Eine geladene Wand mit vorhandenem Override (hier gleich dem Auto-Stand) bleibt
     //     manuell — kein Abgleich „manuell == auto", keine Migration ([P-9]).
-    const w=Object.assign(buildWall('EMgeladen',2000,2600,[]),{wandtyp:'ohne_wind'});
+    const w=Object.assign(buildWall('EMgeladen',1875,2600,[]),{wandtyp:'ohne_wind'});
     w.prestress[m.feld]=auto.slice();
     WP.applyWand(w); WP.run(); m.an(true);
     for(const p of auto){ feuer('pointerdown',...m.punkt(p)); los(); }
@@ -2434,6 +2440,9 @@ const KATALOG={ format:'SEMBLA-Bauteilkatalog', version:1, name:'Testkatalog M1'
   { id:'rod-1000', kategorie:'gewindestange', bezeichnung:'Stange 1000', einheit:'Stk', preis:3.5, gewinde:'M10', laenge_mm:1000 },
   { id:'rod-1100b', kategorie:'gewindestange', bezeichnung:'Stange 1100 Zweitquelle', einheit:'Stk', preis:4.1, gewinde:'M10', laenge_mm:1100 },
   { id:'blech-boden', kategorie:'blech_platte', bezeichnung:'Bodenblech 1000', einheit:'Stk', preis:18, breite_mm:1000, hoehe_mm:125, dicke_mm:15 },
+  // [A-10] (08.12.2026) 1000 ist vorerst keine zulaessige Bodenblechlaenge — der Vorratssatz-Pfad
+  // unten waehlt deshalb 1250 + 250.
+  { id:'blech-boden-250', kategorie:'blech_platte', bezeichnung:'Bodenblech 250', einheit:'Stk', preis:18, breite_mm:250, hoehe_mm:125, dicke_mm:15 },
   // Zweite Standardlaenge fuer den Vorratssatz nach [A-10] (Rastermaß in `breite_mm`).
   { id:'blech-boden-1250', kategorie:'blech_platte', bezeichnung:'Bodenblech 1250', einheit:'Stk', preis:22.5, breite_mm:1250, hoehe_mm:125, dicke_mm:15 },
   { id:'blech-kopf', kategorie:'blech_platte', bezeichnung:'Kopfblech 1000', einheit:'Stk', preis:19, breite_mm:1000, hoehe_mm:125, dicke_mm:15 },
@@ -2644,7 +2653,7 @@ ok('zurück auf 100 cm -> Blech wieder zugeordnet', WP.prodStatus('blech_boden')
   // Der vorangehende [P-14]-Block hat `blech-boden` gewaehlt; hier beginnt der Pfad bewusst
   // beim LEEREN Zustand, damit der Fallback echt gemessen und nicht vorausgesetzt wird.
   setzen('blech_boden','blech-boden',false);
-  // Wandlaenge 4500 mm: aus {1250,1000} exakt kombinierbar, aus der vollen Standardreihe aber
+  // Wandlaenge 4500 mm: aus {1250,250} exakt kombinierbar, aus dem zulaessigen Satz aber
   // ANDERS — nur so zeigt sich, ob die Auswahl wirklich wirkt.
   setzeLaenge(4500); WP.run();
   const fallback=rasterMasse(WP.RESULT.wandelement).join(',');
@@ -2654,17 +2663,17 @@ ok('zurück auf 100 cm -> Blech wieder zugeordnet', WP.prodStatus('blech_boden')
     WP.prodStatus('blech_boden').status==='keine_auswahl');
 
   setzen('blech_boden','blech-boden-1250',true);
-  setzen('blech_boden','blech-boden',true);
+  setzen('blech_boden','blech-boden-250',true);
   ok('[A-10] Auswahl liegt in eingaben.planung.produkte (Ownership Modul 1)',
-    JSON.stringify(store.holeProdukte(1).rollen.blech_boden)==='["blech-boden-1250","blech-boden"]');
+    JSON.stringify(store.holeProdukte(1).rollen.blech_boden)==='["blech-boden-1250","blech-boden-250"]');
   ok('[A-10] Modul 1 leitet den Vorratssatz aus den gewaehlten Produkten ab',
-    JSON.stringify(WP.blechLaengen)==='[1250,1000]'
-    && JSON.stringify(WP.vorgaben().prestress.blech_lengths_mm)==='[1250,1000]');
+    JSON.stringify(WP.blechLaengen)==='[1250,250]'
+    && JSON.stringify(WP.vorgaben().prestress.blech_lengths_mm)==='[1250,250]');
   ok('[A-10] der Satz steht im gerechneten Wandelement (Core normalisiert absteigend)',
-    JSON.stringify(WP.RESULT.wandelement.prestress.blech_lengths_mm)==='[1250,1000]');
+    JSON.stringify(WP.RESULT.wandelement.prestress.blech_lengths_mm)==='[1250,250]');
   const mit=rasterMasse(WP.RESULT.wandelement);
   ok('[A-10] base_plate.teile besteht AUSSCHLIESSLICH aus den gewaehlten Rastermaßen',
-    mit.length>0 && mit.every(x=>x===1250||x===1000) && mit.reduce((a,b)=>a+b,0)===4500);
+    mit.length>0 && mit.every(x=>x===1250||x===250) && mit.reduce((a,b)=>a+b,0)===4500);
   ok('[A-10] die Auswahl aendert die Aufteilung wirklich (nicht zufaellig gleich dem Fallback)',
     mit.join(',')!==fallback);
   ok('[A-10] das gespeicherte Wandelement traegt denselben Stand (kein Zwischenstand)',
@@ -2676,7 +2685,7 @@ ok('zurück auf 100 cm -> Blech wieder zugeordnet', WP.prodStatus('blech_boden')
   const posAlle=BOM.semblaBomItems(store.aktivesWandelement());
   const pos=posAlle.filter(x=>x.key==='blech_boden');
   ok('[A-10] je verwendetem Rastermaß genau EINE Stuecklistenposition',
-    pos.length===new Set(mit).size && pos.every(x=>[1250,1000].includes(x.mass_mm))
+    pos.length===new Set(mit).size && pos.every(x=>[1250,250].includes(x.mass_mm))
     && pos.reduce((a,x)=>a+x.menge,0)===mit.length);
   ok('[A-12] die Position nennt das reale Bauteilmaß (Rastermaß - 2 mm)',
     pos.every(x=>x.fertigmass_mm===x.mass_mm-2));
@@ -2702,7 +2711,7 @@ ok('zurück auf 100 cm -> Blech wieder zugeordnet', WP.prodStatus('blech_boden')
 
   // Auswahl wieder aufloesen: der Fallback muss BITGLEICH zurueckkommen.
   setzen('blech_boden','blech-boden-1250',false);
-  setzen('blech_boden','blech-boden',false);
+  setzen('blech_boden','blech-boden-250',false);
   ok('[A-10] Auswahl aufgeloest -> bitgleich derselbe Core-Fallback wie zu Beginn',
     WP.vorgaben().prestress.blech_lengths_mm===undefined
     && rasterMasse(WP.RESULT.wandelement).join(',')===fallback);
@@ -4517,11 +4526,11 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
 {
   const svg=()=>document.getElementById('plan').innerHTML;
   const vorher=WP.RESULT.wandelement;
-  // Blechrechtecke am Wandfuss (#5b6673 = FARBE.stahl, #e8702a = STUECK_FARBE.sonder).
+  // Blechrechtecke am Wandfuss (#5b6673 = FARBE.stahl, #e60000 = BLECH_SONDER.farbe, [A-10]).
   // `t` ist die Ansicht oder eine direkt erzeugte Zeichenkette.
   const rects=t=>{
-    const alle=[...t.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)" fill="(#5b6673|#e8702a)"/g)]
-      .map(m=>({x:+m[1],y:+m[2],w:+m[3],h:+m[4],sonder:m[5]==='#e8702a'}));
+    const alle=[...t.matchAll(/<rect(?: class="bbsonder")? x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="([-\d.]+)" fill="(#5b6673|#e60000)"/g)]
+      .map(m=>({x:+m[1],y:+m[2],w:+m[3],h:+m[4],sonder:m[5]==='#e60000'}));
     return alle.length?alle.filter(r=>r.y===alle[0].y):[];   // Kopfblech sitzt hoeher
   };
   // Stossmarken: SENKRECHTE weisse Linien auf der Blechoberkante. Die waagerechte weisse
@@ -4557,9 +4566,9 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     return m.length>0 && m.every(l=>l.y0===oben && l.y1>l.y0 && l.y1<=unten+1e-9); })());
   ok('[#91] die alte schwarze Trennmarke kommt in der Wandansicht nicht mehr vor',
     !new RegExp('<line x1="[-\\d.]+" y1="'+r91[0].y+'" [^>]*stroke="#13202e"').test(svg()));
-  // Seit dem AGW-Termin vom 2026-09-28 ist der Sonderzuschnitt NUR orange gefuellt — keine
-  // senkrechten Schraffurstriche mehr, weder im Sonder- noch im Standardteil.
-  ok('[#91] der Sonderzuschnitt ist nur orange gefuellt, ohne Schraffur', (()=>{
+  // Seit dem AGW-Termin vom 2026-09-28 ohne Schraffur, seit 08.12.2026 ([A-10]) ROT statt
+  // orange — keine senkrechten Schraffurstriche, weder im Sonder- noch im Standardteil.
+  ok('[A-10] der Sonderzuschnitt ist rot gefuellt, ohne Schraffur', (()=>{
     const son=r91.filter(r=>r.sonder), std=r91.filter(r=>!r.sonder);
     if(son.length!==1||!std.length) return false;
     const str=r=>[...svg().matchAll(/<line x1="([-\d.]+)" y1="([-\d.]+)" x2="([-\d.]+)" y2="([-\d.]+)" stroke="#3a4350"/g)]
@@ -4567,8 +4576,8 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     return str(son[0])===0 && std.every(r=>str(r)===0); })());
   ok('[#91] Modul 1 zeigt dieselben relativen Teilgrenzen wie das Blatt von Modul 7', (()=>{
     const bl=ZEICH.zeichnungSvg(W91,{}).svg;
-    const rb=[...bl.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="[-\d.]+"[^>]*fill="(#5b6673|#e8702a)"/g)]
-      .map(m=>({x:+m[1],y:+m[2],w:+m[3],sonder:m[4]==='#e8702a'}));
+    const rb=[...bl.matchAll(/<rect(?: class="bbsonder")? x="([-\d.]+)" y="([-\d.]+)" width="([-\d.]+)" height="[-\d.]+"[^>]*fill="(#5b6673|#e60000)"/g)]
+      .map(m=>({x:+m[1],y:+m[2],w:+m[3],sonder:m[4]==='#e60000'}));
     const r7=rb.length?rb.filter(r=>r.y===rb[0].y):[];
     if(r7.length!==r91.length) return false;
     const rel=a=>{ const ges=a.reduce((s,r)=>s+r.w,0); return a.map(r=>(r.x-a[0].x)/ges); };
@@ -4612,7 +4621,7 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   // das Blatt von Modul 7 tut es in `legendeHtml()`. Geprueft wird der echte Pfad: dieselbe
   // ueber die Produktauswahl gerechnete Wand W91 und ihre Legende im eigenen DOM-Bereich.
   const TXT_STOSS=`${MONT.BLECHSTOSS.label} (Bodenblech)`;
-  const TXT_SONDER=`Bodenblech ${MONT.STUECK_LABEL.sonder}</span>`;
+  const TXT_SONDER=`${MONT.BLECH_SONDER.label}</span>`;
   ok('[#97] Legende nennt die Stossmarke mit dem Klartext aus sembla-montage.js',
     zleg().includes(TXT_STOSS));
   ok('[#97] Legende nennt den Bodenblech-Sonderzuschnitt in Worten (ohne „schraffiert")',
@@ -4626,8 +4635,8 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   ok('[#97] Stoss-Chip traegt Blechfarbe und die weisse Marke aus BLECHSTOSS', (()=>{
     const m=/<i class="bpl bst" style="color:([^;]+);--bst-marke:([^"]+)"/.exec(zleg());
     return !!m && m[1]===ZEICH.FARBE.stahl && m[2]===MONT.BLECHSTOSS.farbe; })());
-  ok('[#97] Sonderzuschnitt-Chip traegt die Stueckfarbe aus sembla-montage.js',
-    zleg().includes(`<i class="bpl" style="color:${MONT.stueckFarbe('sonder')}"></i>`));
+  ok('[#97]/[A-10] Sonderzuschnitt-Chip traegt die rote Kennfarbe aus sembla-montage.js',
+    zleg().includes(`<i class="bpl" style="color:${MONT.BLECH_SONDER.farbe}"></i>`));
   // Kein zweiter Hex-Wert fuer das Blech: die Farbe wird genau EINMAL erklaert und im
   // Legendenfeld als Variable eingesetzt (`#5b6673` steht sonst nur in fachfremdem Text-CSS).
   ok('[#97] Modul 1 fuehrt die Blechfarbe genau EINMAL und setzt sie als Variable ein',
@@ -4960,7 +4969,9 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     // Oeffnung (+10 -> +36 px) unter der Wand verschoben, dazu eine gestrichelte Hilfslinie am
     // Oeffnungsrand; viewBox unten 14 px hoeher (Zeile fuer Zeile gegen den Stand davor verglichen).
     ok('[#140] (Nicht-Ziel) die 200-mm-Referenzansicht bleibt zeichenkettengleich (eingefroren)',
-      hash140(svg140())==='ab629c706b341db9');
+      // Erneut eingefroren am 2026-12-08 ([A-10], nur noch 1250/625/375/250 mm): allein die
+      // Bodenblechteilung — mit der alten vollen Reihe als Satz ergibt sich exakt ab629c706b341db9.
+      hash140(svg140())==='7e54b8260ad11918');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.

@@ -49,7 +49,10 @@ BLECH         = 1000   # mm Standard-Modullaenge des Kopfblechs (Modulzaehlung)
 BLECH_MIN_MM  = 250    # mm kleinste Bodenblech-Standardlaenge (2 Raster)
 BLECH_MAX_MM  = 1250   # mm groesste Bodenblech-Standardlaenge (10 Raster)
 BLECH_SPIEL   = 2      # mm Bauteilmass = Rastermass - 2 mm ([A-12])
-BLECH_LAENGEN = [1250, 1125, 1000, 875, 750, 625, 500, 375, 250]  # volle Standardreihe ([A-10])
+BLECH_LAENGEN_REIHE = [1250, 1125, 1000, 875, 750, 625, 500, 375, 250]  # volle Katalogreihe
+# [A-10] Zulaessige Bodenblech-Standardlaengen (Felix Bauroth 08.12.2026) — Fallback und Filter.
+BLECH_LAENGEN_ZULAESSIG = (1250, 625, 375, 250)
+BLECH_LAENGEN = list(BLECH_LAENGEN_ZULAESSIG)  # deterministischer Fallback ([A-10])
 CHAMBER_OFFSET = 62.5  # mm Kammerzentrum ab Steinanfang -> Lattice x=62.5+125k
 MAX_SPAN_GRID = 3      # Vorspannung max. alle 3 Raster (375 mm)
 FORBIDDEN_N   = frozenset({1, 4})  # nicht baubare / nicht versetzbare Segmentbreiten
@@ -948,7 +951,8 @@ def norm_deckenanschluss(arr, achsen_k=(), n_grid=0):
 def norm_blech_laengen(l):
     """Vorratssatz auf zulaessige Bodenblech-Standardlaengen eingrenzen."""
     return [x for x in norm_laengen(l)
-            if isinstance(x, int) and x % GRID == 0 and BLECH_MIN_MM <= x <= BLECH_MAX_MM]
+            if isinstance(x, int) and x % GRID == 0 and BLECH_MIN_MM <= x <= BLECH_MAX_MM
+            and x in BLECH_LAENGEN_ZULAESSIG]
 
 
 # ---- Bodenblech-Aussparungen ([A-28]/[A-29]/[A-30], #138) ----
@@ -1427,11 +1431,15 @@ def _norm_prestress(p):
     else:
         bl = int(bl) if float(bl) == int(float(bl)) else float(bl)
     # Bodenblech-Standardlaengen ([A-10]): der VORRATSSATZ ist Core-Parameter. Fehlt das Feld,
-    # gilt der deterministische Fallback mit der vollen Standardreihe 375…1250 mm — nie aus
+    # gilt der deterministische Fallback mit dem zulaessigen Satz 1250/625/375/250 mm — nie aus
     # `blech_mm` abgeleitet (das bleibt allein die Modullaenge des Kopfblechs). Ausdruecklich
     # gesetzt und leer heisst: keine Standardlaenge gewaehlt — dann wird keine erfunden.
+    # Bleibt von einer gespeicherten Auswahl nach dem Filter nichts (nur 1125/875 …), gilt der Satz.
     _bll = p.get("blech_lengths_mm")
     blech_l = norm_blech_laengen(_bll) if isinstance(_bll, (list, tuple)) else list(BLECH_LAENGEN)
+    if isinstance(_bll, (list, tuple)) and not blech_l \
+            and any(x in BLECH_LAENGEN_REIHE for x in norm_laengen(_bll)):
+        blech_l = list(BLECH_LAENGEN)
     # Oberer Anschluss ([A-2], #92): DEFAULT ist die SPANNPLATTE — bit-genau wie der JS-Core.
     # Kopfblech bleibt waehlbar, muss dafuer aber ausgesprochen werden.
     top = p.get("top_connection")
@@ -2406,6 +2414,10 @@ def build_wall(name: str, length_mm: int, height_mm: int,
             if col["k"] in _k_feld:
                 _vz_hinweise.append({"grund": "achse_auf_partnerblech", "k": col["k"],
                                      "x_mm": col["x_mm"]})
+    # [A-10] Sonderzuschnitte des Bodenblechs als Pruefhinweis — bit-genau wie der JS-Core.
+    _bb_sonder = [{"x0_mm": tl["x0_mm"], "x1_mm": tl["x0_mm"] + tl["raster_mm"],
+                   "raster_mm": tl["raster_mm"], "bauteil_mm": tl["bauteil_mm"]}
+                  for tl in boden_teile if tl["art"] == "sonder"]
     top_plate = ({"rolle": "kopfblech", "laenge_mm": top_edge_len, "breite_mm": THICK,
                   "dicke_mm": _PS["kopfblech_dicke_mm"], "modul_mm": _PS["blech_mm"],
                   "module": kopf_module}
@@ -2553,6 +2565,9 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                        # [A-32] Bodenblech im Verband: Faelle zur manuellen Pruefung —
                        # benannt, KEIN Baubarkeitsausschluss; Schluessel nur im Befundfall.
                        **({"verzahnung_bodenblech": _vz_hinweise} if _vz_hinweise else {}),
+                       # [A-10] (08.12.2026) Jeder Bodenblech-Sonderzuschnitt ist ein
+                       # Pruefhinweis; Schluessel nur im Befundfall.
+                       **({"bodenblech_sonderzuschnitte": _bb_sonder} if _bb_sonder else {}),
                        # [V-2] Steine ohne Spannachse. Auto-Pfad: immer leer. Manuell: echter Befund.
                        "ungehaltene_steine": ungehaltene_steine,
                        # [G-12] Ungueltige/fehlerhafte Verzahnungsbereiche (sichtbare Warnung, kein Baubarkeitsausschluss)

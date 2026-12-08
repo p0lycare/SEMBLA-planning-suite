@@ -1037,8 +1037,12 @@ ok("rollenOhneVorschlag benennt genau die Rollen ohne Standardauswahl", (() => {
   // `mass.felder`. Der Test liest die Definition, statt `breite_mm` zu wiederholen.
   const FELDER = KAT.rolle("blech_boden").mass.felder;
   const massVon = (pr) => FELDER.map((f) => +pr[f]).find((x) => Number.isFinite(x) && x > 0);
-  const bbIds = v.blech_boden || [];
-  const bbProd = bbIds.map((id) => KAT.produkt(std, id));
+  // Alle Bodenbleche der Vorlage (die Rolle nennt sie ausdruecklich) — unabhaengig davon, ob sie
+  // derzeit waehlbar sind. Die Vorbelegung (`v.blech_boden`) traegt seit 08.12.2026 nur noch die
+  // zulaessigen Laengen ([A-10], `BLECH_LAENGEN_ZULAESSIG`).
+  const bbProd = std.produkte.filter((pr) => Array.isArray(pr.rollen) && pr.rollen.includes("blech_boden"));
+  const bbIds = bbProd.map((pr) => String(pr.id));
+  const ZULAESSIG = [1250, 625, 375, 250];
 
   ok("[A-10] Standardkatalog fuehrt je Rastermaß 250…1250 mm ein Bodenblech",
     bbProd.map(massVon).sort((a, b) => b - a).join() === RASTER.join());
@@ -1055,11 +1059,21 @@ ok("rollenOhneVorschlag benennt genau die Rollen ohne Standardauswahl", (() => {
     bbProd.every((pr) => /vorläufig/.test(pr.hinweis || "")
       && new RegExp("\\b" + (massVon(pr) - 2) + " mm").test(pr.hinweis || "")));
 
-  // [P-18]: die leere Rolle wird aus der Vorlage vorbelegt — und zwar mit allen neun.
-  ok("[P-18] Vorbelegung fuellt die leere Rolle blech_boden vollstaendig",
-    bbIds.length === 9 && !KAT.rollenOhneVorschlag(std).includes("blech_boden"));
-  const eingStd = { planung: { produkte: { rollen: { blech_boden: bbIds } } } };
-  ok("[A-10] neun verschiedene Standardgroeßen sind kombiniert, nicht mehrdeutig",
+  // [P-18]/[A-10]: die leere Rolle wird aus der Vorlage vorbelegt — seit 08.12.2026 (Felix
+  // Bauroth) nur mit den zulaessigen Laengen 1250/625/375/250; die uebrigen bleiben im Katalog.
+  const vorbelegt = (v.blech_boden || []).map((id) => massVon(KAT.produkt(std, id)));
+  ok("[P-18]/[A-10] Vorbelegung fuellt blech_boden genau mit dem zulaessigen Satz",
+    vorbelegt.sort((a, b) => b - a).join() === ZULAESSIG.join()
+      && !KAT.rollenOhneVorschlag(std).includes("blech_boden"));
+  ok("[A-10] Modul 1/Sammel-Editor bieten nur die zulaessigen Bodenblechlaengen an",
+    KAT.rollenOptionen(std, "blech_boden", bbIds)
+      .map((o) => massVon(KAT.produkt(std, o.id))).sort((a, b) => b - a).join() === ZULAESSIG.join());
+  ok("[A-10] gesperrt sind genau 1125/1000/875/750/500 — und nur beim Bodenblech",
+    bbProd.filter((pr) => KAT.produktGesperrt("blech_boden", pr)).map(massVon)
+      .sort((a, b) => b - a).join() === "1125,1000,875,750,500"
+      && !bbProd.some((pr) => KAT.produktGesperrt("blech_kopf", pr)));
+  const eingStd = { planung: { produkte: { rollen: { blech_boden: v.blech_boden } } } };
+  ok("[A-10] vier verschiedene Standardgroeßen sind kombiniert, nicht mehrdeutig",
     KAT.rollenStatus("blech_boden", eingStd, std, {}).status === "kombiniert");
 
   // [P-14]: je Position grenzt `mass_mm` (Rastermaß) auf GENAU das maßgleiche Produkt ein —

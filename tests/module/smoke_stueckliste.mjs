@@ -87,7 +87,8 @@ const KATALOG={ format:'SEMBLA-Bauteilkatalog', version:1, name:'Testkatalog M4'
   // [A-10]: Das Bodenblech wird aus REALEN Standardlaengen kombiniert — der Testkatalog
   // fuehrt deshalb die von der Testwand (2000 mm) benutzten Laengen 1250 und 750 mm.
   { id:'blech-boden-1250', kategorie:'blech_platte', bezeichnung:'Bodenblech 1250', einheit:'Stk', preis:18, breite_mm:1250, hoehe_mm:125, dicke_mm:15 },
-  { id:'blech-boden-750', kategorie:'blech_platte', bezeichnung:'Bodenblech 750', einheit:'Stk', preis:12, breite_mm:750, hoehe_mm:125, dicke_mm:15 },
+  // [A-10] (08.12.2026) 375 statt 750 mm: 750 ist vorerst keine zulaessige Bodenblechlaenge.
+  { id:'blech-boden-375', kategorie:'blech_platte', bezeichnung:'Bodenblech 375', einheit:'Stk', preis:6, breite_mm:375, hoehe_mm:125, dicke_mm:15 },
   { id:'blech-kopf', kategorie:'blech_platte', bezeichnung:'Kopfblech 1000', einheit:'Stk', preis:21, breite_mm:1000, hoehe_mm:125, dicke_mm:15 },
   // #96 Ausgleichsblech unter dem Bodenblech: 20 mm in Wandrichtung, 100 mm quer, 8 mm dick.
   // Ohne Maß-Diskriminator an der Rolle — eindeutig ist die Auswahl allein durch GENAU EIN
@@ -122,7 +123,7 @@ const ROLLEN_VOLL={ i3:['stein-i3'], i2:['stein-i2'], rod_std:['rod-1100'],
   // 2026-09-08), ein gespeichertes Altprojekt kann den Schluessel aber noch tragen. Er muss
   // stillschweigend ignoriert werden und darf keine Position und keine Luecke erzeugen.
   unterlegscheibe:['scheibe'],
-  blech_boden:['blech-boden-1250','blech-boden-750'],
+  blech_boden:['blech-boden-1250','blech-boden-375'],
   blech_kopf:['blech-kopf'], ausgleichsblech:['blech-ausgleich'], dicht_stk:['dicht-stk'],
   einlegeblech:['blech-einlege'], zp_mutter:['mutter-einlege'],
   dc_winkel_wand:['dc-winkel-wand'], dc_winkel_decke:['dc-winkel-decke'],
@@ -829,7 +830,7 @@ const keineWarnliste = () => !document.getElementById('tbody').innerHTML.include
   ok('CSV: Einbauteil-Spalten vorhanden',
     /Einbauteil;Art;Fertigmaß \(mm\);Wand;Einheit;Menge;Einbauteil-IDs;/.test(csv));
   ok('CSV: Bodenblech je Standardlaenge und Kopfblech getrennt',
-    /Bodenblech 1\.250 mm \(Bauteilmaß 1\.248 mm/.test(csv) && /Bodenblech 750 mm \(Bauteilmaß 748 mm/.test(csv)
+    /Bodenblech 1\.250 mm \(Bauteilmaß 1\.248 mm/.test(csv) && /Bodenblech 375 mm \(Bauteilmaß 373 mm/.test(csv)
     && /Kopfblech-Modul/.test(csv));
   ok('CSV: nachrichtliche Dicht-Gesamtlänge ohne Preis', /Gesamtlänge;;;Testwand;m;[\d.,]+;;;;;;nachrichtliche Menge/.test(csv));
   ok('CSV: vollständige Summe wird als solche benannt', /alle Positionen bepreist/.test(csv));
