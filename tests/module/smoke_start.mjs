@@ -1389,13 +1389,20 @@ ok('erneuter Klick auf „Importieren" speichert nicht doppelt',
   const rollen = KAT.produktRollen(eMw);
   ok('Vorlage bringt Rollen fuer Modul 1 und Modul 2 mit',
     rollen.i3.join() === 'stein-i3-375' && rollen.rod_std.join() === 'gewindestange-m10-1050'
-    && rollen.blech_boden.join() === 'blech-bodenblech-1000' && rollen.blech_kopf.join() === 'blech-kopfblech-1000'
+    // [A-10] (Felix 08.12.2026) Die Vorlage waehlt den zulaessigen Bodenblech-Satz — die fruehere
+    // Einzelwahl 1000 mm waere beim Lesen ohnehin ganz auf ihn zurueckgesetzt worden.
+    && rollen.blech_boden.join() === 'blech-bodenblech-1250,blech-bodenblech-625,blech-bodenblech-375,blech-bodenblech-250'
+    && rollen.blech_kopf.join() === 'blech-kopfblech-1000'
     && rollen.latte.join() === 'latte-40-60-1500' && rollen.beplankung.join() === 'beplankung-625-1500');
   ok('Vorlage laesst das Verbinderprodukt bewusst leer (kein Rateschluss)',
     rollen.verbinder === undefined && eMw.aufbau.produkte.rollen.verbinder.length === 0);
   ok('Vorlage laesst die nachrichtliche Dicht-Gesamtlänge leer ([A-6])',
     eMw.planung.produkte.rollen.dicht.length === 0);
-  const rsMw = stuecklistePositionen(mw.wandelement, eMw, kat());
+  // [A-10] Die Stueckliste liest die Wand wie Modul 4 ueber den Frischpfad: das gespeicherte
+  // Wandelement der Vorlage ist Altbestand (Bodenblech als 3 × 1000-mm-Module, s. 7c), die
+  // Teilliste aus dem zulaessigen Satz entsteht erst in der Neurechnung.
+  const mwFrisch = WA.wandelementAktualisiert(mw.wandelement, eMw, kat(), ENG).wandelement;
+  const rsMw = stuecklistePositionen(mwFrisch, eMw, kat());
   const offen = rsMw.filter(r => r.bepreisbar && r.gp == null);
   // #96 Seit dem Ausgleichsblech ([A-18]) hat die Wandstueckliste eine Position mehr, und die
   // Vorlage waehlt dafuer KEIN Produkt: `SEMBLA_Musterwand.json` nennt die Rolle nicht, und
@@ -1450,9 +1457,12 @@ ok('erneuter Klick auf „Importieren" speichert nicht doppelt',
     && mw.wandelement.prestress.rod_lengths_mm.join() === '1050'
     && mw.wandelement.rod_mm === 1050);
   ok('Vorlage: Boden- und Kopfblech getrennt bepreist',
-    rsMw.find(r => r.key === 'blech_boden').ep === 18 && rsMw.find(r => r.key === 'blech_kopf').ep === 18
-    && rsMw.find(r => r.key === 'blech_boden').menge + rsMw.find(r => r.key === 'blech_kopf').menge
-       === mw.wandelement.bom.stahlblech_module);
+    // [A-10] 3000 mm = 2 × 1250 + 2 × 250 ([A-11]-stoßfrei; je eigene Position mit eigenem Preis), Kopfblech 3 × 1000.
+    rsMw.filter(r => r.key === 'blech_boden').map(r => r.produktId + ':' + r.menge + '@' + r.ep).join()
+      === 'blech-bodenblech-1250:2@22.5,blech-bodenblech-250:2@4.5'
+    && rsMw.find(r => r.key === 'blech_kopf').ep === 18
+    && rsMw.filter(r => /^blech_(boden|kopf)$/.test(r.key)).reduce((a, r) => a + r.menge, 0)
+       === mwFrisch.bom.stahlblech_module);
   // Mit dem Wegfall der Beplankung ([Z-4]) hatte die Musterwand voruebergehend GAR keinen
   // vorlaeufigen Katalogwert mehr, und der Test hielt genau das fest. Seit die Vorlage die
   // Bodenblech-Standardlaengen fuehrt ([A-10]), gibt es wieder einen — ausdruecklich gewollt:

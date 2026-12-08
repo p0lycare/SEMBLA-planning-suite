@@ -2439,9 +2439,9 @@ const KATALOG={ format:'SEMBLA-Bauteilkatalog', version:1, name:'Testkatalog M1'
     hinweis:'Nur als Beispieltext für Produkt-Hinweisprosa' },
   { id:'rod-1000', kategorie:'gewindestange', bezeichnung:'Stange 1000', einheit:'Stk', preis:3.5, gewinde:'M10', laenge_mm:1000 },
   { id:'rod-1100b', kategorie:'gewindestange', bezeichnung:'Stange 1100 Zweitquelle', einheit:'Stk', preis:4.1, gewinde:'M10', laenge_mm:1100 },
-  { id:'blech-boden', kategorie:'blech_platte', bezeichnung:'Bodenblech 1000', einheit:'Stk', preis:18, breite_mm:1000, hoehe_mm:125, dicke_mm:15 },
-  // [A-10] (08.12.2026) 1000 ist vorerst keine zulaessige Bodenblechlaenge — der Vorratssatz-Pfad
-  // unten waehlt deshalb 1250 + 250.
+  { id:'blech-boden', kategorie:'blech_platte', bezeichnung:'Bodenblech 625', einheit:'Stk', preis:18, breite_mm:625, hoehe_mm:125, dicke_mm:15 },
+  // [A-10] (08.12.2026) 1000 ist vorerst keine zulaessige Bodenblechlaenge — dieses Produkt ist darum
+  // 625 mm (eine gespeicherte 1000er-Auswahl wuerde ganz auf den Satz zurueckgesetzt). Der Pfad unten waehlt 1250 + 250.
   { id:'blech-boden-250', kategorie:'blech_platte', bezeichnung:'Bodenblech 250', einheit:'Stk', preis:18, breite_mm:250, hoehe_mm:125, dicke_mm:15 },
   // Zweite Standardlaenge fuer den Vorratssatz nach [A-10] (Rastermaß in `breite_mm`).
   { id:'blech-boden-1250', kategorie:'blech_platte', bezeichnung:'Bodenblech 1250', einheit:'Stk', preis:22.5, breite_mm:1250, hoehe_mm:125, dicke_mm:15 },
@@ -2636,13 +2636,15 @@ WP.run();
 ok('[Z-1] ohne zweites Feld gibt es keine Maßabweichung mehr',
   WP.prodStatus('rod_std').status==='ok' && WP.RESULT.wandelement.rod_mm===1100);
 // Maßfremd bleibt maßfremd, wo die WAND das Maß vorgibt (Blech-Modullaenge): dort gibt es keine
-// Kombination mehrerer Groessen — die Rolle ist bewusst NICHT `kombinierbar`.
-setzen('blech_boden','blech-boden',true);
-ok('[P-14] Blech bei passender Modullaenge zugeordnet', WP.prodStatus('blech_boden').status==='ok');
+// Kombination mehrerer Groessen — die Rolle ist bewusst NICHT `kombinierbar`. Seit [A-10]
+// (08.12.2026) haengt nur noch das KOPFBLECH an der Modullaenge; ein Bodenblech mit nicht
+// zulaessiger Laenge (1000) laesst sich gar nicht mehr halten (die Auswahl wird zurueckgesetzt).
+setzen('blech_kopf','blech-kopf',true);
+ok('[P-14] Blech bei passender Modullaenge zugeordnet', WP.prodStatus('blech_kopf').status==='ok');
 document.getElementById('blechCm').value='80'; WP.run();
-ok('[P-14] maßfremdes Blechprodukt bleibt ohne Preis', WP.prodStatus('blech_boden').status==='mass_abweichend');
+ok('[P-14] maßfremdes Blechprodukt bleibt ohne Preis', WP.prodStatus('blech_kopf').status==='mass_abweichend');
 document.getElementById('blechCm').value='100'; WP.run();
-ok('zurück auf 100 cm -> Blech wieder zugeordnet', WP.prodStatus('blech_boden').status==='ok');
+ok('zurück auf 100 cm -> Blech wieder zugeordnet', WP.prodStatus('blech_kopf').status==='ok');
 
 // ---- [A-10] Bodenblech-Vorratssatz: der ECHTE Pfad von der Auswahl bis zur Bepreisung ------
 // Gefahren wird der Weg, den ein Planer nimmt: Produkte ueber den echten Aenderungs-Handler in

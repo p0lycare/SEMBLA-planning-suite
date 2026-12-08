@@ -10,7 +10,7 @@ import {
   InvalidDimensionError, InvalidOpeningError,
   kombiniereLaengen, quelleFuerMass, kombiniereSegment, kombiniereStangenschema,
   zerlegeBodenblech, verzahnungsKuerzungen, normBlechLaengen, BLECH_LAENGEN, BLECH_SPIEL,
-  BLECH_LAENGEN_ZULAESSIG, blechLaengeZulaessig,
+  BLECH_LAENGEN_ZULAESSIG, blechLaengeZulaessig, blechAuswahlVeraltet,
   lagenOberkantenInnen, autoZwischenpunkt, normZwischenpunkte, zwischenpunkteSegment,
   wirksameZwischenpunkte, COURSE,
   lagenKanten, wandLagenKanten, hoehenZerlegung, AUSGLEICH_KONFLIKT,
@@ -367,11 +367,22 @@ t("[A-10] Fallback ist der zulaessige Satz 1250/625/375/250 mm (Felix 08.12.2026
   assert(JSON.stringify(normBlechLaengen([1250, 300, 1500, 1000, 1000, 0, 625]))
     === "[1250,625]", "nur zulaessige Laengen");
 });
-t("[A-10] alte Auswahl mit 1125/875 wird beim Rechnen ignoriert", () => {
+t("[A-10] alte Auswahl mit 1125/875 wird GANZ auf den zulaessigen Satz zurueckgesetzt", () => {
   const w = buildWall("bba", 5000, 2600, [], null, { blech_lengths_mm: [1250, 1125, 875, 375, 250] });
-  assert(JSON.stringify(w.prestress.blech_lengths_mm) === "[1250,375,250]",
+  assert(JSON.stringify(w.prestress.blech_lengths_mm) === "[1250,625,375,250]",
     JSON.stringify(w.prestress.blech_lengths_mm));
   assert(!w.base_plate.teile.some(tl => tl.raster_mm === 1125 || tl.raster_mm === 875), blechKurz(w));
+  // Felix 08.12.2026: 1125 + 625 hiess bisher „nur 625" und Reststuecke — jetzt der ganze Satz.
+  const r = buildWall("bbr", 3000, 2600, [], null, { blech_lengths_mm: [1125, 625] });
+  assert(JSON.stringify(r.prestress.blech_lengths_mm) === "[1250,625,375,250]",
+    JSON.stringify(r.prestress.blech_lengths_mm));
+  assert(r.base_plate.teile.every(tl => tl.art === "standard"), blechKurz(r));
+  // Bewusst eingeschraenkt (nur zulaessige Laengen) bleibt unveraendert — auch mit Reststueck.
+  const b = buildWall("bbb", 3000, 2600, [], null, { blech_lengths_mm: [625] });
+  assert(JSON.stringify(b.prestress.blech_lengths_mm) === "[625]", JSON.stringify(b.prestress.blech_lengths_mm));
+  assert(b.base_plate.teile.some(tl => tl.art === "sonder"), blechKurz(b));
+  assert(blechAuswahlVeraltet([1125, 625]) && !blechAuswahlVeraltet([625]) && !blechAuswahlVeraltet([]),
+    "blechAuswahlVeraltet");
   // Bleibt nach dem Filter nichts uebrig, gilt der zulaessige Satz (kein Sonderzuschnitt).
   const n = buildWall("bbn", 5000, 2600, [], null, { blech_lengths_mm: [1125, 875] });
   assert(JSON.stringify(n.prestress.blech_lengths_mm) === "[1250,625,375,250]",
@@ -1714,10 +1725,10 @@ t("[A-23] keine Auffuellung liegt naeher als 20 mm an einer Spannachse (Core == 
       if (p.art !== "auffuellung") continue;
       const d = Math.min(...achsen.map((xa) => Math.abs(xa - p.x_mm)));
       assert(d >= AUSGLEICH_ACHSVERSATZ, `L=${n * GRID}, x=${p.x_mm}: Abstand ${d}`);
-      // Ein Abstand von GENAU dem Versatz kann nur aus der Klemmung stammen: eine
-      // ungeklemmte Auffuellung liegt auf einem ganzen Millimeter, die Achse auf 62,5 + 125k,
-      // ihr Abstand ist also zwangslaeufig ein halber Millimeter und nie glatt 20.
-      if (d === AUSGLEICH_ACHSVERSATZ) geklemmt++;
+      // Felix 08.12.2026: jede Auffuellung liegt auf einem GANZEN Millimeter — auch die geklemmte
+      // (Achse 62,5 + 125k ± 20 waere ein halber; gerundet wird von der Achse weg, also 20,5 mm).
+      assert(Number.isInteger(p.x_mm), `L=${n * GRID}: x=${p.x_mm} nicht ganzzahlig`);
+      if (d === AUSGLEICH_ACHSVERSATZ + 0.5) geklemmt++;
       geprueft++;
     }
   }
@@ -2370,12 +2381,13 @@ t("#136 ohne aktivierte Ausgleichslage bleibt die Wandhoehe ein Vielfaches der L
 // gewollt geaendert sind nur `deckenanschlusspunkte` und `validation.deckenanschluss_abstand`.
 // Fortgeschrieben am 08.12.2026 fuer [A-10] (nur noch 1250/625/375/250 mm): gewollt geaendert sind
 // nur die Bodenblechteilung, die Blechmenge und die daraus folgenden Ausgleichspunkte.
+// [A-23] 08.12.2026 (Felix): Auffuellungen am Achsversatz auf ganzen Millimetern (207,5 -> 208).
 const STRUKTUR_VOR_136 = {
   ref1_glatte_wand: "faf42cca090b52097c4704a8e935fdbfc622843a3a0a06743b0eda34bed0491b",
-  ref2_wand_tuer: "94fb35ec826b77f07aafc2de3e77f3f7134644564b1fbef611f6407b0f86763c",
-  ref3_wand_fenster: "9171a8ec2b9ddb9130cfca9edeacbe4a1bc40d7957051fd9c31302e2dc324a3f",
+  ref2_wand_tuer: "cbbb4b1c6922091bdbecd5c48c53bbfae5bc09c4a2ba83acd68e421791f20bc7",
+  ref3_wand_fenster: "e4ee0ce6802ce87354a93a1b824e99e896be037bcaf0bb9be16bb3ffa26c49d3",
   staffel: "84c1a93fb713343aba8d64184a3420f85706b5236cbacc6d4937b6764b13381e",
-  zuschnitt: "c88cb60c312029e62153264e013ff323be7b966a4ff78bf3042da1d85ed765ad",
+  zuschnitt: "f5806dccf48fd3aa8e3ac9bed836d7e0b7b3d50bc8a009ddd8b0e3837a046ca1",
 };
 const VERGLEICHSWAENDE = {
   ref1_glatte_wand: () => buildReference("ref1_glatte_wand"),
@@ -2791,6 +2803,18 @@ t("[A-31] randseitige und mehrere Aussparungen: jeder Bereich unabhaengig, nicht
   }
 });
 
+t("[A-23] geklemmte Auffuellung: ganze Millimeter, von der Achse weg (Felix 08.12.2026)", () => {
+  // ref2: die Auffuellung lag bei 207,5 mm (Achse 187,5 + 20) und war als manueller Punkt
+  // [A-24] „nicht ganzzahlig". Jetzt 208 mm — und laesst sich unveraendert uebernehmen.
+  const w = buildReference("ref2_wand_tuer");
+  const xs = w.ausgleichspunkte.map(p => p.x_mm);
+  assert(xs.includes(208) && !xs.includes(207.5), JSON.stringify(xs));
+  assert(xs.every(Number.isInteger), JSON.stringify(xs));
+  assert(normAusgleichspunkte(xs, w.length_mm).fehler.length === 0, "Uebernahme abgewiesen");
+  // Links der Achse wird abgerundet (weg von der Achse): Achse 187,5, Punkt bei 170 -> 167.
+  const l = verteileAusgleichspunkte(1000, [], [187.5], 20, null).map(p => p.x_mm);
+  for (const x of l) assert(Number.isInteger(x) && Math.abs(x - 187.5) >= 20, JSON.stringify(l));
+});
 t("[A-31] Zieldichte und Achsversatz gelten INNERHALB des Bereichs", () => {
   // Jeder Bereich traegt mindestens ceil(3 je Meter) Punkte — gezaehlt werden seine eigenen.
   const w = agWand([8, 9, 25, 26]);

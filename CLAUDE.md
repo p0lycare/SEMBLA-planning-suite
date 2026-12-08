@@ -374,8 +374,14 @@ Schema-/Format-Sprung.
 Zulässig sind **aktuell nur 1250 / 625 / 375 / 250 mm** (Rastermaß; Bauteil je −2 mm nach [A-12]).
 Festgelegt an **genau einer** Stelle: `BLECH_LAENGEN_ZULAESSIG` in `sembla-core.js` (Gegenstück in
 `sembla_core.py`); `BLECH_LAENGEN` (Fallback ohne Auswahl) ist dieser Satz, `BLECH_LAENGEN_REIHE` die
-volle Katalogreihe 250…1250. `normBlechLaengen()` filtert jede Auswahl auf den Satz — eine gespeicherte
-Auswahl mit 1125/1000/875/750/500 verliert diese beim Rechnen; bleibt nichts übrig, gilt der Satz.
+volle Katalogreihe 250…1250. `normBlechLaengen()` filtert auf den Satz. **Enthält eine gespeicherte
+Auswahl eine nicht zulässige Länge** (1125/1000/875/750/500), gilt die **ganze** Auswahl als veraltet
+(Felix 08.12.2026): der Core nimmt den vollen Satz (`blechAuswahlVeraltet`, Orakel
+`blech_auswahl_veraltet`), die Speicherschicht zeigt die Produktauswahl beim Lesen als zulässigen Satz
+(`holeEingaben` → `KAT.bodenblechAuswahlBereinigt`/`bodenblechSatzIds`) und schreibt sie beim nächsten
+`speichere` fest — gilt für Modul 1, Sammel-Editor und Geschossplan. Eine Auswahl nur aus zulässigen
+Längen (auch bewusst eingeschränkt, z. B. nur 625) bleibt. Die Musterwand-Vorlage wählt den Satz.
+Tests: `[A-10]` in `test-sembla-core.mjs`/`test_sembla_core.py`, `smoke_storage.mjs`, `smoke_start.mjs`.
 Der Katalog führt die übrigen Längen weiter (`blech-bodenblech-*`), `KAT.produktGesperrt()` nimmt sie
 aber aus `rollenOptionen` (Modul 1, Sammel-Editor) und aus der Vorbelegung (`produktrollenVorschlag`).
 Mit dem Satz geht jede Rasterlänge ≥ 250 mm exakt auf; ein **Sonderzuschnitt** entsteht nur noch bei
@@ -386,6 +392,22 @@ bleibt in der Stückliste (`blech_boden_sonder`), steht als Prüfhinweis `a10_bo
 Zeichnungs-PDF, `class="bbsonder"`), Legenden mit „Bodenblech Sonderzuschnitt – prüfen", in der
 Bodenblech-Maßkette rot mit ◆ und Fertigmaß (ohne Farbe erkennbar). Die Stangen-Sonderzuschnitte
 bleiben orange. [A-11] (kein Blechstoß auf Steinstoß) ist unverändert: beste Lösung, Verletzung wird gemeldet.
+
+**Rot im Geschossplan bei Fehlern (Felix Bauroth 08.12.2026).** Eine Wand ist in der Wandliste (Punkt
+und Rahmen `.wand-fehler`, Grund kurz als `.det.fehler`) und in der Zeichnung rot, sobald sie einen
+Fehler hat: nicht baubar (ungültige Abschnitte, Versatz, Restbreite an Verzahnung, [A-29], [G-21],
+[G-22]) oder ein Prüfhinweis aus `pruefhinweise(w)` ohne Prüfvermerk (z. B. [A-10]-Sonderzuschnitt,
+[G-20], [Z-5], [A-26]-Abstand). Eine Quelle: `PH.wandBefund(w)` in `sembla-pruefhinweise.js` (liest nur
+das gespeicherte Wandelement); Geschossplan `wandBefund(el)` → `CON.zustand(…, {pruefOffen})`. Geprüfte
+Hinweise und Infos ohne Art ([A-33] geteilter Spannpunkt) machen nicht rot. Der Lageplan bleibt
+unverändert (kein `pruefOffen`). Tests: `test-pruefvermerk.mjs` („wandBefund“), Block „Rot bei
+Fehlern“ in `smoke_geschossplan.mjs` (die älteren Blöcke dort nutzen ein Double, das das
+Grundrauschen synthetischer Wände ohne Katalog — [Z-5]/[Z-9]/[A-26]/Verzahnungshinweise — ausblendet).
+
+**Ausgleichspunkte auf ganzen Millimetern ([A-23], Felix 08.12.2026).** Eine an den Achsversatz
+geklemmte Auffüllung wird von der Achse weg auf ganze mm gerundet (Achse 62,5 + 125k ± 20 ⇒ z. B. 208
+statt 207,5), sonst lehnt [A-24] sie beim Übernehmen als „nicht ganzzahlig“ ab. Core + Orakel,
+Fixtures ref2/ref3 und Strukturhashes fortgeschrieben.
 
 **Bodenblech im Verband ([A-32], Miro R03, bestätigt Felix Bauroth 03.11.2026).** An Ecke und
 T-Anschluss liegt unter der Verzahnung **nur ein** Bodenblech. Liegt ein Verzahnungsbereich am

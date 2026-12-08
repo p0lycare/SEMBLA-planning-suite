@@ -61,7 +61,7 @@
  * ES-Modul: wird im Browser per <script type="module"> geladen. Kein Node-Betrieb.
  */
 
-import { istVorlagenKatalog, katalogObjekt, leereProdukte, parseKatalog, produktrollenVorschlag,
+import { bodenblechAuswahlBereinigt, istVorlagenKatalog, katalogObjekt, leereProdukte, parseKatalog, produktrollenVorschlag,
          produkt as katalogProdukt, rolle, rollenIds, rollenVonModul, validiereKatalog,
          VORLAGE_FELD, VORLAGE_KATALOG_PFAD, vorlageKatalogId } from "./sembla-katalog.js";
 import { alleGeschosse, alleWaende, bemassungenOhneWand,
@@ -603,8 +603,31 @@ export function speichere(name, wandelement, id, eingaben) {
     geaendert: jetzt,
   };
   if (map[eid].eingaben == null) delete map[eid].eingaben;
+  // [A-10] Eine veraltete Bodenblech-Auswahl (gesperrte Laengen) wird beim Speichern durch den
+  // zulaessigen Satz ersetzt — dieselbe Bereinigung, die `holeEingaben` beim Lesen zeigt.
+  const bb = _bodenblechBereinigt(map[eid].eingaben);
+  if (bb) map[eid].eingaben = bb;
   _schreibenMap(map);
   return eid;
+}
+
+/**
+ * [A-10] (Felix Bauroth 08.12.2026) Eingaben mit bereinigter Bodenblech-Auswahl oder `null`, wenn
+ * nichts zu tun ist. Enthaelt `planung.produkte.rollen.blech_boden` ein vorerst gesperrtes
+ * Produkt (1125/875 …), gilt die GANZE Auswahl als veraltet und wird durch den zulaessigen Satz
+ * des Projektkatalogs ersetzt (`bodenblechAuswahlBereinigt`). Der Rechenkern setzt die Laengen
+ * unabhaengig davon ebenso zurueck (`blechAuswahlVeraltet`).
+ * @param {any} eingaben @returns {any|null}
+ */
+function _bodenblechBereinigt(eingaben) {
+  const pr = eingaben && eingaben.planung && eingaben.planung.produkte;
+  const ids = pr && pr.rollen ? pr.rollen.blech_boden : null;
+  if (!Array.isArray(ids) || !ids.length) return null;
+  let neu = null;
+  try { neu = bodenblechAuswahlBereinigt(holeKatalog(), ids.map(String)); } catch { neu = null; }
+  if (!neu) return null;
+  return { ...eingaben, planung: { ...eingaben.planung,
+    produkte: { ...pr, rollen: { ...pr.rollen, blech_boden: neu } } } };
 }
 
 /**
@@ -2114,7 +2137,10 @@ export function standardEingaben() {
 /** Eingaben eines Elements (Standardwerte + gespeicherte Aenderungen). @param {string} [id] */
 export function holeEingaben(id) {
   const e = id ? holeElement(id) : aktivesElement();
-  return _merge(standardEingaben(), (e && e.eingaben) || {});
+  const roh = (e && e.eingaben) || {};
+  // [A-10] Veraltete Bodenblech-Auswahl schon beim Lesen als zulaessigen Satz zeigen (Modul 1,
+  // Sammel-Editor, Neurechnung); gespeichert wird sie so beim naechsten `speichere`.
+  return _merge(standardEingaben(), _bodenblechBereinigt(roh) || roh);
 }
 
 /** @returns {object} Eingaben des aktiven Elements (mit Standardwerten aufgefuellt). */

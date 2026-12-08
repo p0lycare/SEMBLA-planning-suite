@@ -603,8 +603,15 @@ class Bodenblech(unittest.TestCase):
     def test_alte_auswahl_mit_1125_und_875_wird_gefiltert(self):
         w = build_wall("bba", 5000, 2600, [],
                        prestress={"blech_lengths_mm": [1250, 1125, 875, 375, 250]})
-        self.assertEqual(w["prestress"]["blech_lengths_mm"], [1250, 375, 250])
+        self.assertEqual(w["prestress"]["blech_lengths_mm"], [1250, 625, 375, 250])
         self.assertFalse([t for t in w["base_plate"]["teile"] if t["raster_mm"] in (1125, 875)])
+        # Felix 08.12.2026: die GANZE Auswahl wird zurueckgesetzt, nicht nur gefiltert.
+        r = build_wall("bbr", 3000, 2600, [], prestress={"blech_lengths_mm": [1125, 625]})
+        self.assertEqual(r["prestress"]["blech_lengths_mm"], [1250, 625, 375, 250])
+        self.assertTrue(all(t["art"] == "standard" for t in r["base_plate"]["teile"]))
+        b = build_wall("bbb", 3000, 2600, [], prestress={"blech_lengths_mm": [625]})
+        self.assertEqual(b["prestress"]["blech_lengths_mm"], [625])
+        self.assertTrue(any(t["art"] == "sonder" for t in b["base_plate"]["teile"]))
         # Bleibt nach dem Filter nichts uebrig, gilt der zulaessige Satz (kein Sonderzuschnitt).
         n = build_wall("bbn", 5000, 2600, [], prestress={"blech_lengths_mm": [1125, 875]})
         self.assertEqual(n["prestress"]["blech_lengths_mm"], [1250, 625, 375, 250])
@@ -1231,12 +1238,14 @@ class TestLagenkanten(unittest.TestCase):
     # Bodenblechteilung (`base_plate`, `prestress.blech_lengths_mm`), die Blechmenge in der BOM
     # und die daraus folgenden Ausgleichspunkte; Verband und Achsen sind unveraendert
     # (VERBAND_VOR_V12 bleibt).
+    # Nochmals am 08.12.2026 fuer [A-23] (Felix): Auffuellungen am Achsversatz liegen auf ganzen
+    # Millimetern von der Achse weg (207,5 -> 208 mm); sonst nichts geaendert.
     STRUKTUR_VOR_136 = {
         "ref1_glatte_wand": "4665892c539f59e866562001941227eeef8b26f8037d6a40763e312e7c449cae",
-        "ref2_wand_tuer": "626344e41e3826ed177b1260e6d63a2510b2bbd69b6e99cc8a88965071a32c03",
-        "ref3_wand_fenster": "6c1a1127423efd05f907aea0e0d8e7e8eae1e100e5a3ca050e836ed1160e5e2b",
+        "ref2_wand_tuer": "5980b85387f220e04e8814e7d0e2bc729f10865f20ad4ff28b1019dcfc9d8144",
+        "ref3_wand_fenster": "24204f47adbd8bf446242ba318c98c336715adb61355a2dc3a148f30f979c063",
         "staffel": "eeb8750b81ee0f7affa4b1bf430b12ab02af3de5c0c96876906b2e5882d0ad73",
-        "zuschnitt": "b2af3d2e0298bd93a1f13c0e782c13c1e23bdfe1a557757c5990bb0017ed7f9c",
+        "zuschnitt": "3e04a0c445fd304b64ef16291d65d343d7b6c7986c1e960383202802e89a9226",
     }
 
     @staticmethod

@@ -261,7 +261,8 @@
   .gp-zeile .det.db{display:inline-block;margin-top:2px;margin-right:4px;padding:0 6px;border-radius:9px;
                     background:#eef2f7;color:#33415c;border:1px solid #b8c2d0;font-weight:600}
   .gp-zeile .det.db.offen{background:#fde8e8;color:#b02020;border-color:#d92b2b}
-  .gp-zeile.db-offen{border-color:#d92b2b}
+  .gp-zeile.db-offen,.gp-zeile.wand-fehler{border-color:#d92b2b}
+  .gp-zeile .det.fehler{display:block;margin-top:2px;color:#b02020;font-size:11px}
   /* Umschaltaktion „Alle auswaehlen“/„Auswahl aufheben“ (#125): sie steht OBERHALB
      der Zeilen und gehoert damit sichtbar zur Liste, deren Menge sie trifft. */
   .gp-liste-alle{display:flex;align-items:center;gap:7px;margin:0 0 7px}
@@ -421,7 +422,7 @@
           <span><i style="background:#7fb6e6"></i>frei</span>
           <span><i style="background:#1a1a1a"></i>bestimmt</span>
           <span><i style="background:#1f9d4d"></i>aktiv</span>
-          <span title="Rot: Widerspruch der Bemaßung, Kollision — oder ein Durchbruch der Wand verletzt einen Grenzwert [G-20] (Randabstand, Abstand untereinander, Breite, Höhe) und ist in Modul 1 noch nicht als geprüft markiert."><i style="background:#d92b2b"></i>Fehler</span>
+          <span title="Rot: Widerspruch der Bemaßung, Kollision — oder die Wand hat einen Fehler: nicht baubar (z. B. T-Anschluss [G-21], Steg zwischen Durchbrüchen [G-22]) oder ein Prüfhinweis aus Modul 1 ist noch nicht als geprüft markiert (z. B. Durchbruch [G-20], Bodenblech-Sonderzuschnitt [A-10]). Der Grund steht in der Wandliste. Als geprüft markierte Hinweise und reine Infos machen die Wand nicht rot."><i style="background:#d92b2b"></i>Fehler (Grund in der Wandliste)</span>
           <!-- Brandschutzklassifikation (#79): reine Planungskennzeichnung. Beide
                Klassen werden mit ihrem Darstellungsmerkmal in WORTEN benannt —
                die Unterscheidung darf nicht an der Farbe hängen. Gewählt wird sie
@@ -1141,6 +1142,18 @@ function manuelleAchsen(el){
 function tAnschlussFehler(el){
   const we = el && el.wandelement;
   return we && PH && PH.tAnschlussFehler ? PH.tAnschlussFehler(we) : [];
+}
+
+/**
+ * Rot im Geschossplan (Felix Bauroth 08.12.2026): Fehler der Wand aus dem gespeicherten
+ * Wandelement — nicht baubar oder ein offener, noch nicht als geprüft markierter Prüfhinweis
+ * (`PH.wandBefund`, dieselben Befunde wie die Warnliste in Modul 1). Infos ohne Prüfauftrag und
+ * geprüfte Hinweise machen die Wand nicht rot.
+ * @returns {{rot:boolean, gruende:string[]}}
+ */
+function wandBefund(el){
+  const we = el && el.wandelement;
+  return we && PH && PH.wandBefund ? PH.wandBefund(we) : { rot: false, gruende: [] };
 }
 
 function durchbruchStatus(el){
@@ -2205,12 +2218,11 @@ function wandSvg(w, erg, koll, els, verz, startlagen, durch){
   const pos = position(w.id, erg);
   const rect = CON.wandRechteck(w.lage, pos);
   if (!rect) return '';
-  // [G-20] Offener Durchbruch-Prüfhinweis ⇒ rot wie ein Fehler (Felix 01.12.2026).
-  const dbOffen = durchbruchStatus(els && els.get(w.id)).offen;
-  // [G-21] Fehler am T-Anschluss ⇒ ebenfalls rot.
-  const tFeh = tAnschlussFehler(els && els.get(w.id)).length > 0;
+  // Rot bei jedem Fehler der Wand (Felix 08.12.2026): nicht baubar oder offener Prüfhinweis
+  // (u. a. Durchbruch [G-20]/[G-22], T-Anschluss [G-21], Bodenblech-Sonderzuschnitt [A-10]).
+  const befund = wandBefund(els && els.get(w.id));
   const zustand = CON.zustand(w.id, erg,
-    { aktiv: GP.aktiv, kollisionen: koll, pruefOffen: (dbOffen || tFeh) ? [w.id] : null });
+    { aktiv: GP.aktiv, kollisionen: koll, pruefOffen: befund.rot ? [w.id] : null });
   const farbe = CON.FARBEN[zustand];
   const l = CON.normLage(w.lage);
   const b = rect.x_max - rect.x_min, h = rect.y_max - rect.y_min;
@@ -2850,14 +2862,17 @@ function listeSync(erg, koll, els){
     // [G-20] Durchbrüche: Kennzeichnung bei jeder Wand mit Durchbrüchen (Anzahl ALLER, nicht
     // der Verstöße); rot, solange ein Durchbruch-Hinweis in Modul 1 nicht als geprüft markiert ist.
     const db = durchbruchStatus(el);
-    // [G-21] Fehler am T-Anschluss ⇒ rot wie in der Zeichnung.
-    const tFeh = tAnschlussFehler(el).length > 0;
+    // Rot bei jedem Fehler der Wand wie in der Zeichnung (Felix 08.12.2026), Grund kurz in der Zeile.
+    const befund = wandBefund(el);
     const zu = CON.zustand(w.id, erg,
-      { aktiv: GP.aktiv, kollisionen: koll, pruefOffen: (db.offen || tFeh) ? [w.id] : null });
+      { aktiv: GP.aktiv, kollisionen: koll, pruefOffen: befund.rot ? [w.id] : null });
+    const kollText = (koll || []).some(k => k.a === w.id || k.b === w.id) ? 'Kollision' : '';
+    const fehlerText = [kollText, ...befund.gruende].filter(Boolean).join(' · ');
     // AKTIV (genau eine, in Bearbeitung) und AUSGEWÄHLT (mehrere) bleiben getrennt —
     // dieselbe Unterscheidung wie in der Zeichnung, nur als Zeile.
     const klassen = 'gp-zeile' + (GP.aktiv === w.id ? ' aktiv'
-      : istAusgewaehlt(w.id) ? ' gewaehlt' : '') + (db.offen ? ' db-offen' : '');
+      : istAusgewaehlt(w.id) ? ' gewaehlt' : '') + (zu === 'fehler' ? ' wand-fehler' : '')
+      + (db.offen ? ' db-offen' : '');
     const det = [
       w.lage ? `${CON.laengeMm(w.lage)} mm` : 'unverortet',
       we ? `h ${we.height_mm} mm` : '–',
@@ -2881,6 +2896,7 @@ function listeSync(erg, koll, els){
       + `${man ? ` ${manText} — automatische Verteilung aus.` : ''}`
       + `${db.n ? ` ${dbText}.` : ''}`
       + `${db.offen ? ' Durchbruch-Hinweis [G-20] noch nicht als geprüft markiert — in Modul 1 prüfen.' : ''}`
+      + `${fehlerText ? ` Fehler: ${fehlerText}.` : ''}`
       + ' Klick wählt aus, '
       + 'Umschalt oder Strg wählt mehrere.');
     const bp = el ? AX.benennung(AX.objektAktion('planen', bez),
@@ -2897,6 +2913,7 @@ function listeSync(erg, koll, els){
       + (man ? `<span class="det man" data-achsen-manuell="${man}">${esc(manText)}</span>` : '')
       + (db.n ? `<span class="det db${db.offen ? ' offen' : ''}" data-durchbrueche="${db.n}"`
         + `${db.offen ? ' data-durchbruch-offen="1"' : ''}>${esc(dbText)}</span>` : '')
+      + (fehlerText ? `<span class="det fehler" data-wand-fehler="1">${esc(fehlerText)}</span>` : '')
       + '</button>' + bz.html
       + (bp ? `<button type="button" class="gp-plan" ${bp.attrs} `
         + `data-planen="${esc(w.id)}">Planen</button>${bp.html}` : '')

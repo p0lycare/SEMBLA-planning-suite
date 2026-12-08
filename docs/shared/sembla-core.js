@@ -723,6 +723,18 @@ export function normBlechLaengen(l) {
     && x >= BLECH_MIN_MM && x <= BLECH_MAX_MM && BLECH_LAENGEN_ZULAESSIG.includes(x));
 }
 
+/**
+ * [A-10] Ist eine gespeicherte Bodenblech-Auswahl VERALTET? Ja, sobald sie eine nicht zulaessige
+ * Laenge enthaelt (z. B. 1125/875 aus der Zeit vor dem 08.12.2026). Dann gilt fuer die Wand der
+ * GANZE zulaessige Satz (Felix Bauroth 08.12.2026) — nicht der Rest nach dem Filter, der sonst
+ * z. B. nur 625 uebrig liesse und unnoetige Reststuecke erzeugte. Eine Auswahl nur aus zulaessigen
+ * Laengen (auch eine bewusst eingeschraenkte, z. B. nur 625) bleibt unveraendert.
+ * @param {number[]} l
+ */
+export function blechAuswahlVeraltet(l) {
+  return normLaengen(l).some((x) => !BLECH_LAENGEN_ZULAESSIG.includes(x));
+}
+
 // ---------- Bodenblech-Aussparungen ([A-28]/[A-29]/[A-30], #138) ----------
 // Ein Aussparungseintrag bezeichnet GENAU EIN vollstaendiges 125-mm-Rasterfeld ohne Bodenblech;
 // er ist eine MANUELLE Planungseingabe und wird nie abgeleitet, nie gewaehlt und nie verschoben.
@@ -967,8 +979,8 @@ export function zerlegeBodenblech(lengthMm, laengenMm, stossGrid = [], aussparun
 // Dichte hinein und werden NIE verschoben. [A-20] Zielpunktzahl ist ceil(3 je Meter), wobei
 // mehr Pflichtpunkte ihre eigene Anzahl setzen. [A-22] Der Rest wird nach LAENGENANTEIL auf die
 // Luecken verteilt und darin gleichmaessig gesetzt. [A-23] Eine Auffuellung haelt mindestens den
-// Achsversatz zur naechsten Spannachse; liegt sie naeher, wird sie auf GENAU diesen Abstand
-// gesetzt — ohne Konfliktmeldung und ohne Validierungseintrag, weil es den Konfliktfall nach
+// Achsversatz zur naechsten Spannachse; liegt sie naeher, wird sie auf diesen Abstand gesetzt
+// (auf ganze Millimeter von der Achse weg gerundet) — ohne Konfliktmeldung und ohne Validierungseintrag, weil es den Konfliktfall nach
 // fachlicher Festlegung nicht gibt (ein Bodenblechstoss liegt per Definition nie in einer
 // Spannachse, siehe [A-21]).
 
@@ -990,7 +1002,10 @@ function achsversatz(xMm, achsenXMm, versatzMm) {
   // Plusseite ist deshalb nur die ausgesprochene Festlegung und kein erreichter Zweig.
   // Eine Kaskade gibt es nicht: der Achsabstand ist >= 125 mm, ein auf den Versatz gesetzter
   // Punkt ist von jeder Nachbarachse >= 105 mm entfernt.
-  return nah + (d < 0 ? -versatzMm : versatzMm);
+  // Auf GANZE Millimeter, von der Achse weg (Felix Bauroth 08.12.2026): die Achse liegt auf
+  // 62,5 + 125k, Achse ± Versatz also auf einem halben Millimeter (z. B. 207,5 mm) — der waere
+  // als manueller Punkt nach [A-24] „nicht ganzzahlig" und liesse sich nicht uebernehmen.
+  return d < 0 ? Math.floor(nah - versatzMm) : Math.ceil(nah + versatzMm);
 }
 
 /**
@@ -1677,14 +1692,13 @@ function normPrestress(p) {
   // Modullaenge des Kopfblechs). Ist das Feld AUSDRUECKLICH gesetzt und leer, hat der Aufrufer
   // die Auswahl bereits ausgewertet: dann wird keine Standardlaenge erfunden, die Zerlegung
   // meldet `keine_standardlaenge` und weist das Bodenblech als Sonderzuschnitt aus.
-  // [A-10] (08.12.2026) Bleibt von einer NICHT leeren gespeicherten Auswahl nach dem Filter auf
-  // den zulaessigen Satz nichts uebrig (Altbestand nur mit 1125/875 …), gilt der neue Satz —
-  // keine Wand verliert dadurch ihr Bodenblech an einen Sonderzuschnitt.
+  // [A-10] (08.12.2026) Enthaelt eine gespeicherte Auswahl eine NICHT zulaessige Laenge
+  // (Altbestand mit 1125/875 …), gilt fuer die Wand der GANZE zulaessige Satz
+  // (`blechAuswahlVeraltet`) — nicht der Rest nach dem Filter. Das Wandelement traegt danach den
+  // Satz und wird beim naechsten Speichern so gespeichert.
   const blechExplizit = Array.isArray(p && p.blech_lengths_mm);
   let blechL = blechExplizit ? normBlechLaengen(p.blech_lengths_mm) : BLECH_LAENGEN.slice();
-  if (blechExplizit && !blechL.length
-      && normLaengen(p.blech_lengths_mm).some((x) => BLECH_LAENGEN_REIHE.includes(x)))
-    blechL = BLECH_LAENGEN.slice();
+  if (blechExplizit && blechAuswahlVeraltet(p.blech_lengths_mm)) blechL = BLECH_LAENGEN.slice();
   // Oberer Anschluss ([A-2], #92): DEFAULT ist die SPANNPLATTE. Fehlt das Feld oder traegt es
   // einen unbekannten Wert, gilt der beschlossene Standard — Kopfblech bleibt waehlbar, muss
   // dafuer aber AUSGESPROCHEN werden. Ein gespeichertes "blech" wird hier nie umgeschrieben.

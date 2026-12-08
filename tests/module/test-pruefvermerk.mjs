@@ -226,6 +226,33 @@ console.log("[G-21] T-Anschluss:");
   ok("[G-21] Wand ohne T: keine Fehler", PH.tAnschlussFehler(buildWall("o", 2500, 1200, [])).length === 0);
 }
 
+// ---- Rot im Geschossplan: wandBefund (Felix Bauroth 08.12.2026) ----
+{
+  // Bodenblech-Sonderzuschnitt [A-10] (Auswahl bewusst nur 625 mm) ⇒ offener Prüfhinweis ⇒ rot.
+  // Stangen mit Reststück wie in einem echten Projekt, damit kein [Z-5]-Hinweis mitspielt.
+  const ST = { rod_lengths_mm: [1000, 625, 375], rod_rest_mm: 375, rod_overhang_mm: 10 };
+  const w = buildWall("BB", 3000, 2600, [], null, { ...ST, blech_lengths_mm: [625] });
+  const b = PH.wandBefund(w);
+  ok("wandBefund: Bodenblech-Sonderzuschnitt ungeprüft ⇒ rot, Grund benannt",
+    b.rot && b.fehler.length === 0 && b.gruende.some(g => /Bodenblech-Sonderzuschnitt \[A-10\]/.test(g)));
+  // Als geprüft markiert ⇒ nicht mehr rot.
+  const fp = PH.abdruckFuerArt(w, "a10_bodenblech_sonder");
+  const r = PH.setzeVermerk([], { art: "a10_bodenblech_sonder", fingerabdruck: fp, kuerzel: "FB", datum: "2026-12-08" });
+  const wg = { ...w, pruefvermerke: r };
+  ok("wandBefund: als geprüft markierter Hinweis macht nicht rot", PH.wandBefund(wg).rot === false);
+  // Glatte Wand ohne Befund ⇒ nicht rot.
+  ok("wandBefund: Wand ohne Befund ist nicht rot",
+    PH.wandBefund(buildWall("G", 3000, 2600, [], null, ST)).rot === false);
+  // T-Anschluss-Fehler [G-21] ⇒ nicht baubar ⇒ rot (nicht quittierbar).
+  const t = buildWall("T", 20 * 125, 1200, [], null, null, [], [{ g0: 15, g1: 16, start_parity: 0 }]);
+  const bt = PH.wandBefund(t);
+  ok("wandBefund: T-Anschluss-Fehler ⇒ rot, „nicht baubar“",
+    bt.rot && bt.gruende.some(g => /nicht baubar: T-Anschluss \[G-21\]/.test(g)));
+  // Strukturell nicht baubar (buildable false) ⇒ rot.
+  ok("wandBefund: buildable false ⇒ rot",
+    PH.wandBefund({ validation: { buildable: false } }).rot === true);
+}
+
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? "  ok  " : "FAIL  ") + n); if (!c) fail++; }
 console.log(`\n${checks.length - fail}/${checks.length} ok`);

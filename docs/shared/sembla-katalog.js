@@ -37,7 +37,7 @@
  */
 
 // [A-10] Die zulaessigen Bodenblechlaengen stehen an GENAU EINER Stelle im Rechenkern.
-import { blechLaengeZulaessig } from "./sembla-core.js";
+import { blechLaengeZulaessig, BLECH_LAENGEN_ZULAESSIG } from "./sembla-core.js";
 
 /** Version des OEFFENTLICHEN Katalog-Dateiformats. */
 export const KATALOG_VERSION = 2;
@@ -1163,6 +1163,42 @@ export function produktGesperrt(rolleId, p) {
   if (rolleId !== "blech_boden") return false;
   const l = _rollenLaenge(rolleId, p);
   return l != null && !blechLaengeZulaessig(l);
+}
+
+/**
+ * [A-10] Produkt-IDs des zulaessigen Bodenblech-Satzes in diesem Katalog: je zulaessiger Laenge
+ * (`BLECH_LAENGEN_ZULAESSIG`) das Produkt aus der Standardauswahl des Katalogs, sonst das erste
+ * nicht gesperrte Bodenblech dieser Laenge. Laengen ohne Produkt fehlen einfach.
+ * @param {any} katalog @returns {string[]}
+ */
+export function bodenblechSatzIds(katalog) {
+  const r = rolle("blech_boden");
+  if (!r || !katalog || !Array.isArray(katalog.produkte)) return [];
+  const kand = katalog.produkte.filter((p) => p.kategorie === r.kategorie && !produktGesperrt(r.id, p));
+  const vorschlag = new Set(produktrollenVorschlag(katalog).blech_boden || []);
+  const out = [];
+  for (const l of BLECH_LAENGEN_ZULAESSIG) {
+    const mit = kand.filter((p) => _rollenLaenge(r.id, p) === l);
+    const p = mit.find((x) => vorschlag.has(String(x.id))) || mit[0];
+    if (p) out.push(String(p.id));
+  }
+  return out;
+}
+
+/**
+ * [A-10] Gespeicherte Bodenblech-Auswahl bereinigen (Felix Bauroth 08.12.2026): enthaelt sie ein
+ * vorerst GESPERRTES Produkt (1125/1000/875/750/500 mm), gilt die GANZE Auswahl als veraltet und
+ * wird durch den zulaessigen Satz ersetzt (`bodenblechSatzIds`) — nicht nur gefiltert, sonst
+ * bliebe z. B. nur 625 uebrig. Eine Auswahl nur aus zulaessigen Produkten bleibt unveraendert
+ * (`null`), ebenso ohne Katalog oder wenn der Katalog keinen Satz hergibt.
+ * @param {any} katalog @param {string[]} ids @returns {string[]|null} neue Auswahl oder null
+ */
+export function bodenblechAuswahlBereinigt(katalog, ids) {
+  if (!katalog || !Array.isArray(ids) || !ids.length) return null;
+  const veraltet = ids.some((id) => { const p = produkt(katalog, id); return !!p && produktGesperrt("blech_boden", p); });
+  if (!veraltet) return null;
+  const satz = bodenblechSatzIds(katalog);
+  return satz.length ? satz : null;
 }
 
 /** Wird diese Rolle zur Auswahl angeboten? (Default ja, [P-18]). @param {any} r */

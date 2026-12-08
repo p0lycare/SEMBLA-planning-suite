@@ -252,6 +252,60 @@ export function abdruckFuerArt(w, art) {
 /** Klartext des Vermerks: „geprüft von XY am 11.11.2026". */
 export function vermerkText(v) { return `geprüft von ${v.kuerzel} am ${datumText(v.datum)}`; }
 
+// ---------------------------------------------------------------------------- Wandbefund (rot)
+
+/** Kurzname je Hinweisart für die Wandliste (Geschossplan) — die Regel steht dahinter. */
+const KURZ = {
+  z5_zuschnitt: "Stangenzuschnitt", z7_stoss_zwischenpunkt: "Stangenstoß am Zwischenspannpunkt",
+  z9_stangenfolge: "Stangenfolge", a17_zwischenpunkt: "Zwischenspannpunkt",
+  a24_ausgleichspunkt: "Ausgleichspunkt", a27_deckenanschluss_fehler: "Deckenanschluss",
+  a26_deckenanschluss_rand: "Deckenanschluss Randfeld", a26_deckenanschluss_kurzwand: "Deckenanschluss kurze Wand",
+  a26_deckenanschluss_luecken: "Deckenanschluss Abstand", a26_deckenanschluss_abstand: "Deckenanschluss Abstand",
+  a34_deckenanschluss_durchbruch: "Deckenanschluss am Durchbruch", a30_aussparung: "Bodenblech-Aussparung",
+  a10_bodenblech_sonder: "Bodenblech-Sonderzuschnitt", g17_ausgleichslage: "Ausgleichslage",
+  v9_ungehaltene_steine: "ungehaltene Steine", g12_verzahnung: "Verzahnung",
+  g21_wechselseitig: "T-Anschluss wechselseitig",
+};
+/** Kurzname eines Prüfhinweises samt Regel, z. B. „Bodenblech-Sonderzuschnitt [A-10]“. */
+export function hinweisKurz(h) {
+  const a = String(h && h.art || "");
+  const k = KURZ[a] || (a.startsWith("a32_") ? "Bodenblech im Verband"
+    : a.startsWith("g20_") || a.startsWith("g22_") ? "Durchbruch" : a);
+  return `${k} [${h.regel}]`;
+}
+
+/**
+ * Hat eine Wand einen FEHLER, der sie in Übersichten rot macht (Felix Bauroth 08.12.2026)? Gelesen
+ * allein aus dem gespeicherten Wandelement — dieselben Befunde wie die Warnliste in Modul 1:
+ *   - nicht baubar (`validation.buildable === false`, Versatzverletzung, Restbreite neben einer
+ *     Verzahnung, unbaubarer Bodenblechbereich [A-29], T-Anschluss [G-21], 2-Felder-Steg [G-22]),
+ *   - jeder Prüfhinweis aus `pruefhinweise(w)`, der NOCH NICHT als geprüft markiert ist
+ *     (inkl. Bodenblech-Sonderzuschnitt [A-10], Durchbrüche [G-20]/[G-22]).
+ * Als geprüft markierte Hinweise und reine Infos (z. B. geteilter Spannpunkt [A-33], Hinweise
+ * ohne eigene Art) machen die Wand NICHT rot. `gruende` = kurze Texte für die Zeile.
+ * @returns {{rot:boolean, gruende:string[], fehler:string[], offen:any[]}}
+ */
+export function wandBefund(w) {
+  if (!w) return { rot: false, gruende: [], fehler: [], offen: [] };
+  const v = w.validation || {};
+  const fehler = [];
+  const dbFeh = durchbruchFehler(w);
+  const tFeh = tAnschlussFehler(w);
+  const bku = (v.blech_konflikte || []).filter(k => k.grund === "bereich_unbaubar");
+  if (Array.isArray(v.invalid_segments) && v.invalid_segments.length) fehler.push("ungültiger Abschnitt");
+  else if (v.buildable === false && !dbFeh.length) fehler.push("nicht baubar");
+  if (v.versatz_ok === false && (v.versatz_violations || []).length) fehler.push("Versatz-Verletzung");
+  if ((v.interlock_invalid_segments || []).length) fehler.push("Restbreite an der Verzahnung");
+  if (bku.length) fehler.push("Bodenblechbereich nicht baubar [A-29]");
+  if (tFeh.length) fehler.push("T-Anschluss [G-21]");
+  if (dbFeh.length) fehler.push("Steg zwischen Durchbrüchen [G-22]");
+  const offen = pruefhinweise(w).filter(h => !h.vermerk);
+  const kurz = [...new Set(offen.map(hinweisKurz))];
+  const gruende = fehler.map(t => "nicht baubar: " + t)
+    .concat(kurz.length ? ["ungeprüft: " + kurz.join(", ")] : []);
+  return { rot: fehler.length > 0 || offen.length > 0, gruende, fehler, offen };
+}
+
 // ---------------------------------------------------------------------------- T-Anschluss [G-21]
 
 /** Die Fehler des T-Anschlusses eines Wandelements (leer, wenn keine). Nicht quittierbar. */

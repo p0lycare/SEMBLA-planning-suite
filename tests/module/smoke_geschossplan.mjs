@@ -189,7 +189,23 @@ const rwSrc = (() => { const a = waSrc.indexOf('export function rechneWandelemen
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];   // das klassische Skript
 // Automatische Maße/Durchbrüche/Fugenenden: gemeinsamer Baustein mit dem Lageplan (02.12.2026).
 const AM = await import("../../docs/shared/sembla-automass.js");
-globalThis.window.SEMBLA = { store, MAPPE, CON, PLAN, MB, AM, WA, KAT, ENG, AX, PH, Opening, BLECH,
+// Rot bei offenen Prüfhinweisen (Felix 08.12.2026, `PH.wandBefund`): die synthetischen Testwände
+// dieser Datei entstehen meist OHNE Katalog und tragen deshalb immer [Z-5]/[Z-9] (kein Reststück)
+// und an 1- bzw. 2-m-Wänden [A-26] (Deckenanschluss-Abstand), Verzahnungswände dazu [G-21]/[A-32]/[G-12]
+// als Prüfhinweis (ohne Fehler). Damit die älteren Blöcke weiter ihre
+// eigene Aussage prüfen (Kollision, [G-20]/[G-21]/[G-22] …), blendet dieses Double genau diese
+// Grundrausch-Hinweise aus. Der Block „Rot bei Fehlern“ schaltet `PH_ECHT` ein und prüft die echte
+// Funktion.
+let PH_ECHT = false;
+const GRUNDRAUSCHEN = ['zuschnitt_konflikte', 'stangenschema_rueckfall', 'deckenanschluss_abstand', 't_anschluss',
+  'verzahnung_bodenblech', 'interlock_fehler',
+  'deckenanschluss_luecken', 'deckenanschluss_rand', 'deckenanschluss_kurzwand'];
+const PH_GP = { ...PH, wandBefund: (w) => {
+  if (PH_ECHT || !w || !w.validation) return PH.wandBefund(w);
+  const v = { ...w.validation }; for (const k of GRUNDRAUSCHEN) delete v[k];
+  return PH.wandBefund({ ...w, validation: v });
+} };
+globalThis.window.SEMBLA = { store, MAPPE, CON, PLAN, MB, AM, WA, KAT, ENG, AX, PH: PH_GP, Opening, BLECH,
   ROD_OVERHANG, wandLagenKanten, hoehenZerlegung };
 // Die Hintergrundbereiche stehen im Markup als `data-ax-hintergrund`; das Double liest
 // kein HTML und bekommt sie deshalb hier — die Liste wird unten gegen das Markup geprueft.
@@ -3829,7 +3845,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     //       scheiterte an einer Kennung, die niemand angekreuzt hatte.
     {
       const ALT114 = 'blech-bodenblech-675';   // im Standardkatalog nicht vorhanden
-      const NEU114 = 'blech-bodenblech-750';   // das gewuenschte Katalogprodukt
+      const NEU114 = 'blech-bodenblech-625';   // das gewuenschte Katalogprodukt (zulaessig nach [A-10])
       // Die laufende Auswahl der Vorgaenger-Etappe zuruecknehmen — hier soll allein
       // die Bodenblech-Zeile wirken.
       hake('rod_std', 'gewindestange-m10-1000', false);
@@ -3899,7 +3915,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
         await warte();
         ok('#114 (Akzeptanz 3 / Muss 4) eine angekreuzte, aus dem Katalog entfernte ID '
           + 'wird weiterhin BENANNT abgewiesen',
-          /blech-bodenblech-750/.test($('gp-msg').textContent)
+          /blech-bodenblech-625/.test($('gp-msg').textContent)
           && /Bauteilkatalog/.test($('gp-msg').textContent)
           && /nichts ge/.test($('gp-msg').textContent));
         ok('#114 (Akzeptanz 3) dabei ist keine Wand veraendert und nichts gebucht',
@@ -4695,7 +4711,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   // (d) Akzeptanztest 2 — zwei Bereiche ⇒ zwei Flaechen; ohne Bereich, unverortet
   //     und verwaist ⇒ keine.
   setzeVerzahnung90(idA90, [{ g0: 3, g1: 4, start_parity: 0 },
-                            { g0: 10, g1: 12, start_parity: 1 }]);
+                            { g0: 12, g1: 14, start_parity: 1 }]);   // 08.12.: 10–12 liess eine nicht baubare Restbreite (rot)
   await warte();
   GP.render();
   {
@@ -4704,7 +4720,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     ok('#90 (Muss 1) zwei Bereiche ergeben zwei getrennte Flaechen an ihren Rasterstellen',
       g.length === 2 && g.every(Boolean)
       && g[0].x === rw.x_min + 3 * CON.GRID_MM && g[0].b === CON.GRID_MM
-      && g[1].x === rw.x_min + 10 * CON.GRID_MM && g[1].b === 2 * CON.GRID_MM);
+      && g[1].x === rw.x_min + 12 * CON.GRID_MM && g[1].b === 2 * CON.GRID_MM);
   }
   ok('#90 (Muss 5) eine Wand OHNE Bereiche erzeugt keine Verzahnungsgruppe',
     verzGruppen(idB90).length === 0);
@@ -8119,9 +8135,10 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   const gsG = MAPPE.alleGeschosse(prjG)[0].geschoss.id;
   store.setzeAktivesGeschoss(gsG);
   await warte();
-  // A: Durchbruch am Wandanfang (Raster 1–3) ⇒ Verstoß; dazu ein regelkonformer.
+  // A: Durchbruch am Wandanfang (Raster 2–4) ⇒ Verstoß; dazu ein regelkonformer. (Bis 08.12.2026
+  // Raster 1–3 — der 1-Raster-Pfeiler davor ist aber nicht baubar und hält die Wand seither rot.)
   const weA = buildWall('G20 A', 2000, 2800,
-    [new Opening(1, 3, 0, 1, 'durchbruch'), new Opening(8, 10, 4, 6, 'durchbruch')]);
+    [new Opening(2, 4, 0, 1, 'durchbruch'), new Opening(8, 10, 4, 6, 'durchbruch')]);
   const idA = store.speichere('G20 A', weA);
   store.verorteWand(idA, gsG, { name: 'G20 A', lage: { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 16 } });
   // B: zwei regelkonforme Durchbrüche (Rand 3, Höhe 2), beide OBEN OFFEN — ein Durchbruch mit
@@ -8182,6 +8199,47 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     PH.setzeVermerk([], { art: hE[0].art, fingerabdruck: hE[0].fingerabdruck, kuerzel: 'FB', datum: '2026-12-02' }) }, idE);
   await warte(); GP.render();
   ok('[G-22] Steg 5 Felder quittiert ⇒ nicht mehr rot', !gruppe(idE).startsWith(' z-fehler"'));
+}
+
+// --- Rot bei Fehlern (Felix Bauroth 08.12.2026, Todoist „Falsche Bodenblech-Größen“) ----------
+// Eine Wand ist in Liste (Punkt + Rahmen) und Zeichnung rot, sobald sie nicht baubar ist oder
+// einen offenen, ungeprüften Prüfhinweis hat (`PH.wandBefund`) — der Grund steht kurz in der
+// Zeile. Als geprüft markierte Hinweise machen nicht rot.
+{
+  PH_ECHT = true;
+  const prjR = store.fuegeProjektHinzu('Rot-Pruefprojekt', { geschoss: 'EGR', hoehe_mm: 2600 });
+  const gsR = MAPPE.alleGeschosse(prjR)[0].geschoss.id;
+  store.setzeAktivesGeschoss(gsR);
+  await warte();
+  const ST = { rod_lengths_mm: [1000, 625, 375], rod_rest_mm: 375, rod_overhang_mm: 10 };
+  // S: Bodenblech bewusst nur 625 ⇒ Sonderzuschnitt [A-10]; O: ohne Befund.
+  const idS = store.speichere('Rot S', buildWall('Rot S', 3000, 2600, [], null, { ...ST, blech_lengths_mm: [625] }));
+  store.verorteWand(idS, gsR, { name: 'Rot S', lage: { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 24 } });
+  const idO = store.speichere('Rot O', buildWall('Rot O', 3000, 2600, [], null, ST));
+  store.verorteWand(idO, gsR, { name: 'Rot O', lage: { start_mm: { x: 0, y: 2062.5 }, richtung: 'x', laenge_grid: 24 } });
+  await warte();
+  GP.werkzeug('auswahl'); GP.zeigeAlles(); GP.render();
+  const zeile = id => ((liste().split('<div class="gp-eintrag">').find(z => z.includes(`data-wand="${id}"`))) || '');
+  const gruppe = id => (GP.svg.split('<g class="wand').find(x => x.includes(`data-wand="${id}"`)) || '');
+  const rot = CON.FARBEN.fehler;
+  ok('Rot: Bodenblech-Sonderzuschnitt ungeprüft ⇒ Punkt, Rahmen und Zeichnung rot',
+    zeile(idS).includes(`<span class="pkt" style="background:${rot}">`)
+    && /class="gp-zeile[^"]* wand-fehler/.test(zeile(idS)) && gruppe(idS).startsWith(' z-fehler"'));
+  ok('Rot: der Grund steht kurz in der Zeile',
+    /<span class="det fehler" data-wand-fehler="1">[^<]*Bodenblech-Sonderzuschnitt \[A-10\]/.test(zeile(idS)));
+  ok('Rot: Wand ohne Befund ist nicht rot und ohne Grund',
+    !zeile(idO).includes(`background:${rot}`) && !/data-wand-fehler/.test(zeile(idO))
+    && !gruppe(idO).startsWith(' z-fehler"'));
+  // Als geprüft markiert ⇒ nicht mehr rot.
+  const weS = store.holeElement(idS).wandelement;
+  const fp = PH.abdruckFuerArt(weS, 'a10_bodenblech_sonder');
+  store.speichere('Rot S', { ...weS, pruefvermerke:
+    PH.setzeVermerk([], { art: 'a10_bodenblech_sonder', fingerabdruck: fp, kuerzel: 'FB', datum: '2026-12-08' }) }, idS);
+  await warte(); GP.render();
+  ok('Rot: als geprüft markierter Hinweis macht die Wand nicht rot',
+    !zeile(idS).includes(`background:${rot}`) && !gruppe(idS).startsWith(' z-fehler"'));
+  ok('Rot: Legende nennt Fehler samt ungeprüfter Prüfhinweise', /Prüfhinweis aus Modul 1 ist noch nicht als geprüft markiert/.test(html));
+  PH_ECHT = false;
 }
 
 // --- Automatische Bemassung aller Waende (Felix Bauroth 01.12.2026, Todoist „Automatische

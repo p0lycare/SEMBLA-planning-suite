@@ -1681,5 +1681,32 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   localStorage.removeItem(K);
 }
 
+// [A-10] Veraltete Bodenblech-Auswahl (Felix Bauroth 08.12.2026): enthaelt sie eine gesperrte
+// Laenge, gilt die GANZE Auswahl als veraltet — beim Lesen als zulaessiger Satz gezeigt, beim
+// naechsten Speichern so gespeichert. Eine Auswahl nur aus zulaessigen Laengen bleibt.
+{
+  const { readFileSync } = await import("node:fs");
+  const std = JSON.parse(readFileSync("docs/vorlagen/SEMBLA_Standardkatalog.json", "utf8"));
+  store.setzeKatalog(std);
+  const kat = store.holeKatalog();
+  const SATZ = "blech-bodenblech-1250,blech-bodenblech-625,blech-bodenblech-375,blech-bodenblech-250";
+  const roh = (id) => ((((store.holeElement(id).eingaben || {}).planung || {}).produkte || {}).rollen || {}).blech_boden;
+  const a = store.speichere("A10 alt", buildWall("A10 alt", 3000, 2600, []));
+  store.setzeProduktrolle("blech_boden", ["blech-bodenblech-1125", "blech-bodenblech-625"], a);
+  t("[A-10] Katalog fuer den Test geladen", !!kat && kat.produkte.some(p => p.id === "blech-bodenblech-1125"));
+  t("[A-10] gespeichert steht noch die alte Auswahl (Laden schreibt nichts)",
+    roh(a).join() === "blech-bodenblech-1125,blech-bodenblech-625");
+  t("[A-10] beim Lesen gilt der GANZE zulaessige Satz (nicht nur 625)",
+    KAT.rollenIds(store.holeProdukte(1, a), "blech_boden").join() === SATZ);
+  store.speichere("A10 alt", store.holeElement(a).wandelement, a);
+  t("[A-10] beim naechsten Speichern ist der Satz gespeichert", roh(a).join() === SATZ);
+  const b = store.speichere("A10 bewusst", buildWall("A10 bewusst", 3000, 2600, []));
+  store.setzeProduktrolle("blech_boden", ["blech-bodenblech-625"], b);
+  store.speichere("A10 bewusst", store.holeElement(b).wandelement, b);
+  t("[A-10] bewusst nur zulaessige Laengen (nur 625) bleibt unveraendert",
+    roh(b).join() === "blech-bodenblech-625"
+    && KAT.rollenIds(store.holeProdukte(1, b), "blech_boden").join() === "blech-bodenblech-625");
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

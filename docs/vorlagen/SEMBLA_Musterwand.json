@@ -1487,7 +1487,10 @@
             "blech-spannplatte"
           ],
           "blech_boden": [
-            "blech-bodenblech-1000"
+            "blech-bodenblech-1250",
+            "blech-bodenblech-625",
+            "blech-bodenblech-375",
+            "blech-bodenblech-250"
           ],
           "blech_kopf": [
             "blech-kopfblech-1000"

@@ -634,7 +634,8 @@ def _achsversatz(x_mm, achsen_x_mm, versatz_mm):
     # Plusseite ist deshalb nur die ausgesprochene Festlegung und kein erreichter Zweig.
     # Eine Kaskade gibt es nicht: der Achsabstand ist >= 125 mm, ein auf den Versatz gesetzter
     # Punkt ist von jeder Nachbarachse >= 105 mm entfernt.
-    return nah + (-versatz_mm if d < 0 else versatz_mm)
+    # Auf GANZE Millimeter, von der Achse weg (Felix Bauroth 08.12.2026) — bit-gleich zum JS-Core.
+    return math.floor(nah - versatz_mm) if d < 0 else math.ceil(nah + versatz_mm)
 
 
 def _bereichs_ausgleichspunkte(x0_mm, x1_mm, length_mm, stoss_x_mm, achsen_x_mm, versatz_mm):
@@ -953,6 +954,11 @@ def norm_blech_laengen(l):
     return [x for x in norm_laengen(l)
             if isinstance(x, int) and x % GRID == 0 and BLECH_MIN_MM <= x <= BLECH_MAX_MM
             and x in BLECH_LAENGEN_ZULAESSIG]
+
+
+def blech_auswahl_veraltet(l):
+    """[A-10] Enthaelt die Auswahl eine nicht zulaessige Laenge? Dann gilt der ganze Satz."""
+    return any(x not in BLECH_LAENGEN_ZULAESSIG for x in norm_laengen(l))
 
 
 # ---- Bodenblech-Aussparungen ([A-28]/[A-29]/[A-30], #138) ----
@@ -1434,11 +1440,10 @@ def _norm_prestress(p):
     # gilt der deterministische Fallback mit dem zulaessigen Satz 1250/625/375/250 mm — nie aus
     # `blech_mm` abgeleitet (das bleibt allein die Modullaenge des Kopfblechs). Ausdruecklich
     # gesetzt und leer heisst: keine Standardlaenge gewaehlt — dann wird keine erfunden.
-    # Bleibt von einer gespeicherten Auswahl nach dem Filter nichts (nur 1125/875 …), gilt der Satz.
+    # Enthaelt eine gespeicherte Auswahl eine nicht zulaessige Laenge (1125/875 …), gilt der ganze Satz.
     _bll = p.get("blech_lengths_mm")
     blech_l = norm_blech_laengen(_bll) if isinstance(_bll, (list, tuple)) else list(BLECH_LAENGEN)
-    if isinstance(_bll, (list, tuple)) and not blech_l \
-            and any(x in BLECH_LAENGEN_REIHE for x in norm_laengen(_bll)):
+    if isinstance(_bll, (list, tuple)) and blech_auswahl_veraltet(_bll):
         blech_l = list(BLECH_LAENGEN)
     # Oberer Anschluss ([A-2], #92): DEFAULT ist die SPANNPLATTE — bit-genau wie der JS-Core.
     # Kopfblech bleibt waehlbar, muss dafuer aber ausgesprochen werden.
