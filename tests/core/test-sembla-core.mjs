@@ -16,7 +16,7 @@ import {
   lagenKanten, wandLagenKanten, hoehenZerlegung, AUSGLEICH_KONFLIKT,
   AUSGLEICH_ACHSVERSATZ, AUSGLEICH_DICHTE_JE_M, verteileAusgleichspunkte, normAusgleichspunkte,
   DECKENANSCHLUSS_MAX_MM, verteileDeckenanschluss, deckenanschlussLuecken, normDeckenanschluss,
-  DECKENANSCHLUSS_RANDFELD, deckenanschlussRand, DECKENANSCHLUSS_MIN_MM, deckenanschlussAbstand,
+  DECKENANSCHLUSS_RANDFELD, deckenanschlussRand, deckenanschlussAbstand,
   DECKENANSCHLUSS_DA3_AB_FELDERN, deckenanschlussKurzwand, istTAnschluss,
 } from "../../docs/shared/sembla-core.js";
 // Der Auslegungsadapter gehoert zum Paritaetsvertrag: `psOf()` ist eine WHITELIST, und ein
@@ -2058,7 +2058,6 @@ t("[A-26] 2026-12-06: erst Randpunkte, dann gleichmaessig — 5,25-m-Wand ohne N
   // Kette erst im 1125-mm-Takt und haengte dann den Randpunkt an: k 2/10/19/28/37/40 — die
   // letzten beiden nur 375 mm auseinander. Jetzt: Randpunkte 2 und 40 zuerst, dazwischen die
   // kleinste Punktzahl mit moeglichst gleichen Abstaenden (Sollagen 9,6/17,2/24,8/32,4).
-  assert(DECKENANSCHLUSS_MIN_MM === 750, "Mindestabstand");
   const xs = [62.5, 312.5, 562.5, 937.5, 1312.5, 1687.5, 2062.5, 2437.5, 2812.5, 3187.5, 3562.5,
     3812.5, 4062.5, 4312.5, 4687.5, 5062.5];
   const achsenK = xs.map((x) => (x - 62.5) / GRID);
@@ -2075,7 +2074,7 @@ t("[A-26] 2026-12-06: erst Randpunkte, dann gleichmaessig — 5,25-m-Wand ohne N
   const pk = js.deckenanschlusspunkte.map((p) => p.k);
   for (let i = 1; i < pk.length; i++) {
     const d = (pk[i] - pk[i - 1]) * GRID;
-    assert(d >= 750 && d <= 1125, `Abstand ${d} mm`);
+    assert(d <= 1125, `Abstand ${d} mm`);
     assert(achsenK.indexOf(pk[i]) - achsenK.indexOf(pk[i - 1]) > 1, "Nachbarachsen");
   }
   for (const k of ["deckenanschluss_abstand", "deckenanschluss_luecken", "deckenanschluss_rand"])
@@ -2087,32 +2086,52 @@ t("[A-26] 2026-12-06: erst Randpunkte, dann gleichmaessig — 5,25-m-Wand ohne N
   const pyM = orakelRand(man);
   deepEqual(jsM.deckenanschlusspunkte.map((p) => [p.k, p.art]),
     [[2, "manuell"], [10, "manuell"], [19, "manuell"], [28, "manuell"], [37, "manuell"], [40, "manuell"]]);
+  // [A-26] 09.12.: 37 und 40 sind benachbarte Achsen (4687,5/5062,5 mm) — gemeldet. 28→37
+  // (1125 mm) und die uebrigen Paare haben eine Achse dazwischen — kein Befund.
   deepEqual(jsM.validation.deckenanschluss_abstand, [{ von_k: 37, bis_k: 40, abstand_mm: 375 }]);
   deepEqual(pyM.validation.deckenanschluss_abstand, jsM.validation.deckenanschluss_abstand);
   deepEqual(pyM.deckenanschlusspunkte, jsM.deckenanschlusspunkte);
 });
 
-t("[A-26] Mindestabstand 750 mm: nur wo es nicht anders geht, dann benannt (Core == Orakel)", () => {
-  // Reine Funktion: erst ab drei Feldern, je zu nahes Paar ein Eintrag, nichts verschoben.
-  deepEqual(deckenanschlussAbstand([1, 6, 12], 14), [{ von_k: 1, bis_k: 6, abstand_mm: 625 }]);
-  deepEqual(deckenanschlussAbstand([2, 8, 14], 16), []);
-  deepEqual(deckenanschlussAbstand([0, 1], 2), []);   // kurze Wand: eigener Hinweis
-  // Wenn eine Wahl ohne zu kurzen Abstand existiert, wird sie genommen — auch gegen die
-  // aeusserere Randachse: links 1 oder 2, rechts 11; 1→11 braeuchte einen Zwischenpunkt mit
-  // einem Abstand unter 750 mm, 2→11 (1125 mm) nicht.
+t("[A-26] 2026-12-09: Warnung nur auf benachbarten Spannachsen, kein mm-Grenzwert (Core == Orakel)", () => {
+  // Reine Funktion: erst ab drei Feldern, je Paar OHNE Spannachse dazwischen ein Eintrag mit
+  // dem Abstand — egal wie weit; nichts verschoben. Vorher (06.12.) galten 750 mm.
+  deepEqual(deckenanschlussAbstand([1, 6, 12], 14, [1, 3, 6, 9, 12]), []);   // 625 mm, Achse 3 dazwischen
+  deepEqual(deckenanschlussAbstand([1, 3], 5, [1, 3]), [{ von_k: 1, bis_k: 3, abstand_mm: 250 }]);
+  deepEqual(deckenanschlussAbstand([2, 10], 12, [2, 10]), [{ von_k: 2, bis_k: 10, abstand_mm: 1000 }]);
+  deepEqual(deckenanschlussAbstand([2, 10], 12, [2, 6, 10]), []);
+  deepEqual(deckenanschlussAbstand([0, 1], 2, [0, 1]), []);   // kurze Wand: eigener Hinweis
+  // Die Verteilung meidet Nachbarachsen auch gegen die aeussere Randachse: links 1 oder 2,
+  // rechts 11; 1→11 (1250 mm) braucht einen Zwischenpunkt, 1→2 / 4→7 … waeren Nachbarn —
+  // 2→11 (1125 mm, Achsen dazwischen) nicht.
   deepEqual(verteileDeckenanschluss([1, 2, 4, 7, 9, 11], 13), [2, 11]);
-  // Ueber alle Standardwaende 0,375–20 m: jeder Abstand >= 750 mm, ausser er ist benannt, und
-  // nie ein Abstand ueber 1125 mm.
+  // Erstes Kriterium Nachbarschaft, nicht mm: 1→6 (625 mm) mit Achse 3 dazwischen ist frei.
+  deepEqual(verteileDeckenanschluss([1, 3, 6, 9, 12], 14), [1, 6, 12]);
+  // Nachbarschaft zaehlt ueber ALLE Achsen (z. B. unter einem oben offenen Durchbruch, [A-34]):
+  // 2 und 8 sind Kandidaten-Nachbarn, aber Achse 5 liegt dazwischen — kein Befund.
+  deepEqual(verteileDeckenanschluss([2, 8], 10, [2, 5, 8]), [2, 8]);
+  // Ueber alle Standardwaende 0,375–20 m: genau die Paare auf Nachbarachsen sind benannt (nur
+  // 625/750 mm, wo es nicht anders geht), nie ein Abstand ueber 1125 mm.
+  const mitBefund = [];
   for (let n = 3; n <= 160; n++) {
     const w = buildWall("dcmin" + n, n * GRID, 2600, [], null, { max_span_grid: 3 });
+    const ax = w.tension_columns.map((c) => c.k);
     const pk = w.deckenanschlusspunkte.map((p) => p.k);
-    const zuNah = [];
-    for (let i = 1; i < pk.length; i++) if ((pk[i] - pk[i - 1]) * GRID < 750) zuNah.push(pk[i - 1]);
-    deepEqual((w.validation.deckenanschluss_abstand || []).map((b) => b.von_k), zuNah);
+    const nachbar = [];
+    for (let i = 1; i < pk.length; i++) if (ax.indexOf(pk[i]) - ax.indexOf(pk[i - 1]) === 1) nachbar.push(pk[i - 1]);
+    deepEqual((w.validation.deckenanschluss_abstand || []).map((b) => b.von_k), nachbar);
+    if (nachbar.length) mitBefund.push(n * GRID);
     for (let i = 1; i < pk.length; i++)
       assert((pk[i] - pk[i - 1]) * GRID <= 1125, `N=${n}: Abstand > 1125 mm`);
   }
-  for (const n of [14, 22, 42, 80]) {
+  deepEqual(mitBefund, [625, 750]);
+  // Punktzahl und Lage der Standardwaende gegenueber 06.12. unveraendert (Stichproben).
+  const dcK = (n) => buildWall("dcs" + n, n * GRID, 2600, [], null, { max_span_grid: 3 })
+    .deckenanschlusspunkte.map((p) => p.k);
+  deepEqual(dcK(14), [1, 6, 12]);
+  deepEqual(dcK(16), [1, 8, 13]);
+  deepEqual(dcK(22), [1, 8, 14, 19]);
+  for (const n of [5, 6, 14, 22, 42, 80]) {
     const arg = { name: "dcm" + n, length_mm: n * GRID, height_mm: 2600, openings: [],
       prestress: { max_span_grid: 3 } };
     const js = buildWall(arg.name, arg.length_mm, arg.height_mm, [], null, arg.prestress);
@@ -2120,6 +2139,16 @@ t("[A-26] Mindestabstand 750 mm: nur wo es nicht anders geht, dann benannt (Core
     deepEqual(js.deckenanschlusspunkte, py.deckenanschlusspunkte);
     deepEqual(js.validation.deckenanschluss_abstand || null, py.validation.deckenanschluss_abstand || null);
   }
+  // Manuelle Punkte: 625 mm mit Achse dazwischen kein Befund mehr, Nachbarachsen schon.
+  const man = (grid) => {
+    const arg = { name: "dcmm", length_mm: 14 * GRID, height_mm: 2600, openings: [],
+      prestress: { max_span_grid: 3, deckenanschluss_grid: grid } };
+    const js = buildWall(arg.name, arg.length_mm, arg.height_mm, [], null, arg.prestress);
+    deepEqual(js.validation.deckenanschluss_abstand || null, orakelRand(arg).validation.deckenanschluss_abstand || null);
+    return js.validation.deckenanschluss_abstand || null;
+  };
+  deepEqual(man([1, 6, 12]), null);
+  deepEqual(man([1, 3, 12]), [{ von_k: 1, bis_k: 3, abstand_mm: 250 }]);
 });
 
 console.log("\nDECKENANSCHLUSS-OVERRIDE [A-27] (Paritaetsvertrag mit dem Python-Orakel):");
@@ -2383,12 +2412,14 @@ t("#136 ohne aktivierte Ausgleichslage bleibt die Wandhoehe ein Vielfaches der L
 // nur die Bodenblechteilung, die Blechmenge und die daraus folgenden Ausgleichspunkte.
 // [A-23] 08.12.2026 (Felix): Auffuellungen am Achsversatz auf ganzen Millimetern (207,5 -> 208).
 // [A-22] 08.12.2026 (Felix): Plattenabstand mindestens 250 mm (375er Blech nur Stossplatten).
+// [A-26] 09.12.2026 (Felix): Warnung nur noch auf benachbarten Spannachsen statt unter 750 mm —
+// gewollt geaendert nur `validation.deckenanschluss_abstand` (entfaellt an ref1–3/zuschnitt).
 const STRUKTUR_VOR_136 = {
-  ref1_glatte_wand: "faf42cca090b52097c4704a8e935fdbfc622843a3a0a06743b0eda34bed0491b",
-  ref2_wand_tuer: "c236658ac56fa5b02330776af2a767e787e612d3cac94b2ddf056ea42aed3a17",
-  ref3_wand_fenster: "247edf50ab1d8a0ec5d5b405b1a5246c04fd83661db5cfb17877d80d4f3346ec",
+  ref1_glatte_wand: "bbe51f5ee80c2bb546c0acd8dec4542cf90d419a0b5bd03cdc6727b4c9618938",
+  ref2_wand_tuer: "2794b2cd6137311b7a6fc4f5382b88cd708460c8076ecd10a741c972739a09a9",
+  ref3_wand_fenster: "221f3775ce8f53b407e4c410f9033771982d99792cbb3f4ba535c100b172dfc2",
   staffel: "84c1a93fb713343aba8d64184a3420f85706b5236cbacc6d4937b6764b13381e",
-  zuschnitt: "b2177f9b3aaa2f8bf3b3244947c248f08dd7d7ac820afd1b0726efa6aedde053",
+  zuschnitt: "ff386825a6de0ae34754760d82ec728597b326e49dc23d517289e755355f07c4",
 };
 const VERGLEICHSWAENDE = {
   ref1_glatte_wand: () => buildReference("ref1_glatte_wand"),

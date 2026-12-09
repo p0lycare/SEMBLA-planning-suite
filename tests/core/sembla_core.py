@@ -34,7 +34,7 @@ __all__ = [
     "norm_ausgleichspunkte",
     "DECKENANSCHLUSS_MAX_MM", "verteile_deckenanschluss", "norm_deckenanschluss",
     "deckenanschluss_luecken", "deckenanschluss_rand", "DECKENANSCHLUSS_RANDFELD",
-    "deckenanschluss_abstand", "DECKENANSCHLUSS_MIN_MM",
+    "deckenanschluss_abstand",
     "deckenanschluss_kurzwand", "DECKENANSCHLUSS_DA3_AB_FELDERN",
 ]
 
@@ -70,7 +70,6 @@ AUSGLEICH_DICHTE_JE_M = 3   # Zielpunktzahl je Meter Wandlaenge ([A-20])
 AUSGLEICH_ACHSVERSATZ = 20  # mm Abstand einer Auffuellung zur Spannachse ([A-23])
 AUSGLEICH_MIN_ABSTAND = 250  # mm Mindestabstand zweier Ausgleichsplatten ([A-22], 08.12.2026)
 DECKENANSCHLUSS_MAX_MM = 1125  # groesster Abstand benachbarter Deckenanschluesse ([A-26])
-DECKENANSCHLUSS_MIN_MM = 750   # kleinster Abstand zweier Deckenanschluesse ([A-26], 2026-12-06)
 DECKENANSCHLUSS_RANDFELD = 3   # spaetestens in diesem Feld vom Wandende, nie in Feld 1 ([A-26])
 DECKENANSCHLUSS_DA3_AB_FELDERN = 3   # DA 3 (nie Feld 1) gilt erst ab dieser Rasterbreite ([A-26])
 
@@ -776,18 +775,19 @@ def norm_ausgleichspunkte(arr, length_mm):
 # Feldern gilt DA 3 nicht — genau EIN Anschluss je Wand in Feld 1 (aeussere Achse, bei
 # Gleichstand der Wandanfang), dazu der Pruefhinweis aus deckenanschluss_kurzwand().
 # Fassung 2026-12-06: erst die Randpunkte, dann gleichmaessig dazwischen (kleinste Punktzahl,
-# naechste Achse zur Sollage), Mindestabstand DECKENANSCHLUSS_MIN_MM (750 mm); zu nahe Punkte
-# benennt deckenanschluss_abstand().
+# naechste Achse zur Sollage). Fassung 2026-12-09: nie zwei Anschluesse auf direkt benachbarten
+# Spannachsen (statt 750 mm); solche Paare benennt deckenanschluss_abstand().
 
 
-def verteile_deckenanschluss(achsen_k=(), n_grid=0):
+def verteile_deckenanschluss(achsen_k=(), n_grid=0, alle_achsen_k=None):
     """Deckenanschlusspunkte deterministisch auf die Spannachsen verteilen ([A-26]).
 
     Fassung 2026-12-06 (Felix Bauroth): ZUERST die beiden Randpunkte, DANN die Punkte
     dazwischen. Achsen in Feld 1 eines Wandendes scheiden aus. An jedem Ende eine Achse in
     Feld 2–3; fehlt dort eine, die naechste zulaessige Achse (gemeldet von
     deckenanschluss_rand()). Dazwischen (_deckenanschluss_kette) lexikografisch: wenigste
-    Abstaende unter DECKENANSCHLUSS_MIN_MM, dann wenigste Punkte (Abstand hoechstens
+    Paare auf benachbarten Spannachsen (Fassung 2026-12-09; Nachbarschaft ueber
+    alle_achsen_k, Standard achsen_k), dann wenigste Punkte (Abstand hoechstens
     DECKENANSCHLUSS_MAX_MM), dann moeglichst gleiche Abstaende (naechste Achse zur Sollage).
     Bei zwei Randachsen an einem Ende zaehlen erst diese beiden Kriterien, dann die aeussere
     (links vor rechts). Traegt kein Nachbar die Reichweite, wird die naechste Achse trotzdem
@@ -805,33 +805,39 @@ def verteile_deckenanschluss(achsen_k=(), n_grid=0):
     R = DECKENANSCHLUSS_RANDFELD
     links = [k for k in Z if k + 1 <= R] or [Z[0]]
     rechts = [k for k in reversed(Z) if n_grid - k <= R] or [Z[-1]]
-    # Rangfolge der Randpaare: wenigste zu kurze Abstaende, dann kleinste Punktzahl, bei
+    # Rangfolge der Randpaare: wenigste Paare auf Nachbarachsen, dann kleinste Punktzahl, bei
     # Gleichstand die aeusserste Achse (links vor rechts). Hoechstens 2 x 2 Paare.
+    alle = sorted(set(achsen_k if alle_achsen_k is None else alle_achsen_k))
     best = None
     for k0 in links:
         for k1 in rechts:
             if k0 > k1:
                 continue
-            punkte, kurz = _deckenanschluss_kette([k for k in Z if k0 <= k <= k1])
+            punkte, kurz = _deckenanschluss_kette([k for k in Z if k0 <= k <= k1], alle)
             if best is None or (kurz, len(punkte)) < (best[1], len(best[0])):
                 best = (punkte, kurz)
     return best[0]
 
 
-def _deckenanschluss_kette(A):
+def _deckenanschluss_kette(A, alle=None):
     """Punkte zwischen erster und letzter Achse von A (beide gesetzt) — Gegenstueck zu
     deckenanschlussKette(): Kante a→b zulaessig bei b − a ≤ 1125 mm oder wenn b die naechste
     Achse ist; Minimum von (kurz, Punktzahl, Abweichung), ganzzahlig, erster Weg bei
-    Gleichstand. Rueckgabe (punkte, kurz)."""
+    Gleichstand. `kurz` = Paare auf benachbarten Spannachsen (in `alle` keine Achse
+    dazwischen, Fassung 2026-12-09). Rueckgabe (punkte, kurz)."""
     L = len(A)
     if L == 1:
         return [A[0]], 0
+    alle = list(A) if alle is None else list(alle)
     max_k = DECKENANSCHLUSS_MAX_MM // GRID   # 1125 mm = exakt 9 Rasterfelder
-    min_k = DECKENANSCHLUSS_MIN_MM // GRID   #  750 mm = exakt 6 Rasterfelder
     k0, S = A[0], A[-1] - A[0]
+    pos = [alle.index(k) for k in A]
+    F = pos[-1] - pos[0] - 1   # Achsen echt zwischen den Randpunkten
     best = None
     for n in range(2, L + 1):
-        if best is not None and (n - 1) - S // min_k > best[1]:
+        # Untergrenze der Nachbarpaare: hoechstens F−n+2 Nicht-Nachbarpaare (je eine eigene
+        # Achse dazwischen, die Zwischenpunkte belegen weitere).
+        if best is not None and (n - 1) - (F - n + 2) > best[1]:
             break
 
         def dev(j, c, n=n):
@@ -849,7 +855,7 @@ def _deckenanschluss_kette(A):
                 for i in range(j):
                     if f[i] is None or not (j == i + 1 or A[j] - A[i] <= max_k):
                         continue
-                    kurz = f[i][0] + (1 if A[j] - A[i] < min_k else 0)
+                    kurz = f[i][0] + (1 if pos[j] - pos[i] == 1 else 0)
                     abw = f[i][1] + dev(j, c)
                     if g[j] is None or kurz < g[j][0] or (kurz == g[j][0] and abw < g[j][1]):
                         g[j] = (kurz, abw, i)
@@ -927,17 +933,20 @@ def deckenanschluss_luecken(punkte_k=()):
     return luecken
 
 
-def deckenanschluss_abstand(punkte_k=(), n_grid=0):
-    """Zu kurze Abstaende (unter DECKENANSCHLUSS_MIN_MM) benennen ([A-26], Fassung 2026-12-06)
-    — Gegenstueck zu deckenanschlussAbstand(); erst ab drei Feldern, nichts wird verschoben."""
+def deckenanschluss_abstand(punkte_k=(), n_grid=0, achsen_k=()):
+    """Anschluesse auf benachbarten Spannachsen benennen ([A-26], Fassung 2026-12-09, statt
+    750 mm) — Gegenstueck zu deckenanschlussAbstand(): je Paar aufeinanderfolgender Punkte
+    ohne weitere Spannachse dazwischen ein Eintrag mit dem Abstand; erst ab drei Feldern,
+    nichts wird verschoben."""
     if n_grid < DECKENANSCHLUSS_DA3_AB_FELDERN:
         return []
     P = sorted(set(punkte_k or ()))
+    achsen = set(achsen_k or ())
     out = []
     for i in range(1, len(P)):
-        abstand_mm = (P[i] - P[i - 1]) * GRID
-        if abstand_mm < DECKENANSCHLUSS_MIN_MM:
-            out.append({"von_k": P[i - 1], "bis_k": P[i], "abstand_mm": abstand_mm})
+        if any(P[i - 1] < k < P[i] for k in achsen):
+            continue
+        out.append({"von_k": P[i - 1], "bis_k": P[i], "abstand_mm": (P[i] - P[i - 1]) * GRID})
     return out
 
 
@@ -2557,7 +2566,7 @@ def build_wall(name: str, length_mm: int, height_mm: int,
         return [_db_dict(op) for op in _db_offen if op.g0 > von and op.g1 - 1 < bis]
 
     _achsen_dc = [k for k in _achsen_k if _unter_db(k) is None] if _db_offen else _achsen_k
-    _dc_k = _DC if _DC is not None else verteile_deckenanschluss(_achsen_dc, N)
+    _dc_k = _DC if _DC is not None else verteile_deckenanschluss(_achsen_dc, N, _achsen_k)
     deckenanschlusspunkte = [{"k": k, "x_mm": CHAMBER_OFFSET + GRID * k,
                               "art": "manuell" if _DC is not None else "auto"} for k in _dc_k]
     # [A-26] Nur der Auto-Pfad wird gegen die 1125-mm-Vorgabe gehalten: ein Override sperrt
@@ -2583,8 +2592,9 @@ def build_wall(name: str, length_mm: int, height_mm: int,
     _dc_rand = [] if (_DC is not None and not _DC) else deckenanschluss_rand(_dc_k, N)
     # [A-26] Kurze Wand (unter 3 Feldern): Pruefhinweis in beiden Pfaden, leere Liste ohne.
     _dc_kurz = [] if (_DC is not None and not _DC) else deckenanschluss_kurzwand(_dc_k, N)
-    # [A-26] Mindestabstand 750 mm (Fassung 2026-12-06), beide Pfade, nichts verschoben.
-    _dc_abstand = deckenanschluss_abstand(_dc_k, N)
+    # [A-26] Anschluesse auf benachbarten Spannachsen (Fassung 2026-12-09, statt 750 mm),
+    # beide Pfade, nichts verschoben.
+    _dc_abstand = deckenanschluss_abstand(_dc_k, N, _achsen_k)
 
     bom = {"i2": 0, "i3": 0}
     for c in courses:

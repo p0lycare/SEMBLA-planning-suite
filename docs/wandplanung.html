@@ -980,11 +980,11 @@ function run(){
     +'1125 mm (z. B. '+fmt(dcl[0].abstand_mm/10,1)+' cm) — dort steht keine Spannachse näher.'
     // [A-34] Über einen oben offenen Durchbruch: Anschluss an beiden Kanten, keine Achse erfunden.
     +(dcl.some(l=>l.durchbruch)?' Über Durchbruch: Anschluss an beiden Kanten [A-34].':''));
-  // [A-26] Mindestabstand 750 mm (Fassung 2026-12-06): zwei Anschlüsse näher beieinander — im
-  // Auto-Pfad nur bei kurzen Wänden, wo es nicht anders geht. Nur hier, nicht auf dem Blatt.
+  // [A-26] Zwei Anschlüsse auf direkt benachbarten Spannachsen (Fassung 2026-12-09, statt
+  // 750 mm) — im Auto-Pfad nur, wo es nicht anders geht. Nur hier, nicht auf dem Blatt.
   const dca=vv.deckenanschluss_abstand||[];
-  if(dca.length) hinweis('a26_deckenanschluss_abstand','⚠ Deckenanschluss [A-26]: '+dca.map(b=>'Rasterachse '+b.von_k+'–'+b.bis_k
-    +' nur '+fmt(b.abstand_mm/10,1)+' cm').join('; ')+' auseinander — Mindestabstand 75 cm, bitte prüfen.');
+  if(dca.length) hinweis('a26_deckenanschluss_abstand','⚠ Deckenanschluss [A-26]: '+dca.map(b=>'Deckenanschlüsse auf benachbarten Spannachsen (Abstand '
+    +b.abstand_mm+' mm), bitte prüfen.').join(' '));
   // [A-34] Override am oben offenen Durchbruch: benannt, der Punkt bleibt ([P-9]).
   const dcd=vv.deckenanschluss_durchbruch||[];
   if(dcd.length) hinweis('a34_deckenanschluss_durchbruch','⚠ Deckenanschluss [A-34]: '+dcd.map(b=>b.grund==='unter_durchbruch'

@@ -274,13 +274,6 @@
     "blech_konflikte": [],
     "ungehaltene_steine": [],
     "interlock_fehler": [],
-    "deckenanschluss_abstand": [
-      {
-        "von_k": 1,
-        "bis_k": 6,
-        "abstand_mm": 625
-      }
-    ],
     "interlock_invalid_segments": []
   },
   "courses": [

@@ -1264,12 +1264,15 @@ class TestLagenkanten(unittest.TestCase):
     # Millimetern von der Achse weg (207,5 -> 208 mm); sonst nichts geaendert.
     # Und fuer [A-22] Mindestabstand 250 mm (Felix 08.12.2026): ein 375er Blech traegt nur noch
     # seine Stossplatten, die Platte wandert auf das 1250er Blech.
+    # [A-26] 09.12.2026 (Felix): Warnung nur noch fuer Anschluesse auf benachbarten Spannachsen
+    # statt unter 750 mm. Geaendert hat sich GEWOLLT nur `validation.deckenanschluss_abstand`
+    # (entfaellt an ref1/ref2/ref3/zuschnitt); die Punkte selbst sind gleich geblieben.
     STRUKTUR_VOR_136 = {
-        "ref1_glatte_wand": "4665892c539f59e866562001941227eeef8b26f8037d6a40763e312e7c449cae",
-        "ref2_wand_tuer": "2306fcc833907736d0c23bf8e0f8b3a86dbeba646d3e42d927b0bad09fe3ca35",
-        "ref3_wand_fenster": "541d4e31384dafa65991aa74a336fe0a5fd3417875aa2411f394203960df5d8d",
+        "ref1_glatte_wand": "fd88ed1f1a976547ea0081332bdc9212c882e77c6409cbe19870d9694814b162",
+        "ref2_wand_tuer": "b3119e47b6634929a064d8de0ff3587a58201bc6048975de5a066033129f7860",
+        "ref3_wand_fenster": "9eca6a1e0ad2066e0ee42e6b371680e8732a4f399787e96ef75cd19cf9b8b13a",
         "staffel": "eeb8750b81ee0f7affa4b1bf430b12ab02af3de5c0c96876906b2e5882d0ad73",
-        "zuschnitt": "47ad9f7a18a46ddcfffb7656136fb1ab3d7dedad7f2da11571b257d903a550c4",
+        "zuschnitt": "8db23cbb7f0b602e036371fbb8a89e90e97e557af9fcd9850fe45679d381ece1",
     }
 
     @staticmethod

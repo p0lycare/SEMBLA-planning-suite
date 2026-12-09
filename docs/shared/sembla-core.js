@@ -50,7 +50,6 @@ export const AUSGLEICH_DICHTE_JE_M = 3;   // Zielpunktzahl je Meter Wandlaenge (
 export const AUSGLEICH_ACHSVERSATZ = 20;  // Abstand einer Auffuellung zur Spannachse ([A-23])
 export const AUSGLEICH_MIN_ABSTAND = 250; // Mindestabstand zweier Ausgleichsplatten ([A-22], Felix 08.12.2026)
 export const DECKENANSCHLUSS_MAX_MM = 1125;  // groesster Abstand benachbarter Deckenanschluesse ([A-26])
-export const DECKENANSCHLUSS_MIN_MM = 750;   // kleinster Abstand zweier Deckenanschluesse ([A-26], 2026-12-06)
 export const DECKENANSCHLUSS_RANDFELD = 3;   // spaetestens in diesem Feld vom Wandende, nie in Feld 1 ([A-26])
 export const DECKENANSCHLUSS_DA3_AB_FELDERN = 3;   // DA 3 (nie Feld 1) gilt erst ab dieser Rasterbreite ([A-26])
 
@@ -1185,13 +1184,15 @@ export function normAusgleichspunkte(arr, lengthMm) {
 // weiter als 1125 mm auseinander, ebenso (`deckenanschlussLuecken`) — nie eine Achse erfunden
 // ([P-9]). Die Achsverteilung selbst wird hier weder gelesen noch beeinflusst — nur ihr Ergebnis.
 //
-// MINDESTABSTAND UND GLEICHMASS (Fassung vom 2026-12-06, Felix Bauroth, Todoist „Fehler
-// Deckenanschluss"): erst die beiden Randpunkte, dann dazwischen die kleinste Punktzahl mit
-// moeglichst gleichen Abstaenden (naechste Achse zur Sollage). Zwei Anschluesse liegen
-// mindestens DECKENANSCHLUSS_MIN_MM (750 mm) auseinander, also nie auf benachbarten Achsen; geht
-// es bei kurzen Waenden nicht anders, bleibt der Punkt und `deckenanschlussAbstand` benennt es
-// (Pruefhinweis in Modul 1, nicht auf dem Blatt). Vorher lief die Kette im 1125-mm-Takt von
-// links und der rechte Randpunkt kam danach dazu — z. B. 4687,5/5062,5 mm an einer 5,25-m-Wand.
+// NACHBARACHSEN UND GLEICHMASS (Fassung vom 2026-12-06, Felix Bauroth, Todoist „Fehler
+// Deckenanschluss"; Kriterium neu gefasst am 2026-12-09): erst die beiden Randpunkte, dann
+// dazwischen die kleinste Punktzahl mit moeglichst gleichen Abstaenden (naechste Achse zur
+// Sollage). Zwei Anschluesse stehen nie auf zwei direkt BENACHBARTEN Spannachsen (keine weitere
+// Spannachse dazwischen); geht es bei kurzen Waenden nicht anders, bleibt der Punkt und
+// `deckenanschlussAbstand` benennt es (Pruefhinweis in Modul 1, nicht auf dem Blatt). Einen
+// mm-Mindestabstand gibt es nicht mehr (die 750-mm-Fassung vom 06.12. war zu streng, Projekt
+// RWA: Warnung an 19 von 75 Waenden). Vorher lief die Kette im 1125-mm-Takt von links und der
+// rechte Randpunkt kam danach dazu — z. B. 4687,5/5062,5 mm an einer 5,25-m-Wand.
 //
 // KURZE WAND (Fassung vom 2026-11-10, Felix Bauroth 06./10.11.): DA 3 („nie in Feld 1") gilt
 // erst ab DECKENANSCHLUSS_DA3_AB_FELDERN (3) Rasterfeldern. Eine kuerzere Wand (heute nur die
@@ -1216,9 +1217,9 @@ export function normAusgleichspunkte(arr, lengthMm) {
  * k = nGrid-1) scheiden aus. An jedem Ende wird eine Achse in Feld 2–3 gesetzt; fehlt dort
  * eine, die naechste zulaessige Achse (gemeldet von `deckenanschlussRand`). Zwischen den beiden
  * Randpunkten entscheidet (`deckenanschlussKette`) der Reihe nach:
- *   1. moeglichst wenige Abstaende unter DECKENANSCHLUSS_MIN_MM (750 mm — nie zwei Anschluesse
- *      auf benachbarten Achsen; geht es bei kurzen Waenden nicht anders, meldet es
- *      `deckenanschlussAbstand`),
+ *   1. moeglichst wenige Paare auf benachbarten Spannachsen (keine weitere Spannachse
+ *      dazwischen; Fassung 2026-12-09 statt 750 mm — geht es bei kurzen Waenden nicht anders,
+ *      meldet es `deckenanschlussAbstand`),
  *   2. moeglichst wenige Punkte (Abstand hoechstens DECKENANSCHLUSS_MAX_MM),
  *   3. moeglichst gleiche Abstaende: jeder innere Punkt auf der Achse, die seiner Sollage bei
  *      gleichmaessiger Teilung am naechsten liegt (kleinste Summe der Abweichungsquadrate).
@@ -1228,11 +1229,13 @@ export function normAusgleichspunkte(arr, lengthMm) {
  * entsteht KEIN Punkt — gemeldet, nicht erfunden. Eine Wand UNTER drei Feldern bekommt genau
  * einen Punkt in Feld 1 (aeussere Achse, bei Gleichstand der Wandanfang), gemeldet von
  * `deckenanschlussKurzwand`.
- * @param {number[]} [achsenK] Rasterindizes der Spannachsen (aufsteigend)
+ * @param {number[]} [achsenK] Rasterindizes der Kandidat-Spannachsen (aufsteigend)
  * @param {number} [nGrid] Rasterbreite der Wand
+ * @param {number[]} [alleAchsenK] ALLE Spannachsen der Wand fuer die Nachbarschaft (auch die
+ *   unter einem oben offenen Durchbruch, [A-34]); Standard: `achsenK`
  * @returns {number[]} gewaehlte Rasterindizes, aufsteigend
  */
-export function verteileDeckenanschluss(achsenK = [], nGrid = 0) {
+export function verteileDeckenanschluss(achsenK = [], nGrid = 0, alleAchsenK = achsenK) {
   // Kurze Wand (unter 3 Feldern): DA 3 gilt nicht — genau EIN Anschluss in Feld 1, aeussere
   // Achse zuerst, bei Gleichstand der Wandanfang. Wand ab 3 Feldern: unveraendert (unten).
   if (nGrid < DECKENANSCHLUSS_DA3_AB_FELDERN) {
@@ -1250,12 +1253,13 @@ export function verteileDeckenanschluss(achsenK = [], nGrid = 0) {
   const rechts = Z.filter((k) => nGrid - k <= R).reverse();
   if (!links.length) links.push(Z[0]);
   if (!rechts.length) rechts.push(Z[Z.length - 1]);
-  // Rangfolge der Randpaare: wenigste zu kurze Abstaende, dann kleinste Punktzahl, bei
+  // Rangfolge der Randpaare: wenigste Paare auf Nachbarachsen, dann kleinste Punktzahl, bei
   // Gleichstand die aeusserste Achse (links vor rechts). Hoechstens 2 x 2 Paare.
+  const alle = [...new Set(alleAchsenK)].sort((a, b) => a - b);
   let best = null;
   for (const k0 of links) for (const k1 of rechts) {
     if (k0 > k1) continue;
-    const kette = deckenanschlussKette(Z.filter((k) => k >= k0 && k <= k1));
+    const kette = deckenanschlussKette(Z.filter((k) => k >= k0 && k <= k1), alle);
     if (!best || kette.kurz < best.kurz
         || (kette.kurz === best.kurz && kette.punkte.length < best.punkte.length)) best = kette;
   }
@@ -1265,21 +1269,26 @@ export function verteileDeckenanschluss(achsenK = [], nGrid = 0) {
 /** Punkte zwischen erster und letzter Achse der Liste A (beide gesetzt) waehlen ([A-26]).
  *  Kante a→b zulaessig, wenn b − a ≤ 1125 mm oder b die NAECHSTE Achse nach a ist (Achsluecke,
  *  Meldung kommt getrennt). Gesucht wird lexikografisch (kurz, Punktzahl, Abweichung):
- *  `kurz` = Abstaende unter 750 mm, `Abweichung` = Summe der Quadrate von
- *  (k·(n−1) − Sollage·(n−1)) — ganzzahlig, damit JS und Python bit-gleich entscheiden.
- *  Bei Gleichstand gewinnt der zuerst gefundene Weg (kleinere Vorgaengerachse). */
-function deckenanschlussKette(A) {
+ *  `kurz` = Paare auf benachbarten Spannachsen (in `alle` keine Achse dazwischen, Fassung
+ *  2026-12-09), `Abweichung` = Summe der Quadrate von (k·(n−1) − Sollage·(n−1)) — ganzzahlig,
+ *  damit JS und Python bit-gleich entscheiden. Bei Gleichstand gewinnt der zuerst gefundene Weg
+ *  (kleinere Vorgaengerachse). */
+function deckenanschlussKette(A, alle = A) {
   const L = A.length;
   if (L === 1) return { punkte: [A[0]], kurz: 0 };
   const maxK = DECKENANSCHLUSS_MAX_MM / GRID;   // 1125 mm = exakt 9 Rasterfelder
-  const minK = DECKENANSCHLUSS_MIN_MM / GRID;   //  750 mm = exakt 6 Rasterfelder
   const k0 = A[0], S = A[L - 1] - A[0];
+  const pos = A.map((k) => alle.indexOf(k));     // Platz jeder Kandidatachse unter allen Achsen
+  const nachbar = (i, j) => pos[j] - pos[i] === 1;
+  // Achsen echt zwischen den Randpunkten (Kandidaten und z. B. Achsen unter Durchbruechen)
+  const F = pos[L - 1] - pos[0] - 1;
   const kante = (i, j) => j === i + 1 || A[j] - A[i] <= maxK;
   let best = null;
   for (let n = 2; n <= L; n++) {
-    // Untergrenze der kurzen Abstaende bei n Punkten: hoechstens floor(S/6) Abstaende sind
-    // >= 750 mm. Waechst mit n — liegt sie ueber dem Besten, kommt nichts Besseres mehr.
-    if (best && (n - 1) - Math.floor(S / minK) > best.kurz) break;
+    // Untergrenze der Nachbarpaare bei n Punkten: jedes Nicht-Nachbarpaar umschliesst eine
+    // eigene Achse, die n−2 Zwischenpunkte belegen weitere — also hoechstens F−n+2
+    // Nicht-Nachbarpaare. Waechst mit n — liegt sie ueber dem Besten, kommt nichts Besseres.
+    if (best && (n - 1) - (F - n + 2) > best.kurz) break;
     const soll = (c) => k0 * (n - 1) + c * S;   // Sollage von Punkt c, mal (n−1)
     const dev = (j, c) => { const d = A[j] * (n - 1) - soll(c); return d * d; };
     // f[c][j]: bester Weg mit c+1 Punkten, der auf A[j] endet: [kurz, abw, vorgaenger]
@@ -1292,7 +1301,7 @@ function deckenanschlussKette(A) {
         if (c === n - 1 && j !== L - 1) continue;   // der letzte Punkt ist der rechte Randpunkt
         for (let i = 0; i < j; i++) {
           if (!f[i] || !kante(i, j)) continue;
-          const kurz = f[i][0] + (A[j] - A[i] < minK ? 1 : 0);
+          const kurz = f[i][0] + (nachbar(i, j) ? 1 : 0);
           const abw = f[i][1] + dev(j, c);
           if (!g[j] || kurz < g[j][0] || (kurz === g[j][0] && abw < g[j][1])) g[j] = [kurz, abw, i];
         }
@@ -1391,22 +1400,25 @@ export function deckenanschlussLuecken(punkteK = []) {
 }
 
 /**
- * Zu kurze Abstaende einer Deckenanschluss-Punktliste benennen ([A-26], Fassung 2026-12-06).
- * Reine Funktion fuer BEIDE Pfade: jedes Paar benachbarter Punkte, das naeher als
- * DECKENANSCHLUSS_MIN_MM (750 mm) beieinander liegt, wird gemeldet — gilt erst ab
+ * Deckenanschluesse auf benachbarten Spannachsen benennen ([A-26], Fassung 2026-12-09).
+ * Reine Funktion fuer BEIDE Pfade: jedes Paar aufeinanderfolgender Punkte, zwischen denen
+ * keine weitere Spannachse der Wand liegt, wird gemeldet (mit dem Abstand in mm) — ein
+ * mm-Grenzwert gilt nicht mehr (vorher 750 mm, zu streng). Gilt erst ab
  * DECKENANSCHLUSS_DA3_AB_FELDERN Feldern (die kurze Wand hat ihren eigenen Hinweis). Die
  * Punktliste wird dadurch NICHT veraendert. Pruefhinweis in Modul 1, nicht auf dem Blatt.
  * @param {number[]} [punkteK] Rasterindizes der Deckenanschlusspunkte
  * @param {number} [nGrid] Rasterbreite der Wand
+ * @param {number[]} [achsenK] Rasterindizes ALLER Spannachsen der Wand
  * @returns {Array<{von_k:number,bis_k:number,abstand_mm:number}>}
  */
-export function deckenanschlussAbstand(punkteK = [], nGrid = 0) {
+export function deckenanschlussAbstand(punkteK = [], nGrid = 0, achsenK = []) {
   if (nGrid < DECKENANSCHLUSS_DA3_AB_FELDERN) return [];
   const P = [...new Set(punkteK)].sort((a, b) => a - b);
+  const achsen = [...new Set(achsenK)];
   const out = [];
   for (let i = 1; i < P.length; i++) {
-    const abstandMm = (P[i] - P[i - 1]) * GRID;
-    if (abstandMm < DECKENANSCHLUSS_MIN_MM) out.push({ von_k: P[i - 1], bis_k: P[i], abstand_mm: abstandMm });
+    if (achsen.some((k) => k > P[i - 1] && k < P[i])) continue;
+    out.push({ von_k: P[i - 1], bis_k: P[i], abstand_mm: (P[i] - P[i - 1]) * GRID });
   }
   return out;
 }
@@ -2826,7 +2838,7 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   const unterDb = (k) => dbOffen.find((op) => op.g0 <= k && k < op.g1) || null;
   const dbZwischen = (von, bis) => dbOffen.filter((op) => op.g0 > von && op.g1 - 1 < bis).map(dbDict);
   const achsenDc = dbOffen.length ? achsenK.filter((k) => !unterDb(k)) : achsenK;
-  const dcK = DC.punkte ? DC.punkte : verteileDeckenanschluss(achsenDc, N);
+  const dcK = DC.punkte ? DC.punkte : verteileDeckenanschluss(achsenDc, N, achsenK);
   const deckenanschlusspunkte = dcK.map((k) => ({
     k, x_mm: CHAMBER_OFFSET + GRID * k, art: DC.punkte ? "manuell" : "auto" }));
   // [A-26] Nur der Auto-Pfad wird gegen die 1125-mm-Vorgabe gehalten: ein Override sperrt die
@@ -2855,9 +2867,9 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   // [A-26] Kurze Wand (unter 3 Feldern): Pruefhinweis in beiden Pfaden; die ausdruecklich leere
   // Override-Liste ist auch hier die Aussage „kein Deckenanschluss" und bleibt ohne Hinweis.
   const dcKurz = (DC.punkte && !DC.punkte.length) ? [] : deckenanschlussKurzwand(dcK, N);
-  // [A-26] Mindestabstand 750 mm (Fassung 2026-12-06): zu nahe Anschluesse in beiden Pfaden
-  // benannt, nichts verschoben — im Auto-Pfad nur, wo es (kurze Wand) nicht anders geht.
-  const dcAbstand = deckenanschlussAbstand(dcK, N);
+  // [A-26] Anschluesse auf benachbarten Spannachsen (Fassung 2026-12-09, statt 750 mm): in
+  // beiden Pfaden benannt, nichts verschoben — im Auto-Pfad nur, wo es nicht anders geht.
+  const dcAbstand = deckenanschlussAbstand(dcK, N, achsenK);
 
   const bom = { i2: 0, i3: 0 };
   for (const c of courses) for (const s of c.stones) bom[s.type] += 1;
@@ -2971,7 +2983,7 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       // selbstbeschreibend (regel/grund/text); der Schluessel entsteht NUR im Befundfall, Waende
       // ab drei Feldern bleiben bit-gleich.
       ...(dcKurz.length ? { deckenanschluss_kurzwand: dcKurz } : {}),
-      // [A-26] Zwei Anschluesse naeher als 750 mm (Fassung 2026-12-06) — Pruefhinweis in
+      // [A-26] Zwei Anschluesse auf benachbarten Spannachsen (Fassung 2026-12-09) — Pruefhinweis in
       // Modul 1, nicht auf dem Blatt. Der Schluessel entsteht NUR im Befundfall.
       ...(dcAbstand.length ? { deckenanschluss_abstand: dcAbstand } : {}),
       // [A-34] Override-Befunde am oben offenen Durchbruch (Punkt darunter, Abstand darueber) —
