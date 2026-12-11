@@ -1030,7 +1030,9 @@ class Zwischenspannpunkte(unittest.TestCase):
         self.assertIsNone(sc.vorgabe_zwischenpunkt(sc.lagen_kanten(1)))
         self.assertIsNone(sc.vorgabe_zwischenpunkt(200))
         self.assertEqual(sc.zwischenpunkte_segment(0, 2600, None, K15, 1600), [1600])
-        self.assertEqual(sc.zwischenpunkte_segment(0, 1600, None, K15, 1600), [800])
+        self.assertEqual(sc.zwischenpunkte_segment(0, 1600, None, K15, 1600), [])
+        self.assertEqual(sc.zwischenpunkte_segment(1600, 3000, None, K15, 1600), [])
+        self.assertEqual(sc.zwischenpunkte_segment(0, 1600, [800], K15, 1600), [800])
         self.assertEqual(sc.zwischenpunkte_segment(0, 2600, [400], K15, 1600), [400])
 
     def test_durchbruch_ok_2600_in_3m_wand_reihe_8(self):
@@ -1085,13 +1087,13 @@ class Zwischenspannpunkte(unittest.TestCase):
                          [400, 1400])
         self.assertTrue(is_buildable(w))
 
-    def test_auto_je_segment_an_einer_oeffnung(self):
+    def test_bruestung_sturz_ohne_vorgabereihe_kein_blech(self):
         w = build_wall("zpSeg", 2000, 2600, [Opening(6, 10, 4, 10, "fenster")])
         col = next(c for c in w["tension_columns"] if 6 <= c["k"] < 10)
         self.assertEqual(len(col["segments"]), 2)
         zp = [x["z_mm"] for x in sc.wirksame_zwischenpunkte(w) if x["k"] == col["k"]]
-        # Vorgabereihe 1400 liegt in keinem Segment -> VORLAEUFIG Segmentregel (Rueckfrage Felix).
-        self.assertEqual(zp, [400, 2400])
+        # Vorgabereihe 1400 liegt in keinem Segment -> kein Einlegeblech (Felix 11.12.2026).
+        self.assertEqual(zp, [])
         voll = [x for x in sc.wirksame_zwischenpunkte(w) if x["z0_mm"] == 0 and x["z1_mm"] == 2600]
         self.assertTrue(voll and all(x["z_mm"] == 1400 for x in voll))
 

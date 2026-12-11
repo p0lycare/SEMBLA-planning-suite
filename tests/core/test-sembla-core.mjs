@@ -800,15 +800,14 @@ t("[A-17] Override reist im Wandelement mit und wird validiert", () => {
   deepEqual(wirksameZwischenpunkte(w).filter(x => x.k === k0).map(x => x.z_mm), [400, 1400]);
   assert(w.validation.buildable, "kein Baubarkeitsausschluss");
 });
-t("[A-15] Auto je SEGMENT: Bruestung/Sturz an einer Oeffnung bekommen eigene Punkte", () => {
+t("[A-15] Bruestung/Sturz ohne Vorgabereihe bekommen KEIN Einlegeblech (Felix 11.12.2026)", () => {
   const w = buildWall("zpSeg", 2000, 2600, [new Opening(6, 10, 4, 10, "fenster")]);
   const inFenster = w.tension_columns.find(c => c.k >= 6 && c.k < 10);
   assert(inFenster && inFenster.segments.length === 2, "unter und ueber dem Fenster je ein Segment");
   const zp = wirksameZwischenpunkte(w).filter(x => x.k === inFenster.k).map(x => x.z_mm);
-  // Die Vorgabereihe der Wand (1400 mm) liegt in KEINEM der beiden Segmente. VORLAEUFIG (Rueckfrage
-  // an Felix, Task 6j8jHjhg778RRJjX) gilt dort die Segmentregel: Bruestung 0…800 -> Mitte 400;
-  // Sturzbereich 2000…2600 -> Gleichstand 2200/2400 -> 2400.
-  deepEqual(zp, [400, 2400]);
+  // Die Vorgabereihe der Wand (1400 mm) liegt in KEINEM der beiden Segmente -> dort KEIN
+  // Einlegeblech (Felix 11.12.2026), weder in der Bruestung noch im Sturz.
+  deepEqual(zp, []);
   // Volle Achsen neben dem Fenster tragen die Vorgabereihe.
   const voll = wirksameZwischenpunkte(w).filter(x => x.z0_mm === 0 && x.z1_mm === 2600);
   assert(voll.length && voll.every(x => x.z_mm === 1400), JSON.stringify(voll));
@@ -821,8 +820,11 @@ t("[A-15] Vorgabereihe aus der hoechsten Stelle der Wand (Felix 11.12.2026)", ()
   deepEqual(vorgabeZwischenpunkt(200), null);                      // Altaufruf ohne Kantenliste
   // Vorgabe echt innerhalb -> sie gilt, auch wenn die Segmentmitte woanders laege.
   deepEqual(zwischenpunkteSegment(0, 2600, null, lagenKanten(15, 200), 1600), [1600]);
-  // Segmentende genau auf der Reihe: nicht echt innerhalb -> (vorlaeufig) Segmentregel.
-  deepEqual(zwischenpunkteSegment(0, 1600, null, lagenKanten(15, 200), 1600), [800]);
+  // Segmentende genau auf der Reihe: nicht echt innerhalb -> kein Punkt.
+  deepEqual(zwischenpunkteSegment(0, 1600, null, lagenKanten(15, 200), 1600), []);
+  deepEqual(zwischenpunkteSegment(1600, 3000, null, lagenKanten(15, 200), 1600), []);
+  // Manueller Override geht auch dort vor.
+  deepEqual(zwischenpunkteSegment(0, 1600, [800], lagenKanten(15, 200), 1600), [800]);
   // Override geht vor.
   deepEqual(zwischenpunkteSegment(0, 2600, [400], lagenKanten(15, 200), 1600), [400]);
 });

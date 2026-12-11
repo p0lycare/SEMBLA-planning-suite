@@ -408,11 +408,13 @@ niedrigere; 3-m-Wand jetzt 1600 mm = Reihe 8 statt 1400 mm = Reihe 7, 2,6 m jetz
 auch in niedrigeren Bereichen (Spannachse unter einem Durchbruch mit OK 2,60 m: trotzdem Reihe 8).
 Beide Pfade (`buildWall` für die [Z-7]-Sperren, `wirksameZwischenpunkte` für alle Ausgaben) rechnen
 sie aus derselben Kantenliste; Orakel `vorgabe_zwischenpunkt`. Manuelle Punkte ([A-17]) gehen vor.
-**⚠ Vorläufig (Rückfrage an Felix, Todoist 6j8jHjhg778RRJjX):** Segmente ohne die Vorgabereihe
-(Brüstung unter Fenster, Sturz über Tür/Fenster, Segmentende genau auf der Reihe) behalten die
-Segmentregel `autoZwischenpunkt` (jetzt ebenfalls Gleichstand nach oben). Eingefrorene Ansichten
-(`smoke_wp` #140, `test-montage` #97/#136, `test-zeichnung` #136) am 11.12. neu eingefroren — allein
-die Einlegeblech-Symbole sind gewandert (gegen den alten Kern Element für Element verglichen).
+Segmente **ohne** die Vorgabereihe (Brüstung unter Fenster, Sturz über Tür/Fenster, Segmentende
+genau auf der Reihe) bekommen **kein** Einlegeblech (Felix, 11.12.; Todoist 6j8jHjhg778RRJjX) —
+Spannachsen ohne Zwischenpunkt sind zulässig, keine Statik-/Prüfregel verlangt einen. Die
+Segmentregel `autoZwischenpunkt` (Gleichstand nach oben) gilt nur noch für Altaufrufe ohne
+`vorgabeMm`. Eingefrorene Ansichten (`smoke_wp` #140, `test-montage` #97/#136, `test-zeichnung`
+#136) am 11.12. neu eingefroren — allein Einlegeblech-Symbole gewandert/entfallen und die Stückzahl
+Einlegeblech/Mutter (Referenzwand mit Tür 14 → 11), je gegen den Kern davor Element für Element verglichen.
 
 **Rot im Geschossplan bei Fehlern (Felix Bauroth 08.12.2026).** Eine Wand ist in der Wandliste (Punkt
 und Rahmen `.wand-fehler`, Grund kurz als `.det.fehler`) und in der Zeichnung rot, sobald sie einen

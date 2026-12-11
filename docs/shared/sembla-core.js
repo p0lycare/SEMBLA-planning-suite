@@ -594,7 +594,7 @@ export function lagenOberkantenInnen(z0Mm, z1Mm, kanten = COURSE) {
  * Reihe 8, nicht 1400 mm; die Kandidaten laufen aufsteigend, und ein gleich grosser Abstand
  * gewinnt). Ohne innere Lagen-Oberkante gibt es keinen Punkt -> null.
  * Fuer ein Wandelement gilt die Vorgabereihe der GANZEN Wand ([A-15], `vorgabeZwischenpunkt`);
- * diese Funktion rechnet sie aus und ist der Rueckfall fuer Segmente ohne die Vorgabereihe.
+ * diese Funktion rechnet sie aus (angewandt auf die ganze Wandhoehe).
  * @param {number} z0Mm @param {number} z1Mm
  * @param {Array<{oberkante_mm:number}>|number} [kanten]
  * @returns {number|null}
@@ -666,9 +666,9 @@ export function normZwischenpunkte(arr, heightMm, courseMm = COURSE) {
  * Lagen-Oberkante sind — nichts wird verschoben und nichts ergaenzt. Ohne Override gilt die
  * Ableitung nach [A-15]: liegt die Vorgabereihe der Wand (`vorgabeMm`, s.
  * `vorgabeZwischenpunkt`) ECHT INNERHALB des Segments, sitzt das Blech dort.
- * ⚠ VORLAEUFIG (Rueckfrage an Felix, Task 6j8jHjhg778RRJjX): Segmente, die die Vorgabereihe nicht
- * enthalten (Bruestung unter Fenster, Sturz ueber Tuer, Segmentende genau auf der Reihe), behalten
- * die Segmentregel (`autoZwischenpunkt`). Ohne `vorgabeMm` gilt ebenfalls die Segmentregel.
+ * Segmente, die die Vorgabereihe NICHT echt enthalten (Bruestung unter Fenster, Sturz ueber Tuer,
+ * Segmentende genau auf der Reihe), bekommen KEIN Einlegeblech (Felix Bauroth 11.12.2026) — es wird
+ * keins erfunden. Nur ohne `vorgabeMm` (Altaufruf ohne Wandbezug) gilt die Segmentregel.
  * @param {number} z0Mm @param {number} z1Mm @param {number[]|null} [override]
  * @param {Array<{oberkante_mm:number}>|number} [kanten] @param {number|null} [vorgabeMm]
  * @returns {number[]}
@@ -677,8 +677,8 @@ export function zwischenpunkteSegment(z0Mm, z1Mm, override = null, kanten = COUR
   const innen = lagenOberkantenInnen(z0Mm, z1Mm, kanten);
   if (Array.isArray(override))
     return innen.filter((z) => override.some((o) => Math.abs(Number(o) - z) < 1e-9));
-  if (Number.isFinite(vorgabeMm) && innen.some((z) => Math.abs(z - vorgabeMm) < 1e-9))
-    return [vorgabeMm];
+  if (Number.isFinite(vorgabeMm))
+    return innen.some((z) => Math.abs(z - vorgabeMm) < 1e-9) ? [vorgabeMm] : [];
   const a = autoZwischenpunkt(z0Mm, z1Mm, kanten);
   return a == null ? [] : [a];
 }

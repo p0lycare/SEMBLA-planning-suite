@@ -4988,7 +4988,9 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
       // Erneut eingefroren am 2026-12-11 ([A-15], Felix: Vorgabereihe aus der hoechsten Stelle,
       // Gleichstand nach oben): allein die Einlegeblech-Symbole (class="zsp") sind je eine Lage
       // (60 px) nach oben gewandert; Zeile fuer Zeile gegen 7e54b8260ad11918 verglichen.
-      hash140(svg140())==='200c9ae45d230eec');
+      // Erneut am 2026-12-11 (Felix: Segmente ohne Vorgabereihe ohne Einlegeblech): allein die
+      // zwei Einlegeblech-Symbole ueber der Oeffnung sind entfallen (gegen 200c9ae45d230eec).
+      hash140(svg140())==='3338355c6cf31dd1');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.

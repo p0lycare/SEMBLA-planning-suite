@@ -494,7 +494,7 @@ def auto_zwischenpunkt(z0_mm, z1_mm, kanten=COURSE):
     Innere Lagen-Oberkante mit dem kleinsten Abstand zur halben Segmenthoehe; bei Gleichstand
     deterministisch die HOEHERE (Felix Bauroth 11.12.2026; aufsteigende Kandidaten, ein gleich
     grosser Abstand gewinnt). Ohne innere Lagen-Oberkante -> None. Fuer ein Wandelement gilt die
-    Vorgabereihe der ganzen Wand (`vorgabe_zwischenpunkt`); dies ist der Segment-Rueckfall.
+    Vorgabereihe der ganzen Wand (`vorgabe_zwischenpunkt`), die hiermit gerechnet wird.
     """
     kand = lagen_oberkanten_innen(z0_mm, z1_mm, kanten)
     if not kand:
@@ -550,14 +550,14 @@ def norm_zwischenpunkte(arr, height_mm, course_mm=COURSE):
 def zwischenpunkte_segment(z0_mm, z1_mm, override=None, kanten=COURSE, vorgabe_mm=None):
     """Wirksame Zwischenspannpunkte EINES Segments (aufsteigend, absolute Hoehen in mm).
 
-    Ohne Override: Vorgabereihe der Wand, wenn sie echt innerhalb liegt; sonst (VORLAEUFIG,
-    Rueckfrage an Felix) die Segmentregel.
+    Ohne Override: Vorgabereihe der Wand, wenn sie echt innerhalb liegt, sonst KEIN Punkt
+    (Felix Bauroth 11.12.2026). Nur ohne `vorgabe_mm` (Altaufruf) gilt die Segmentregel.
     """
     innen = lagen_oberkanten_innen(z0_mm, z1_mm, kanten)
     if isinstance(override, (list, tuple)):
         return [z for z in innen if any(abs(float(o) - z) < 1e-9 for o in override)]
-    if vorgabe_mm is not None and any(abs(z - vorgabe_mm) < 1e-9 for z in innen):
-        return [_mm(vorgabe_mm)]
+    if vorgabe_mm is not None:
+        return [_mm(vorgabe_mm)] if any(abs(z - vorgabe_mm) < 1e-9 for z in innen) else []
     a = auto_zwischenpunkt(z0_mm, z1_mm, kanten)
     return [] if a is None else [a]
 
