@@ -1681,7 +1681,10 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
       // 2026-12-08 ([A-10], Felix: nur noch 1250/625/375/250 mm) neu eingefroren: allein die
       // Bodenblechteilung hat sich geaendert — mit der alten vollen Reihe als zulaessigem Satz
       // ergeben sich exakt die vorigen Werte.
-      kurz(kontur) === "f164b959961f894a" && kurz(bilder) === "a9cf279c88dfe7e2");
+      // 2026-12-11 ([A-15], Felix: Einlegeblech-Vorgabereihe aus der hoechsten Stelle der Wand,
+      // Gleichstand nach oben) neu eingefroren: allein die Einlegeblech-Symbole sind um eine Lage
+      // gewandert — gegen den Stand davor Element fuer Element verglichen, sonst zeichengleich.
+      kurz(kontur) === "f164b959961f894a" && kurz(bilder) === "c86527fd4e117ca1");
   }
   // Die Marke ist DARSTELLUNG: aus ihr wird nichts abgeleitet, und die Punktliste bleibt die
   // eine Quelle der Menge ([A-18]).
@@ -1795,17 +1798,20 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand bleibt zeichenkettengleich (eingefroren)",
     // 2026-12-08 ([A-10], nur noch 1250/625/375/250 mm) alle drei neu eingefroren: allein die
     // Bodenblechteilung; mit der alten vollen Reihe als Satz ergeben sich exakt die Werte davor.
+    // 2026-12-11 ([A-15], Felix: Einlegeblech-Vorgabereihe aus der hoechsten Stelle der Wand,
+    // Gleichstand nach oben) neu eingefroren: allein die Einlegeblech-Symbole sind um eine Lage
+    // gewandert — gegen den Stand davor Element fuer Element verglichen, sonst zeichengleich.
     kurz(konturSvg(W200, null, 900, 250)) === "eea4b57a01f58920"
     // 2026-10-07 ([D-4]) neu eingefroren: nur der Stangen-Legendentext der Bilder hat sich
     // geaendert („Gewindestange <Länge> mm"), und die Sichtstuecke der Abschnitte tragen
     // zusaetzlich ihre reale `len_mm`; Reihen, Kanten und Geometrie sind gleich.
     // 2026-10-07 erneut: Spannkomponenten der Bilder aus den gemeinsamen Bausteinen, Stange
     // masstaeblich (Bauteile Modul 1/5/7 gleich); Reihen, Kanten und Kontur unveraendert.
-    && kurz(bilder200) === "5d7ad0c023e6bc5c"
+    && kurz(bilder200) === "55dd56cefffedfd3"
     // 2026-10-29 ([V-3]/[V-11]/[V-12], Miro R01) neu eingefroren: allein die Achslage hat sich
     // geaendert — der alte Kern mit den neuen Achsen als manuelle Achsen ([V-9]) liefert
     // Kontur, Baugruppenbilder und Zeichnung zeichengleich.
-    && kurz(JSON.stringify(montageSeiten(W200))) === "b6472f09c12968a8");
+    && kurz(JSON.stringify(montageSeiten(W200))) === "effc30d3c27c1e30");
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand nennt keine Ausgleichslage",
     !/Ausgleichslage/.test(montageSeiten(W200).map(s => s.html).join("")));
 }

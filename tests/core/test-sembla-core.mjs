@@ -12,7 +12,7 @@ import {
   zerlegeBodenblech, verzahnungsKuerzungen, normBlechLaengen, BLECH_LAENGEN, BLECH_SPIEL,
   BLECH_LAENGEN_ZULAESSIG, blechLaengeZulaessig, blechAuswahlVeraltet,
   lagenOberkantenInnen, autoZwischenpunkt, normZwischenpunkte, zwischenpunkteSegment,
-  wirksameZwischenpunkte, COURSE,
+  wirksameZwischenpunkte, vorgabeZwischenpunkt, COURSE,
   lagenKanten, wandLagenKanten, hoehenZerlegung, AUSGLEICH_KONFLIKT,
   AUSGLEICH_ACHSVERSATZ, AUSGLEICH_DICHTE_JE_M, verteileAusgleichspunkte, normAusgleichspunkte,
   DECKENANSCHLUSS_MAX_MM, verteileDeckenanschluss, deckenanschlussLuecken, normDeckenanschluss,
@@ -737,16 +737,19 @@ t("[A-15] innere Lagen-Oberkanten: Segmentenden gehoeren NICHT dazu", () => {
 t("[A-15] Auto-Punkt: naechste innere Oberkante zur halben Segmenthoehe", () => {
   assert(autoZwischenpunkt(0, 1000) === 400 || autoZwischenpunkt(0, 1000) === 600,
     "1000 mm: 400 oder 600");
-  assert(autoZwischenpunkt(0, 1000) === 400, "Gleichstand -> niedrigere Oberkante");
-  assert(autoZwischenpunkt(0, 2600) === 1200, "2600 mm: Gleichstand 1200/1400 -> 1200");
-  assert(autoZwischenpunkt(0, 1400) === 600, "1400 mm: exakt halbe Hoehe 700 -> 600 (Gleichstand)");
+  // Felix Bauroth 11.12.2026: Gleichstand -> HOEHERE Oberkante (3-m-Wand: Reihe 8 = 1600 mm).
+  assert(autoZwischenpunkt(0, 1000) === 600, "Gleichstand -> hoehere Oberkante");
+  assert(autoZwischenpunkt(0, 2600) === 1400, "2600 mm: Gleichstand 1200/1400 -> 1400");
+  assert(autoZwischenpunkt(0, 3000) === 1600, "3000 mm: Gleichstand 1400/1600 -> 1600 (Reihe 8)");
+  assert(autoZwischenpunkt(0, 2800) === 1400, "2800 mm: 1400 ist exakt die Mitte");
+  assert(autoZwischenpunkt(0, 1400) === 800, "1400 mm: exakt halbe Hoehe 700 -> 800 (Gleichstand)");
   assert(autoZwischenpunkt(0, 1200) === 600, "1200 mm: 600 ist exakt die Mitte");
-  assert(autoZwischenpunkt(800, 2600) === 1600, "verschobenes Segment: Mitte 1700 -> 1600");
+  assert(autoZwischenpunkt(800, 2600) === 1800, "verschobenes Segment: Mitte 1700, Gleichstand -> 1800");
   assert(autoZwischenpunkt(0, 200) === null, "eine Lage -> kein Punkt");
-  assert(autoZwischenpunkt(2000, 2600) === 2200, "600er Segment: Gleichstand 2200/2400 -> 2200");
+  assert(autoZwischenpunkt(2000, 2600) === 2400, "600er Segment: Gleichstand 2200/2400 -> 2400");
 });
 t("[A-15] Auto ist rein: gleiche Eingabe -> gleiches Ergebnis, kein Zustand", () => {
-  for (let i = 0; i < 3; i++) assert(autoZwischenpunkt(0, 2600) === 1200);
+  for (let i = 0; i < 3; i++) assert(autoZwischenpunkt(0, 2600) === 1400);
 });
 t("[A-17] manuelle Punkte: normalisiert, sortiert, dedupliziert", () => {
   const r = normZwischenpunkte([1200, 400, 1200], 2600);
@@ -769,7 +772,7 @@ t("[A-17] kein Override vs. ausdruecklich leere Liste", () => {
   assert(normZwischenpunkte(undefined, 2600).punkte === null);
   deepEqual(normZwischenpunkte([], 2600).punkte, []);         // ausdruecklich: keine Punkte
   deepEqual(zwischenpunkteSegment(0, 2600, []), []);          // faellt NICHT auf Auto zurueck
-  deepEqual(zwischenpunkteSegment(0, 2600, null), [1200]);
+  deepEqual(zwischenpunkteSegment(0, 2600, null), [1400]);
 });
 t("[A-17] Override gilt verbatim je Segment (mehrere Punkte, nichts ergaenzt/verschoben)", () => {
   deepEqual(zwischenpunkteSegment(0, 2600, [400, 1200, 2400]), [400, 1200, 2400]);
@@ -802,8 +805,32 @@ t("[A-15] Auto je SEGMENT: Bruestung/Sturz an einer Oeffnung bekommen eigene Pun
   const inFenster = w.tension_columns.find(c => c.k >= 6 && c.k < 10);
   assert(inFenster && inFenster.segments.length === 2, "unter und ueber dem Fenster je ein Segment");
   const zp = wirksameZwischenpunkte(w).filter(x => x.k === inFenster.k).map(x => x.z_mm);
-  // Bruestung 0…800 -> Mitte 400; Sturzbereich 2000…2600 -> Gleichstand 2200/2400 -> 2200
-  deepEqual(zp, [400, 2200]);
+  // Die Vorgabereihe der Wand (1400 mm) liegt in KEINEM der beiden Segmente. VORLAEUFIG (Rueckfrage
+  // an Felix, Task 6j8jHjhg778RRJjX) gilt dort die Segmentregel: Bruestung 0…800 -> Mitte 400;
+  // Sturzbereich 2000…2600 -> Gleichstand 2200/2400 -> 2400.
+  deepEqual(zp, [400, 2400]);
+  // Volle Achsen neben dem Fenster tragen die Vorgabereihe.
+  const voll = wirksameZwischenpunkte(w).filter(x => x.z0_mm === 0 && x.z1_mm === 2600);
+  assert(voll.length && voll.every(x => x.z_mm === 1400), JSON.stringify(voll));
+});
+t("[A-15] Vorgabereihe aus der hoechsten Stelle der Wand (Felix 11.12.2026)", () => {
+  deepEqual(vorgabeZwischenpunkt(lagenKanten(15, 200)), 1600);     // 3000 mm -> Reihe 8
+  deepEqual(vorgabeZwischenpunkt(lagenKanten(14, 200)), 1400);     // 2800 mm -> exakt Mitte
+  deepEqual(vorgabeZwischenpunkt(lagenKanten(13, 200)), 1400);     // 2600 mm -> Gleichstand oben
+  deepEqual(vorgabeZwischenpunkt(lagenKanten(1, 200)), null);      // eine Lage -> keine Reihe
+  deepEqual(vorgabeZwischenpunkt(200), null);                      // Altaufruf ohne Kantenliste
+  // Vorgabe echt innerhalb -> sie gilt, auch wenn die Segmentmitte woanders laege.
+  deepEqual(zwischenpunkteSegment(0, 2600, null, lagenKanten(15, 200), 1600), [1600]);
+  // Segmentende genau auf der Reihe: nicht echt innerhalb -> (vorlaeufig) Segmentregel.
+  deepEqual(zwischenpunkteSegment(0, 1600, null, lagenKanten(15, 200), 1600), [800]);
+  // Override geht vor.
+  deepEqual(zwischenpunkteSegment(0, 2600, [400], lagenKanten(15, 200), 1600), [400]);
+});
+t("[A-15] Durchbruch mit OK 2600 mm in 3-m-Wand: Blech trotzdem in Reihe 8 (Felix)", () => {
+  const w = buildWall("zpDb", 2000, 3000, [new Opening(6, 10, 13, 15, "durchbruch")]);
+  const zp = wirksameZwischenpunkte(w);
+  assert(zp.length > 0 && zp.every(x => x.z_mm === 1600), JSON.stringify(zp));
+  assert(zp.some(x => x.z1_mm === 2600), "Achse unter dem Durchbruch ist dabei");
 });
 t("[Z-7] Kopplung weicht der Punkthoehe aus (Vorzugsordnung bleibt [Z-2])", () => {
   // 2000 mm aus {1000, 500}: ungesperrt 1000+1000 (Stoss auf 1000 = Punkt). Stossfrei ist

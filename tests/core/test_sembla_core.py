@@ -1008,17 +1008,36 @@ class Zwischenspannpunkte(unittest.TestCase):
     def test_auto_punkt_lagengenau(self):
         # Naechste innere Oberkante zur halben Segmenthoehe.
         self.assertEqual(sc.auto_zwischenpunkt(0, 1200), 600)
-        self.assertEqual(sc.auto_zwischenpunkt(800, 2600), 1600)
+        self.assertEqual(sc.auto_zwischenpunkt(800, 2600), 1800)   # Mitte 1700, Gleichstand oben
         self.assertIsNone(sc.auto_zwischenpunkt(0, 200))
 
-    def test_auto_punkt_gleichstand_niedrigere_oberkante(self):
-        # 2600 -> Mitte 1300, Kandidaten 1200 und 1400 sind gleich weit: die NIEDRIGERE gilt.
-        self.assertEqual(sc.auto_zwischenpunkt(0, 2600), 1200)
-        self.assertEqual(sc.auto_zwischenpunkt(0, 1000), 400)
-        self.assertEqual(sc.auto_zwischenpunkt(2000, 2600), 2200)
+    def test_auto_punkt_gleichstand_hoehere_oberkante(self):
+        # Felix Bauroth 11.12.2026: bei Gleichstand gilt die HOEHERE Oberkante.
+        self.assertEqual(sc.auto_zwischenpunkt(0, 3000), 1600)   # 3-m-Wand -> Reihe 8
+        self.assertEqual(sc.auto_zwischenpunkt(0, 2600), 1400)
+        self.assertEqual(sc.auto_zwischenpunkt(0, 2800), 1400)   # exakt Mitte
+        self.assertEqual(sc.auto_zwischenpunkt(0, 1000), 600)
+        self.assertEqual(sc.auto_zwischenpunkt(2000, 2600), 2400)
         # Deterministisch bei Wiederholung (reine Funktion, kein Zustand).
         for _ in range(3):
-            self.assertEqual(sc.auto_zwischenpunkt(0, 2600), 1200)
+            self.assertEqual(sc.auto_zwischenpunkt(0, 2600), 1400)
+
+    def test_vorgabereihe_der_wand(self):
+        K15 = sc.lagen_kanten(15)
+        self.assertEqual(sc.vorgabe_zwischenpunkt(K15), 1600)
+        self.assertEqual(sc.vorgabe_zwischenpunkt(sc.lagen_kanten(14)), 1400)
+        self.assertEqual(sc.vorgabe_zwischenpunkt(sc.lagen_kanten(13)), 1400)
+        self.assertIsNone(sc.vorgabe_zwischenpunkt(sc.lagen_kanten(1)))
+        self.assertIsNone(sc.vorgabe_zwischenpunkt(200))
+        self.assertEqual(sc.zwischenpunkte_segment(0, 2600, None, K15, 1600), [1600])
+        self.assertEqual(sc.zwischenpunkte_segment(0, 1600, None, K15, 1600), [800])
+        self.assertEqual(sc.zwischenpunkte_segment(0, 2600, [400], K15, 1600), [400])
+
+    def test_durchbruch_ok_2600_in_3m_wand_reihe_8(self):
+        w = build_wall("zpDb", 2000, 3000, [Opening(6, 10, 13, 15, "durchbruch")])
+        zp = sc.wirksame_zwischenpunkte(w)
+        self.assertTrue(zp and all(x["z_mm"] == 1600 for x in zp))
+        self.assertTrue(any(x["z1_mm"] == 2600 for x in zp))
 
     def test_manuelle_mehrfachpunkte(self):
         punkte, fehler = sc.norm_zwischenpunkte([1200, 400, 1200], 2600)
@@ -1042,7 +1061,7 @@ class Zwischenspannpunkte(unittest.TestCase):
         self.assertEqual(sc.norm_zwischenpunkte([], 2600)[0], [])
         # Die ausdrueckliche leere Liste faellt NICHT auf die Auto-Ableitung zurueck.
         self.assertEqual(sc.zwischenpunkte_segment(0, 2600, []), [])
-        self.assertEqual(sc.zwischenpunkte_segment(0, 2600, None), [1200])
+        self.assertEqual(sc.zwischenpunkte_segment(0, 2600, None), [1400])
 
     def test_auto_wird_nicht_gespeichert(self):
         w = build_wall("zpAuto", 1000, 2000, [])
@@ -1071,7 +1090,10 @@ class Zwischenspannpunkte(unittest.TestCase):
         col = next(c for c in w["tension_columns"] if 6 <= c["k"] < 10)
         self.assertEqual(len(col["segments"]), 2)
         zp = [x["z_mm"] for x in sc.wirksame_zwischenpunkte(w) if x["k"] == col["k"]]
-        self.assertEqual(zp, [400, 2200])
+        # Vorgabereihe 1400 liegt in keinem Segment -> VORLAEUFIG Segmentregel (Rueckfrage Felix).
+        self.assertEqual(zp, [400, 2400])
+        voll = [x for x in sc.wirksame_zwischenpunkte(w) if x["z0_mm"] == 0 and x["z1_mm"] == 2600]
+        self.assertTrue(voll and all(x["z_mm"] == 1400 for x in voll))
 
     def test_z7_kopplung_weicht_aus(self):
         # 2000 aus {1000, 500}: ungesperrt 1000+1000 (Stoss auf 1000). Stossfrei ist 500+1000+500.

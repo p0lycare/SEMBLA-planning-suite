@@ -29,7 +29,7 @@ __all__ = [
     "lagen_kanten", "wand_lagen_kanten", "hoehen_zerlegung", "AUSGLEICH_KONFLIKT",
     "norm_ausgleich_hoehen", "ausgleich_pruefhinweis",
     "lagen_oberkanten_innen", "auto_zwischenpunkt", "norm_zwischenpunkte",
-    "zwischenpunkte_segment", "wirksame_zwischenpunkte",
+    "zwischenpunkte_segment", "wirksame_zwischenpunkte", "vorgabe_zwischenpunkt",
     "AUSGLEICH_DICHTE_JE_M", "AUSGLEICH_ACHSVERSATZ", "verteile_ausgleichspunkte",
     "norm_ausgleichspunkte",
     "DECKENANSCHLUSS_MAX_MM", "verteile_deckenanschluss", "norm_deckenanschluss",
@@ -492,8 +492,9 @@ def auto_zwischenpunkt(z0_mm, z1_mm, kanten=COURSE):
     """Automatischer Zwischenspannpunkt eines Segments ([A-15]).
 
     Innere Lagen-Oberkante mit dem kleinsten Abstand zur halben Segmenthoehe; bei Gleichstand
-    deterministisch die NIEDRIGERE (aufsteigende Kandidaten, nur strikt kleinerer Abstand
-    gewinnt). Ohne innere Lagen-Oberkante -> None.
+    deterministisch die HOEHERE (Felix Bauroth 11.12.2026; aufsteigende Kandidaten, ein gleich
+    grosser Abstand gewinnt). Ohne innere Lagen-Oberkante -> None. Fuer ein Wandelement gilt die
+    Vorgabereihe der ganzen Wand (`vorgabe_zwischenpunkt`); dies ist der Segment-Rueckfall.
     """
     kand = lagen_oberkanten_innen(z0_mm, z1_mm, kanten)
     if not kand:
@@ -502,9 +503,22 @@ def auto_zwischenpunkt(z0_mm, z1_mm, kanten=COURSE):
     best, best_d = kand[0], abs(kand[0] - mitte)
     for z in kand[1:]:
         d = abs(z - mitte)
-        if d < best_d - 1e-9:
+        if d <= best_d + 1e-9:
             best, best_d = z, d
     return best
+
+
+def vorgabe_zwischenpunkt(kanten):
+    """Vorgabereihe der Einlegebleche einer WAND ([A-15], Felix Bauroth 11.12.2026).
+
+    Naechste Lagen-Oberkante zur halben MAXIMALEN Wandhoehe, Gleichstand nach oben; gilt fuer
+    alle Einlegebleche der Wand. Ohne Kantenliste -> None.
+    """
+    if not isinstance(kanten, (list, tuple)) or not kanten:
+        return None
+    top = max(c["oberkante_mm"] for c in kanten)
+    fuss = min(c.get("unterkante_mm", 0) for c in kanten)
+    return auto_zwischenpunkt(fuss, top, kanten)
 
 
 def norm_zwischenpunkte(arr, height_mm, course_mm=COURSE):
@@ -533,11 +547,17 @@ def norm_zwischenpunkte(arr, height_mm, course_mm=COURSE):
     return sorted(set(out)), fehler
 
 
-def zwischenpunkte_segment(z0_mm, z1_mm, override=None, kanten=COURSE):
-    """Wirksame Zwischenspannpunkte EINES Segments (aufsteigend, absolute Hoehen in mm)."""
+def zwischenpunkte_segment(z0_mm, z1_mm, override=None, kanten=COURSE, vorgabe_mm=None):
+    """Wirksame Zwischenspannpunkte EINES Segments (aufsteigend, absolute Hoehen in mm).
+
+    Ohne Override: Vorgabereihe der Wand, wenn sie echt innerhalb liegt; sonst (VORLAEUFIG,
+    Rueckfrage an Felix) die Segmentregel.
+    """
     innen = lagen_oberkanten_innen(z0_mm, z1_mm, kanten)
     if isinstance(override, (list, tuple)):
         return [z for z in innen if any(abs(float(o) - z) < 1e-9 for o in override)]
+    if vorgabe_mm is not None and any(abs(z - vorgabe_mm) < 1e-9 for z in innen):
+        return [_mm(vorgabe_mm)]
     a = auto_zwischenpunkt(z0_mm, z1_mm, kanten)
     return [] if a is None else [a]
 
@@ -552,10 +572,11 @@ def wirksame_zwischenpunkte(w):
     ov = (w.get("prestress") or {}).get("zwischenpunkte_mm")
     if not isinstance(ov, (list, tuple)):
         ov = None
+    _vorgabe = vorgabe_zwischenpunkt(_kanten)
     out = []
     for col in w["tension_columns"]:
         for sg in col.get("segments", []):
-            for z in zwischenpunkte_segment(sg["z0_mm"], sg["z1_mm"], ov, _kanten):
+            for z in zwischenpunkte_segment(sg["z0_mm"], sg["z1_mm"], ov, _kanten, _vorgabe):
                 out.append({"k": col["k"], "x_mm": col["x_mm"], "z_mm": z,
                             "z0_mm": sg["z0_mm"], "z1_mm": sg["z1_mm"]})
     return out
@@ -1895,6 +1916,8 @@ def build_wall(name: str, length_mm: int, height_mm: int,
     # #136 Die oberste Lage kann eine Ausgleichslage mit der Resthoehe sein — jeder Leser unten
     # rechnet damit unveraendert weiter, weil er die Kante LIEST.
     _KANTEN = _Z["kanten"]
+    # [A-15] Vorgabereihe der Einlegebleche aus der hoechsten Stelle der Wand (Felix 11.12.2026).
+    _ZP_VORGABE = vorgabe_zwischenpunkt(_KANTEN)
 
     def _oberkante_bis_lage(n):
         """Oberkante der obersten vorhandenen Lage einer Rasterspalte (0 Lagen -> 0 mm)."""
@@ -2353,7 +2376,7 @@ def build_wall(name: str, length_mm: int, height_mm: int,
             _unter_db = (not top_reach) and any(
                 op.art == "durchbruch" and op.g0 <= k < op.g1 and op.l0 <= r2 + 1 < op.l1
                 for op in openings)
-            _zp_seg = zwischenpunkte_segment(z0, z1, _ZP, _KANTEN)
+            _zp_seg = zwischenpunkte_segment(z0, z1, _ZP, _KANTEN, _ZP_VORGABE)
             # Die Sperren sind relativ zur bestueckten Strecke — also zum STANGENFUSS, nicht zum
             # Segmentfuss. Ohne den Offset wanderte jede [Z-7]-Sperre um genau diesen Betrag.
             _sperren_seg = [z - z0 - _fuss_offset for z in _zp_seg]

@@ -590,8 +590,11 @@ export function lagenOberkantenInnen(z0Mm, z1Mm, kanten = COURSE) {
  * Automatischer Zwischenspannpunkt eines Segments ([A-15]).
  *
  * Genommen wird die innere Lagen-Oberkante mit dem KLEINSTEN ABSTAND zur halben Segmenthoehe;
- * bei Gleichstand deterministisch die NIEDRIGERE (die Kandidaten laufen aufsteigend, und nur ein
- * strikt kleinerer Abstand gewinnt). Ohne innere Lagen-Oberkante gibt es keinen Punkt -> null.
+ * bei Gleichstand deterministisch die HOEHERE (Felix Bauroth 11.12.2026: 3-m-Wand -> 1600 mm =
+ * Reihe 8, nicht 1400 mm; die Kandidaten laufen aufsteigend, und ein gleich grosser Abstand
+ * gewinnt). Ohne innere Lagen-Oberkante gibt es keinen Punkt -> null.
+ * Fuer ein Wandelement gilt die Vorgabereihe der GANZEN Wand ([A-15], `vorgabeZwischenpunkt`);
+ * diese Funktion rechnet sie aus und ist der Rueckfall fuer Segmente ohne die Vorgabereihe.
  * @param {number} z0Mm @param {number} z1Mm
  * @param {Array<{oberkante_mm:number}>|number} [kanten]
  * @returns {number|null}
@@ -603,9 +606,28 @@ export function autoZwischenpunkt(z0Mm, z1Mm, kanten = COURSE) {
   let best = kand[0], bestD = Math.abs(kand[0] - mitte);
   for (const z of kand.slice(1)) {
     const d = Math.abs(z - mitte);
-    if (d < bestD - 1e-9) { best = z; bestD = d; }
+    if (d <= bestD + 1e-9) { best = z; bestD = d; }
   }
   return best;
+}
+
+/**
+ * Vorgabereihe der Einlegebleche einer WAND ([A-15], Felix Bauroth 11.12.2026).
+ *
+ * Ausgangspunkt ist die HOECHSTE Stelle der Wand (oberste Lagen-Oberkante der Kantenliste).
+ * Bestimmt wird EINE Lagen-Oberkante: die naechste zur halben maximalen Wandhoehe, bei Gleichstand
+ * die hoehere (dieselbe Regel wie `autoZwischenpunkt`, angewandt auf die ganze Wand). Sie gilt als
+ * Vorgabe fuer ALLE Einlegebleche der Wand, auch in niedrigeren Bereichen (z. B. Spannachse unter
+ * einem Durchbruch mit OK 2600 mm in einer 3-m-Wand: Blech trotzdem auf 1600 mm = Reihe 8).
+ * Ohne Kantenliste (Altaufruf mit Lagenhoehe) gibt es keine Wandhoehe -> null.
+ * @param {Array<{unterkante_mm:number,oberkante_mm:number}>|number} kanten
+ * @returns {number|null}
+ */
+export function vorgabeZwischenpunkt(kanten) {
+  if (!Array.isArray(kanten) || !kanten.length) return null;
+  const top = Math.max(...kanten.map((c) => c.oberkante_mm));
+  const fuss = Math.min(...kanten.map((c) => Number.isFinite(c.unterkante_mm) ? c.unterkante_mm : 0));
+  return autoZwischenpunkt(fuss, top, kanten);
 }
 
 /**
@@ -642,15 +664,21 @@ export function normZwischenpunkte(arr, heightMm, courseMm = COURSE) {
  *
  * Mit Override gelten genau die gesetzten Punkte, die in diesem Segment eine innere
  * Lagen-Oberkante sind — nichts wird verschoben und nichts ergaenzt. Ohne Override gilt die
- * Ableitung nach [A-15].
+ * Ableitung nach [A-15]: liegt die Vorgabereihe der Wand (`vorgabeMm`, s.
+ * `vorgabeZwischenpunkt`) ECHT INNERHALB des Segments, sitzt das Blech dort.
+ * ⚠ VORLAEUFIG (Rueckfrage an Felix, Task 6j8jHjhg778RRJjX): Segmente, die die Vorgabereihe nicht
+ * enthalten (Bruestung unter Fenster, Sturz ueber Tuer, Segmentende genau auf der Reihe), behalten
+ * die Segmentregel (`autoZwischenpunkt`). Ohne `vorgabeMm` gilt ebenfalls die Segmentregel.
  * @param {number} z0Mm @param {number} z1Mm @param {number[]|null} [override]
- * @param {Array<{oberkante_mm:number}>|number} [kanten]
+ * @param {Array<{oberkante_mm:number}>|number} [kanten] @param {number|null} [vorgabeMm]
  * @returns {number[]}
  */
-export function zwischenpunkteSegment(z0Mm, z1Mm, override = null, kanten = COURSE) {
+export function zwischenpunkteSegment(z0Mm, z1Mm, override = null, kanten = COURSE, vorgabeMm = null) {
   const innen = lagenOberkantenInnen(z0Mm, z1Mm, kanten);
   if (Array.isArray(override))
     return innen.filter((z) => override.some((o) => Math.abs(Number(o) - z) < 1e-9));
+  if (Number.isFinite(vorgabeMm) && innen.some((z) => Math.abs(z - vorgabeMm) < 1e-9))
+    return [vorgabeMm];
   const a = autoZwischenpunkt(z0Mm, z1Mm, kanten);
   return a == null ? [] : [a];
 }
@@ -668,9 +696,10 @@ export function wirksameZwischenpunkte(w) {
   const KANTEN = wandLagenKanten(w);
   const ov = (w.prestress && Array.isArray(w.prestress.zwischenpunkte_mm))
     ? w.prestress.zwischenpunkte_mm : null;
+  const VORGABE = vorgabeZwischenpunkt(KANTEN);
   const out = [];
   for (const col of w.tension_columns) for (const sg of (col.segments || []))
-    for (const z of zwischenpunkteSegment(sg.z0_mm, sg.z1_mm, ov, KANTEN))
+    for (const z of zwischenpunkteSegment(sg.z0_mm, sg.z1_mm, ov, KANTEN, VORGABE))
       out.push({ k: col.k, x_mm: col.x_mm, z_mm: z, z0_mm: sg.z0_mm, z1_mm: sg.z1_mm });
   return out;
 }
@@ -2159,6 +2188,9 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   // #136 Die oberste Lage kann eine Ausgleichslage mit der Resthoehe sein — jeder Leser unten
   // rechnet damit unveraendert weiter, weil er die Kante LIEST.
   const KANTEN = Z.kanten;
+  // [A-15] Vorgabereihe der Einlegebleche aus der hoechsten Stelle der Wand (Felix 11.12.2026);
+  // dieselbe Ableitung wie `wirksameZwischenpunkte` (KANTEN == courses des Wandelements).
+  const ZP_VORGABE = vorgabeZwischenpunkt(KANTEN);
   /** Oberkante der obersten vorhandenen Lage einer Rasterspalte (0 Lagen -> 0 mm). */
   const oberkanteBisLage = (n) => (n > 0 ? KANTEN[n - 1].oberkante_mm : 0);
   // [G-10]/[G-12] Verzahnungsbereiche normalisieren und validieren
@@ -2637,7 +2669,7 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       // frei, weil genau diese Oeffnung sie ausspart (Tuer/Fenster zaehlen nicht).
       const unterDurchbruch = !topReach && openings.some((op) => op.art === "durchbruch"
         && op.g0 <= k && k < op.g1 && op.l0 <= r2 + 1 && r2 + 1 < op.l1);
-      const zpSeg = zwischenpunkteSegment(z0, z1, ZP.punkte, KANTEN);
+      const zpSeg = zwischenpunkteSegment(z0, z1, ZP.punkte, KANTEN, ZP_VORGABE);
       // Die Sperren sind relativ zur bestueckten Strecke — also zum STANGENFUSS, nicht zum
       // Segmentfuss. Ohne den Offset wanderte jede [Z-7]-Sperre um genau diesen Betrag.
       const sperrenSeg = zpSeg.map((z) => z - z0 - fussOffset);

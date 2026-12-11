@@ -399,6 +399,21 @@ nicht führt (nur Fugen zwischen eigenen Steinen). Die Zerlegung bekommt sie zus
 in `buildWall`, Orakel `_blech_stoesse`); vorher lag z. B. an Felix' T-Wand 5250 mm ein Blechstoß bei
 3750 mm = Raster 30. Spannachsen hängen nicht am Bodenblech (Test „[A-11] T-Anschluss …“).
 
+**[A-15] Einlegeblech-Vorgabereihe aus der höchsten Stelle der Wand (Felix Bauroth 11.12.2026).**
+Der automatische Zwischenspannpunkt (Einlegeblech) wird nicht mehr je Segment aus dessen Mitte
+bestimmt, sondern **einmal je Wand**: `vorgabeZwischenpunkt(KANTEN)` nimmt die Lagen-Oberkante mit
+dem kleinsten Abstand zur halben **maximalen** Wandhöhe, bei **Gleichstand die höhere** (vorher die
+niedrigere; 3-m-Wand jetzt 1600 mm = Reihe 8 statt 1400 mm = Reihe 7, 2,6 m jetzt 1400 statt 1200).
+`zwischenpunkteSegment(…, vorgabeMm)` setzt sie in **jedem** Segment, in dem sie echt innerhalb liegt —
+auch in niedrigeren Bereichen (Spannachse unter einem Durchbruch mit OK 2,60 m: trotzdem Reihe 8).
+Beide Pfade (`buildWall` für die [Z-7]-Sperren, `wirksameZwischenpunkte` für alle Ausgaben) rechnen
+sie aus derselben Kantenliste; Orakel `vorgabe_zwischenpunkt`. Manuelle Punkte ([A-17]) gehen vor.
+**⚠ Vorläufig (Rückfrage an Felix, Todoist 6j8jHjhg778RRJjX):** Segmente ohne die Vorgabereihe
+(Brüstung unter Fenster, Sturz über Tür/Fenster, Segmentende genau auf der Reihe) behalten die
+Segmentregel `autoZwischenpunkt` (jetzt ebenfalls Gleichstand nach oben). Eingefrorene Ansichten
+(`smoke_wp` #140, `test-montage` #97/#136, `test-zeichnung` #136) am 11.12. neu eingefroren — allein
+die Einlegeblech-Symbole sind gewandert (gegen den alten Kern Element für Element verglichen).
+
 **Rot im Geschossplan bei Fehlern (Felix Bauroth 08.12.2026).** Eine Wand ist in der Wandliste (Punkt
 und Rahmen `.wand-fehler`, Grund kurz als `.det.fehler`) und in der Zeichnung rot, sobald sie einen
 Fehler hat: nicht baubar (ungültige Abschnitte, Versatz, Restbreite an Verzahnung, [A-29], [G-21],

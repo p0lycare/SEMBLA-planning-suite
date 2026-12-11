@@ -1001,13 +1001,13 @@ setzeLaenge(2000); document.getElementById('hgt').value='2600';
 document.getElementById('modus').value='auto'; WP.run();
 {
   const svg=()=>document.getElementById('plan').innerHTML;
-  // [A-15] Auto: je Segment die innere Lagen-Oberkante mit kleinstem Abstand zur halben
-  // Segmenthoehe, Gleichstand zur NIEDRIGEREN (2600 -> 1200 statt 1400).
+  // [A-15] Auto: Vorgabereihe der Wand = innere Lagen-Oberkante mit kleinstem Abstand zur halben
+  // maximalen Wandhoehe, Gleichstand zur HOEHEREN (Felix 11.12.2026: 2600 -> 1400 statt 1200).
   const zp=WP.zwischenpunkte;
   ok('[#93] Auto: je Spannachse genau ein Punkt',
     zp.length===WP.RESULT.wandelement.tension_columns.length);
-  ok('[#93] Auto: lagengenau auf 1200 mm (Gleichstand -> niedrigere Oberkante)',
-    zp.length>0 && zp.every(x=>x.z_mm===1200));
+  ok('[#93] Auto: lagengenau auf 1400 mm (Gleichstand -> hoehere Oberkante)',
+    zp.length>0 && zp.every(x=>x.z_mm===1400));
   ok('[#93] Auto wird NICHT gespeichert (kein Feld im Wandelement)',
     !('zwischenpunkte_mm' in store.aktivesWandelement().prestress)
     && WP.RESULT.wandelement.prestress.zwischenpunkte_mm===undefined);
@@ -1034,7 +1034,7 @@ document.getElementById('modus').value='auto'; WP.run();
   ok('[#93] Werkzeug an + Hoehenlinien gezeichnet', WP.zpEdit===true && /stroke-dasharray="6 4"/.test(svg()));
   WP.addZpAt(400); WP.run();
   ok('[#93] Punkt hinzufuegen (400 mm) landet im gespeicherten Override',
-    JSON.stringify(store.aktivesWandelement().prestress.zwischenpunkte_mm)==='[400,1200]');
+    JSON.stringify(store.aktivesWandelement().prestress.zwischenpunkte_mm)==='[400,1400]');
   ok('[#93] beide Punkte wirksam gezeichnet',
     (svg().match(/<polyline class="zsp"/g)||[]).length===2*WP.RESULT.wandelement.tension_columns.length);
   // Verschieben: 400 -> 800 (weiterhin lagengenau)
@@ -1061,7 +1061,7 @@ document.getElementById('modus').value='auto'; WP.run();
   WP.zpAuto();
   ok('[#93] Zurueck zu Auto: Override entfernt, nichts Abgeleitetes gespeichert',
     WP.manualZp===null && !('zwischenpunkte_mm' in store.aktivesWandelement().prestress)
-    && WP.zwischenpunkte.every(x=>x.z_mm===1200));
+    && WP.zwischenpunkte.every(x=>x.z_mm===1400));
   WP.setZpEdit(false);
   ok('[#93] Werkzeug aus: Hoehenlinien verschwinden, Symbole bleiben',
     !/stroke-dasharray="6 4"/.test(svg()) && /<polyline class="zsp"/.test(svg()));
@@ -4985,7 +4985,10 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     ok('[#140] (Nicht-Ziel) die 200-mm-Referenzansicht bleibt zeichenkettengleich (eingefroren)',
       // Erneut eingefroren am 2026-12-08 ([A-10], nur noch 1250/625/375/250 mm): allein die
       // Bodenblechteilung — mit der alten vollen Reihe als Satz ergibt sich exakt ab629c706b341db9.
-      hash140(svg140())==='7e54b8260ad11918');
+      // Erneut eingefroren am 2026-12-11 ([A-15], Felix: Vorgabereihe aus der hoechsten Stelle,
+      // Gleichstand nach oben): allein die Einlegeblech-Symbole (class="zsp") sind je eine Lage
+      // (60 px) nach oben gewandert; Zeile fuer Zeile gegen 7e54b8260ad11918 verglichen.
+      hash140(svg140())==='200c9ae45d230eec');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.
