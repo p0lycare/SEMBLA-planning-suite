@@ -198,7 +198,7 @@ const AM = await import("../../docs/shared/sembla-automass.js");
 // Funktion.
 let PH_ECHT = false;
 const GRUNDRAUSCHEN = ['zuschnitt_konflikte', 'stangenschema_rueckfall', 'deckenanschluss_abstand', 't_anschluss',
-  'verzahnung_bodenblech', 'interlock_fehler', 'verzahnungsachse_nachbar',
+  'verzahnung_bodenblech', 'interlock_fehler', 'achsen_nebeneinander',
   'deckenanschluss_luecken', 'deckenanschluss_rand', 'deckenanschluss_kurzwand'];
 const PH_GP = { ...PH, wandBefund: (w) => {
   if (PH_ECHT || !w || !w.validation) return PH.wandBefund(w);

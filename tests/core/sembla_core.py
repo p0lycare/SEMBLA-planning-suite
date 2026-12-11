@@ -1891,6 +1891,79 @@ def _t_anschluss_verband(interlocks, cuts_je_lage, N):
             "t_anschluss": t_anschluss, "fehler": fehler}
 
 
+
+def _achsen_ohne_nachbarn(G, N, maxspan, stein_iv, sym_i3, nur_mittig, fest, sym_mitte, kante=frozenset()):
+    """[V-15] Achsmenge mit den wenigsten Nachbarpaaren und kleinster Aenderung gegen G
+    (Gegenstueck zu `achsenOhneNachbarn` der Betriebskopie, bit-gleich)."""
+    NONE, FAR, E = maxspan + 1, maxspan + 2, maxspan + 3
+    ende_bei = [[] for _ in range(N)]
+    for a, b in stein_iv:
+        if 0 <= b - 1 < N:
+            ende_bei[b - 1].append(a)
+    sym_bei = [[] for _ in range(N)]
+    for a in sym_i3:
+        if a + 2 < N:
+            sym_bei[a + 2].append(a)
+    dp = [None] * (8 * E)
+    dp[0 * E + NONE] = (0, 0)
+    zurueck = []
+    for k in range(N):
+        nd, bp = [None] * (8 * E), [-1] * (8 * E)
+        for z in range(8 * E):
+            v = dp[z]
+            if v is None:
+                continue
+            b, e = z // E, z % E
+            for x in (0, 1):
+                if fest(k) and not x:
+                    continue
+                paar = 0
+                if x:
+                    if e == FAR or (e != NONE and e + 1 > maxspan):
+                        continue
+                    if e == 0:
+                        paar = 1
+                    ne = 0
+                else:
+                    ne = NONE if e == NONE else (FAR if (e == FAR or e + 1 > maxspan) else e + 1)
+                nb = ((b << 1) | x) & 7
+                ok = all(not (ne == NONE or ne == FAR or ne > k - a) for a in ende_bei[k])
+                if ok:
+                    for a in sym_bei[k]:
+                        xa, xm, xc = (nb >> 2) & 1, (nb >> 1) & 1, nb & 1
+                        if xa != xc or (not xa and not xm) or (a in nur_mittig and xa):
+                            ok = False
+                            break
+                if not ok:
+                    continue
+                in_g = k in G
+                kosten = v[1] + (0 if x == (1 if in_g else 0) else (1 if x else (10 if k in sym_mitte else 1))) \
+                    + (5 if (x and k in kante) else 0)
+                w = (v[0] + paar, kosten)
+                nz = nb * E + ne
+                alt = nd[nz]
+                if alt is None or w[0] < alt[0] or (w[0] == alt[0] and w[1] < alt[1]):
+                    nd[nz] = w
+                    bp[nz] = z * 2 + x
+        zurueck.append(bp)
+        dp = nd
+    best = -1
+    for z in range(8 * E):
+        v = dp[z]
+        if v is None:
+            continue
+        if best < 0 or v[0] < dp[best][0] or (v[0] == dp[best][0] and v[1] < dp[best][1]):
+            best = z
+    if best < 0:
+        return G
+    out, z = set(), best
+    for k in range(N - 1, -1, -1):
+        t = zurueck[k][z]
+        if t & 1:
+            out.add(k)
+        z = t >> 1
+    return out
+
 def build_wall(name: str, length_mm: int, height_mm: int,
                openings: Iterable[Opening] | None = None, sides=None, prestress=None, steps=None,
                interlocks=None, ausgleichslage_aktiv: bool = False,
@@ -2196,135 +2269,184 @@ def build_wall(name: str, length_mm: int, height_mm: int,
         """Wird das Rasterintervall [a,b) von mindestens einer Achse aus S durchgangen?"""
         return any(k in S for k in range(a, b))
 
-    verz_nachbar = []   # [V-14]
+    achsen_neben = []   # [V-15]
     if _PS["columns_grid"]:
         # [V-9] Sonderkonstruktion: exakt die manuell gesetzten Achsen verwenden. Sie werden NICHT
         # ergaenzt (auch nicht um [V-2]/[V-4]/[V-12]) — der Anwender uebernimmt die Verteilung ganz.
         # Verletzungen der Muss-Regel [V-2] werden unten sichtbar gemeldet.
         col_ks = sorted(k for k in _PS["columns_grid"] if 0 <= k < N)
+        # [V-15] Nachbarpaare manueller Achsen benennen (nicht veraendern), ausser im i2-Stapel.
+        if stapel != 2:
+            for i in range(1, len(col_ks)):
+                p, q = col_ks[i - 1], col_ks[i]
+                if q - p == 1:
+                    achsen_neben.append({"k": [p, q], "x_mm": [CHAMBER_OFFSET + p * GRID, CHAMBER_OFFSET + q * GRID],
+                                         "grund": "manuell"})
     else:
         # [V-3]/[V-11] Grundachsen: allein aus den Kopfsteinen (realer Verband, [G-11]).
         # [V-5] ist abgeloest: `_PS["start_axis_grid"]` wird hier NICHT gelesen (Altbestand).
-        # [V-13] Die Auto-Verteilung als Funktion der aktiven 3-Felder-Stege (s. Betriebskopie).
         # [V-14] Verzahnungsachsen: die Kammer jedes einfeldrigen Verzahnungsbereichs.
         verz_achsen = {il["g0"] for il in _IL_interlocks if il["g1"] - il["g0"] == 1}
+        # [V-12]/[V-16] Symmetrisch zu spannende i3: i3-Kopfsteine (K1: auch ganz unter einem oben
+        # offenen Durchbruch) und i3 direkt an der Kante eines oben offenen Durchbruchs (K2).
+        sym_map = {}
+        for a, b in kopf:
+            if b - a == 3:
+                sym_map[a] = None
+        neben_db = {}
+        for op in _db_offen:
+            for li in range(op.l0, L):
+                for st in courses[li]["stones"]:
+                    if st["type"] != "i3":
+                        continue
+                    a, b = st["x0"] // GRID, st["x1"] // GRID
+                    if b == op.g0 and a not in neben_db:
+                        neben_db[a] = (op, "links")
+                    elif a == op.g1 and a not in neben_db:
+                        neben_db[a] = (op, "rechts")
+        for a in neben_db:
+            sym_map[a] = None
+        sym_i3 = sorted(sym_map)
+        sym_zelle = [-1] * N
+        for a in sym_i3:
+            for k in range(a, min(a + 3, N)):
+                if sym_zelle[k] < 0:
+                    sym_zelle[k] = a
+        sym_mitte = {a + 1 for a in sym_i3}
 
-        def _neben_verz(k):
-            return (k - 1) in verz_achsen or (k + 1) in verz_achsen
-
-        def _achsen_gueltig(S):
+        def _gueltig_ohne_sym(S):
             for a, b in stein_iv:
                 if not _gehalten(S, a, b):
                     return False
             ks = sorted(S)
-            if any(ks[i] - ks[i - 1] > _maxspan for i in range(1, len(ks))):
-                return False
-            for a, b in kopf:
-                if b - a != 3:
-                    continue
-                l, m, r = a in S, (a + 1) in S, (a + 2) in S
-                if l != r or (not l and not m):
-                    return False
-            return True
+            return not any(ks[i] - ks[i - 1] > _maxspan for i in range(1, len(ks)))
 
-        def _auto_achsen(stege):
-            ohne_g1 = [x["A"] for x in stege]
-            ohne_g0 = [x["B"] for x in stege]
+        _DA_MAX = DECKENANSCHLUSS_MAX_MM // GRID
+
+        def _feld13_erlaubt(a, S):
+            nb = neben_db.get(a)
+            if nb is None:
+                return True
+            op, seite = nb
+            if (seite == "links" and a == 0) or (seite == "rechts" and a + 2 == N - 1):
+                return False
+            g = op.g1 if seite == "links" else op.g0 - 3
+            gegen = neben_db.get(g)
+            d_gegen = 5 if (gegen is not None and gegen[0] is op and g in S and (g + 2) in S) else 3
+            return 2 * (op.g1 - op.g0) + 5 + d_gegen <= 2 * _DA_MAX
+
+        def _feld13_rang(a, S):
+            if a in neben_db:
+                return 2 if _feld13_erlaubt(a, S) else 3
+            return 0 if any(op.g0 <= a and a + 3 <= op.g1 for op in _db_offen) else 1
+
+        def _auto_achsen():
             colset = _grundachsen(kopf, N, stapel)
-            # Zusatzachsen [V-7]/[V-8] sind GESCHUETZT: [V-12] entfernt nie eine von ihnen.
+            for a in neben_db:          # [V-16] i3 neben dem Durchbruch mittig
+                colset.add(a + 1)
             schutz: set[int] = set()
-            # [V-8] Oeffnungen: beidseitig eine Achse (die Steine daneben tragen den Sturz ab).
-            # [V-13] Ausnahme im 3-Felder-Steg: stegseitige Kanten ohne Zusatzachse.
+            # [V-8] Oeffnungskanten — nicht am oben offenen Durchbruch ([V-16]). [V-7] entfallen.
             for op in openings:
-                if op.g0 - 1 >= 0 and not any(op is x for x in ohne_g0): schutz.add(op.g0 - 1)
-                if op.g1 <= N - 1 and not any(op is x for x in ohne_g1): schutz.add(op.g1)
-            # [V-7] Stufenkanten: an jeder Hoehenstufe ein Strang beidseitig der Kante.
-            for k in range(N - 1):
-                if _top_lage[k] != _top_lage[k + 1]:
-                    schutz.add(k); schutz.add(k + 1)
-            # [V-14] Verzahnungsachse: geschuetzt wie [V-7]/[V-8].
-            schutz |= verz_achsen
+                if any(op is x for x in _db_offen):
+                    continue
+                if op.g0 - 1 >= 0: schutz.add(op.g0 - 1)
+                if op.g1 <= N - 1: schutz.add(op.g1)
+            schutz |= verz_achsen       # [V-14]
             colset |= schutz
-            # [V-12] Zelle -> Anfang des i3-Kopfsteins, der sie enthaelt (-1: kein i3-Kopfstein).
-            kopf_i3 = [-1] * N
-            for a, b in kopf:
-                if b - a == 3:
-                    for k in range(a, b):
-                        kopf_i3[k] = a
-            # [V-2] MUSS: jeder Stein jeder Lage wird von mindestens einer Achse durchgangen.
-            # Gesetzt wird die RECHTESTE Zelle des Steins, die in KEINEM i3-Kopfstein liegt; liegen
-            # alle Zellen in i3-Kopfsteinen, wird der dem WANDENDE naechste (Gleichstand: der linke)
-            # in Feld 1 UND Feld 3 gespannt (KKI 2). Rein additiv; die Mitte raeumt erst [V-12] ab.
+            # [V-2] Stabbing (s. Betriebskopie): rechteste Zelle ausserhalb symmetrischer i3,
+            # bevorzugt nicht neben einer gesetzten Achse ([V-15]); sonst Feld 1+3 nach Rang.
             for a, b in stein_iv:
                 if _gehalten(colset, a, b):
                     continue
-                # [V-14] bevorzugt eine Zelle, die nicht neben einer Verzahnungsachse liegt.
-                kand = [k for k in range(b - 1, a - 1, -1) if kopf_i3[k] < 0]
-                frei = next((k for k in kand if not _neben_verz(k)), kand[0] if kand else -1)
+                frei, frei_neben = -1, -1
+                for k in range(b - 1, a - 1, -1):
+                    if sym_zelle[k] < 0:
+                        if (k - 1) not in colset and (k + 1) not in colset:
+                            frei = k
+                            break
+                        if frei_neben < 0:
+                            frei_neben = k
+                if frei < 0:
+                    frei = frei_neben
                 if frei >= 0:
                     colset.add(frei)
                     continue
-                ziel, ziel_d = -1, None
+                ziel, ziel_r, ziel_d = -1, None, None
                 for k in range(a, b):
-                    s0 = kopf_i3[k]
-                    d = min(s0, N - (s0 + 3))
-                    if ziel_d is None or d < ziel_d or (d == ziel_d and s0 < ziel):
-                        ziel, ziel_d = s0, d
+                    for s0 in sym_i3:
+                        if k < s0 or k >= s0 + 3:
+                            continue
+                        r, d = _feld13_rang(s0, colset), min(s0, N - (s0 + 3))
+                        if ziel_r is None or r < ziel_r or (r == ziel_r and (d < ziel_d or (d == ziel_d and s0 < ziel))):
+                            ziel_r, ziel_d, ziel = r, d, s0
                 colset.add(ziel); colset.add(ziel + 2)
-            # [V-4] Obergrenze: verbleibende Luecken > max_span_grid balanciert auffuellen (rein
-            # additiv, die Abdeckung aus [V-2] bleibt dabei zwingend erhalten).
+            # [V-4] Obergrenze (rein additiv).
             roh = sorted(k for k in colset if 0 <= k < N)
             fin = set(roh)
             for i in range(len(roh) - 1):
                 if roh[i + 1] - roh[i] > _maxspan:
                     for c in _balanced_fill(roh[i], roh[i + 1], _maxspan):
                         fin.add(c)
-            # [V-12] MUSS: jeder i3-Kopfstein symmetrisch — nur mittig, oder Feld 1 UND Feld 3.
-            for a, b in kopf:
-                if b - a != 3:
-                    continue
+            # [V-12]/[V-16] Symmetrie; i3 neben dem Durchbruch ohne erlaubtes Feld 1+3 mittig.
+            for a in sym_i3:
                 if a not in fin and (a + 2) not in fin:
                     continue
+                if a in neben_db and not _feld13_erlaubt(a, fin | {a, a + 2}):
+                    mittig = set(fin)
+                    if a not in schutz: mittig.discard(a)
+                    if (a + 2) not in schutz: mittig.discard(a + 2)
+                    mittig.add(a + 1)
+                    if a not in mittig and (a + 2) not in mittig and _gueltig_ohne_sym(mittig):
+                        fin = mittig
+                        continue
                 fin.add(a); fin.add(a + 2)
                 if (a + 1) in fin and (a + 1) not in schutz and _maxspan >= 2:
                     fin.discard(a + 1)
-            # [V-14] Nachbarachse einer Verzahnungsachse entfaellt, wenn [V-2]/[V-4]/[V-12] halten.
-            for v in sorted(verz_achsen):
-                for n in (v - 1, v + 1):
-                    if n not in fin or n in schutz:
-                        continue
-                    ohne = fin - {n}
-                    if _achsen_gueltig(ohne):
-                        fin.discard(n)
-                        continue
-                    # Sonst versetzen: Zelle der dann ungehaltenen Steine, nicht neben einer
-                    # Verzahnungsachse — die naechste zu n zuerst, bei Gleichstand rechts.
-                    kand = {k for a, b in stein_iv if not _gehalten(ohne, a, b) for k in range(a, b)}
-                    reihe = sorted((c for c in kand if c not in ohne and not _neben_verz(c)
-                                    and c not in verz_achsen), key=lambda c: (abs(c - n), -c))
-                    for c in reihe:
-                        if _achsen_gueltig(ohne | {c}):
-                            fin.discard(n)
-                            fin.add(c)
-                            break
-            return fin
+            return fin, schutz
 
-        # [V-13] Mittelachse im 3-Felder-Steg; [V-2]/[V-4] (und [V-7]) haben Vorrang — scheitert
-        # ein Steg, faellt er heraus (regulaer + Befund), dann wird neu gerechnet.
-        aktiv = list(v13_stege)
-        while True:
-            fin = _auto_achsen(aktiv)
-            raus = [x for x in aktiv if x["s"] in fin or (x["s"] + 2) in fin or (x["s"] + 1) not in fin]
-            if not raus:
-                break
-            for x in raus:
+        fin, _schutz = _auto_achsen()
+        # [V-15] Keine Nachbarachsen (K3, alle Waende; s. Betriebskopie).
+        if stapel != 2 and _maxspan >= 2:
+            fest = lambda k: k in verz_achsen or k in _schutz
+            nur_mittig = set()
+            for a, (op, seite) in sorted(neben_db.items(), key=lambda t: t[0]):
+                if a in fin or (a + 2) in fin:
+                    continue
+                w = op.g1 - op.g0
+                if (seite == "links" and a == 0) or (seite == "rechts" and a + 2 == N - 1):
+                    nur_mittig.add(a)
+                    continue
+                if w <= 4:
+                    continue
+                if w >= 6:
+                    nur_mittig.add(a)
+                    continue
+                g = op.g1 if seite == "links" else op.g0 - 3
+                gegen = neben_db.get(g)
+                gegen13 = gegen is not None and gegen[0] is op and (g in fin or (g + 2) in fin)
+                if gegen13 or seite == "rechts":
+                    nur_mittig.add(a)
+            kante = set()
+            for op in _db_offen:
+                if op.g0 >= 1: kante.add(op.g0 - 1)
+                if op.g1 < N: kante.add(op.g1)
+            fin = _achsen_ohne_nachbarn(fin, N, _maxspan, stein_iv, sym_i3, nur_mittig, fest, sym_mitte, kante)
+            ks = sorted(fin)
+            for i in range(1, len(ks)):
+                p, q = ks[i - 1], ks[i]
+                if q - p != 1:
+                    continue
+                drei = next((a for a in sym_i3 if a in fin and (a + 1) in fin and (a + 2) in fin
+                             and p >= a and q <= a + 2), None)
+                grund = ("i3_drei_felder" if drei is not None
+                         else "verzahnung" if (p in verz_achsen or q in verz_achsen) else "nicht_aufloesbar")
+                achsen_neben.append({"k": [p, q], "x_mm": [CHAMBER_OFFSET + p * GRID, CHAMBER_OFFSET + q * GRID],
+                                     "grund": grund})
+        # [V-13] 3-Felder-Steg: Mittelachse; sonst regulaer + Befund.
+        for x in v13_stege:
+            if x["s"] in fin or (x["s"] + 2) in fin or (x["s"] + 1) not in fin:
                 steg_befunde.append({"grund": "drei_felder_regulaer", "ursache": "weitere_achse", **x["pos"]})
-            aktiv = [x for x in aktiv if not any(x is r for r in raus)]
         col_ks = sorted(k for k in fin if 0 <= k < N)
-        for v in sorted(verz_achsen):
-            for n in (v - 1, v + 1):
-                if n in fin:
-                    verz_nachbar.append({"k": v, "nachbar": n, "x_mm": CHAMBER_OFFSET + n * GRID})
     # [V-2] Nachweis der Steinabdeckung. Im Auto-Pfad ist die Liste konstruktionsbedingt leer und
     # dient als Selbstkontrolle; bei manuellen Achsen ([V-9]) ist sie der geforderte Abgleich gegen
     # die Muss-Regel. Sichtbar gemeldet, aber KEIN Baubarkeitsausschluss: die Sonderkonstruktion
@@ -2588,7 +2710,12 @@ def build_wall(name: str, length_mm: int, height_mm: int,
     def _db_zwischen(von, bis):
         return [_db_dict(op) for op in _db_offen if op.g0 > von and op.g1 - 1 < bis]
 
-    _achsen_dc = [k for k in _achsen_k if _unter_db(k) is None] if _db_offen else _achsen_k
+    # [A-34] (K4) Kein Deckenanschluss im Feld direkt an der Kante eines oben offenen Durchbruchs.
+    def _neben_db_k(k):
+        return next((op for op in _db_offen if k == op.g0 - 1 or k == op.g1), None)
+
+    _achsen_dc = ([k for k in _achsen_k if _unter_db(k) is None and _neben_db_k(k) is None]
+                  if _db_offen else _achsen_k)
     _dc_k = _DC if _DC is not None else verteile_deckenanschluss(_achsen_dc, N, _achsen_k)
     deckenanschlusspunkte = [{"k": k, "x_mm": CHAMBER_OFFSET + GRID * k,
                               "art": "manuell" if _DC is not None else "auto"} for k in _dc_k]
@@ -2603,10 +2730,12 @@ def build_wall(name: str, length_mm: int, height_mm: int,
     _dc_db = []
     if _DC is not None and _db_offen:
         for k in _DC:
-            op = _unter_db(k)
+            op, op_n = _unter_db(k), _neben_db_k(k)
             if op is not None:
                 _dc_db.append({"grund": "unter_durchbruch", "k": k, "durchbruch": _db_dict(op)})
-        for l in deckenanschluss_luecken([k for k in _DC if _unter_db(k) is None]):
+            elif op_n is not None:
+                _dc_db.append({"grund": "neben_durchbruch", "k": k, "durchbruch": _db_dict(op_n)})
+        for l in deckenanschluss_luecken([k for k in _DC if _unter_db(k) is None and _neben_db_k(k) is None]):
             ds = _db_zwischen(l["von_k"], l["bis_k"])
             if ds:
                 _dc_db.append({"grund": "abstand", **l, "durchbruch": ds})
@@ -2695,7 +2824,7 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                        **({"bodenblech_sonderzuschnitte": _bb_sonder} if _bb_sonder else {}),
                        # [V-2] Steine ohne Spannachse. Auto-Pfad: immer leer. Manuell: echter Befund.
                        "ungehaltene_steine": ungehaltene_steine,
-                       **({"verzahnungsachse_nachbar": verz_nachbar} if verz_nachbar else {}),
+                       **({"achsen_nebeneinander": achsen_neben} if achsen_neben else {}),
                        # [G-12] Ungueltige/fehlerhafte Verzahnungsbereiche (sichtbare Warnung, kein Baubarkeitsausschluss)
                        "interlock_fehler": _IL_fehler,
                        # [A-17] Abgewiesene manuelle Zwischenspannpunkte — benannt, nicht

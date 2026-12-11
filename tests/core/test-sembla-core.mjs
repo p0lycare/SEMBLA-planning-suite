@@ -143,7 +143,8 @@ t("[V-12] spiegelbildlich am Wandende; unter einem i2-Kopfstein genuegt eine Ach
 t("[V-3] Bezugslage ist die OBERSTE Lage, nicht die unterste", () => {
   deepEqual(obenOf(2000, 2400), [3, 3, 3, 3, 2, 2]);
   const ks = ksOf({ max_span_grid: 3 }, 2000, [], 2400);
-  deepEqual(ks, [0, 2, 4, 7, 10, 13, 14]);
+  // [V-15] (11.12.2026): keine Nachbarachsen — der innere i2 [12,14) wird bei 12 gehalten, nicht 13 neben 14.
+  deepEqual(ks, [0, 2, 4, 7, 10, 12, 14]);
   for (const m of [4, 7, 10]) assert(ks.includes(m), `i3-Mitte ${m} fehlt`);
 });
 t("[V-3] die Ausgleichslage ist die oberste Lage (Entscheid 29.10.2026)", () => {
@@ -165,7 +166,8 @@ t("[V-11] i2 am Anfang der obersten Lage: 2. Rasterachse", () => {
 t("[V-11] ein i2 im Inneren der obersten Lage erzeugt KEINE Grundachse", () => {
   const ks = ksOf({ max_span_grid: 3 }, 2000, [], 2400);
   assert(ks.includes(14), "letzter i2 -> 2. Rasterachse von rechts");
-  assert(ks.includes(13) && !ks.includes(12), "[V-2] im inneren i2-Kopfstein [12,14)");
+  // [V-15] (11.12.2026): gehalten wird er bei 12 (nicht 13 direkt neben 14).
+  assert(ks.includes(12) && !ks.includes(13), "[V-2] im inneren i2-Kopfstein [12,14)");
 });
 t("[V-12] jeder i3 der obersten Lage symmetrisch; [V-2]/[V-4] bleiben erfuellt", () => {
   for (let N = 2; N <= 40; N++) for (const H of [2200, 2400, 2600]) for (const sp of [1, 2, 3]) {
@@ -180,15 +182,18 @@ t("[V-12] jeder i3 der obersten Lage symmetrisch; [V-2]/[V-4] bleiben erfuellt",
   }
 });
 t("[V-12] Mitte entfaellt nur, wenn [V-4] 2 Raster erlaubt", () => {
-  deepEqual(ksOf({ max_span_grid: 2 }, 2000), [1, 3, 4, 6, 8, 10, 12, 13, 15]);
+  // [V-15] (11.12.2026): ohne Nachbarachsen (vorher 1,3,4,6,8,10,12,13,15).
+  deepEqual(ksOf({ max_span_grid: 2 }, 2000), [0, 2, 4, 6, 8, 10, 12, 14]);
   deepEqual(ksOf({ max_span_grid: 1 }, 2000), Array.from({ length: 15 }, (_, i) => i + 1));
 });
 t("[V-12] Zusatzachse an einer Oeffnung bleibt, die Gegenseite wird ergaenzt", () => {
-  deepEqual(ksOf({ max_span_grid: 3 }, 2000, [new Opening(5, 11, 0, 10, "tuer")]), [1, 3, 4, 6, 8, 11, 13, 15]);
+  // [V-15] (11.12.2026): die Kantenachse 4 bleibt, statt 3 neben ihr wird der erste i3 in Feld 1+3 gespannt.
+  deepEqual(ksOf({ max_span_grid: 3 }, 2000, [new Opening(5, 11, 0, 10, "tuer")]), [0, 2, 4, 6, 8, 11, 13, 15]);
 });
 t("[V-12] Staffelung: Kopfsteine an der lokalen Oberkante", () => {
   deepEqual(ksOf({ max_span_grid: 3 }, 3000, [], 2600, [{ x0_mm: 1500, x1_mm: 3000, height_mm: 1600 }]),
-    [0, 2, 4, 7, 9, 11, 12, 14, 17, 20, 22]);
+    // [V-7] entfallen, [V-15] (11.12.2026): keine Zusatzachsen beidseitig der Stufe, keine Nachbarachsen.
+    [0, 2, 4, 7, 10, 12, 14, 17, 20, 22]);
 });
 t("[V-3] JEDE i3-Mitte der obersten Lage ist Grundachse — oder Feld 1 und 3 ([V-12])", () => {
   for (const L of [2000, 5000, 3000]) {
@@ -1676,14 +1681,14 @@ for (const [titel, arg, sollK] of [
   ["i3-Stapel (SA 3b)", { name: "i3S", length_mm: 3 * GRID, height_mm: 2600,
     openings: [], prestress: { max_span_grid: 3 } }, [1]],
   ["oberste statt unterste Lage", { name: "ob", length_mm: 2000, height_mm: 2400,
-    openings: [], prestress: { max_span_grid: 3 } }, [0, 2, 4, 7, 10, 13, 14]],
+    openings: [], prestress: { max_span_grid: 3 } }, [0, 2, 4, 7, 10, 12, 14]],   // [V-15]
   ["Ausgleichslage ist Bezugslage", { name: "ag", length_mm: 2000, height_mm: 2500,
     openings: [], prestress: { max_span_grid: 3 }, ausgleich: true }, [1, 3, 5, 8, 11, 13, 15]],
   ["Staffelung (lokale Oberkante)", { name: "st", length_mm: 3000, height_mm: 2600,
     openings: [], prestress: { max_span_grid: 3 },
-    steps: [{ x0_mm: 1500, x1_mm: 3000, height_mm: 1600 }] }, [0, 2, 4, 7, 9, 11, 12, 14, 17, 20, 22]],
+    steps: [{ x0_mm: 1500, x1_mm: 3000, height_mm: 1600 }] }, [0, 2, 4, 7, 10, 12, 14, 17, 20, 22]],   // [V-7] entfallen, [V-15]
   ["Max.-Abstand 2 Raster", { name: "sp2", length_mm: 2000, height_mm: 2600,
-    openings: [], prestress: { max_span_grid: 2 } }, [1, 3, 4, 6, 8, 10, 12, 13, 15]],
+    openings: [], prestress: { max_span_grid: 2 } }, [0, 2, 4, 6, 8, 10, 12, 14]],   // [V-15]
   // M5 am realen Pfad: dieselbe Wand mit gespeicherter Startachse 1 — Orakel und Core muessen
   // beide die Startachse ignorieren und dieselben Achsen liefern.
   ["Altstand mit start_axis_grid 1", { name: "sa1", length_mm: 2000, height_mm: 2600,
@@ -2443,12 +2448,13 @@ t("#136 ohne aktivierte Ausgleichslage bleibt die Wandhoehe ein Vielfaches der L
 // [A-22] 08.12.2026 (Felix): Plattenabstand mindestens 250 mm (375er Blech nur Stossplatten).
 // [A-26] 09.12.2026 (Felix): Warnung nur noch auf benachbarten Spannachsen statt unter 750 mm —
 // gewollt geaendert nur `validation.deckenanschluss_abstand` (entfaellt an ref1–3/zuschnitt).
+// Neu eingefroren 11.12.2026: [V-7] entfallen, [V-15] keine Nachbarachsen (ref2/ref3/staffel/zuschnitt).
 const STRUKTUR_VOR_136 = {
   ref1_glatte_wand: "bbe51f5ee80c2bb546c0acd8dec4542cf90d419a0b5bd03cdc6727b4c9618938",
-  ref2_wand_tuer: "2794b2cd6137311b7a6fc4f5382b88cd708460c8076ecd10a741c972739a09a9",
-  ref3_wand_fenster: "221f3775ce8f53b407e4c410f9033771982d99792cbb3f4ba535c100b172dfc2",
-  staffel: "84c1a93fb713343aba8d64184a3420f85706b5236cbacc6d4937b6764b13381e",
-  zuschnitt: "ff386825a6de0ae34754760d82ec728597b326e49dc23d517289e755355f07c4",
+  ref2_wand_tuer: "c5f366fa26854c33de69973e091793660d652883238fe0a2de395326a84a4626",
+  ref3_wand_fenster: "e8b0addd5ff3188f0c4f604aeaeb2625112c3d17886992fb10d5b704234a14b6",
+  staffel: "9deb15e6e0da38662d8face195da449cc3cf37cc33ce4e63fd0c982bd7c31f7b",
+  zuschnitt: "d3db0351151667c88814434437049857348f0d3e84333185536d98b4eee8a8f9",
 };
 const VERGLEICHSWAENDE = {
   ref1_glatte_wand: () => buildReference("ref1_glatte_wand"),
@@ -3386,7 +3392,7 @@ t("[V-14] EG-27 nachgebaut: Verzahnungsachse 30 automatisch, keine Doppelachse 3
   const w = buildWall("EG-27", 5250, 3000, [], null, PS, [], [{ g0: 30, g1: 31, start_parity: 0 }]);
   const ks = w.tension_columns.map(c => c.k);
   assert(ks.join() === "1,4,7,10,13,16,19,22,25,28,30,32,34,37,39,41", ks.join());
-  assert(!w.validation.verzahnungsachse_nachbar && !w.validation.ungehaltene_steine.length, "Befund");
+  assert(!w.validation.achsen_nebeneinander && !w.validation.ungehaltene_steine.length, "Befund");
   assert(w.base_plate.teile.map(tl => tl.raster_mm).join() === "1250,1250,250,1250,1250", blechKurz(w));
   // [A-22] Das 250er Blech (2500–2750) traegt nur seine beiden Stossplatten; die Gesamtzahl
   // bleibt 16 (3 je Meter), die gesparte Platte liegt auf einem 1250er Blech.
@@ -3415,12 +3421,14 @@ t("[V-14] jede Verzahnung bekommt ihre Achse; Nachbar nur mit Hinweis (Core == O
     for (const il of f.il) assert(ks.includes(il.g0), `N=${f.l / GRID} g0=${il.g0}: keine Verzahnungsachse (${ks})`);
     assert(!w.validation.ungehaltene_steine.length, "[V-2]");
     for (let j = 1; j < ks.length; j++) assert(ks[j] - ks[j - 1] <= MAX_SPAN_GRID, "[V-4] " + ks);
-    const nb = new Set((w.validation.verzahnungsachse_nachbar || []).map(x => x.nachbar));
-    for (const il of f.il) for (const n of [il.g0 - 1, il.g0 + 1])
-      if (ks.includes(n)) assert(nb.has(n), `Nachbar ${n} ohne Hinweis (${ks})`);
+    // [V-15] (11.12.2026, ersetzt den Nachbarhinweis aus [V-14]): jedes verbleibende Nachbarpaar
+    // ist als „Achsen nebeneinander" benannt.
+    const nb = new Set((w.validation.achsen_nebeneinander || []).map(x => x.k.join(",")));
+    for (let j = 1; j < ks.length; j++)
+      if (ks[j] - ks[j - 1] === 1) assert(nb.has(ks[j - 1] + "," + ks[j]), `Nachbarpaar ohne Hinweis (${ks})`);
     if (nb.size) mitHinweis++; else ohne++;
   });
-  assert(ohne > mitHinweis && mitHinweis > 0, `ohne ${ohne}, mit Hinweis ${mitHinweis}`);
+  assert(ohne > 10 * mitHinweis, `ohne ${ohne}, mit Hinweis ${mitHinweis}`);
 });
 t("[A-22] Plattenabstand mindestens 250 mm; Bleche unter 500 mm nur mit Stossplatten (Felix 08.12.2026)", () => {
   for (let n = 4; n <= 64; n++) for (const bl of [null, [625], [375], [250]]) {
@@ -3488,7 +3496,8 @@ t("[V-13] Steg 3 Felder: genau eine Achse mittig, keine Randachse, Deckenanschlu
   assert(!("durchbruch_stege" in w.validation) && w.validation.buildable, "kein Befund");
   assert(w.validation.ungehaltene_steine.length === 0 && w.validation.tension_span_ok, "[V-2]/[V-4]");
   // [A-26] 2026-12-06: gleichmaessig verteilt (vorher [1, 10, 18, 22]); 10 bleibt im Steg.
-  deepEqual(dcPunkte(w), [1, 10, 15, 22]);
+  // [V-15]/[V-16] 11.12.2026: Achsen 0,2,4,… (keine Nachbarachsen) — Anschluesse 2/10/16/22.
+  deepEqual(dcPunkte(w), [2, 10, 16, 22]);
 });
 t("[V-13] Steg 3 Felder, [V-4] verlangt weitere Achse => regulaer + Hinweis", () => {
   const w = dbWand([A_DB, [12, 15, 8, 10]], { prestress: { max_span_grid: 1 } });
@@ -3504,16 +3513,19 @@ t("[G-22] Steg 4 Felder: Baubarkeitsfehler wie bisher ([G-6]), kein eigener Befu
   assert(!w.validation.buildable && w.validation.invalid_segments.some(s => s.breite_grid === 4), "[G-6]");
   assert(!("durchbruch_stege" in w.validation), "kein [G-22]-Befund");
 });
-t("[G-22] Steg 5 Felder: Pruefhinweis, Achsen regulaer (wie Fenster gleicher Lage)", () => {
+t("[G-22] Steg 5 Felder: Pruefhinweis, Achsen regulaer (seit [V-16] ohne Kantenachsen)", () => {
   const w = dbWand([A_DB, [14, 17, 8, 10]]);
   deepEqual(w.validation.durchbruch_stege.map(b => b.grund), ["fuenf_felder"]);
   assert(w.validation.buildable, "baubar");
-  deepEqual(achsBild(w), achsBild(dbWand([A_DB, [14, 17, 8, 10]], { art: "fenster" })));
+  // [V-16] (11.12.2026): am oben offenen Durchbruch keine [V-8]-Kantenachse mehr — anders als am Fenster.
+  deepEqual(achsen(w), [0, 2, 4, 7, 10, 12, 15, 18, 20, 22]);
+  assert(!("achsen_nebeneinander" in w.validation), "[V-15]");
 });
 t("[G-22] versetzte Unterkante: regulaer + Pruefhinweis", () => {
   const w = dbWand([A_DB, [12, 15, 9, 10]]);
   deepEqual(w.validation.durchbruch_stege.map(b => b.grund), ["versetzt"]);
-  deepEqual(achsBild(w), achsBild(dbWand([A_DB, [12, 15, 9, 10]], { art: "fenster" })));
+  // [V-16] (11.12.2026): regulaer heisst seither ohne Kantenachsen am oben offenen Durchbruch.
+  deepEqual(achsen(w), [0, 2, 4, 6, 8, 10, 13, 16, 18, 20, 22]);
 });
 t("[G-22] Durchbruch mit Sturz (Steine darueber): bisherige Regeln + Hinweis „nicht oben offen“", () => {
   const w = dbWand([[6, 9, 6, 8]]);
@@ -3524,8 +3536,10 @@ t("[G-22] Durchbruch mit Sturz (Steine darueber): bisherige Regeln + Hinweis „
 });
 t("[A-34] breiter Durchbruch: keine Achse darunter, Anschluss an beiden Kanten, Luecke benannt", () => {
   const w = dbWand([[6, 16, 8, 10]]);
-  deepEqual(dcPunkte(w), [1, 5, 16, 22]);
-  deepEqual(w.validation.deckenanschluss_luecken, [{ von_k: 5, bis_k: 16, abstand_mm: 1375,
+  // [A-34] K4 (11.12.2026): kein Anschluss im Feld direkt an der Kante (5, 16) — die naechste
+  // zulaessige Achse traegt ihn, die Luecke wird benannt.
+  deepEqual(dcPunkte(w), [2, 4, 17, 22]);
+  deepEqual(w.validation.deckenanschluss_luecken, [{ von_k: 4, bis_k: 17, abstand_mm: 1625,
     durchbruch: [{ g0: 6, g1: 16, l0: 8, l1: 10 }] }]);
   // Die Achse unter dem Durchbruch endet mit Spannplatte (Wandabschluss).
   const unter = w.tension_columns.find(c => c.k === 8);
@@ -3538,10 +3552,19 @@ t("[A-34] 1125 mm ueber den Durchbruch hinweg (Achsen darunter zaehlen nicht)", 
   for (let i = 1; i < P.length; i++) assert((P[i] - P[i - 1]) * GRID <= 1125, "Abstand " + P);
 });
 t("[A-34]/[A-27] manueller Deckenanschluss unter Durchbruch: Punkt bleibt, benannt", () => {
-  const w = dbWand([[6, 16, 8, 10]], { prestress: { deckenanschluss_grid: [1, 8, 22] } });
-  deepEqual(dcPunkte(w), [1, 8, 22]);
+  // Achsen seit [V-15] 0,2,4,6,8,11,… — der Override nimmt vorhandene Achsen.
+  const w = dbWand([[6, 16, 8, 10]], { prestress: { deckenanschluss_grid: [2, 8, 22] } });
+  deepEqual(dcPunkte(w), [2, 8, 22]);
   deepEqual(w.validation.deckenanschluss_durchbruch.map(b => b.grund + ":" + (b.k ?? b.von_k + "-" + b.bis_k)),
-    ["unter_durchbruch:8", "abstand:1-22"]);
+    ["unter_durchbruch:8", "abstand:2-22"]);
+});
+t("[A-34] K4 manueller Deckenanschluss direkt neben dem Durchbruch: Punkt bleibt, benannt", () => {
+  // Manuelle Achsen ([V-9]) mit einer Achse im Kantenfeld 13 des Durchbruchs [9,13).
+  const w = dbWand([[9, 13, 8, 10]], { prestress: { columns_grid: [1, 4, 7, 10, 13, 16, 19, 22],
+    deckenanschluss_grid: [1, 13, 22] } });
+  deepEqual(dcPunkte(w), [1, 13, 22]);
+  deepEqual(w.validation.deckenanschluss_durchbruch.map(b => b.grund + ":" + (b.k ?? b.von_k + "-" + b.bis_k)),
+    ["neben_durchbruch:13", "abstand:1-22"]);
   assert(!("deckenanschluss_luecken" in w.validation), "Override ohne Auto-Luecke");
 });
 t("[A-34] Tuer/Fenster oben offen: unveraendert (Achse darunter bleibt Kandidat, keine neuen Schluessel)", () => {
@@ -3550,6 +3573,65 @@ t("[A-34] Tuer/Fenster oben offen: unveraendert (Achse darunter bleibt Kandidat,
     deepEqual(dcPunkte(w), [1, 8, 14, 22]);   // [A-26] 2026-12-06 gleichmaessig (vorher 16)
     for (const k of ["durchbruch_stege", "durchbruch_nicht_oben_offen", "deckenanschluss_durchbruch"])
       assert(!(k in w.validation), art + ": " + k);
+  }
+});
+
+// ---- Korrekturrunde 2 (Felix Bauroth 11.12.2026): [V-15] keine Nachbarachsen, [V-16] i3 am
+// oben offenen Durchbruch, [V-7] entfallen, [A-34] K4 kein Anschluss im Kantenfeld ----
+t("[V-15] keine Nachbarachse ohne Hinweis; [V-2]/[V-4]/[V-12] bleiben (Sweep, auch Staffel/Verzahnung)", () => {
+  let paare = 0, waende = 0;
+  for (let N = 3; N <= 40; N++) for (const H of [400, 1400, 2600]) {
+    const varianten = [{}, { steps: [{ x0_mm: Math.floor(N / 2) * GRID, x1_mm: N * GRID, height_mm: H - 400 }] },
+      { il: [{ g0: 0, g1: 1, start_parity: 0 }] }];
+    for (const v of varianten) {
+      if (v.steps && H < 1400) continue;
+      const w = buildWall("s", N * GRID, H, [], null, null, v.steps || [], v.il || null);
+      waende++;
+      const ks = w.tension_columns.map(c => c.k);
+      assert(!w.validation.ungehaltene_steine.length && w.validation.tension_span_ok, `[V-2]/[V-4] N=${N}`);
+      const nb = new Set((w.validation.achsen_nebeneinander || []).map(x => x.k.join(",")));
+      const zelle = new Map(); let i2Stapel = true;
+      for (const c of w.courses) for (const st of c.stones) for (let k = st.x0 / GRID; k < st.x1 / GRID; k++) {
+        if (st.type !== "i2" || (zelle.has(k) && zelle.get(k) !== st.x0)) i2Stapel = false;
+        zelle.set(k, st.x0);
+      }
+      if (i2Stapel) continue;   // [V-11]: zwei Achsen je i2 bleiben
+      for (let j = 1; j < ks.length; j++) if (ks[j] - ks[j - 1] === 1) {
+        paare++;
+        assert(nb.has(ks[j - 1] + "," + ks[j]), `N=${N} H=${H}: Nachbarpaar ohne Hinweis ${ks}`);
+      }
+    }
+  }
+  assert(paare * 20 < waende, `zu viele Nachbarpaare: ${paare} in ${waende} Waenden`);
+});
+t("[V-15] i2-Stapel bleibt in beiden Kammern, ohne Hinweis", () => {
+  const w = buildWall("s", 2 * GRID, 2600);
+  deepEqual(achsen(w), [0, 1]);
+  assert(!("achsen_nebeneinander" in w.validation), "kein Hinweis");
+});
+t("[V-7] entfallen: an der Stufe keine Zusatzachsen beidseitig der Kante", () => {
+  const w = buildWall("st", 8 * GRID, 1400, [], null, null, [{ x0_mm: 3 * GRID, x1_mm: 8 * GRID, height_mm: 800 }]);
+  deepEqual(achsen(w), [1, 4, 6]);
+});
+t("[V-16] i3 neben dem oben offenen Durchbruch mittig; 750 mm => beide mittig, 1125 mm gehalten", () => {
+  const w = dbWand([[9, 15, 8, 10]]);
+  const ks = achsen(w);
+  assert(!ks.includes(8) && !ks.includes(15), "keine Kantenachse: " + ks);
+  // die i3 an der Kante (in einer Lage des Durchbruchs) tragen ihre Mitte bzw. Feld 1+3 symmetrisch
+  for (const li of [8, 9]) for (const st of w.courses[li].stones) {
+    if (st.type !== "i3") continue;
+    const a = st.x0 / GRID;
+    if (st.x1 / GRID !== 9 && a !== 15) continue;
+    assert(ks.includes(a + 1) && !ks.includes(a) && !ks.includes(a + 2), `i3 [${a},${a + 3}) mittig: ${ks}`);
+  }
+  const P = dcPunkte(w);
+  for (let i = 1; i < P.length; i++) assert((P[i] - P[i - 1]) * GRID <= 1125, "1125 mm: " + P);
+  assert(!("deckenanschluss_luecken" in w.validation), "keine Luecke");
+});
+t("[A-34] K4: im Auto-Pfad nie ein Deckenanschluss im Feld direkt an der Kante", () => {
+  for (const g0 of [3, 4, 5, 6, 7]) for (const b of [1, 2, 3, 4, 5, 6]) {
+    const w = buildWall("k4", 20 * GRID, 2000, [new Opening(g0, g0 + b, 8, 10, "durchbruch")]);
+    for (const p of w.deckenanschlusspunkte) assert(p.k !== g0 - 1 && p.k !== g0 + b, `g0=${g0} b=${b}: ${p.k}`);
   }
 });
 

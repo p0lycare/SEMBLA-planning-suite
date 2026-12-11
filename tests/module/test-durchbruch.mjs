@@ -131,11 +131,12 @@ ok("Abstand: drei Durchbrüche ⇒ jedes zu nahe Paar einzeln, Grenzpaar (3 Feld
   const wv = W([[3, 6, 8, 10, "durchbruch"], [9, 12, 9, 10, "durchbruch"]]);
   ok("[G-22] versetzte Unterkante: Hinweis „regulär gelöst“",
     PH.durchbruchHinweise(wv).some(h => h.art.startsWith("g22_steg_versetzt:") && /Unterkanten versetzt \(Lage 9 \/ Lage 10\)/.test(h.text)));
-  const wm = W([[6, 14, 8, 10, "durchbruch"]], { deckenanschluss_grid: [2, 10, 18] });
+  // Achsen seit [V-15] (11.12.2026) 0,2,4,7,10,13,15,17,19 — der Override nimmt vorhandene Achsen.
+  const wm = W([[6, 14, 8, 10, "durchbruch"]], { deckenanschluss_grid: [2, 10, 17] });
   const am = PH.pruefhinweise(wm).find(h => h.art === "a34_deckenanschluss_durchbruch");
   ok("[A-34] manueller Deckenanschluss unter Durchbruch: Prüfhinweis A-34 (Punkt bleibt)",
     am && am.regel === "A-34" && am.daten.some(b => b.grund === "unter_durchbruch" && b.k === 10)
-    && wm.deckenanschlusspunkte.map(p => p.k).join() === "2,10,18");
+    && wm.deckenanschlusspunkte.map(p => p.k).join() === "2,10,17");
   const wt = W([[3, 6, 8, 10, "fenster"], [8, 11, 8, 10, "tuer"]]);
   ok("[G-22] Tür/Fenster: keine [G-22]-Befunde", PH.durchbruchHinweise(wt).length === 0 && PH.durchbruchFehler(wt).length === 0);
 }

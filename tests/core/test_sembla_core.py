@@ -157,7 +157,7 @@ class TensionRules(unittest.TestCase):
         # [i3, i3, i3, i3, i2, i2] — und sie bestimmt die Grundachsen, nicht die unterste.
         self.assertEqual(self._oben(2000, 2400), [3, 3, 3, 3, 2, 2])
         ks = self._ks(2000, 2400, max_span_grid=3)
-        self.assertEqual(ks, [0, 2, 4, 7, 10, 13, 14])
+        self.assertEqual(ks, [0, 2, 4, 7, 10, 12, 14])   # [V-15]: 12 statt 13 neben 14
         for m in (4, 7, 10):
             self.assertIn(m, ks)                 # i3-Mitten der obersten Lage
 
@@ -191,8 +191,8 @@ class TensionRules(unittest.TestCase):
         self.assertEqual(self._oben(2000, 2400)[4:], [2, 2])
         ks = self._ks(2000, 2400, max_span_grid=3)
         self.assertIn(14, ks)                    # letzter i2 -> 2. Rasterachse von rechts
-        self.assertIn(13, ks)                    # [V-2] im inneren i2-Kopfstein [12,14)
-        self.assertNotIn(12, ks)
+        self.assertIn(12, ks)                    # [V-2] im inneren i2-Kopfstein [12,14) ...
+        self.assertNotIn(13, ks)                 # ... nicht direkt neben 14 ([V-15], 11.12.2026)
 
     def test_v12_symmetrie_der_obersten_i3(self):
         # [V-12] MUSS: jeder i3 der obersten Lage traegt seine Achsen symmetrisch — nur mittig,
@@ -215,22 +215,23 @@ class TensionRules(unittest.TestCase):
     def test_v12_mitte_nur_wenn_max_span_es_erlaubt(self):
         # Bei [V-4] = 2 Raster genuegt Feld 1 + Feld 3 (Abstand 2); bei 1 Raster bleiben alle drei
         # Felder belegt — auch das ist symmetrisch.
-        self.assertEqual(self._ks(2000, 2600, max_span_grid=2), [1, 3, 4, 6, 8, 10, 12, 13, 15])
+        self.assertEqual(self._ks(2000, 2600, max_span_grid=2), [0, 2, 4, 6, 8, 10, 12, 14])   # [V-15]
         self.assertEqual(self._ks(2000, 2600, max_span_grid=1), list(range(1, 16)))
 
     def test_v12_zusatzachse_an_oeffnung_bleibt(self):
         # [V-8] Tuer [5,11): Achse 4 links liegt in Feld 1 des i3-Kopfsteins [4,7) -> Gegenseite 6,
         # die Mitte 5 entfaellt. Achse 11 rechts ist Mitte von [10,13) und bleibt einzeln.
+        # [V-15] (11.12.2026): statt 3 neben der Kantenachse 4 wird der erste i3 in Feld 1+3 gespannt.
         op = [Opening(5, 11, 0, 10, "tuer")]
         self.assertEqual(self._ks(2000, 2600, openings=op, max_span_grid=3),
-                         [1, 3, 4, 6, 8, 11, 13, 15])
+                         [0, 2, 4, 6, 8, 11, 13, 15])
 
     def test_v12_staffelung_lokale_oberkante(self):
-        # Rechts gestaffelt (8 Lagen): die Kopfsteine dort liegen in der 8. Lage. Die
-        # Stufenkantenachsen [V-7] 11/12 sind geschuetzt und werden symmetrisch ergaenzt.
+        # Rechts gestaffelt (8 Lagen): die Kopfsteine dort liegen in der 8. Lage. [V-7]
+        # (Stufenkantenachsen) ist seit 11.12.2026 entfallen, [V-15]: keine Nachbarachsen.
         steps = [{"x0_mm": 1500, "x1_mm": 3000, "height_mm": 1600}]
         self.assertEqual(self._ks(3000, 2600, steps=steps, max_span_grid=3),
-                         [0, 2, 4, 7, 9, 11, 12, 14, 17, 20, 22])
+                         [0, 2, 4, 7, 10, 12, 14, 17, 20, 22])
 
     # ---- [V-5] abgeloest: die gespeicherte Startachse wirkt nicht mehr (M5) ----
     def test_v5_startachse_ohne_wirkung(self):
@@ -617,7 +618,7 @@ class Bodenblech(unittest.TestCase):
                        [], [{"g0": 30, "g1": 31, "start_parity": 0}])
         self.assertEqual([c["k"] for c in w["tension_columns"]],
                          [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 30, 32, 34, 37, 39, 41])
-        self.assertNotIn("verzahnungsachse_nachbar", w["validation"])
+        self.assertNotIn("achsen_nebeneinander", w["validation"])
         ag = [p["x_mm"] for p in w["ausgleichspunkte"]]
         self.assertEqual(len(ag), 16)
         self.assertFalse([x for x in ag if 2500 < x < 2750])
@@ -1291,12 +1292,13 @@ class TestLagenkanten(unittest.TestCase):
     # [A-26] 09.12.2026 (Felix): Warnung nur noch fuer Anschluesse auf benachbarten Spannachsen
     # statt unter 750 mm. Geaendert hat sich GEWOLLT nur `validation.deckenanschluss_abstand`
     # (entfaellt an ref1/ref2/ref3/zuschnitt); die Punkte selbst sind gleich geblieben.
+    # Neu eingefroren 11.12.2026: [V-7] entfallen, [V-15] keine Nachbarachsen.
     STRUKTUR_VOR_136 = {
         "ref1_glatte_wand": "fd88ed1f1a976547ea0081332bdc9212c882e77c6409cbe19870d9694814b162",
-        "ref2_wand_tuer": "b3119e47b6634929a064d8de0ff3587a58201bc6048975de5a066033129f7860",
-        "ref3_wand_fenster": "9eca6a1e0ad2066e0ee42e6b371680e8732a4f399787e96ef75cd19cf9b8b13a",
-        "staffel": "eeb8750b81ee0f7affa4b1bf430b12ab02af3de5c0c96876906b2e5882d0ad73",
-        "zuschnitt": "8db23cbb7f0b602e036371fbb8a89e90e97e557af9fcd9850fe45679d381ece1",
+        "ref2_wand_tuer": "955eb37b2418133b465fbc2552c69761f5adeea3afda0a920b25b752067673d0",
+        "ref3_wand_fenster": "5ffcfc8816062a64cb84e47bf2844c73c4cdd5e2dce393321128031ba8cbd0f3",
+        "staffel": "aabcb78f26d2e88f9ca7995f0b63a87e088d0166225fd4bfe2ad3fe87c59894e",
+        "zuschnitt": "e1db2082d314a47de76536fba97db67eb2237fd7ea27a35bbdc0414eee7eca0b",
     }
 
     @staticmethod

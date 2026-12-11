@@ -60,7 +60,7 @@
       "breite_mm": 125,
       "dicke_mm": 10,
       "modul_mm": 1000,
-      "module": 3
+      "module": 4
     },
     "top_plate": {
       "rolle": "kopfblech",
@@ -120,8 +120,8 @@
         "art": "auto"
       },
       {
-        "k": 15,
-        "x_mm": 1937.5,
+        "k": 16,
+        "x_mm": 2062.5,
         "art": "auto"
       },
       {
@@ -367,53 +367,6 @@
         "spannmuttern": 1
       },
       {
-        "k": 10,
-        "x_mm": 1312.5,
-        "durchgehend": true,
-        "segments": [
-          {
-            "z0_mm": 0,
-            "z1_mm": 2200,
-            "lage0": 0,
-            "lage1": 11,
-            "gewindestangen": 3,
-            "stuecke": [
-              {
-                "len_mm": 1050,
-                "art": "standard",
-                "quelle_mm": 1050
-              },
-              {
-                "len_mm": 1050,
-                "art": "standard",
-                "quelle_mm": 1050
-              },
-              {
-                "len_mm": 100,
-                "art": "sonder",
-                "quelle_mm": 1050
-              }
-            ],
-            "zuschnitt_konflikt": "mindestmass",
-            "bedarf_mm": 2200,
-            "ueberstand_mm": 0,
-            "letzte_stange_mm": 100,
-            "verschnitt_mm": 950,
-            "verbindungsmuttern": 2,
-            "anker_unten": "bodenblech",
-            "anker_oben": "kopfblech",
-            "senkkopfschrauben": 1,
-            "spannplatten": 0,
-            "spannmuttern": 1
-          }
-        ],
-        "gewindestangen": 3,
-        "verbindungsmuttern": 2,
-        "senkkopfschrauben": 1,
-        "spannplatten": 0,
-        "spannmuttern": 1
-      },
-      {
         "k": 12,
         "x_mm": 1562.5,
         "durchgehend": true,
@@ -461,8 +414,8 @@
         "spannmuttern": 1
       },
       {
-        "k": 13,
-        "x_mm": 1687.5,
+        "k": 14,
+        "x_mm": 1812.5,
         "durchgehend": true,
         "segments": [
           {
@@ -503,8 +456,8 @@
         "spannmuttern": 1
       },
       {
-        "k": 15,
-        "x_mm": 1937.5,
+        "k": 16,
+        "x_mm": 2062.5,
         "durchgehend": true,
         "segments": [
           {
@@ -545,92 +498,8 @@
         "spannmuttern": 1
       },
       {
-        "k": 17,
-        "x_mm": 2187.5,
-        "durchgehend": true,
-        "segments": [
-          {
-            "z0_mm": 0,
-            "z1_mm": 1800,
-            "lage0": 0,
-            "lage1": 9,
-            "gewindestangen": 2,
-            "stuecke": [
-              {
-                "len_mm": 1050,
-                "art": "standard",
-                "quelle_mm": 1050
-              },
-              {
-                "len_mm": 750,
-                "art": "sonder",
-                "quelle_mm": 1050
-              }
-            ],
-            "zuschnitt_konflikt": "kein_reststueck",
-            "bedarf_mm": 1800,
-            "ueberstand_mm": 0,
-            "letzte_stange_mm": 750,
-            "verschnitt_mm": 300,
-            "verbindungsmuttern": 1,
-            "anker_unten": "bodenblech",
-            "anker_oben": "kopfblech",
-            "senkkopfschrauben": 1,
-            "spannplatten": 0,
-            "spannmuttern": 1
-          }
-        ],
-        "gewindestangen": 2,
-        "verbindungsmuttern": 1,
-        "senkkopfschrauben": 1,
-        "spannplatten": 0,
-        "spannmuttern": 1
-      },
-      {
-        "k": 18,
-        "x_mm": 2312.5,
-        "durchgehend": true,
-        "segments": [
-          {
-            "z0_mm": 0,
-            "z1_mm": 1400,
-            "lage0": 0,
-            "lage1": 7,
-            "gewindestangen": 2,
-            "stuecke": [
-              {
-                "len_mm": 1050,
-                "art": "standard",
-                "quelle_mm": 1050
-              },
-              {
-                "len_mm": 350,
-                "art": "sonder",
-                "quelle_mm": 1050
-              }
-            ],
-            "zuschnitt_konflikt": "kein_reststueck",
-            "bedarf_mm": 1400,
-            "ueberstand_mm": 0,
-            "letzte_stange_mm": 350,
-            "verschnitt_mm": 700,
-            "verbindungsmuttern": 1,
-            "anker_unten": "bodenblech",
-            "anker_oben": "kopfblech",
-            "senkkopfschrauben": 1,
-            "spannplatten": 0,
-            "spannmuttern": 1
-          }
-        ],
-        "gewindestangen": 2,
-        "verbindungsmuttern": 1,
-        "senkkopfschrauben": 1,
-        "spannplatten": 0,
-        "spannmuttern": 1
-      },
-      {
-        "k": 20,
-        "x_mm": 2562.5,
+        "k": 19,
+        "x_mm": 2437.5,
         "durchgehend": true,
         "segments": [
           {
@@ -716,18 +585,18 @@
     "bom": {
       "i2": 20,
       "i3": 70,
-      "gewindestangen": 33,
-      "verbindungsmuttern": 20,
-      "senkkopfschrauben": 13,
-      "kopplungsmuttern_basis": 13,
+      "gewindestangen": 26,
+      "verbindungsmuttern": 16,
+      "senkkopfschrauben": 10,
+      "kopplungsmuttern_basis": 10,
       "spannplatten": 0,
-      "spannmuttern": 13,
-      "stahlblech_module": 6,
+      "spannmuttern": 10,
+      "stahlblech_module": 7,
       "stahlblech_mm": 6000,
       "stahlblech_dicke_mm": 10,
       "stossfugen": 77,
       "dichtstreifen_mm": 15400,
-      "verschnitt_mm": 7650
+      "verschnitt_mm": 5700
     },
     "validation": {
       "buildable": true,
@@ -773,13 +642,6 @@
           "fertigmass_mm": 500
         },
         {
-          "k": 10,
-          "z0_mm": 0,
-          "z1_mm": 2200,
-          "grund": "mindestmass",
-          "fertigmass_mm": 100
-        },
-        {
           "k": 12,
           "z0_mm": 0,
           "z1_mm": 2200,
@@ -787,35 +649,21 @@
           "fertigmass_mm": 100
         },
         {
-          "k": 13,
+          "k": 14,
           "z0_mm": 0,
           "z1_mm": 1800,
           "grund": "kein_reststueck",
           "fertigmass_mm": 750
         },
         {
-          "k": 15,
+          "k": 16,
           "z0_mm": 0,
           "z1_mm": 1800,
           "grund": "kein_reststueck",
           "fertigmass_mm": 750
         },
         {
-          "k": 17,
-          "z0_mm": 0,
-          "z1_mm": 1800,
-          "grund": "kein_reststueck",
-          "fertigmass_mm": 750
-        },
-        {
-          "k": 18,
-          "z0_mm": 0,
-          "z1_mm": 1400,
-          "grund": "kein_reststueck",
-          "fertigmass_mm": 350
-        },
-        {
-          "k": 20,
+          "k": 19,
           "z0_mm": 0,
           "z1_mm": 1400,
           "grund": "kein_reststueck",

@@ -1236,20 +1236,23 @@ ok('AWG-Staffelung (3 Stufen) unveraendert',
 // folgt dem Regelstand. Die oberste Lage beginnt links mit [i3, i3]; die Mitte des ersten i3
 // haelt den i2 [2,4) der Lage darunter nicht, deshalb wird der erste i3 in Feld 1 und Feld 3
 // gespannt (k=0 und k=2, KKI 2). Rechts endet die Wand auf der Steinmitte k=22 = N-2.
-ok('AWG-Spannachsen nach [V-3]/[V-11]/[V-12] (13 Achsen, jeder Stein gehalten)',
+// Seit 11.12.2026 (Felix Bauroth) ohne Zusatzachsen beidseitig der Stufenkanten ([V-7] entfallen)
+// und ohne Nachbarachsen ([V-15]): 10 statt 13 Achsen.
+ok('AWG-Spannachsen nach [V-3]/[V-11]/[V-12]/[V-15] (10 Achsen, jeder Stein gehalten)',
   wv.tension_columns.map(c => c.x_mm).join(',')
-  === '62.5,312.5,562.5,937.5,1187.5,1312.5,1562.5,1687.5,1937.5,2187.5,2312.5,2562.5,2812.5'
-  && wv.tension_columns.map(c => c.k).join(',') === '0,2,4,7,9,10,12,13,15,17,18,20,22');
+  === '62.5,312.5,562.5,937.5,1187.5,1562.5,1812.5,2062.5,2437.5,2812.5'
+  && wv.tension_columns.map(c => c.k).join(',') === '0,2,4,7,9,12,14,16,19,22');
 ok('[V-12] AWG: erster i3 der obersten Lage in Feld 1 und 3, rechtes Ende auf N-2',
   (() => { const ks = wv.tension_columns.map(c => c.k);
            return ks.includes(0) && ks.includes(2) && !ks.includes(1)
              && !ks.includes(wv.N_grid - 1) && ks.includes(wv.N_grid - 2); })());
 ok('AWG-Tiling unveraendert (Kernmengen des Anhangs)',
   wv.bom.i2 === 20 && wv.bom.i3 === 70);
-// Stangenzahl und Verbindungsmuttern folgen den 13 Achsen und sind von der Standardlaenge
-// unabhaengig; der Verschnitt folgt ihr (#103: 1050 statt 1000 mm -> 7650 statt 6000 mm).
-ok('AWG-Vorspannmengen folgen den 13 Achsen',
-  wv.bom.gewindestangen === 33 && wv.bom.verbindungsmuttern === 20 && wv.bom.verschnitt_mm === 7650);
+// Stangenzahl und Verbindungsmuttern folgen den Achsen und sind von der Standardlaenge
+// unabhaengig; der Verschnitt folgt ihr (#103: 1050 mm). 11.12.2026: 10 statt 13 Achsen
+// (vorher 33 Stangen, 20 Verbindungsmuttern, 7650 mm Verschnitt).
+ok('AWG-Vorspannmengen folgen den 10 Achsen',
+  wv.bom.gewindestangen === 26 && wv.bom.verbindungsmuttern === 16 && wv.bom.verschnitt_mm === 5700);
 ok('AWG-Wand erfuellt die Muss-Regel [V-2] (kein ungehaltener Stein)',
   wv.validation.ungehaltene_steine.length === 0);
 ok('AWG-Wand ist baubar geprueft', wv.validation.buildable === true && wv.validation.tension_span_ok === true);
@@ -1403,7 +1406,7 @@ ok('Musterwand ist aktiv und traegt den erzeugten Wandnamen (naechste Nummer)',
   && mw.wandelement.name === mwZiel);
 ok('gespeichertes Wandelement ist die kanonische AWG-Wand',
   mw.wandelement.length_mm === 3000 && mw.wandelement.height_mm === 2600
-  && mw.wandelement.tension_columns.length === 13 && mw.wandelement.lagen === 13);
+  && mw.wandelement.tension_columns.length === 10 && mw.wandelement.lagen === 13);
 ok('Wandtyp wird beim Import normalisiert', store.WANDTYPEN.includes(mw.wandelement.wandtyp));
 ok('bestehendes Element wurde NICHT ueberschrieben',
   JSON.stringify(store.holeElement(wAktivVor)) === vorherAktivStand);

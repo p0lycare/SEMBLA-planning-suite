@@ -113,13 +113,13 @@
   ],
   "deckenanschlusspunkte": [
     {
-      "k": 1,
-      "x_mm": 187.5,
+      "k": 2,
+      "x_mm": 312.5,
       "art": "auto"
     },
     {
-      "k": 6,
-      "x_mm": 812.5,
+      "k": 8,
+      "x_mm": 1062.5,
       "art": "auto"
     },
     {
@@ -130,8 +130,8 @@
   ],
   "tension_columns": [
     {
-      "k": 1,
-      "x_mm": 187.5,
+      "k": 0,
+      "x_mm": 62.5,
       "durchgehend": true,
       "segments": [
         {
@@ -177,8 +177,8 @@
       "spannmuttern": 1
     },
     {
-      "k": 3,
-      "x_mm": 437.5,
+      "k": 2,
+      "x_mm": 312.5,
       "durchgehend": true,
       "segments": [
         {
@@ -511,14 +511,14 @@
     "invalid_segments": [],
     "zuschnitt_konflikte": [
       {
-        "k": 1,
+        "k": 0,
         "z0_mm": 0,
         "z1_mm": 2600,
         "grund": "kein_reststueck",
         "fertigmass_mm": 400
       },
       {
-        "k": 3,
+        "k": 2,
         "z0_mm": 0,
         "z1_mm": 2600,
         "grund": "kein_reststueck",

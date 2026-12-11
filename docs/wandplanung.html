@@ -989,6 +989,8 @@ function run(){
   const dcd=vv.deckenanschluss_durchbruch||[];
   if(dcd.length) hinweis('a34_deckenanschluss_durchbruch','⚠ Deckenanschluss [A-34]: '+dcd.map(b=>b.grund==='unter_durchbruch'
       ? 'Rasterachse '+b.k+' unter oben offenem Durchbruch '+PH_DB_POS(b.durchbruch)+' — dort ist ein Wandabschluss vorgesehen, Punkt bleibt gesetzt'
+      : b.grund==='neben_durchbruch'
+      ? 'Rasterachse '+b.k+' direkt neben oben offenem Durchbruch '+PH_DB_POS(b.durchbruch)+' — Lichtraumprofil, dort kein Deckenanschluss vorgesehen, Punkt bleibt gesetzt'
       : 'Abstand '+fmt(b.abstand_mm/10,1)+' cm (Rasterachse '+b.von_k+'–'+b.bis_k+') über Durchbruch '+b.durchbruch.map(PH_DB_POS).join(', ')+' — über 1125 mm'
     ).join('; ')+'.');
   // [A-29] Ein durch eine Aussparung entstandener Bereich unter der kleinsten zulässigen
@@ -1030,12 +1032,14 @@ function run(){
     +' Stein(e) von keiner Achse durchgangen [V-2] — z. B. '+ug.slice(0,3).map(x=>'Lage '+(x.lage+1)
       +' ab Raster '+x.start_grid+' ('+x.typ+')').join(', ')
     +(ugManuell?'. Achse ergänzen oder „Zurück zu Auto".':'. Bitte melden — die automatische Verteilung muss jeden Stein halten.'));
-  // [V-14] Verzahnungsachse (Felix Bauroth 08.12.2026): die Nachbarachse konnte nicht entfallen,
-  // ohne dass ein Stein ungehalten bliebe — sie bleibt und wird zur Prüfung benannt.
-  const vn=vv.verzahnungsachse_nachbar||[];
-  if(vn.length) hinweis('v14_verzahnungsachse_nachbar','⚠ Spannachsen [V-14]: neben der Verzahnungsachse '
-    +vn.map(x=>'Rasterachse '+x.k+' bleibt die Nachbarachse '+x.nachbar).join(', ')
-    +' (125 mm) — sonst bliebe ein Stein ungehalten [V-2]; bitte prüfen.');
+  // [V-15] Keine zwei Spannachsen direkt nebeneinander (Felix Bauroth 11.12.2026): ein Paar, das
+  // die Automatik nicht auflösen konnte, bleibt und wird zur Prüfung benannt (quittierbar).
+  const vn=vv.achsen_nebeneinander||[];
+  const vnGrund={i3_drei_felder:'i3 der obersten Lage in allen drei Feldern',verzahnung:'an der Verzahnungsachse',
+    nicht_aufloesbar:'sonst bliebe ein Stein ungehalten oder der Achsabstand zu groß',manuell:'manuell gesetzt'};
+  if(vn.length) hinweis('v15_achsen_nebeneinander','⚠ Achsen nebeneinander [V-15]: '
+    +vn.map(x=>'Rasterachse '+x.k[0]+'/'+x.k[1]+' ('+(vnGrund[x.grund]||x.grund)+')').join(', ')
+    +' — 125 mm Abstand (Lastkonzentration), bitte prüfen.');
   // [G-20] Grenzwerte der Durchbrüche (Felix Bauroth 01.12.2026): je Verstoß ein quittierbarer
   // Prüfhinweis, kein Fehler. Die Regel lebt allein in sembla-durchbruch.js — derselbe Befund,
   // den der Geschossplan liest (Kennzeichnung „Durchbrüche (n)“, rote Wand bei offenem Hinweis).

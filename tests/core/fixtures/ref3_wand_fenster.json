@@ -123,8 +123,8 @@
       "art": "auto"
     },
     {
-      "k": 13,
-      "x_mm": 1687.5,
+      "k": 14,
+      "x_mm": 1812.5,
       "art": "auto"
     }
   ],
@@ -427,55 +427,8 @@
       "spannmuttern": 1
     },
     {
-      "k": 13,
-      "x_mm": 1687.5,
-      "durchgehend": true,
-      "segments": [
-        {
-          "z0_mm": 0,
-          "z1_mm": 2600,
-          "lage0": 0,
-          "lage1": 13,
-          "gewindestangen": 3,
-          "stuecke": [
-            {
-              "len_mm": 1100,
-              "art": "standard",
-              "quelle_mm": 1100
-            },
-            {
-              "len_mm": 1100,
-              "art": "standard",
-              "quelle_mm": 1100
-            },
-            {
-              "len_mm": 400,
-              "art": "sonder",
-              "quelle_mm": 1100
-            }
-          ],
-          "zuschnitt_konflikt": "kein_reststueck",
-          "bedarf_mm": 2600,
-          "ueberstand_mm": 0,
-          "letzte_stange_mm": 400,
-          "verschnitt_mm": 700,
-          "verbindungsmuttern": 2,
-          "anker_unten": "bodenblech",
-          "anker_oben": "kopfblech",
-          "senkkopfschrauben": 1,
-          "spannplatten": 0,
-          "spannmuttern": 1
-        }
-      ],
-      "gewindestangen": 3,
-      "verbindungsmuttern": 2,
-      "senkkopfschrauben": 1,
-      "spannplatten": 0,
-      "spannmuttern": 1
-    },
-    {
-      "k": 15,
-      "x_mm": 1937.5,
+      "k": 14,
+      "x_mm": 1812.5,
       "durchgehend": true,
       "segments": [
         {
@@ -524,18 +477,18 @@
   "bom": {
     "i2": 32,
     "i3": 40,
-    "gewindestangen": 23,
-    "verbindungsmuttern": 14,
-    "senkkopfschrauben": 8,
-    "kopplungsmuttern_basis": 8,
+    "gewindestangen": 20,
+    "verbindungsmuttern": 12,
+    "senkkopfschrauben": 7,
+    "kopplungsmuttern_basis": 7,
     "spannplatten": 2,
-    "spannmuttern": 10,
+    "spannmuttern": 9,
     "stahlblech_module": 5,
     "stahlblech_mm": 4000,
     "stahlblech_dicke_mm": null,
     "stossfugen": 53,
     "dichtstreifen_mm": 10600,
-    "verschnitt_mm": 5700
+    "verschnitt_mm": 5000
   },
   "validation": {
     "buildable": true,
@@ -588,14 +541,7 @@
         "fertigmass_mm": 400
       },
       {
-        "k": 13,
-        "z0_mm": 0,
-        "z1_mm": 2600,
-        "grund": "kein_reststueck",
-        "fertigmass_mm": 400
-      },
-      {
-        "k": 15,
+        "k": 14,
         "z0_mm": 0,
         "z1_mm": 2600,
         "grund": "kein_reststueck",

@@ -429,10 +429,9 @@ Grundrauschen synthetischer Wände ohne Katalog — [Z-5]/[Z-9]/[A-26]/Verzahnun
 
 **Verzahnungsachse ([V-14], Felix Bauroth 08.12.2026, Todoist „Falsche Bodenblech-Größen“, EG-27).**
 Die Auto-Verteilung setzt an jeder einfeldrigen Verzahnung (L und T) selbst eine Achse in die
-Kammer des Felds (`verzAchsen` in `buildWall`, geschützt wie [V-7]/[V-8]); [V-2] meidet Zellen
-direkt daneben; eine Nachbarachse entfällt (oder wird versetzt), wenn [V-2]/[V-4]/[V-12] halten
-(`achsenGueltig`), sonst bleibt sie mit Prüfhinweis `validation.verzahnungsachse_nachbar` (Art
-`v14_verzahnungsachse_nachbar`). Manuelle Achsen ([V-9]) bleiben; Modul 1 nennt bei Wänden mit
+Kammer des Felds (`verzAchsen` in `buildWall`, geschützt wie [V-8]); Nachbarachsen löst seit
+11.12.2026 die allgemeine Regel [V-15] auf (s. u., der frühere Hinweis `verzahnungsachse_nachbar`
+ist entfallen). Manuelle Achsen ([V-9]) bleiben; Modul 1 nennt bei Wänden mit
 Verzahnung „Automatik setzt Verzahnungsachse jetzt selbst – Zurück zu Auto prüfen“. Orakel gleich.
 **Ausgleichsplatten ≥ 250 mm ([A-22], 08.12.2026):** je Lücke höchstens so viele Auffüllungen, dass
 zwei Platten auch nach dem Achsversatz ≥ `AUSGLEICH_MIN_ABSTAND` auseinanderliegen (Blech < 500 mm:
@@ -636,11 +635,28 @@ SA 2/SA 3a/SA 3b/KKI 2): **[V-1]** Kammerraster → **[V-9]** manuelle Achsen �
 Grundachsen aus der **obersten** Lage (Kopfsteine = Steine ohne Stein darüber; mit Ausgleichslage
 ist **sie** die oberste Lage, mit Staffelung die lokale Oberkante): Mitte jedes i3, i2-Rand auf der
 2. Rasterachse, **i2-Stapel in beiden Kammern** (#122), i3-Stapel eine Achse mittig → **[V-2]**
-Steinabdeckung (Zusatzachse bevorzugt außerhalb der i3-Kopfsteine) → **[V-7]/[V-8]** Zusatzachsen
-(additiv, geschützt) → **[V-4]** `max_span_grid` als **Obergrenze** → **[V-12]** jeder i3 der
-obersten Lage **symmetrisch**: nur mittig oder **Feld 1 + Feld 3** (Mitte entfällt; KKI 2 „im
-ersten i3 doppelt") — verletzt [V-2]/[V-4] nachweislich nicht. „Bei Bedarf" und die Wahl des
-randnächsten i3 sind eine **vorläufige Annahme** bis zur Bestätigung durch Felix.
+Steinabdeckung (Zusatzachse bevorzugt außerhalb der i3-Kopfsteine und nicht neben einer Achse) →
+**[V-8]** Kantenachsen an Tür/Fenster/Durchbruch mit Steinen darüber (additiv, geschützt; **[V-7]**
+Stufenkanten ist seit 11.12.2026 **entfallen**) → **[V-4]** `max_span_grid` als **Obergrenze** →
+**[V-12]** jeder i3 der obersten Lage **symmetrisch**: nur mittig oder **Feld 1 + Feld 3** (Mitte
+entfällt; KKI 2 „im ersten i3 doppelt") → **[V-15]** keine Nachbarachsen (s. u.).
+
+**Korrekturrunde Durchbruch/Nachbarachsen (Felix Bauroth 11.12.2026, Todoist „Deckenanschluss und
+Durchbrüche“).** **[V-15]** (alle Wände): zwei Achsen direkt nebeneinander (125 mm) werden vermieden —
+`achsenOhneNachbarn` (JS/Orakel gleich) sucht per DP über die Rasterzellen die Achsmenge mit den
+wenigsten Nachbarpaaren und darunter der kleinsten Änderung gegen die Verteilung davor (Streichen 1,
+Mitte eines symmetrischen i3 streichen 10, Setzen 1, Achse im Kantenfeld eines oben offenen
+Durchbruchs +5), unter [V-2]/[V-4]/[V-12]/[V-16] und mit festen Achsen ([V-14] Verzahnung, [V-8]).
+Rest ⇒ `validation.achsen_nebeneinander` (`k`, `x_mm`, `grund` `i3_drei_felder`/`verzahnung`/
+`nicht_aufloesbar`/`manuell`; Art `v15_achsen_nebeneinander`, quittierbar). Ausgenommen i2-Stapel
+und `max_span_grid` < 2; manuelle Achsen nur benannt. Ohne Nachbarpaar bit-gleich zur Verteilung
+davor. **[V-16]** am oben offenen Durchbruch: keine [V-8]-Kantenachse; ein i3, das in einer Lage
+des Durchbruchs an dessen Kante stößt (`nebenDb`), wird mittig gespannt (Grundachse) und ist
+symmetrisch wie ein Kopfstein ([V-12]); Feld 1+3 nur, wenn [V-2]/[V-4] es verlangen und die 1125 mm
+über den Durchbruch halten (bis 4 Felder beidseitig, 5 Felder einseitig, ab 6 nie; Feld 3 auf
+Feld 1 der Wand nie). K1 (Stein ganz unter dem Durchbruch = Kopfstein) galt schon. **[A-34] K4:**
+Achse im Feld direkt an der Kante (`g0-1`, `g1`) ist kein Deckenanschluss-Kandidat (Override:
+`deckenanschluss_durchbruch` Grund `neben_durchbruch`).
 
 `start_axis_grid` ist seit #104 **unwirksamer Altbestand**: [V-5] ist durch [V-3]/[V-11] abgelöst,
 der Core liest das Feld nicht mehr, und das Bedienelement in Modul 1 ist **ersatzlos
@@ -723,9 +739,8 @@ nur benannt (`validation.deckenanschluss_durchbruch`, Art `a34_deckenanschluss_d
 Gründe `zwei_felder` [unbaubar → `buildable:false`, nicht quittierbar, [G-20]-Abstand für das Paar
 unterdrückt], `drei_felder_regulaer` [`ursache` `kein_i3`/`weitere_achse`], `fuenf_felder`,
 `versetzt`), Durchbruch mit Steinen darüber ⇒ `validation.durchbruch_nicht_oben_offen`. **[V-13]:**
-3-Felder-Steg mit genau einem i3 je Lage ⇒ eine Mittelachse (stegseitige [V-8]-Kanten entfallen,
-[V-12] greift nicht); verlangen [V-2]/[V-4]/[V-7] trotzdem eine Steg-Achse, regulär + Befund
-(Neurechnung `autoAchsen(stege)` bis stabil). Alle Schlüssel nur im Befundfall — ohne (oben offenen)
+3-Felder-Steg mit genau einem i3 je Lage ⇒ eine Mittelachse (seit [V-16] ohnehin ohne
+Kantenachsen); verlangen [V-2]/[V-4] trotzdem eine Steg-Achse, Befund `drei_felder_regulaer`. Alle Schlüssel nur im Befundfall — ohne (oben offenen)
 Durchbruch bit-gleich. Hinweise je Befund mit eigener Art `g22_steg_<grund>:<links>+<rechts>` bzw.
 `g22_nicht_oben_offen:<pos>` über `durchbruchHinweise(w)`, Fehler über `durchbruchFehler(w)`
 (`sembla-pruefhinweise.js`, Wortlaut in `sembla-durchbruch.js`); Modul 1 Warnliste, Geschossplan

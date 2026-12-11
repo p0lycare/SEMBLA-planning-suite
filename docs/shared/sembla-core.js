@@ -2165,6 +2165,76 @@ function tAnschlussVerband(interlocks, cutsJeLage, N) {
 }
 
 /**
+ * [V-15] Achsmenge mit den wenigsten Nachbarpaaren (zwei Achsen 125 mm nebeneinander) und
+ * darunter der kleinsten Aenderung gegen die Ausgangsverteilung `G` (Set von Rasterindizes).
+ * Dynamische Programmierung ueber die Rasterzellen; Zustand = Belegung der letzten drei Zellen
+ * und Abstand zur letzten Achse. Nebenbedingungen: jeder Stein [a,b) aus `steinIv` gehalten
+ * ([V-2]), Abstand benachbarter Achsen hoechstens `maxSpan` ([V-4]), jedes i3 aus `symI3`
+ * symmetrisch ([V-12]/[V-16]; `nurMittig` = nur Feld 2), `fest(k)` = Achse muss bleiben.
+ * Kosten: Achse aus G streichen 1 (Mitte eines i3 aus `symMitte`: 10), Achse setzen 1, eine
+ * Achse in `kante` (Feld 1 an einem oben offenen Durchbruch, [A-34]/K4) zusaetzlich 5.
+ * Gleichstand: es gewinnt die zuerst gefundene Belegung (Zustaende aufsteigend, erst „frei",
+ * dann „Achse") — JS und Python-Orakel bit-gleich. Ohne Loesung bleibt G (nie der Fall, weil G
+ * selbst alle Bedingungen erfuellt).
+ */
+function achsenOhneNachbarn(G, N, maxSpan, steinIv, symI3, nurMittig, fest, symMitte, kante = new Set()) {
+  const NONE = maxSpan + 1, FAR = maxSpan + 2, E = maxSpan + 3;   // Abstand 0..maxSpan, NONE, FAR
+  const endeBei = Array.from({ length: N }, () => []);
+  for (const [a, b] of steinIv) if (b - 1 >= 0 && b - 1 < N) endeBei[b - 1].push(a);
+  const symBei = Array.from({ length: N }, () => []);
+  for (const a of symI3) if (a + 2 < N) symBei[a + 2].push(a);
+  const INF = [Infinity, Infinity];
+  let dp = new Array(8 * E).fill(null);   // [paare, kosten]
+  dp[0 * E + NONE] = [0, 0];
+  const zurueck = [];
+  for (let k = 0; k < N; k++) {
+    const nd = new Array(8 * E).fill(null), bp = new Array(8 * E).fill(-1);
+    for (let z = 0; z < 8 * E; z++) {
+      const v = dp[z]; if (!v) continue;
+      const b = Math.floor(z / E), e = z % E;
+      for (const x of [0, 1]) {
+        if (fest(k) && !x) continue;
+        let ne, paar = 0;
+        if (x) {
+          if (e === FAR || (e !== NONE && e + 1 > maxSpan)) continue;
+          if (e === 0) paar = 1;
+          ne = 0;
+        } else ne = (e === NONE) ? NONE : (e === FAR || e + 1 > maxSpan) ? FAR : e + 1;
+        const nb = ((b << 1) | x) & 7;
+        let ok = true;
+        for (const a of endeBei[k]) if (ne === NONE || ne === FAR || ne > k - a) { ok = false; break; }
+        if (!ok) continue;
+        for (const a of symBei[k]) {
+          const xa = (nb >> 2) & 1, xm = (nb >> 1) & 1, xc = nb & 1;
+          if (xa !== xc || (!xa && !xm) || (nurMittig.has(a) && xa)) { ok = false; break; }
+        }
+        if (!ok) continue;
+        const inG = G.has(k);
+        const kosten = v[1] + (x === (inG ? 1 : 0) ? 0 : (x ? 1 : (symMitte.has(k) ? 10 : 1))) + (x && kante.has(k) ? 5 : 0);
+        const w = [v[0] + paar, kosten], nz = nb * E + ne;
+        const alt = nd[nz] || INF;
+        if (w[0] < alt[0] || (w[0] === alt[0] && w[1] < alt[1])) { nd[nz] = w; bp[nz] = z * 2 + x; }
+      }
+    }
+    zurueck.push(bp);
+    dp = nd;
+  }
+  let best = -1;
+  for (let z = 0; z < 8 * E; z++) {
+    const v = dp[z]; if (!v) continue;
+    if (best < 0 || v[0] < dp[best][0] || (v[0] === dp[best][0] && v[1] < dp[best][1])) best = z;
+  }
+  if (best < 0) return G;
+  const out = new Set();
+  for (let k = N - 1, z = best; k >= 0; k--) {
+    const t = zurueck[k][z];
+    if (t & 1) out.add(k);
+    z = t >> 1;
+  }
+  return out;
+}
+
+/**
  * @param {boolean} [ausgleichslageAktiv] #136 Aktivierungs-Flag der oberen Ausgleichslage.
  *        OPTIONAL und abwaertskompatibel: fehlt es (oder ist es nicht ausdruecklich `true`),
  *        gilt unveraendert das bisherige Verhalten — nur Vielfache von COURSE sind zulaessig.
@@ -2481,13 +2551,19 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   const gehalten = (S, a, b) => { for (let k = a; k < b; k++) if (S.has(k)) return true; return false; };
 
   let colArr;
-  /** @type {Array<{k:number,nachbar:number,x_mm:number}>} [V-14] */
-  const verzNachbar = [];
+  /** @type {Array<{k:number[],x_mm:number[],grund:string}>} [V-15] Nachbarachsen (Pruefhinweis) */
+  const achsenNeben = [];
   if (PS.columns_grid) {
     // [V-9] Sonderkonstruktion: exakt die manuell gesetzten Achsen verwenden. Sie werden NICHT
     // ergaenzt (auch nicht um [V-2]/[V-4]/[V-12]) — der Anwender uebernimmt die Verteilung ganz.
     // Verletzungen der Muss-Regel [V-2] werden unten sichtbar gemeldet.
     colArr = PS.columns_grid.filter(k => k >= 0 && k < N).sort((a, b) => a - b);
+    // [V-15] Auch bei manuellen Achsen wird ein Nachbarpaar benannt (nicht veraendert) —
+    // ausser im i2-Stapel ([V-11]).
+    if (stapel !== 2) for (let i = 1; i < colArr.length; i++) {
+      const p = colArr[i - 1], q = colArr[i];
+      if (q - p === 1) achsenNeben.push({ k: [p, q], x_mm: [CHAMBER_OFFSET + p * GRID, CHAMBER_OFFSET + q * GRID], grund: "manuell" });
+    }
   } else {
     // [V-3]/[V-11] Grundachsen: allein aus den Kopfsteinen (realer Verband, [G-11]).
     // Mitte jedes i3; bei einem i2 am Wandanfang die 2. Rasterachse, bei einem i2 am Wandende
@@ -2496,67 +2572,111 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
     // [V-5] ist abgeloest: `PS.start_axis_grid` wird hier NICHT gelesen. Das Feld bleibt im
     // Datenmodell erhalten (normPrestress fuehrt es unveraendert weiter), damit gespeicherte
     // Projekte lesbar bleiben — es ist unwirksamer Altbestand.
-    // [V-13] Die Auto-Verteilung als Funktion der aktiven 3-Felder-Stege: ohne Steg genau der
-    // bisherige Ablauf (bit-gleich). `ohneG1`/`ohneG0` = Durchbrueche, deren stegseitige Kante
-    // keine [V-8]-Zusatzachse bekommt.
+    let fin;
     // [V-14] Verzahnungsachsen: die Kammer jedes einfeldrigen Verzahnungsbereichs.
     const verzAchsen = new Set(IL.interlocks.filter((il) => il.g1 - il.g0 === 1).map((il) => il.g0));
-    const nebenVerz = (k) => verzAchsen.has(k - 1) || verzAchsen.has(k + 1);
-    /** [V-2]/[V-4]/[V-12] fuer eine Achsmenge — Pruefung vor dem Entfernen einer Nachbarachse. */
+    // [V-12]/[V-16] Symmetrisch zu spannende i3: die i3-KOPFSTEINE ([V-12]; dazu zaehlt nach K1
+    // auch der Stein ganz unter einem oben offenen Durchbruch, s. `kopfsteine`) und die i3, die
+    // in einer Lage eines oben offenen Durchbruchs direkt an dessen Kante stossen ([V-16], K2).
+    // Ohne oben offenen Durchbruch ist das genau die Menge der i3-Kopfsteine (wie bisher).
+    const symMap = new Map();
+    for (const [a, b] of kopf) if (b - a === 3) symMap.set(a, null);
+    /** [V-16] i3 neben einem oben offenen Durchbruch: Anfang -> {op, seite}. */
+    const nebenDb = new Map();
+    for (const op of dbOffen) for (let li = op.l0; li < L; li++) for (const st of courses[li].stones) {
+      if (st.type !== "i3") continue;
+      const a = st.x0 / GRID, b = st.x1 / GRID;
+      if (b === op.g0 && !nebenDb.has(a)) nebenDb.set(a, { op, seite: "links" });
+      else if (a === op.g1 && !nebenDb.has(a)) nebenDb.set(a, { op, seite: "rechts" });
+    }
+    for (const a of nebenDb.keys()) symMap.set(a, null);
+    const symI3 = [...symMap.keys()].sort((x, y) => x - y);
+    // Zelle -> Anfang des (ersten) symmetrisch zu spannenden i3, der sie enthaelt (-1: keiner).
+    const symZelle = new Array(N).fill(-1);
+    for (const a of symI3) for (let k = a; k < a + 3 && k < N; k++) if (symZelle[k] < 0) symZelle[k] = a;
+    const symMitte = new Set(symI3.map((a) => a + 1));
+    /** [V-2]/[V-4]/[V-12]/[V-16] fuer eine Achsmenge — Pruefung vor dem Entfernen/Versetzen. */
     const achsenGueltig = (S) => {
       for (const [a, b] of steinIv) if (!gehalten(S, a, b)) return false;
       const ks = [...S].sort((x, y) => x - y);
       for (let i = 1; i < ks.length; i++) if (ks[i] - ks[i - 1] > maxSpan) return false;
-      for (const [a, b] of kopf) {
-        if (b - a !== 3) continue;
+      for (const a of symI3) {
         const l = S.has(a), m = S.has(a + 1), r = S.has(a + 2);
         if (l !== r || (!l && !m)) return false;
       }
       return true;
     };
-    const autoAchsen = (stege) => {
-      const ohneG1 = new Set(stege.map((x) => x.A)), ohneG0 = new Set(stege.map((x) => x.B));
+    /** [V-16] Darf das i3 `a` neben einem oben offenen Durchbruch in Feld 1+3 gespannt werden?
+     *  Nur, wenn die 1125 mm zwischen den Deckenanschluessen ueber den Durchbruch hinweg
+     *  eingehalten bleiben: Feld 3 liegt 2,5 Raster, die Mitte 1,5 Raster von der Kante; die
+     *  Gegenseite zaehlt mit 2,5, wenn ihr i3 schon in Feld 1+3 steht, sonst mit 1,5
+     *  (Durchbruch bis 500 mm: beidseitig, bis 625 mm: einseitig, 750 mm: nur mittig). */
+    const DA_MAX = DECKENANSCHLUSS_MAX_MM / GRID;
+    const feld13Erlaubt = (a, S) => {
+      const nb = nebenDb.get(a);
+      if (!nb) return true;
+      const { op, seite } = nb;
+      if ((seite === "links" && a === 0) || (seite === "rechts" && a + 2 === N - 1)) return false;
+      const g = seite === "links" ? op.g1 : op.g0 - 3;   // Anfang eines i3 auf der Gegenseite
+      const gegen = nebenDb.get(g);
+      const dGegen = (gegen && gegen.op === op && S.has(g) && S.has(g + 2)) ? 5 : 3;   // in halben Rastern
+      return 2 * (op.g1 - op.g0) + 5 + dGegen <= 2 * DA_MAX;
+    };
+    /** Rang fuer Feld 1+3, wenn [V-2] es verlangt (kleiner = zuerst): 0 ein i3 ganz unter einem
+     *  oben offenen Durchbruch (seine Achsen enden dort ohnehin mit Wandabschluss, K1), 1 ein
+     *  uebriges i3 der obersten Lage, 2 ein i3 neben dem Durchbruch, fuer das [V-16] Feld 1+3
+     *  erlaubt, 3 eines, fuer das es das nicht erlaubt. Ohne Durchbruch immer 1 (wie bisher). */
+    const feld13Rang = (a, S) => {
+      if (nebenDb.has(a)) return feld13Erlaubt(a, S) ? 2 : 3;
+      return dbOffen.some((op) => op.g0 <= a && a + 3 <= op.g1) ? 0 : 1;
+    };
+    const autoAchsen = () => {
       const colSet = grundachsen(kopf, N, stapel);
-      // Zusatzachsen [V-7]/[V-8] sind GESCHUETZT: [V-12] entfernt nie eine von ihnen.
+      // [V-16] (K2) Ein i3 neben einem oben offenen Durchbruch wird mittig gespannt.
+      for (const a of nebenDb.keys()) colSet.add(a + 1);
+      // Geschuetzte Achsen: [V-12] entfernt nie eine von ihnen.
       const schutz = new Set();
-      // [V-8] Oeffnungen: beidseitig eine Achse (die Steine daneben tragen den Sturz ab).
-      // [V-13] Ausnahme im 3-Felder-Steg: die STEGSEITIGEN Kanten der beiden Durchbrueche
-      // bekommen keine Zusatzachse — der Steg traegt genau EINE Achse mittig.
+      // [V-8] Oeffnungen: beidseitig eine Achse (die Steine daneben tragen den Sturz ab) — NICHT
+      // am oben offenen Durchbruch ([V-16], K2: dort ersetzt die symmetrische Spannung des i3
+      // daneben die Kantenachse; das schliesst die stegseitigen Kanten aus [V-13] ein).
+      // [V-7] (Zusatzachse beidseitig jeder Stufenkante) ist seit 11.12.2026 ENTFALLEN (K3):
+      // Steine an der Stufe werden wie andere Kopfsteine gespannt.
       for (const op of openings) {
-        if (op.g0 - 1 >= 0 && !ohneG0.has(op)) schutz.add(op.g0 - 1);
-        if (op.g1 <= N - 1 && !ohneG1.has(op)) schutz.add(op.g1);
+        if (dbOffen.includes(op)) continue;
+        if (op.g0 - 1 >= 0) schutz.add(op.g0 - 1);
+        if (op.g1 <= N - 1) schutz.add(op.g1);
       }
-      // [V-7] Stufenkanten: an jeder Höhenstufe ein Strang beidseitig der Kante.
-      for (let k = 0; k < N - 1; k++) { if (topLage[k] !== topLage[k + 1]) { schutz.add(k); schutz.add(k + 1); } }
       // [V-14] Verzahnungsachse (Felix Bauroth 08.12.2026): jede Verzahnung (L- und T-Stoss) mit
       // einem Feld bekommt automatisch eine Spannachse in der Kammer des Verzahnungsfelds —
-      // geschuetzt wie [V-7]/[V-8]; die uebrigen Achsen werden darum herum geplant.
+      // geschuetzt; die uebrigen Achsen werden darum herum geplant.
       for (const v of verzAchsen) schutz.add(v);
       for (const k of schutz) colSet.add(k);
-      // [V-12] Zelle -> Anfang des i3-Kopfsteins, der sie enthaelt (-1: kein i3-Kopfstein).
-      const kopfI3 = new Array(N).fill(-1);
-      for (const [a, b] of kopf) if (b - a === 3) for (let k = a; k < b; k++) kopfI3[k] = a;
       // [V-2] MUSS: jeder Stein jeder Lage wird von mindestens einer Achse durchgangen.
       // Stabbing-Greedy ueber alle Steine. Gesetzt wird die RECHTESTE Zelle des Steins, die in
-      // KEINEM i3-Kopfstein liegt (sie laesst die i3 der obersten Lage mittig, [V-12] „bevorzugt
-      // in der Mitte"). Liegen alle Zellen in i3-Kopfsteinen, wird der Kopfstein, der dem WANDENDE
-      // am naechsten liegt (Gleichstand: der linke), in Feld 1 UND Feld 3 gespannt — KKI 2 „im
-      // ersten i3 doppelt in Feld 1 und Feld 3". Rein additiv; die Mitte raeumt erst [V-12] ab.
+      // KEINEM symmetrisch zu spannenden i3 liegt (sie laesst diese i3 mittig, [V-12]/[V-16]) und
+      // nicht direkt neben einer schon gesetzten Achse ([V-15], keine Nachbarachsen); gibt es so
+      // eine nicht, die rechteste Zelle ausserhalb dieser i3. Liegen alle Zellen in solchen i3,
+      // wird das i3, das dem WANDENDE am naechsten liegt (Gleichstand: das linke), in Feld 1 UND
+      // Feld 3 gespannt — KKI 2; ein i3 neben einem Durchbruch nur, wenn [V-16] Feld 1+3 erlaubt
+      // (sonst das naechste). Rein additiv; die Mitte raeumt erst [V-12] ab.
       for (const [a, b] of steinIv) {
         if (gehalten(colSet, a, b)) continue;
-        // [V-14] Bevorzugt eine Zelle, die NICHT direkt neben einer Verzahnungsachse liegt (keine
-        // Doppelachse im 125-mm-Abstand); sonst wie bisher die rechteste freie Zelle.
         let frei = -1, freiNeben = -1;
-        for (let k = b - 1; k >= a; k--) if (kopfI3[k] < 0) {
-          if (!nebenVerz(k)) { frei = k; break; }
+        for (let k = b - 1; k >= a; k--) if (symZelle[k] < 0) {
+          if (!colSet.has(k - 1) && !colSet.has(k + 1)) { frei = k; break; }
           if (freiNeben < 0) freiNeben = k;
         }
         if (frei < 0) frei = freiNeben;
         if (frei >= 0) { colSet.add(frei); continue; }
-        let ziel = -1, zielD = Infinity;
+        let ziel = -1, zielR = Infinity, zielD = Infinity;
         for (let k = a; k < b; k++) {
-          const s0 = kopfI3[k], d = Math.min(s0, N - (s0 + 3));
-          if (d < zielD || (d === zielD && s0 < ziel)) { zielD = d; ziel = s0; }
+          for (const s0 of symI3) {
+            if (k < s0 || k >= s0 + 3) continue;
+            const r = feld13Rang(s0, colSet), d = Math.min(s0, N - (s0 + 3));
+            if (r < zielR || (r === zielR && (d < zielD || (d === zielD && s0 < ziel)))) {
+              zielR = r; zielD = d; ziel = s0;
+            }
+          }
         }
         colSet.add(ziel); colSet.add(ziel + 2);
       }
@@ -2567,53 +2687,91 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       for (let i = 0; i + 1 < roh.length; i++) {
         if (roh[i + 1] - roh[i] > maxSpan) for (const c of balancedFill(roh[i], roh[i + 1], maxSpan)) fin.add(c);
       }
-      // [V-12] MUSS: jeder i3-Kopfstein symmetrisch — nur mittig, oder Feld 1 UND Feld 3. Traegt
-      // er eine Achse in Feld 1 oder Feld 3, wird die Gegenseite ergaenzt und die Mitte entfernt,
-      // sofern sie nicht geschuetzt ist und [V-4] mindestens 2 Raster erlaubt (sonst bleiben alle
-      // drei Felder belegt — auch das ist symmetrisch).
-      for (const [a, b] of kopf) {
-        if (b - a !== 3) continue;
+      // [V-12]/[V-16] MUSS: jedes dieser i3 symmetrisch — nur mittig, oder Feld 1 UND Feld 3.
+      // Traegt es eine Achse in Feld 1 oder Feld 3, wird die Gegenseite ergaenzt und die Mitte
+      // entfernt, sofern sie nicht geschuetzt ist und [V-4] mindestens 2 Raster erlaubt (sonst
+      // bleiben alle drei Felder belegt — dann benennt es [V-15]). [V-16]: ein i3 neben einem
+      // oben offenen Durchbruch, fuer das Feld 1+3 die 1125 mm nicht einhaelt, wird stattdessen
+      // mittig gespannt, sofern [V-2]/[V-4] das zulassen (sonst Feld 1+3, [V-2]/[V-4] haben Vorrang).
+      for (const a of symI3) {
         if (!fin.has(a) && !fin.has(a + 2)) continue;
+        if (nebenDb.has(a) && !feld13Erlaubt(a, new Set([...fin, a, a + 2]))) {
+          const mittig = new Set(fin);
+          if (!schutz.has(a)) mittig.delete(a);
+          if (!schutz.has(a + 2)) mittig.delete(a + 2);
+          mittig.add(a + 1);
+          const ok = !mittig.has(a) && !mittig.has(a + 2);
+          if (ok && achsenGueltigOhneSym(mittig)) { fin.clear(); for (const k of mittig) fin.add(k); continue; }
+        }
         fin.add(a); fin.add(a + 2);
         if (fin.has(a + 1) && !schutz.has(a + 1) && maxSpan >= 2) fin.delete(a + 1);
       }
-      // [V-14] Die Nachbarachse einer Verzahnungsachse entfaellt, solange danach jeder Stein
-      // gehalten bleibt ([V-2]), kein Abstand ueber [V-4] liegt und jeder i3-Kopfstein symmetrisch
-      // bleibt ([V-12]). Geht das nicht, bleibt sie und wird benannt (Pruefhinweis).
-      for (const v of [...verzAchsen].sort((x, y) => x - y)) for (const n of [v - 1, v + 1]) {
-        if (!fin.has(n) || schutz.has(n)) continue;
-        const ohne = new Set(fin); ohne.delete(n);
-        if (achsenGueltig(ohne)) { fin.delete(n); continue; }
-        // Sonst die Nachbarachse VERSETZEN: eine Zelle der dann ungehaltenen Steine, die nicht
-        // neben einer Verzahnungsachse liegt — die naechste zu n zuerst, bei Gleichstand rechts.
-        const kand = new Set();
-        for (const [a, b] of steinIv) if (!gehalten(ohne, a, b)) for (let k = a; k < b; k++) kand.add(k);
-        const reihe = [...kand].filter((c) => !ohne.has(c) && !nebenVerz(c) && !verzAchsen.has(c))
-          .sort((x, y) => (Math.abs(x - n) - Math.abs(y - n)) || (y - x));
-        for (const c of reihe) {
-          const mit = new Set(ohne); mit.add(c);
-          if (achsenGueltig(mit)) { fin.delete(n); fin.add(c); break; }
-        }
-      }
-      return fin;
+      return { fin, schutz };
     };
-    // [V-13] Steg mit 3 Feldern: genau eine Achse mittig (Feld 2), keine im Randfeld, keine
-    // Zweitachse — Ausnahme von [V-8]/[V-12]. [V-2]/[V-4] (und [V-7]) haben Vorrang: verlangen
-    // sie trotz Mittelachse eine weitere Achse im Steg, wird dieser Steg REGULAER geloest
-    // (Kantenachsen, Symmetrie) und benannt. Deterministisch: alle gescheiterten Stege fallen
-    // gemeinsam heraus, dann wird neu gerechnet, bis keiner mehr scheitert.
-    let aktiv = v13Stege.slice(), fin;
-    for (;;) {
-      fin = autoAchsen(aktiv);
-      const raus = aktiv.filter((x) => fin.has(x.s) || fin.has(x.s + 2) || !fin.has(x.s + 1));
-      if (!raus.length) break;
-      for (const x of raus) stegBefunde.push({ grund: "drei_felder_regulaer", ursache: "weitere_achse", ...x.pos });
-      aktiv = aktiv.filter((x) => !raus.includes(x));
+    /** [V-2]/[V-4] allein (fuer die Wahl „mittig" nach [V-16], vor dem Symmetrie-Abschluss). */
+    function achsenGueltigOhneSym(S) {
+      for (const [a, b] of steinIv) if (!gehalten(S, a, b)) return false;
+      const ks = [...S].sort((x, y) => x - y);
+      for (let i = 1; i < ks.length; i++) if (ks[i] - ks[i - 1] > maxSpan) return false;
+      return true;
     }
+    const AA = autoAchsen();
+    fin = AA.fin;
+    // [V-15] Keine zwei Spannachsen direkt nebeneinander (125 mm, Lastkonzentration; Felix
+    // Bauroth 11.12.2026, K3 — gilt fuer ALLE Waende). Aufgeloest wird als kleinste Aenderung
+    // der Verteilung oben: gesucht ist unter allen Achsmengen, die [V-2] (jeder Stein gehalten),
+    // [V-4] (Hoechstabstand) und [V-12]/[V-16] (jedes i3 symmetrisch) erfuellen und die festen
+    // Achsen behalten (Verzahnungsachse [V-14], Kantenachse [V-8]), zuerst die mit den WENIGSTEN
+    // Nachbarpaaren, darunter die mit den kleinsten Kosten gegen die Verteilung oben: eine
+    // Achse streichen 1, eine Mittelachse eines symmetrisch gespannten i3 streichen 10, eine
+    // Achse setzen 1 (Versetzen um ein Feld also 2). So bleibt die wichtigere Achse (Verzahnung
+    // > Mitte eines i3 > uebrige), die andere wird gestrichen, sonst versetzt. Ein i3 neben
+    // einem Durchbruch, das oben mittig steht, bleibt mittig ([V-16]). Ohne Nachbarpaar ist das
+    // Ergebnis genau die Verteilung oben. Was bleibt, wird als Pruefhinweis „Achsen
+    // nebeneinander" benannt (quittierbar, [P-25]) — dazu zaehlt ein i3 der obersten Lage, das in
+    // allen drei Feldern gespannt bleibt. Ausgenommen: der i2-Stapel ([V-11], zwei Achsen je i2)
+    // und eine Auslegung mit [V-4] unter 2 Rastern.
+    if (stapel !== 2 && maxSpan >= 2) {
+      const fest = (k) => verzAchsen.has(k) || AA.schutz.has(k);
+      const nurMittig = new Set();
+      // [V-16] Ein i3 neben dem Durchbruch, das oben mittig steht, darf hier nur dann in Feld 1+3
+      // wechseln, wenn die 1125 mm das zulassen: bis 4 Felder Durchbruch beidseitig, bei 5 Feldern
+      // nur eine Seite (steht keine schon in Feld 1+3, bleibt die rechte mittig), ab 6 Feldern nie.
+      for (const [a, nb] of [...nebenDb.entries()].sort((x, y) => x[0] - y[0])) {
+        if (fin.has(a) || fin.has(a + 2)) continue;
+        const w = nb.op.g1 - nb.op.g0;
+        // Feld 3 auf Feld 1 der Wand (Durchbruch 3 Felder vom Wandende): dort saesse kein
+        // Deckenanschluss mehr (Feld 1 an der Kante, Feld 1 am Wandende) — bleibt mittig.
+        if ((nb.seite === "links" && a === 0) || (nb.seite === "rechts" && a + 2 === N - 1)) { nurMittig.add(a); continue; }
+        if (w <= 4) continue;
+        if (w >= 6) { nurMittig.add(a); continue; }
+        const g = nb.seite === "links" ? nb.op.g1 : nb.op.g0 - 3, gegen = nebenDb.get(g);
+        const gegen13 = gegen && gegen.op === nb.op && (fin.has(g) || fin.has(g + 2));
+        if (gegen13 || nb.seite === "rechts") nurMittig.add(a);
+      }
+      // [A-34] (K4) Eine Achse im Feld direkt an der Kante eines oben offenen Durchbruchs traegt
+      // keinen Deckenanschluss: sie wird, wo es ohne Nachbarachse geht, um ein Feld verlegt.
+      const kante = new Set();
+      for (const op of dbOffen) { if (op.g0 >= 1) kante.add(op.g0 - 1); if (op.g1 < N) kante.add(op.g1); }
+      fin = achsenOhneNachbarn(fin, N, maxSpan, steinIv, symI3, nurMittig, fest, symMitte, kante);
+      const ks = [...fin].sort((x, y) => x - y);
+      for (let i = 1; i < ks.length; i++) {
+        const p = ks[i - 1], q = ks[i];
+        if (q - p !== 1) continue;
+        const drei = symI3.find((a) => fin.has(a) && fin.has(a + 1) && fin.has(a + 2) && p >= a && q <= a + 2);
+        const grund = drei !== undefined ? "i3_drei_felder"
+          : (verzAchsen.has(p) || verzAchsen.has(q)) ? "verzahnung" : "nicht_aufloesbar";
+        achsenNeben.push({ k: [p, q], x_mm: [CHAMBER_OFFSET + p * GRID, CHAMBER_OFFSET + q * GRID], grund });
+      }
+    }
+    // [V-13] Steg mit 3 Feldern: genau eine Achse mittig (Feld 2), keine im Randfeld, keine
+    // Zweitachse. Seit [V-16] (K2) bekommen die Kanten oben offener Durchbrueche ohnehin keine
+    // [V-8]-Zusatzachse und das i3 im Steg wird mittig gespannt. [V-2]/[V-4] haben Vorrang:
+    // verlangen sie trotz Mittelachse eine weitere Achse im Steg, wird der Steg regulaer
+    // geloest und benannt.
+    for (const x of v13Stege) if (fin.has(x.s) || fin.has(x.s + 2) || !fin.has(x.s + 1))
+      stegBefunde.push({ grund: "drei_felder_regulaer", ursache: "weitere_achse", ...x.pos });
     colArr = [...fin].filter(k => k >= 0 && k < N).sort((a, b) => a - b);
-    // [V-14] Nicht entfernbare Nachbarachse einer Verzahnungsachse: benannt.
-    for (const v of [...verzAchsen].sort((x, y) => x - y)) for (const n of [v - 1, v + 1])
-      if (fin.has(n)) verzNachbar.push({ k: v, nachbar: n, x_mm: CHAMBER_OFFSET + n * GRID });
   }
   // [V-2] Nachweis der Steinabdeckung. Im Auto-Pfad ist die Liste konstruktionsbedingt leer und
   // dient als Selbstkontrolle; bei manuellen Achsen ([V-9]) ist sie der geforderte Abgleich gegen
@@ -2869,7 +3027,13 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   // keine Achse erfunden. Ohne oben offenen Durchbruch ist alles bit-gleich.
   const unterDb = (k) => dbOffen.find((op) => op.g0 <= k && k < op.g1) || null;
   const dbZwischen = (von, bis) => dbOffen.filter((op) => op.g0 > von && op.g1 - 1 < bis).map(dbDict);
-  const achsenDc = dbOffen.length ? achsenK.filter((k) => !unterDb(k)) : achsenK;
+  // [A-34] (K4, Felix Bauroth 11.12.2026) Kein Deckenanschluss direkt neben einem oben offenen
+  // Durchbruch (Lichtraumprofil bis oben frei), fuer jede Durchbruchbreite: die Achse im ersten
+  // Feld an der Kante (62,5 mm) ist kein Kandidat; die Mitte eines i3 daneben (187,5 mm) schon.
+  // Fehlt eine zulaessige Achse, nimmt die Kette die naechste und die Luecke wird benannt.
+  // Ersetzt die Kantenachsen bei zu breitem Durchbruch (Fassung 02.12.2026).
+  const nebenDbK = (k) => dbOffen.find((op) => k === op.g0 - 1 || k === op.g1) || null;
+  const achsenDc = dbOffen.length ? achsenK.filter((k) => !unterDb(k) && !nebenDbK(k)) : achsenK;
   const dcK = DC.punkte ? DC.punkte : verteileDeckenanschluss(achsenDc, N, achsenK);
   const deckenanschlusspunkte = dcK.map((k) => ({
     k, x_mm: CHAMBER_OFFSET + GRID * k, art: DC.punkte ? "manuell" : "auto" }));
@@ -2885,8 +3049,12 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   // einen solchen hinweg (Punkte unter Durchbruechen zaehlen dabei nicht).
   const dcDb = [];
   if (DC.punkte && dbOffen.length) {
-    for (const k of DC.punkte) { const op = unterDb(k); if (op) dcDb.push({ grund: "unter_durchbruch", k, durchbruch: dbDict(op) }); }
-    for (const l of deckenanschlussLuecken(DC.punkte.filter((k) => !unterDb(k)))) {
+    for (const k of DC.punkte) {
+      const op = unterDb(k), opN = nebenDbK(k);
+      if (op) dcDb.push({ grund: "unter_durchbruch", k, durchbruch: dbDict(op) });
+      else if (opN) dcDb.push({ grund: "neben_durchbruch", k, durchbruch: dbDict(opN) });
+    }
+    for (const l of deckenanschlussLuecken(DC.punkte.filter((k) => !unterDb(k) && !nebenDbK(k)))) {
       const ds = dbZwischen(l.von_k, l.bis_k);
       if (ds.length) dcDb.push({ grund: "abstand", ...l, durchbruch: ds });
     }
@@ -2988,9 +3156,9 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       ...(bbSonder.length ? { bodenblech_sonderzuschnitte: bbSonder } : {}),
       // [V-2] Steine ohne Spannachse. Auto-Pfad: immer leer. Manuelle Achsen: echter Befund.
       ungehaltene_steine: ungehalteneSteine,
-      // [V-14] Nachbarachse einer Verzahnungsachse, die nicht entfallen kann (Pruefhinweis).
-      // Der Schluessel entsteht NUR im Befundfall.
-      ...(verzNachbar.length ? { verzahnungsachse_nachbar: verzNachbar } : {}),
+      // [V-15] Zwei Spannachsen direkt nebeneinander, nicht aufloesbar (Pruefhinweis „Achsen
+      // nebeneinander", quittierbar). Der Schluessel entsteht NUR im Befundfall.
+      ...(achsenNeben.length ? { achsen_nebeneinander: achsenNeben } : {}),
       // [G-12] Ungueltige/fehlerhafte Verzahnungsbereiche (sichtbare Warnung, kein Baubarkeitsausschluss)
       interlock_fehler: IL.fehler,
       // [A-17] Abgewiesene manuelle Zwischenspannpunkte — benannt, nicht angewandt, nie gerundet.

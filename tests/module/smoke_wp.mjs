@@ -4990,7 +4990,9 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
       // (60 px) nach oben gewandert; Zeile fuer Zeile gegen 7e54b8260ad11918 verglichen.
       // Erneut am 2026-12-11 (Felix: Segmente ohne Vorgabereihe ohne Einlegeblech): allein die
       // zwei Einlegeblech-Symbole ueber der Oeffnung sind entfallen (gegen 200c9ae45d230eec).
-      hash140(svg140())==='3338355c6cf31dd1');
+      // Erneut am 2026-12-11 (Felix, [V-15] keine Nachbarachsen): allein die Achslage —
+      // 0,2,3,5,7,10,12,14,15,17,19,22 -> 1,3,5,7,10,12,14,16,19,22 (gegen 3338355c6cf31dd1).
+      hash140(svg140())==='3335ee8367233c0a');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.

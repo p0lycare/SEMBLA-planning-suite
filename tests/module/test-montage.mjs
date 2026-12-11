@@ -1804,17 +1804,20 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
     // 2026-12-11 erneut (Felix: Segmente ohne Vorgabereihe ohne Einlegeblech): allein die
     // Einlegeblech-Symbole ueber der Tuer entfallen, in der Stueckliste Einlegeblech und Mutter
     // 14x -> 11x (gegen den Stand davor Element fuer Element verglichen).
-    kurz(konturSvg(W200, null, 900, 250)) === "eea4b57a01f58920"
+    // 2026-12-11 erneut ([V-7] entfallen, [V-15] keine Nachbarachsen): alle drei neu eingefroren —
+    // allein die Achslage; der alte Kern mit den neuen Achsen als manuelle Achsen liefert dasselbe
+    // Wandelement.
+    kurz(konturSvg(W200, null, 900, 250)) === "97c9dc8d0a85dc7b"
     // 2026-10-07 ([D-4]) neu eingefroren: nur der Stangen-Legendentext der Bilder hat sich
     // geaendert („Gewindestange <Länge> mm"), und die Sichtstuecke der Abschnitte tragen
     // zusaetzlich ihre reale `len_mm`; Reihen, Kanten und Geometrie sind gleich.
     // 2026-10-07 erneut: Spannkomponenten der Bilder aus den gemeinsamen Bausteinen, Stange
     // masstaeblich (Bauteile Modul 1/5/7 gleich); Reihen, Kanten und Kontur unveraendert.
-    && kurz(bilder200) === "c02c68e9fd90d44e"
+    && kurz(bilder200) === "a4cc3a074597bccc"
     // 2026-10-29 ([V-3]/[V-11]/[V-12], Miro R01) neu eingefroren: allein die Achslage hat sich
     // geaendert — der alte Kern mit den neuen Achsen als manuelle Achsen ([V-9]) liefert
     // Kontur, Baugruppenbilder und Zeichnung zeichengleich.
-    && kurz(JSON.stringify(montageSeiten(W200))) === "9dd4888768ac428e");
+    && kurz(JSON.stringify(montageSeiten(W200))) === "f8318fcee2d722a1");
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand nennt keine Ausgleichslage",
     !/Ausgleichslage/.test(montageSeiten(W200).map(s => s.html).join("")));
 }

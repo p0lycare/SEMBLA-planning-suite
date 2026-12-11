@@ -2383,13 +2383,16 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // 2026-12-11 erneut (Felix: Segmente ohne Vorgabereihe ohne Einlegeblech): allein die
     // Einlegeblech-Symbole ueber der Tuer entfallen, in der Stueckliste Einlegeblech und Mutter
     // 14x -> 11x (gegen den Stand davor Element fuer Element verglichen).
-    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "abb6f9942ac50e4e"
+    // 2026-12-11 erneut ([V-7] entfallen, [V-15] keine Nachbarachsen): alle vier neu eingefroren —
+    // allein die Achslage (0,2,3,5,7,9,11,12,15,17,18,20,21,23 -> 1,3,5,7,10,12,15,17,19,21,23);
+    // der alte Kern mit den neuen Achsen als manuelle Achsen liefert dasselbe Wandelement.
+    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "69e75f99edb002fd"
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
     // kein Reststueck-Eintrag mehr, weil diese Wand keines hat). Das SVG ist unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "7714be7f70d132dd"
-    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "f83b54217f2f4239"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "44c4a80113ea7e3a");
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "1950c41bf8fc4726"
+    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "f896c2d6c1f70eb9"
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "8335669d8c390a43");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 
