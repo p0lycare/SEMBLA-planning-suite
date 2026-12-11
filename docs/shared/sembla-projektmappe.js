@@ -1413,7 +1413,7 @@ export const PLANLAENGE_KNOPF = "Wandelement auf Plan-Länge neu rechnen";
  *
  * @param {any} m
  * @param {Array<{id:string,name?:string}>|Set<string>|string[]} elemente vorhandene Wandelemente
- * @returns {{verwaist:Array<{id:string,name:string,geschoss:string}>, unverortet:string[], ohneLage:Array<{id:string,name:string}>}}
+ * @returns {{verwaist:Array<{id:string,name:string,geschoss:string}>, unverortet:string[], ohneLage:Array<{id:string,name:string,geschoss:string,geschossId:string}>}}
  *   verwaist    — Eintrag in der Mappe, aber kein Wandelement dazu
  *   unverortet  — Wandelement vorhanden, aber kein Eintrag in der Mappe (Normalfall vor der Verortung)
  *   ohneLage    — eingetragen, aber (noch) nicht im Raster gezeichnet
@@ -1430,7 +1430,9 @@ export function pruefeReferenzen(m, elemente) {
   for (const { geschoss, wand } of alleWaende(m)) {
     inMappe.add(wand.id);
     if (!vorhanden.has(wand.id)) verwaist.push({ id: wand.id, name: wand.name, geschoss: geschoss.name });
-    if (wand.lage == null) ohneLage.push({ id: wand.id, name: wand.name });
+    if (wand.lage == null) {
+      ohneLage.push({ id: wand.id, name: wand.name, geschoss: geschoss.name, geschossId: geschoss.id });
+    }
   }
   const unverortet = [...vorhanden].filter((id) => !inMappe.has(id));
   return { verwaist, unverortet, ohneLage };

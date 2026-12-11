@@ -823,7 +823,7 @@
             beschreibung: 'Entfernt Struktur, Lage und Bemaßungen dieses Geschosses. Ob die '
               + 'zugeordneten Wandelemente mitgehen, wird getrennt gefragt.' })
       + `</span></div>`;
-    if (!offen) return `<div class="knoten gs${istAktiv ? ' aktiv' : ''}">${kopf}</div>`;
+    if (!offen) return `<div class="knoten gs${istAktiv ? ' aktiv' : ''}" data-gs="${esc(gs.id)}">${kopf}</div>`;
 
     // Anzeige nach Wandnummer (Felix 06.12.2026); sortiert wird nur eine Kopie,
     // die gespeicherte Reihenfolge gs.waende bleibt (Stueckliste, PDFs, Export).
@@ -838,7 +838,7 @@
       + plusKnopf('wand-import', gs.id, 'Wand aus Datei importieren…',
           `Wand in Geschoss ${gs.name} aus Datei importieren`,
           'Liest eine gespeicherte Wanddatei und trägt sie in diesem Geschoss ein.');
-    return `<div class="knoten gs${istAktiv ? ' aktiv' : ''}">${kopf}<div class="kinder">${kinder}</div></div>`;
+    return `<div class="knoten gs${istAktiv ? ' aktiv' : ''}" data-gs="${esc(gs.id)}">${kopf}<div class="kinder">${kinder}</div></div>`;
   }
 
   function trWandHtml(m, gs, w, gsIstAktiv, wAktiv){
@@ -896,7 +896,7 @@
     }
     if (ref.ohneLage.length) {
       teile.push(ref.ohneLage.length + ' eingetragene Wand/Wände sind noch <b>nicht verortet</b> — '
-        + 'einzeichnen im Layout-Editor über „Geschoss öffnen“.');
+        + 'einzeichnen im Layout-Editor über „Geschoss öffnen“:' + trOhneLageHtml(ref.ohneLage));
     }
     // Regeländerungen im AKTIVEN Projekt (Felix Bauroth 11.12.2026).
     const rs = regelstandAktiv();
@@ -910,6 +910,39 @@
     teile.push(...katMeldungen());
     box.hidden = teile.length === 0;
     box.innerHTML = teile.map(t => '<div style="margin:4px 0">' + t + '</div>').join('');
+  }
+
+  /**
+   * Nicht verortete Wände je Projekt › Geschoss benennen, mit Weg dorthin (Felix Bauroth
+   * 11.12.2026): „Geschoss öffnen“ im aktiven Projekt, sonst erst „Projekt aktiv setzen“
+   * ([L-10]: kein Zeiger wird still umgebogen). „In der Liste zeigen“ klappt nur auf.
+   */
+  function trOhneLageHtml(ohneLage){
+    const aktivPid = store.aktivesProjektId();
+    const gruppen = new Map();
+    for (const w of ohneLage) {
+      const k = (w.projektId || '') + '|' + (w.geschossId || '');
+      if (!gruppen.has(k)) gruppen.set(k, { ...w, namen: [] });
+      gruppen.get(k).namen.push(w.name || w.id);
+    }
+    return '<ul style="margin:4px 0 0 18px;padding:0">' + [...gruppen.values()].map(g => {
+      const ort = `Projekt „${g.projekt || '?'}“ › Geschoss „${g.geschoss || '?'}“`;
+      const istAktiv = !!g.projektId && g.projektId === aktivPid;
+      const weg = !g.geschossId ? ''
+        : istAktiv
+          ? knopf('gs-oeffnen', g.geschossId, 'Geschoss öffnen', 'btn-s', false, '',
+              { bezug: `Geschoss ${g.geschoss}`,
+                beschreibung: 'Öffnet den Layout-Editor, um die Wände einzuzeichnen.' })
+          : knopf('prj-aktiv', g.projektId, 'Projekt aktiv setzen', 'btn-s', false, '',
+              { bezug: `Projekt ${g.projekt}`,
+                beschreibung: 'Geschosse lassen sich nur im aktiven Projekt öffnen ([L-10]).' });
+      const zeigen = g.geschossId
+        ? knopf('ol-zeigen', g.projektId + '|' + g.geschossId, 'In der Liste zeigen', 'btn-s', false, '',
+            { bezug: `Geschoss ${g.geschoss}`,
+              beschreibung: 'Klappt Projekt und Geschoss in der Liste auf, ohne etwas aktiv zu setzen.' })
+        : '';
+      return `<li style="margin:2px 0">${esc(ort)}: <b>${esc(g.namen.join(', '))}</b> ${weg} ${zeigen}</li>`;
+    }).join('') + '</ul>';
   }
 
   /**
@@ -1035,6 +1068,18 @@
       // Reine Anzeige: kein Zeiger wird angefasst ([L-10]).
       if (KLAPP.has(id)) KLAPP.delete(id); else KLAPP.add(id);
       trRender();
+      return;
+    }
+    if (act === 'ol-zeigen') {
+      // Sprung zu nicht verorteten Wänden: nur aufklappen, kein Zeiger wird angefasst ([L-10]).
+      const [pid, gid] = String(id || '').split('|');
+      if (pid) KLAPP.add(pid);
+      if (gid) KLAPP.add(gid);
+      trRender();
+      try {
+        const el = [...$('tr-baum').querySelectorAll('.knoten.gs')].find(k => k.dataset && k.dataset.gs === gid);
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
+      } catch { /* Scrollen ist Komfort */ }
       return;
     }
     if (act === 'prj-aktiv') {

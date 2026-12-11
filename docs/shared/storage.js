@@ -1734,6 +1734,7 @@ export function wandVerortung(wandId) {
  * Referenzabgleich Projekte ↔ Wandspeicher ([L-4]). Meldet nur, bereinigt nie.
  * Gezaehlt wird ueber ALLE Projekte: eine Wand gilt erst dann als unverortet, wenn
  * sie in keinem einzigen Projekt eingetragen ist.
+ * `ohneLage` traegt je Wand zusaetzlich `projekt`/`projektId` und `geschoss`/`geschossId`.
  * @returns {{verwaist:Array<object>, unverortet:string[], ohneLage:Array<object>}}
  */
 export function mappeReferenzen() {
@@ -1746,7 +1747,9 @@ export function mappeReferenzen() {
     for (const { wand } of alleWaende(m)) inMappe.add(wand.id);
     const r = pruefeReferenzen(m, elemente);
     verwaist.push(...r.verwaist);
-    ohneLage.push(...r.ohneLage);
+    // Projekt mitgeben: die Meldung „nicht verortet“ nennt je Wand Projekt und Geschoss
+    // (Felix Bauroth 11.12.2026).
+    ohneLage.push(...r.ohneLage.map((w) => ({ ...w, projekt: m.projekt.name, projektId: m.projekt.id })));
   }
   const vorhanden = new Set(elemente.map((e) => e.id));
   return {

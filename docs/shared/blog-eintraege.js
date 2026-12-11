@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261211-03",
+    datum: "2026-12-11",
+    typ: "feature",
+    issue: 36,
+    titel: "Modul 0: Meldung „nicht verortet“ nennt Projekt, Geschoss und Wandnamen, mit „Geschoss öffnen“",
+    testbitte: "Wand ohne Lage anlegen: Meldung nennt Projekt › Geschoss: Wandname; „Geschoss öffnen“ bzw. "
+      + "„In der Liste zeigen“ ausprobieren, auch für ein nicht aktives Projekt",
+  },
+  {
     id: "chg-20261211-02",
     datum: "2026-12-11",
     typ: "feature",

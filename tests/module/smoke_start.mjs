@@ -366,6 +366,32 @@ ok('zweites Element mit eigenem Wandtyp', store.aktivesWandelement().wandtyp==='
 ok('erstes Element behaelt seinen Wandtyp',
   store.holeElement(idOhneWind).wandelement.wandtyp==='ohne_wind');
 
+// Felix 11.12.2026: Meldung „nicht verortet“ nennt Projekt, Geschoss und Wandnamen —
+// mit „Geschoss öffnen“ (aktives Projekt) und „In der Liste zeigen“ (klappt nur auf).
+{
+  const gsName0 = MAPPE.findeGeschoss(store.holeMappe(), gs0).geschoss.name;
+  const ref0 = store.mappeReferenzen();
+  const w0 = ref0.ohneLage.find(w => w.id === idOhneWind);
+  ok('[L-4] ohneLage traegt Projekt und Geschoss je Wand',
+    !!w0 && w0.projekt === 'Testprojekt' && w0.projektId === prj0.projekt.id
+    && w0.geschossId === gs0 && w0.geschoss === gsName0);
+  const warn0 = $('tr-warn').innerHTML;
+  ok('„nicht verortet“ nennt Projekt, Geschoss und beide Wandnamen',
+    /nicht verortet/.test(warn0) && warn0.includes('Projekt „Testprojekt“')
+    && warn0.includes('Geschoss „' + gsName0 + '“')
+    && warn0.includes('Wand_G1-01, Wand_G1-02'));
+  ok('„nicht verortet“ bietet „Geschoss öffnen“ fuer das Geschoss des aktiven Projekts',
+    new RegExp('data-act="gs-oeffnen" data-id="' + gs0 + '"').test(warn0)
+    && /data-act="ol-zeigen"/.test(warn0));
+  const prjAktivVor = store.aktivesProjektId(), gsAktivVor = store.aktivesGeschossId();
+  baum('klapp', gs0);   // Geschoss zuklappen, damit der Sprung etwas zu tun hat
+  ok('Vorbedingung: Geschoss zugeklappt', !$('tr-baum').innerHTML.includes('Wand_G1-02'));
+  baum('ol-zeigen', prj0.projekt.id + '|' + gs0, 'tr-warn');
+  ok('„In der Liste zeigen“ klappt das Geschoss auf und setzt keinen Zeiger um ([L-10])',
+    $('tr-baum').innerHTML.includes('Wand_G1-02')
+    && store.aktivesProjektId() === prjAktivVor && store.aktivesGeschossId() === gsAktivVor);
+}
+
 // unsinnige Auswahl faellt auf den kompatiblen Standard zurueck
 wandAnlegen(gs0, { name:'Wand kaputt', wandtyp:'quatsch' });
 ok('unbekannter Wert -> Standard mit_wind', store.aktivesWandelement().wandtyp==='mit_wind');
