@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261211-02",
+    datum: "2026-12-11",
+    typ: "feature",
+    issue: 36,
+    titel: "Neuberechnung nennt je Wand, was neu zu prüfen ist: ungültige Prüfvermerke, neue Prüfhinweise und Befunde",
+    testbitte: "Wand mit geprüftem Hinweis (Kürzel) nach Regeländerung neu berechnen lassen: Dialog nennt ungültige "
+      + "und gültig bleibende Vermerke sowie neue Hinweise; in Modul 1 gegenprüfen",
+  },
+  {
     id: "chg-20261211-01",
     datum: "2026-12-11",
     typ: "feature",

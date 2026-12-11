@@ -35,7 +35,7 @@
 
 import { wandelementAktualisiert, STAND_GRUND } from "./sembla-wandanlage.js";
 import { wirksameZwischenpunkte, GRID, CHAMBER_OFFSET } from "./sembla-core.js";
-import { pruefhinweise, hinweisKurz, vermerkText } from "./sembla-pruefhinweise.js";
+import { pruefhinweise, hinweisKurz, vermerkText, wandBefund } from "./sembla-pruefhinweise.js";
 import { wirksameMengen, stuecklistePositionen } from "./sembla-export.js";
 
 /** Felder des Wandelements, die NICHT zum Regelstand gehören (s. Kopf). */
@@ -155,15 +155,14 @@ function _aenderungen(alt, neu) {
     .filter((k) => !gleich(ba[k], bn[k]))
     .map((k) => `${k.replace(/_/g, " ")} ${ba[k] == null ? "–" : zahl(ba[k])} → ${bn[k] == null ? "–" : zahl(bn[k])}`);
   if (mengen.length) out.push("Mengen: " + _kurz(mengen, 5));
-  // Prüfbefunde
+  // Prüfbefunde: was neu zu prüfen ist, steht getrennt (`_pruefung`); hier nur, was entfällt.
   if (!gleich(alt.validation, neu.validation)) {
-    const ha = new Set(pruefhinweise(alt).map(hinweisKurz)), hn = new Set(pruefhinweise(neu).map(hinweisKurz));
-    const neuH = [...hn].filter((h) => !ha.has(h)), wegH = [...ha].filter((h) => !hn.has(h));
-    const va = alt.validation || {}, vn = neu.validation || {};
-    if (va.buildable !== vn.buildable) out.push(vn.buildable === false ? "nach aktueller Regel NICHT baubar" : "nach aktueller Regel wieder baubar");
-    if (neuH.length) out.push("neuer Prüfhinweis: " + neuH.join(", "));
-    if (wegH.length) out.push("Prüfhinweis entfällt: " + wegH.join(", "));
-    if (!neuH.length && !wegH.length && va.buildable === vn.buildable) out.push("Prüfbefunde geändert");
+    const an = new Set(pruefhinweise(neu).map((h) => h.art));
+    const weg = [...new Set(pruefhinweise(alt).filter((h) => !an.has(h.art)).map(hinweisKurz))];
+    const fn = new Set(wandBefund(neu).fehler);
+    const wegF = wandBefund(alt).fehler.filter((f) => !fn.has(f));
+    if (weg.length) out.push("Prüfhinweis entfällt: " + weg.join(", "));
+    if (wegF.length) out.push("Befund „nicht baubar“ entfällt: " + wegF.join(", "));
   }
   // Vorspann-Eingänge (ohne manuelle Felder — die stehen getrennt)
   const pa = alt.prestress || {}, pn = neu.prestress || {};
@@ -220,20 +219,40 @@ function _manuell(alt, neu, opt) {
       if (ok) erhalten.push(`Stücklistenmengen [P-20] (${ok})`);
     } catch { /* ohne Stückliste keine Aussage — geraten wird nichts */ }
   }
-  // [P-25] Prüfvermerke: bleiben gespeichert; ein Vermerk gilt nur für genau den geprüften Befund.
-  if (Array.isArray(alt.pruefvermerke) && alt.pruefvermerke.length) {
-    const hn = pruefhinweise({ ...neu, pruefvermerke: alt.pruefvermerke });
-    let ok = 0;
-    for (const h of pruefhinweise(alt).filter((x) => x.vermerk)) {
-      const m = hn.find((x) => x.art === h.art);
-      const t = `Prüfvermerk zu „${hinweisKurz(h)}“ (${vermerkText(h.vermerk)})`;
-      if (!m) geaendert.push(t + " — der Hinweis entfällt nach aktueller Regel");
-      else if (!m.vermerk) geaendert.push(t + " passt nicht mehr — der Hinweis ist danach wieder offen");
-      else ok++;
-    }
-    if (ok) erhalten.push(`Prüfvermerke [P-25] (${ok})`);
-  }
   return { geaendert, erhalten };
+}
+
+/**
+ * Was ist nach der Neuberechnung NEU ZU PRÜFEN? ([P-25], Felix Bauroth 11.12.2026: Person A hat
+ * angepasst und geprüft, die Regeln ändern sich, Person B arbeitet weiter.)
+ *  - `ungueltig`: Prüfvermerke, deren Fingerabdruck nicht mehr passt — der Hinweis ist danach
+ *    wieder aktiv (bzw. entfällt ganz, dann ist der Vermerk gegenstandslos);
+ *  - `gueltig`: Prüfvermerke, deren Fingerabdruck weiter passt — sie bleiben gültig;
+ *  - `neuHinweise`: Prüfhinweise einer Art, die der gespeicherte Stand nicht hatte;
+ *  - `neuFehler`: nicht-baubare Befunde, die der gespeicherte Stand nicht hatte.
+ * Die Vermerke reisen beim Neurechnen unverändert mit; entschieden wird allein über den
+ * Fingerabdruck (`pruefhinweise`), wie in Modul 1.
+ * @param {any} alt @param {any} neu
+ * @returns {{ungueltig:string[], gueltig:string[], neuHinweise:string[], neuFehler:string[]}}
+ */
+function _pruefung(alt, neu) {
+  const ungueltig = [], gueltig = [];
+  const vermerke = Array.isArray(alt.pruefvermerke) ? alt.pruefvermerke : [];
+  const ha = pruefhinweise(alt);
+  const hn = pruefhinweise(vermerke.length ? { ...neu, pruefvermerke: vermerke } : neu);
+  const text = (h) => hinweisKurz(h) + (h.text ? ` (${h.text})` : "");
+  for (const h of ha.filter((x) => x.vermerk)) {
+    const m = hn.find((x) => x.art === h.art);
+    const t = `${text(h)} — ${vermerkText(h.vermerk)}`;
+    if (!m) ungueltig.push(t + ": Hinweis entfällt, Vermerk gegenstandslos");
+    else if (!m.vermerk) ungueltig.push(t + ": Befund geändert, Vermerk ungültig — wieder zu prüfen");
+    else gueltig.push(t);
+  }
+  const artAlt = new Set(ha.map((h) => h.art));
+  const neuHinweise = hn.filter((h) => !artAlt.has(h.art)).map(text);
+  const fa = new Set(wandBefund(alt).fehler);
+  const neuFehler = wandBefund(neu).fehler.filter((f) => !fa.has(f));
+  return { ungueltig, gueltig, neuHinweise, neuFehler };
 }
 
 /**
@@ -259,15 +278,17 @@ function _overrideGeaendert(alt, neu) {
  * @param {any} alt gespeichertes Wandelement
  * @param {any} neu frisch gerechnetes (`wandelementAktualisiert`)
  * @param {{eingaben?:any, katalog?:any}} [opt] für die Mengenübersteuerungen [P-20]
- * @returns {{abweichend:boolean, aenderungen:string[], manuell:{geaendert:string[], erhalten:string[]}}}
+ * @returns {{abweichend:boolean, aenderungen:string[], manuell:{geaendert:string[], erhalten:string[]},
+ *   pruefung:ReturnType<typeof _pruefung>}}
  */
 export function vergleicheRegelstand(alt, neu, opt = {}) {
-  const leer = { abweichend: false, aenderungen: [], manuell: { geaendert: [], erhalten: [] } };
+  const leer = { abweichend: false, aenderungen: [], manuell: { geaendert: [], erhalten: [] },
+    pruefung: { ungueltig: [], gueltig: [], neuHinweise: [], neuFehler: [] } };
   if (!alt || !neu) return leer;
   if (gleich(_vergleichbar(alt, neu), _vergleichbar(neu, neu))) return leer;
   const aenderungen = _aenderungen(alt, neu);
   if (!aenderungen.length) aenderungen.push("Wandelement geändert");
-  return { abweichend: true, aenderungen, manuell: _manuell(alt, neu, opt) };
+  return { abweichend: true, aenderungen, manuell: _manuell(alt, neu, opt), pruefung: _pruefung(alt, neu) };
 }
 
 /** Katalog und Wände eines Projekts (Default: das aktive). */
@@ -293,7 +314,7 @@ function _projekt(store, opts) {
  *        des Projekts (z. B. Umfang eines Geschossexports)
  * @returns {{status:"ok"|"kein_projekt"|"kein_katalog", projektId:string|null, projektName:string|null,
  *   waende:Array<{wandId:string, wandName:string, aenderungen:string[],
- *     manuell:{geaendert:string[], erhalten:string[]}, stand:string, neu:any}>,
+ *     manuell:{geaendert:string[], erhalten:string[]}, pruefung:any, stand:string, neu:any}>,
  *   nichtGeprueft:Array<{wandId:string, wandName:string, grund:string, text:string}>}}
  */
 export function pruefeRegelstand(store, engine, opts = {}) {
@@ -330,7 +351,7 @@ export function pruefeRegelstand(store, engine, opts = {}) {
       try { const r2 = wandelementAktualisiert(neu, eingaben, p.katalog, engine); if (r2.aktualisiert) neu = r2.wandelement; }
       catch { /* dann gilt die erste Rechnung */ }
     }
-    waende.push({ wandId: id, wandName: name, aenderungen: v.aenderungen, manuell: v.manuell,
+    waende.push({ wandId: id, wandName: name, aenderungen: v.aenderungen, manuell: v.manuell, pruefung: v.pruefung,
       stand: store.wandelementStand(el.wandelement), neu });
   }
   return { status: "ok", ...kopf, waende, nichtGeprueft };
@@ -413,6 +434,10 @@ export function regelstandHinweisText(befund) {
     z.push(`- ${w.wandName}`);
     for (const a of w.aenderungen) z.push(`    · ${a}`);
     for (const m of w.manuell.geaendert) z.push(`    ! ${m}`);
+    const pr = w.pruefung || {};
+    for (const m of pr.ungueltig || []) z.push(`    ! Prüfvermerk: ${m}`);
+    for (const m of pr.neuHinweise || []) z.push(`    ! neu zu prüfen: ${m}`);
+    for (const m of pr.neuFehler || []) z.push(`    ! neu nicht baubar: ${m}`);
   }
   z.push("", "Neu berechnen: Modul 0 › Hinweis „Regeländerungen erkannt“ oder vor dem Export bestätigen.");
   return z.join("\n") + "\n";

@@ -551,8 +551,14 @@ Steinverband, Spannachsen, Zwischenspannpunkte, Stangenstückelung, Bodenblech, 
 Ausgleichs-/Deckenanschlusspunkte, Mengen, Prüfhinweise und Vorspann-Eingänge; **getrennt** davon
 `manuell.geaendert`/`manuell.erhalten` für die Overrides ([V-9] `columns_grid`, [A-17]
 `zwischenpunkte_mm`, [A-24] `ausgleich_override_mm`, [A-27] `deckenanschluss_grid`, [A-28]
-`base_plate_aussparungen_grid`), Mengenübersteuerungen [P-20] (Position entfällt / berechnete Menge
-ändert sich) und Prüfvermerke [P-25] (passt nicht mehr / Hinweis entfällt). `pruefeRegelstand(store,
+`base_plate_aussparungen_grid`) und Mengenübersteuerungen [P-20] (Position entfällt / berechnete
+Menge ändert sich); dazu `pruefung` ([P-25], Felix 11.12.2026 — „Person A hat geprüft, Regeln ändern
+sich, Person B muss sehen, was neu zu prüfen ist“): `ungueltig` (Fingerabdruck passt nicht mehr bzw.
+Hinweis entfällt), `gueltig` (Fingerabdruck passt weiter — Vermerk bleibt), `neuHinweise` (Hinweisart,
+die der gespeicherte Stand nicht hatte), `neuFehler` (neue nicht-baubare Befunde aus `PH.wandBefund`);
+Dialog-Block „Danach neu zu prüfen“ und Zeilen in `Regelstand_Hinweis.txt`. ⚠ Grenze: der
+Fingerabdruck kennt keine Regelfassung — ändert eine Regel nur die Bewertung, nicht die Befunddaten,
+bleibt ein Vermerk gültig (offen, nicht gebaut). `pruefeRegelstand(store,
 engine, {projektId, wandIds})` läuft sie je Projekt über `wandelementAktualisiert`;
 `regelstandAnwenden(store, befund)` speichert je Wand einmal (wie „Auslegen“), übergeht eine
 inzwischen geänderte Wand benannt ([L-3]) und übernimmt unbekannte Felder. Weist der Kern einen

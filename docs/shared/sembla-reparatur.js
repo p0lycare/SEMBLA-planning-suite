@@ -369,6 +369,24 @@ export function rollenAutoUmstellung(opts) {
 // die Rückfrage dazu. Der Dialog SCHREIBT NICHTS — er liefert die Entscheidung des Nutzers, und
 // der Aufrufer rechnet mit `regelstandAnwenden` neu.
 
+/** Gibt es nach der Neuberechnung etwas NEU zu prüfen ([P-25])? */
+function _neuZuPruefen(p) {
+  return !!p && (p.ungueltig.length + p.neuHinweise.length + p.neuFehler.length) > 0;
+}
+
+/** [P-25] je Wand: was danach neu zu prüfen ist und welche Vermerke gültig bleiben. */
+function _pruefBlock(p) {
+  if (!p) return "";
+  const z = [];
+  for (const t of p.neuFehler) z.push('<li class="sbr-alt">⚠ neu nicht baubar: ' + esc(t) + "</li>");
+  for (const t of p.ungueltig) z.push('<li class="sbr-alt">⚠ Prüfvermerk: ' + esc(t) + "</li>");
+  for (const t of p.neuHinweise) z.push('<li class="sbr-alt">⚠ neuer Prüfhinweis: ' + esc(t) + "</li>");
+  return (z.length ? '<div style="margin:6px 0 0"><b>Danach neu zu prüfen</b><ul style="margin:2px 0 0 18px;padding:0">'
+      + z.join("") + "</ul></div>" : "")
+    + (p.gueltig.length ? '<div class="sbr-lead" style="margin:4px 0 0">Prüfvermerke bleiben gültig: '
+      + esc(p.gueltig.join("; ")) + "</div>" : "");
+}
+
 /** Texte je Anlass: Titel, Knopf „neu berechnen", Knopf „ohne" (null = kein solcher Knopf). */
 const RS_ANLASS = {
   start: { titel: "Regeländerungen erkannt – Projekt neu berechnen?",
@@ -392,12 +410,13 @@ export function frageRegelstand(befund, opts = {}) {
   AX.stilEinhaengen();
   const t = RS_ANLASS[opts.anlass || "start"] || RS_ANLASS.start;
   const n = befund.waende.length;
-  const manuell = befund.waende.some((w) => w.manuell.geaendert.length);
+  const manuell = befund.waende.some((w) => w.manuell.geaendert.length || _neuZuPruefen(w.pruefung));
   const wand = (w) => '<div class="sbr-pos"><b>' + esc(w.wandName) + "</b>"
     + '<ul style="margin:4px 0 0 18px;padding:0">'
     + w.aenderungen.map((a) => "<li>" + esc(a) + "</li>").join("")
     + w.manuell.geaendert.map((a) => '<li class="sbr-alt">⚠ ' + esc(a) + "</li>").join("")
     + "</ul>"
+    + _pruefBlock(w.pruefung)
     + (w.manuell.erhalten.length ? '<div class="sbr-lead" style="margin:4px 0 0">Manuell, bleibt erhalten: '
       + esc(w.manuell.erhalten.join(", ")) + "</div>" : "")
     + "</div>";
@@ -409,7 +428,8 @@ export function frageRegelstand(befund, opts = {}) {
     + "“ " + (n === 1 ? "weicht" : "weichen") + " vom aktuellen Regelstand ab: gespeichert ist ein älterer "
     + "Rechenstand als der, den Modul 1 mit „Auslegen“ heute liefern würde. Neu berechnen speichert je Wand "
     + "den aktuellen Stand (wie „Auslegen“ in Modul 1); manuelle Eingaben werden übernommen."
-    + (manuell ? " <b>Mit ⚠ markiert: manuelle Eingaben, die sich dabei ändern oder nicht mehr greifen.</b>" : "")
+    + (manuell ? " <b>Mit ⚠ markiert: manuelle Eingaben, die sich dabei ändern oder nicht mehr greifen, "
+      + "und was danach neu zu prüfen ist (Prüfvermerke [P-25], neue Hinweise und Befunde).</b>" : "")
     + "</p>"
     + befund.waende.map(wand).join("")
     + (befund.nichtGeprueft && befund.nichtGeprueft.length

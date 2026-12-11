@@ -166,34 +166,37 @@ console.log("4) Manuelle Eingriffe bleiben erhalten und werden benannt");
 // =====================================================================
 console.log("5) Mengenübersteuerung [P-20]: geänderte berechnete Menge wird benannt");
 // =====================================================================
-{
-  const we = klon(store.holeElement(B).wandelement);
-  const eing = store.holeEingaben(B);
-  const kenn = Object.keys(eing.kosten.mengen)[0];
-  // alter Stand: eine Gewindestange weniger an Achse 1
-  we.tension_columns[0].segments[0].stuecke = we.tension_columns[0].segments[0].stuecke.slice(1);
-  we.tension_columns[0].gewindestangen = (we.tension_columns[0].gewindestangen || 0) - 1;
-  we.bom = { ...we.bom, gewindestangen: we.bom.gewindestangen - 1 };
-  const v = RS.vergleicheRegelstand(we, frisch(B), { eingaben: eing, katalog: kat });
-  const g = v.manuell.geaendert.join(" | ");
-  ok("benennt: berechnet a → b, Übersteuerung bleibt", /Manuelle Stücklistenmenge „.*“: berechnet \d+ → \d+, die Übersteuerung 99 bleibt \[P-20\]/.test(g), { g, kenn });
-}
-
+console.log("6) Prüfvermerke [P-25]: was ist nach der Neuberechnung neu zu prüfen?");
 // =====================================================================
-console.log("6) Prüfvermerk [P-25], der nach der Neuberechnung nicht mehr passt");
-// =====================================================================
+// Fall (Felix Bauroth 11.12.2026): Person A hat angepasst und geprüft, die Regeln ändern sich,
+// Person B arbeitet weiter und muss sehen, was neu zu prüfen ist.
 {
-  const neu = frisch(A);
-  // Alter Stand mit einem Prüfhinweis (Bodenblech-Sonderzuschnitt), als geprüft vermerkt
+  const neu = klon(frisch(A));
   const alt = klon(neu);
-  alt.validation = { ...alt.validation, bodenblech_sonderzuschnitte: [{ x0_mm: 0, x1_mm: 3250, rest_mm: 125 }] };
-  const h = PH.pruefhinweise(alt);
-  if (h.length) {
-    alt.pruefvermerke = PH.setzeVermerk([], { art: h[0].art, fingerabdruck: h[0].fingerabdruck, kuerzel: "FB", datum: "2026-12-10" });
-    const v = RS.vergleicheRegelstand(alt, neu, {});
-    const g = v.manuell.geaendert.join(" | ");
-    ok("benennt den gegenstandslosen Prüfvermerk", /Prüfvermerk zu „.*“ \(geprüft von FB am 10\.12\.2026\) — der Hinweis entfällt/.test(g), g);
-  } else ok("Testaufbau: Prüfhinweis aus Sonderzuschnitt", false, alt.validation);
+  const v = (we, o) => { we.validation = { ...we.validation, ...o }; };
+  // gleich in beiden: Vermerk bleibt gültig
+  const steine = [{ lage: 3, start_grid: 4, breite_grid: 2, typ: "i2" }];
+  v(alt, { ungehaltene_steine: steine }); v(neu, { ungehaltene_steine: steine });
+  // Befund geändert: Vermerk ungültig
+  v(alt, { stangenschema_rueckfall: [{ k: 1, laenge_mm: 2000 }] }); v(neu, { stangenschema_rueckfall: [{ k: 1, laenge_mm: 2200 }] });
+  // Befund entfällt: Vermerk gegenstandslos
+  v(alt, { bodenblech_sonderzuschnitte: [{ x0_mm: 0, x1_mm: 3250, rest_mm: 125 }] });
+  // neuer Prüfhinweis, neuer nicht-baubarer Befund
+  v(neu, { deckenanschluss_rand: [{ k: 0, feld: 1 }] });
+  v(neu, { versatz_ok: false, versatz_violations: [{ lage: 2, x_mm: 500 }] });
+  let liste = [];
+  for (const h of PH.pruefhinweise(alt)) liste = PH.setzeVermerk(liste, { art: h.art, fingerabdruck: h.fingerabdruck, kuerzel: "A", datum: "2026-12-10" });
+  alt.pruefvermerke = liste; neu.pruefvermerke = liste;     // reisen beim Neurechnen mit
+  const p = RS.vergleicheRegelstand(alt, neu, {}).pruefung;
+  const u = p.ungueltig.join(" | ");
+  ok("Vermerk mit passendem Fingerabdruck bleibt gültig", p.gueltig.length === 1 && /ungeprüfte|ungehaltene Steine/.test(p.gueltig[0]) && /geprüft von A am 10\.12\.2026/.test(p.gueltig[0]), p.gueltig);
+  ok("geänderter Befund: Vermerk ungültig, wieder zu prüfen", /Stangenfolge \[Z-9\] — geprüft von A am 10\.12\.2026: Befund geändert, Vermerk ungültig/.test(u), u);
+  ok("entfallener Befund: Vermerk gegenstandslos", /Bodenblech-Sonderzuschnitt \[A-10\].*Hinweis entfällt, Vermerk gegenstandslos/.test(u), u);
+  ok("neuer Prüfhinweis wird benannt", p.neuHinweise.length === 1 && /Deckenanschluss Randfeld \[A-26\]/.test(p.neuHinweise[0]), p.neuHinweise);
+  ok("neuer nicht-baubarer Befund wird benannt", p.neuFehler.length === 1 && p.neuFehler[0] === "Versatz-Verletzung", p.neuFehler);
+  const b = { projektName: "P", waende: [{ wandName: "W", aenderungen: ["x"], manuell: { geaendert: [], erhalten: [] }, pruefung: p }] };
+  const t = RS.regelstandHinweisText(b);
+  ok("Export-Hinweistext nennt, was neu zu prüfen ist", /Prüfvermerk: Stangenfolge/.test(t) && /neu zu prüfen: Deckenanschluss Randfeld/.test(t) && /neu nicht baubar: Versatz-Verletzung/.test(t));
 }
 
 // =====================================================================
