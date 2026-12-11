@@ -198,6 +198,18 @@ const { entpacke, zipSync } = await import("../../docs/shared/zip.js");
 const AX = await import("../../docs/shared/sembla-ax.js");
 // [L-12.1] die automatische Umstellung auf den zugeordneten Katalog (samt Meldeliste).
 const REP = await import("../../docs/shared/sembla-reparatur.js");
+// Regelstand gespeicherter Waende (Felix Bauroth 11.12.2026): Hinweis, vor dem Export, nach dem Import.
+// Die Pruefung ist hier ABGESCHALTET (`regelEcht`), bis der eigene Block 9r sie einschaltet: die
+// uebrigen Bloecke pruefen den synchronen Exportweg mit Waenden, die bewusst nicht ausgelegt sind.
+// Die Rueckfrage wird vom Test beantwortet (`regelAntwort`) und protokolliert (`regelFragen`).
+const REGEL_ECHT = await import("../../docs/shared/sembla-regelstand.js");
+let regelEcht = false, regelAntwort = 'ohne';
+const regelFragen = [];
+const REGEL = { ...REGEL_ECHT, pruefeRegelstand: (...a) => (regelEcht ? REGEL_ECHT.pruefeRegelstand(...a)
+  : { status: 'ok', projektId: null, projektName: null, waende: [], nichtGeprueft: [] }),
+  // der Schalter gehoert zur Signatur — sonst hielte Modul 0 den abgeschalteten Befund fest
+  regelstandSignatur: (...a) => (regelEcht ? 'an' : 'aus') + REGEL_ECHT.regelstandSignatur(...a) };
+const REP_TEST = { ...REP, frageRegelstand: async (befund, o) => { regelFragen.push({ befund, o }); return regelAntwort; } };
 
 // --- Produktcode aus docs/index.html laden --------------------------------
 const html = readFileSync(new URL("../../docs/index.html", import.meta.url), "utf8");
@@ -205,7 +217,7 @@ const modScript = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
 const src = modScript.replace(/^\s*import .*?;\s*$/gm, "");   // Imports -> Funktionsargumente
 const BINDUNGEN = ["mountNavbar","MODULE","store","WA","baueDateien","gesamtstuecklisteDateien",
                    "gesamtUmfang","gesamtDaten","gesamtDateiRumpf","downloadZip",
-                   "entpacke","ARCHIV","KAT","MAPPE","CON","PLAN","ZPDF","ENG","AX","REP"];
+                   "entpacke","ARCHIV","KAT","MAPPE","CON","PLAN","ZPDF","ENG","AX","REP","REGEL"];
 const zipCalls = [];                                          // downloadZip-Aufrufe des Produktcodes
 // Der Zeichnungsexport (#98) laeuft als ECHTER Produktcode — Blattfolge, Vektor-Seiteninhalt,
 // PDF-Struktur. Mitgehoert wird der Fortschritt je Blatt: die geschriebenen Blaetter werden
@@ -223,7 +235,7 @@ new Function(...BINDUNGEN, src)(
   () => {}, MODULE, store, WA, baueDateien, gesamtstuecklisteDateien,
   GES.umfang, GES.gesamtDaten, GES.dateiRumpf,
   (name, files) => zipCalls.push({ name, files }),
-  entpacke, ARCHIV, KAT, MAPPE, CON, PLAN, ZPDF, ENG, AX, REP
+  entpacke, ARCHIV, KAT, MAPPE, CON, PLAN, ZPDF, ENG, AX, REP_TEST, REGEL
 );
 
 const checks=[]; const ok=(n,c)=>checks.push([n,!!c]);
@@ -3180,6 +3192,64 @@ globalThis.fetch = echtesFetch;
   confirmAntwort = false;
 }
 
+// --- 9r) Regelstand vor dem Export (Felix Bauroth 11.12.2026) ---------------
+// Echter Modul-0-Pfad an einem Projekt MIT Katalog, dessen Waende ohne „Auslegen“ gespeichert sind
+// (= weichen vom aktuellen Regelstand ab). Die Rueckfrage beantwortet der Test.
+{
+  regelEcht = true;
+  const m = store.listeProjekte().find((x) => x.projekt.name === 'Exportprojekt #44');
+  const pid = m.projekt.id;
+  const pruefe = () => REGEL_ECHT.pruefeRegelstand(store, ENG, { projektId: pid });
+  const vorher = pruefe();
+  ok('[Regelstand] Ausgangslage: Waende des Projekts weichen vom Regelstand ab',
+    vorher.status === 'ok' && vorher.waende.length > 0);
+  baum('prj-aktiv', pid);
+  ok('[Regelstand] Modul 0 zeigt fuer das aktive Projekt den Hinweis mit Knopf',
+    $('tr-warn').hidden === false && /Regeländerungen erkannt – Projekt neu berechnen\?/.test($('tr-warn').innerHTML)
+    && /data-act="regelstand"/.test($('tr-warn').innerHTML));
+  regelAntwort = 'ohne'; regelFragen.length = 0;
+  baum('regelstand', '', 'tr-warn');
+  await new Promise((r) => setTimeout(r, 0));
+  ok('[Regelstand] der Knopf fragt (Anlass Start); „Nicht jetzt“ schreibt nichts',
+    regelFragen.length === 1 && regelFragen[0].o.anlass === 'start' && pruefe().waende.length === vorher.waende.length);
+  const klickExport = async (antwort) => {
+    regelAntwort = antwort; regelFragen.length = 0; zipCalls.length = 0;
+    baumExportCsv('prj-export', pid);
+    $('exp-overlay')._sel = [{ value: 'waende' }];
+    $('exp-go').dispatch('click');
+    await new Promise((r) => setTimeout(r, 0));
+    return zipCalls.length ? zipCalls[0].files : null;
+  };
+  confirmAntwort = true;
+  // (a) „Ohne Neuberechnung exportieren“: Export benennt die veralteten Waende.
+  const ohne = await klickExport('ohne');
+  const hinweis = ohne && ohne.find((f) => f.name === 'Regelstand_Hinweis.txt');
+  ok('[Regelstand] vor dem Export wird gefragt — Anlass Export, alle betroffenen Waende',
+    regelFragen.length === 1 && regelFragen[0].o.anlass === 'export'
+    && regelFragen[0].befund.waende.length === vorher.waende.length);
+  ok('[Regelstand] ohne Neuberechnung: Hinweisdatei im ZIP benennt jede veraltete Wand',
+    !!hinweis && vorher.waende.every((w) => hinweis.data.includes('- ' + w.wandName)));
+  ok('[Regelstand] … und die Bestaetigung vor dem Download benennt sie',
+    vorher.waende.every((w) => confirmTexte[confirmTexte.length - 1].includes(`„${w.wandName}“ weicht vom aktuellen Regelstand ab`)));
+  ok('[Regelstand] ohne Neuberechnung bleibt der gespeicherte Stand', pruefe().waende.length === vorher.waende.length);
+  // (b) Abbrechen: nichts geschrieben, nichts exportiert.
+  const ab = await klickExport('abbruch');
+  ok('[Regelstand] Export abbrechen: kein ZIP, benannt', ab === null && /abgebrochen/.test(trMsgTxt()));
+  // (c) Neu berechnen: gespeichert, danach dieselben Staende in Wanddatei und Stueckliste.
+  const neu = await klickExport('neu');
+  ok('[Regelstand] neu berechnet und gespeichert: danach weicht keine Wand mehr ab',
+    !!neu && pruefe().waende.length === 0);
+  ok('[Regelstand] ZIP ohne Hinweisdatei; die Wanddateien tragen den neu gespeicherten Stand',
+    !!neu && !neu.some((f) => f.name === 'Regelstand_Hinweis.txt')
+    && vorher.waende.every((w) => {
+      const f = neu.find((x) => x.name.endsWith('__' + w.wandId + '.json'));
+      return f && JSON.stringify(JSON.parse(f.data).wandelement) === JSON.stringify(store.holeElement(w.wandId).wandelement);
+    }));
+  ok('[Regelstand] beim naechsten Export wird nicht mehr gefragt',
+    (await klickExport('ohne')) !== null && regelFragen.length === 0);
+  regelEcht = false; regelAntwort = 'ohne'; confirmAntwort = false;
+}
+
 // --- 10) KEIN Autoload beim Initialisieren (Issue #33) --------------------
 // Steht bewusst am ENDE: der Block erzeugt eine ZWEITE Instanz des Modul-0-Codes.
 // Die haengt sich ebenfalls an store.abonniere und wuerde die Baumliste der ersten
@@ -3200,7 +3270,7 @@ globalThis.fetch = async (pfad) => { frischeAufrufe.push(String(pfad)); return {
 new Function(...BINDUNGEN, src)(
   () => {}, MODULE, store, WA, baueDateien, gesamtstuecklisteDateien,
   GES.umfang, GES.gesamtDaten, GES.dateiRumpf,
-  () => {}, entpacke, ARCHIV, KAT, MAPPE, CON, PLAN, ZPDF, ENG, AX, REP);
+  () => {}, entpacke, ARCHIV, KAT, MAPPE, CON, PLAN, ZPDF, ENG, AX, REP, REGEL);
 const frischKatalog = globalThis.localStorage.getItem('sembla:kataloge');
 const frischElemente = globalThis.localStorage.getItem('sembla:elemente');
 globalThis.localStorage = altStorage; globalThis.document = altDocument; installFetch();

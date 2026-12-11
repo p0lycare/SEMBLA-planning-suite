@@ -564,6 +564,10 @@
   // [L-12.1] Automatische Umstellung von Rollen mit Produkten, die der zugeordnete Katalog
   // nicht kennt (gleichwertig, sonst Katalogstandard), samt Neurechnung und Meldeliste.
   import * as REP from './shared/sembla-reparatur.js';
+  // Regelstand (Felix Bauroth 11.12.2026): weichen gespeicherte Wände vom aktuellen Regelstand
+  // ab? Geprüft wird für das AKTIVE Projekt (Hinweis), vor dem Export und nach dem Import; die
+  // Rückfrage steht in sembla-reparatur.js (`frageRegelstand`).
+  import * as REGEL from './shared/sembla-regelstand.js';
 
   mountNavbar(0);
   AX.stilEinhaengen();
@@ -573,6 +577,48 @@
     const u = REP.rollenAutoUmstellung({ engine: ENG, projektId: projektId || null, anlass });
     if (u.fehler) trZeige('Produktauswahl nicht an den Katalog angepasst: ' + u.fehler, false);
     return u;
+  }
+
+  // --- Regelstand (Felix Bauroth 11.12.2026) -------------------------------------------------
+  // Die Prüfung rechnet jede Wand frisch — sie läuft deshalb nur neu, wenn sich Katalog,
+  // Wandelemente oder Eingaben des Projekts geändert haben (Signatur).
+  let rsMemo = { sig: null, befund: null };
+  function regelstandAktiv(){
+    const pid = store.aktivesProjektId();
+    if (!pid) return null;
+    let sig;
+    try { sig = REGEL.regelstandSignatur(store, pid); } catch { return null; }
+    if (sig !== rsMemo.sig) {
+      let befund = null;
+      try { befund = REGEL.pruefeRegelstand(store, ENG, { projektId: pid }); } catch { befund = null; }
+      rsMemo = { sig, befund };
+    }
+    return rsMemo.befund;
+  }
+  /**
+   * Prüfen, fragen und — wenn der Nutzer zustimmt — alle betroffenen Wände neu berechnen und
+   * speichern. Liefert die Entscheidung samt Befund (für den Export).
+   * @param {'start'|'import'|'export'} anlass @param {{projektId?:string|null, wandIds?:string[]}} [o]
+   */
+  function regelstandPruefen(o = {}){
+    try { return REGEL.pruefeRegelstand(store, ENG, o); }
+    catch (e) { trZeige('Regelstand nicht prüfbar: ' + fehlerText(e), false); return null; }
+  }
+  function regelstandFragen(anlass, o = {}){
+    const befund = regelstandPruefen(o);
+    return befund && befund.waende.length ? regelstandEntscheiden(befund, anlass) : null;
+  }
+  /** Rückfrage zu einem Befund MIT betroffenen Wänden; bei „neu“ neu berechnen und speichern. */
+  async function regelstandEntscheiden(befund, anlass){
+    const wahl = await REP.frageRegelstand(befund, { anlass });
+    if (wahl !== 'neu') return { wahl, befund };
+    const a = REGEL.regelstandAnwenden(store, befund);
+    rsMemo = { sig: null, befund: null };
+    trRender();
+    trZeige(`${a.gespeichert.length} Wand/Wände neu berechnet und gespeichert.`
+      + (a.uebersprungen.length ? ' Nicht gespeichert: ' + a.uebersprungen.map(x => `„${x.wandName}“ (${x.grund})`).join(', ') + '.' : ''),
+      !a.uebersprungen.length);
+    return { wahl, befund, anwendung: a };
   }
 
   function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -852,6 +898,15 @@
       teile.push(ref.ohneLage.length + ' eingetragene Wand/Wände sind noch <b>nicht verortet</b> — '
         + 'einzeichnen im Layout-Editor über „Geschoss öffnen“.');
     }
+    // Regeländerungen im AKTIVEN Projekt (Felix Bauroth 11.12.2026).
+    const rs = regelstandAktiv();
+    if (rs && rs.waende.length) {
+      teile.push('<b>Regeländerungen erkannt – Projekt neu berechnen?</b> ' + rs.waende.length
+        + ' Wand/Wände des aktiven Projekts „' + esc(rs.projektName) + '“ weichen vom aktuellen Regelstand ab ('
+        + esc(rs.waende.slice(0, 5).map(w => w.wandName).join(', ')) + (rs.waende.length > 5 ? ' …' : '')
+        + '). Wanddateien und Stücklisten eines Exports kämen sonst aus verschiedenen Ständen. '
+        + '<button type="button" class="btn-s" data-act="regelstand">Ansehen und neu berechnen …</button>');
+    }
     teile.push(...katMeldungen());
     box.hidden = teile.length === 0;
     box.innerHTML = teile.map(t => '<div style="margin:4px 0">' + t + '</div>').join('');
@@ -975,6 +1030,7 @@
   });
 
   function trAktion(act, id){
+    if (act === 'regelstand') { regelstandFragen('start'); return; }
     if (act === 'klapp') {
       // Reine Anzeige: kein Zeiger wird angefasst ([L-10]).
       if (KLAPP.has(id)) KLAPP.delete(id); else KLAPP.add(id);
@@ -1482,6 +1538,10 @@
         + (erg.katalogFehlt ? ` ⚠ Der zugeordnete Bauteilkatalog „${erg.katalogFehlt}“ liegt nicht in `
           + 'diesem Browser — die Zuordnung bleibt bestehen, der Katalog ist getrennt zu importieren ([L-12]).' : ''),
         !erg.katalogFehlt);
+      // Regelstand nach dem Import (Felix Bauroth 11.12.2026): importierte Wände tragen den Stand
+      // ihres Exports — weicht er vom aktuellen Regelstand ab, entscheidet der Nutzer jetzt.
+      await regelstandFragen('import', { projektId: erg.projekt.projekt.id,
+        wandIds: z.art === ARCHIV.UMFANG_PROJEKT ? undefined : (u.waende || []).map(w => String(w.id || w.wandId)).filter(Boolean) });
     } catch (e) {
       const box = $('arc-msg');
       box.textContent = fehlerText(e);
@@ -2151,6 +2211,9 @@
       trRender();
       const endName = (store.holeElement(id) || {}).name || name;
       trZeige(`„${endName}“ wurde importiert.` + ort, true);
+      // Regelstand der importierten Wand (Felix Bauroth 11.12.2026) — nur wenn sie in einem Projekt steht.
+      const vort = store.wandVerortung(id);
+      if (vort) regelstandFragen('import', { projektId: vort.mappe.projekt.id, wandIds: [id] });
     } catch (e) {
       impMsg.textContent = 'Import fehlgeschlagen: ' + fehlerText(e);
       impMsg.className = 'msg err';
@@ -2414,6 +2477,26 @@
       // kennt, umstellen und die Wände neu rechnen — sonst ginge der Altstand-Fallback des
       // Cores (1100 mm) in Stückliste und Zeichnungs-PDF.
       if (k.mappe) umstellen('vor dem Export', k.mappe.projekt.id);
+      // Regelstand (Felix Bauroth 11.12.2026): weichen Wände des Exportumfangs vom aktuellen
+      // Regelstand ab, entscheidet der Nutzer VOR dem Export: neu berechnen und speichern (dann
+      // kommen Wanddateien und Stücklisten aus demselben Stand) oder ohne — dann benennt der
+      // Export die veralteten Wände (Bestätigung und Hinweisdatei im ZIP).
+      let rsAlt = null;
+      if (k.mappe) {
+        const umfangIds = k.ebene === 'wand' ? [k.wandId]
+          : k.ebene === 'geschoss' ? ((MAPPE.findeGeschoss(k.mappe, k.geschossId) || {}).geschoss || { waende: [] }).waende.map(w => String(w.id))
+          : undefined;
+        // Synchron geprüft; gewartet wird nur, wenn es wirklich etwas zu fragen gibt.
+        const rb = regelstandPruefen({ projektId: k.mappe.projekt.id, wandIds: umfangIds });
+        const r = rb && rb.waende.length ? await regelstandEntscheiden(rb, 'export') : { wahl: 'keine' };
+        if (r.wahl === 'abbruch') { trZeige('Export abgebrochen — es wurde nichts geschrieben.', false); return; }
+        if (r.wahl === 'ohne') rsAlt = r.befund;
+        if (r.anwendung && r.anwendung.uebersprungen.length) {
+          // Nicht gespeicherte Wände bleiben veraltet — sie werden wie bei „ohne" benannt.
+          const ids = new Set(r.anwendung.uebersprungen.map(x => x.wandId));
+          rsAlt = { ...r.befund, waende: r.befund.waende.filter(w => ids.has(w.wandId)) };
+        }
+      }
       // Der Katalog des ANGEKLICKTEN Projekts ([L-12]) — nicht der des aktiven.
       const katalog = k.mappe && k.mappe.katalog ? store.katalogNachId(k.mappe.katalog) : null;
       // Der EINE frische Elementleser dieses Laufs (#98, Nachtrag zu #120): jede
@@ -2490,6 +2573,14 @@
       for (const h of frisch.hinweise) {
         if (h.grund === 'kein_katalog') continue;
         luecken.push(`„${h.name || h.id}“: ${h.text}`);
+      }
+      // Ohne Neuberechnung: veraltete Wände benennen — vor dem Download und als Datei im ZIP.
+      if (rsAlt) {
+        for (const w of rsAlt.waende) {
+          luecken.push(`„${w.wandName}“ weicht vom aktuellen Regelstand ab (${REGEL.regelstandKurz(w)}) — `
+            + 'die Wanddatei trägt den gespeicherten Stand, Stücklisten und Zeichnungen den aktuellen.');
+        }
+        dateien.push({ name: 'Regelstand_Hinweis.txt', data: REGEL.regelstandHinweisText(rsAlt) });
       }
       // Fehlendes wird VOR dem Download benannt — kein stilles Teilergebnis
       // ([L-4]/[L-12]/[N-7]); beide Wege stehen in EINER Bestätigung.

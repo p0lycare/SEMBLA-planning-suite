@@ -16,6 +16,7 @@ import * as K from "../../docs/shared/sembla-constraints.js";
 import * as MAPPE from "../../docs/shared/sembla-projektmappe.js";
 import { spannpunktStellen, mitGeteiltenSpannpunkten, geteiltAusSpeicher, aktualisierteLeser }
   from "../../docs/shared/sembla-wandanlage.js";
+import * as ARCHIV from "../../docs/shared/sembla-archiv.js";
 import { lageplanDaten, blattHtml as lageplanBlatt, lageplanSvgDatei, kopfFelder, standText }
   from "../../docs/shared/sembla-lageplan.js";
 
@@ -123,6 +124,20 @@ console.log("\nL-STOSS: beide Waende haben eine Achse im Eckfeld (heute doppelt 
     achsenAn(leser.holeElement("A").wandelement, 0) === 0 && achsenAn(leser.holeElement("B").wandelement, 0) === 1);
   // Gespeichert wird nichts: die Wandelemente bleiben unberuehrt.
   ok("[A-33] gespeicherte Wandelemente unveraendert", achsenAn(A, 0) === 1 && !("geteilte_spannpunkte" in A));
+  // Wanddateien des Exports (Felix Bauroth 11.12.2026): gespeicherter Stand, aber die geteilte
+  // Achse ist gekennzeichnet — mit der Wand, bei der sie gezaehlt wird.
+  const exp = ARCHIV.hierarchieExport(["waende"], { mappe: G.mappe, ebene: "geschoss", geschossId: G.geschossId,
+    holeElement: leser.holeElement, holeEingaben: () => ({}),
+    projektObjekt: (id) => ({ format: "SEMBLA-Projekt", version: 2, name: G.namen.get(id),
+      wandelement: G.el.get(id).wandelement, eingaben: {} }) });
+  const datei = (id) => JSON.parse(exp.dateien.find((d) => d.name.endsWith("__" + id + ".json")).data);
+  const dA = datei("A"), dB = datei("B");
+  ok("[A-33] Wanddatei A: Eckachse als geteilt gekennzeichnet, gezaehlt bei B, Wandelement gespeichert",
+    dA.geteilte_spannachsen.length === 1 && dA.geteilte_spannachsen[0].gezaehlt_bei === nB
+    && dA.geteilte_spannachsen[0].in_dieser_wand_gezaehlt === false && achsenAn(dA.wandelement, 0) === 1);
+  ok("[A-33] Wanddatei B: Eckachse in dieser Wand gezaehlt",
+    dB.geteilte_spannachsen.length === 1 && dB.geteilte_spannachsen[0].gezaehlt_bei === nB
+    && dB.geteilte_spannachsen[0].in_dieser_wand_gezaehlt === true);
 }
 
 // ---------------------------------------------------------------------------------------------

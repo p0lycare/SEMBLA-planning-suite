@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261211-01",
+    datum: "2026-12-11",
+    typ: "feature",
+    issue: 36,
+    titel: "Regeländerungen erkennen: Wände mit altem Rechenstand benennen und das Projekt auf Wunsch neu berechnen",
+    testbitte: "Altes Projekt aktiv setzen: Hinweis „Regeländerungen erkannt“ in Modul 0, Liste prüfen, neu berechnen; "
+      + "vor dem Export „ohne“ wählen → Regelstand_Hinweis.txt im ZIP; manuelle Punkte bleiben",
+  },
+  {
     id: "chg-20261208-03",
     datum: "2026-12-08",
     typ: "fix",

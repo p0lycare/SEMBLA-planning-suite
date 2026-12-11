@@ -1220,6 +1220,30 @@ export function gesamtMengenLuecken(daten) {
  *   Stuecklistendateien des Laufs (Baustellen-, Einzelteil-, Gesamt-, Matrix-Stückliste).
  * @returns {{dateien:Array<{name:string,data:string|Uint8Array}>, luecken:string[], zipName:string, bezug:string}}
  */
+/**
+ * [A-33] Geteilte Spannachsen einer Wand für die Wanddatei (Felix Bauroth 11.12.2026): je Achse
+ * an einer Verzahnung die Lage, die Partnerwand und die Wand, bei der sie in den Stücklisten
+ * gezählt wird. Gelesen wird `geteilte_spannpunkte` der lesenden Sicht
+ * (`mitGeteiltenSpannpunkten`); ohne geteilte Achsen `null` (kein Feld in der Datei).
+ * @param {any} we Wandelement aus dem Elementleser (mit Sicht) @param {string} wandName
+ * @returns {Array<{x_mm:number, partner:string|null, gezaehlt_bei:string|null,
+ *   in_dieser_wand_gezaehlt:boolean|null, hinweis:string}>|null}
+ */
+export function geteilteSpannachsenDatei(we, wandName) {
+  const info = we && Array.isArray(we.geteilte_spannpunkte) ? we.geteilte_spannpunkte : [];
+  if (!info.length) return null;
+  return info.map((g) => {
+    const partner = g.partner_name || g.partner_id || null;
+    if (g.fuehrt === "selbst") return { x_mm: g.x_mm, partner, gezaehlt_bei: String(wandName),
+      in_dieser_wand_gezaehlt: true, hinweis: "geteilte Spannachse — in dieser Wand gezählt (sie stellt das Bodenblech)" };
+    if (g.fuehrt === "partner") return { x_mm: g.x_mm, partner, gezaehlt_bei: partner,
+      in_dieser_wand_gezaehlt: false, hinweis: `geteilte Spannachse — gezählt bei „${partner}“, hier nicht in den Stücklisten` };
+    return { x_mm: g.x_mm, partner, gezaehlt_bei: null, in_dieser_wand_gezaehlt: null,
+      hinweis: g.unverortet ? "Spannachse im Verzahnungsbereich — Partnerwand nicht verortet, Zuordnung offen"
+        : "geteilte Spannachse — Zuordnung nicht eindeutig, wird nicht umgehängt" };
+  });
+}
+
 export function hierarchieExport(auswahl, p) {
   const ebene = String(p.ebene || "");
   const fassung = normFassung(p.fassung);
@@ -1273,9 +1297,17 @@ export function hierarchieExport(auswahl, p) {
         luecken.push(`Wandelement „${ref.name}“ (${pfadText({ ...umf.bezug, gebaeude: ref.gebaeude || umf.bezug.gebaeude, geschoss: ref.geschoss || umf.bezug.geschoss, wand: null })}) fehlt im Wandspeicher — verwaister Eintrag ([L-4]); keine Wanddatei im ZIP.`);
         continue;
       }
+      // [A-33] (Felix Bauroth 11.12.2026): Die Wanddatei bleibt der gespeicherte Stand
+      // ([L-13]); ein geteilter Spannpunkt an einer Verzahnung steht darin aber in BEIDEN
+      // Wänden. Damit die Summe der Wanddateien zur Matrix-/Gesamtstückliste passt, kennzeichnet
+      // die Datei die geteilten Achsen und sagt, bei welcher Wand sie gezählt werden. Die Angabe
+      // kommt aus der lesenden Sicht des Elementlesers (frisch, nie gespeichert) und steht NEBEN
+      // dem Wandelement — der Import liest sie nicht.
+      const obj = projektObjekt(ref.wandId);
+      const geteilt = geteilteSpannachsenDatei(el.wandelement, ref.name);
       dateien.push({
         name: wandPfad({ id: ref.wandId, name: ref.name }),
-        data: JSON.stringify(projektObjekt(ref.wandId), null, 2),
+        data: JSON.stringify(geteilt ? { ...obj, geteilte_spannachsen: geteilt } : obj, null, 2),
       });
     }
   }

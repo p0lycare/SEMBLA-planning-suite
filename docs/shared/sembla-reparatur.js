@@ -363,3 +363,77 @@ export function rollenAutoUmstellung(opts) {
     return { liste: [], katalogName: null, fehler: (e && e.message) || String(e) };
   }
 }
+
+// ---------- Regelstand: betroffene Wände benennen und neu berechnen (Felix Bauroth 11.12.2026) ----------
+// Die Prüfung selbst (rein, Speicher hereingereicht) liegt in sembla-regelstand.js; hier steht nur
+// die Rückfrage dazu. Der Dialog SCHREIBT NICHTS — er liefert die Entscheidung des Nutzers, und
+// der Aufrufer rechnet mit `regelstandAnwenden` neu.
+
+/** Texte je Anlass: Titel, Knopf „neu berechnen", Knopf „ohne" (null = kein solcher Knopf). */
+const RS_ANLASS = {
+  start: { titel: "Regeländerungen erkannt – Projekt neu berechnen?",
+    neu: "Alle betroffenen Wände neu berechnen und speichern", ohne: "Nicht jetzt" },
+  import: { titel: "Importierte Wände weichen vom aktuellen Regelstand ab",
+    neu: "Alle betroffenen Wände neu berechnen und speichern", ohne: "Gespeicherten Stand behalten" },
+  export: { titel: "Vor dem Export: Wände weichen vom aktuellen Regelstand ab",
+    neu: "Neu berechnen, speichern und exportieren", ohne: "Ohne Neuberechnung exportieren",
+    abbruch: "Export abbrechen" },
+};
+
+/**
+ * Die betroffenen Wände zeigen und fragen, ob sie neu berechnet und gespeichert werden.
+ * @param {any} befund Ergebnis von `pruefeRegelstand`
+ * @param {{anlass?:"start"|"import"|"export"}} [opts]
+ * @returns {Promise<"neu"|"ohne"|"abbruch">}
+ */
+export function frageRegelstand(befund, opts = {}) {
+  if (typeof document === "undefined" || !befund || !befund.waende || !befund.waende.length) return Promise.resolve("ohne");
+  stilEinhaengen();
+  AX.stilEinhaengen();
+  const t = RS_ANLASS[opts.anlass || "start"] || RS_ANLASS.start;
+  const n = befund.waende.length;
+  const manuell = befund.waende.some((w) => w.manuell.geaendert.length);
+  const wand = (w) => '<div class="sbr-pos"><b>' + esc(w.wandName) + "</b>"
+    + '<ul style="margin:4px 0 0 18px;padding:0">'
+    + w.aenderungen.map((a) => "<li>" + esc(a) + "</li>").join("")
+    + w.manuell.geaendert.map((a) => '<li class="sbr-alt">⚠ ' + esc(a) + "</li>").join("")
+    + "</ul>"
+    + (w.manuell.erhalten.length ? '<div class="sbr-lead" style="margin:4px 0 0">Manuell, bleibt erhalten: '
+      + esc(w.manuell.erhalten.join(", ")) + "</div>" : "")
+    + "</div>";
+  const ovl = document.createElement("div");
+  ovl.className = "sbr-ovl";
+  ovl.innerHTML = '<div class="sbr-box">'
+    + "<h2>" + esc(t.titel) + "</h2>"
+    + '<p class="sbr-lead">' + n + (n === 1 ? " Wand" : " Wände") + " im Projekt „" + esc(befund.projektName || "")
+    + "“ " + (n === 1 ? "weicht" : "weichen") + " vom aktuellen Regelstand ab: gespeichert ist ein älterer "
+    + "Rechenstand als der, den Modul 1 mit „Auslegen“ heute liefern würde. Neu berechnen speichert je Wand "
+    + "den aktuellen Stand (wie „Auslegen“ in Modul 1); manuelle Eingaben werden übernommen."
+    + (manuell ? " <b>Mit ⚠ markiert: manuelle Eingaben, die sich dabei ändern oder nicht mehr greifen.</b>" : "")
+    + "</p>"
+    + befund.waende.map(wand).join("")
+    + (befund.nichtGeprueft && befund.nichtGeprueft.length
+      ? '<p class="sbr-lead">Nicht prüfbar: ' + esc(befund.nichtGeprueft.map((x) => x.wandName + " (" + x.text + ")").join("; ")) + "</p>" : "")
+    + '<div class="sbr-fuss"><span class="sbr-hin">'
+    + (opts.anlass === "export" ? "Ohne Neuberechnung benennt der Export die veralteten Wände (Hinweisdatei im ZIP)."
+      : "Später jederzeit über den Hinweis in Modul 0.") + "</span>"
+    + (t.abbruch ? '<button type="button" data-wahl="abbruch">' + esc(t.abbruch) + "</button>" : "")
+    + '<button type="button" data-wahl="ohne">' + esc(t.ohne) + "</button>"
+    + '<button type="button" data-wahl="neu" class="sbr-prim">' + esc(t.neu) + "</button>"
+    + "</div></div>";
+  document.body.appendChild(ovl);
+  return new Promise((resolve) => {
+    let fertig = false;
+    const zu = (wahl) => { if (fertig) return; fertig = true; ovl.remove(); dlg.schliesse(); resolve(wahl); };
+    // Escape/Hintergrund = die vorsichtige Wahl: beim Export abbrechen, sonst „nicht jetzt" — nie neu rechnen.
+    const vorsicht = t.abbruch ? "abbruch" : "ohne";
+    const dlg = AX.modalDialog({ overlay: ovl, name: t.titel, abbruch: () => zu(vorsicht),
+      erstFokus: () => ovl.querySelector('[data-wahl="neu"]') });
+    ovl.addEventListener("click", (ev) => {
+      const b = /** @type {any} */ (ev.target).closest ? /** @type {any} */ (ev.target).closest("button[data-wahl]") : null;
+      if (b) zu(b.dataset.wahl);
+      else if (ev.target === ovl) zu(vorsicht);
+    });
+    dlg.oeffne();
+  });
+}

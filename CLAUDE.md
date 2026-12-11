@@ -542,6 +542,33 @@ Zeichnungs-PDF) und vor dem Druck in Modul 7. Idempotent (No-op ohne Befund); oh
 Damit bleibt der 1100-mm-Altstand-Fallback des Cores nur noch für Wände ohne jede Stangenauswahl.
 Tests: `tests/module/test-rollen-umstellung.mjs` (in `test:modul1`).
 
+**Regelstand gespeicherter Wände (Felix Bauroth 11.12.2026).** Eine Wand speichert keinen
+Regelstand; nach einer Regeländerung weicht das gespeicherte Wandelement vom frisch gerechneten ab
+(Ausgaben rechnen frisch, die Wanddatei transportiert den gespeicherten Stand). Die **eine** Prüfung
+liegt in `docs/shared/sembla-regelstand.js`: `vergleicheRegelstand(alt, neu)` vergleicht das GANZE
+Wandelement (ohne `verification`, ohne Felder, die nur das gespeicherte kennt) und benennt kurz
+Steinverband, Spannachsen, Zwischenspannpunkte, Stangenstückelung, Bodenblech, Kopfblech,
+Ausgleichs-/Deckenanschlusspunkte, Mengen, Prüfhinweise und Vorspann-Eingänge; **getrennt** davon
+`manuell.geaendert`/`manuell.erhalten` für die Overrides ([V-9] `columns_grid`, [A-17]
+`zwischenpunkte_mm`, [A-24] `ausgleich_override_mm`, [A-27] `deckenanschluss_grid`, [A-28]
+`base_plate_aussparungen_grid`), Mengenübersteuerungen [P-20] (Position entfällt / berechnete Menge
+ändert sich) und Prüfvermerke [P-25] (passt nicht mehr / Hinweis entfällt). `pruefeRegelstand(store,
+engine, {projektId, wandIds})` läuft sie je Projekt über `wandelementAktualisiert`;
+`regelstandAnwenden(store, befund)` speichert je Wand einmal (wie „Auslegen“), übergeht eine
+inzwischen geänderte Wand benannt ([L-3]) und übernimmt unbekannte Felder. Weist der Kern einen
+manuellen Wert ab, wird der stabile Stand (zweite Rechnung) gespeichert — die Abweisung steht vorher
+im Dialog. Wichtig: automatische Zwischenspannpunkte ([A-15]) werden **nie** gespeichert, jeder Leser
+leitet sie aus den Segmenten ab (`wirksameZwischenpunkte`); veraltet ist nach einer [A-15]-Änderung
+die davon abhängige Stangenstückelung — die erkennt der Vergleich. Rückfrage `frageRegelstand`
+(`sembla-reparatur.js`). Modul 0: Hinweis „Regeländerungen erkannt – Projekt neu berechnen?“ im
+Warnkasten für das **aktive** Projekt (memoisiert über `regelstandSignatur`), Rückfrage **vor dem
+Export** (Umfang der Ebene; „ohne“ ⇒ Bestätigung nennt die Wände + `Regelstand_Hinweis.txt` im ZIP;
+synchron geprüft, gewartet nur bei Befund) und **nach dem Import** (Archiv und Einzelwand). [A-33]:
+die Wanddatei des Exports trägt `geteilte_spannachsen` (`ARCHIV.geteilteSpannachsenDatei`: je Achse
+`gezaehlt_bei`/`in_dieser_wand_gezaehlt`) neben dem unveränderten Wandelement; der Import liest es
+nicht. Tests: `tests/module/test-regelstand.mjs` (in `test:modul0`), Block „9r“ in
+`smoke_start.mjs`, Wanddatei-Block in `test-geteilter-spannpunkt.mjs`.
+
 **Reststück am oberen Wandabschluss (Regel [Z-6]).** Die Wände werden **im Innenraum** montiert —
 unter der Decke lässt sich keine lange Gewindestange mehr einfädeln. Jedes Vorspannsegment, das an
 der **Wandoberkante** endet, schließt deshalb zwingend mit einem kurzen **Reststück** ab. Dessen
@@ -1934,6 +1961,9 @@ werden — in beide Richtungen —, aufzuzählen ist aber nichts, und das Weglas
      Speicherzugriff, der die kanonischen Werte F0/F30 samt Standard mitbringt; eine zweite
      Werteliste hier wäre Drift. Eigene Tests (`tests/module/test-lageplan.mjs`, sie prüfen genau
      diesen einen Import).
+   - `sembla-regelstand.js` — **Regelstand** gespeicherter Wände (Felix 11.12.2026): Vergleich
+     gespeichert ↔ frisch samt manueller Eingriffe, Projektprüfung, Neuberechnung; rein, Speicher
+     hereingereicht. Genutzt von Modul 0; eigene Tests (`tests/module/test-regelstand.mjs`).
    - `sembla-pruefhinweise.js` — **Prüfhinweise und Prüfvermerke** ([P-25]): Hinweisarten aus
      `validation`, Fingerabdruck, Kürzel-/Datumsprüfung, Vermerke setzen/aufheben (rein). Genutzt
      von Modul 1, lesbar für den Geschossplan; eigene Tests (`tests/module/test-pruefvermerk.mjs`).
