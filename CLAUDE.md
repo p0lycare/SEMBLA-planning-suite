@@ -1331,6 +1331,30 @@ Aufrufer ohne eigene Optionen (Sammelmappe, Einzel-Positionsplan, Blatt-/Dokumen
 dieselben Standards (vorher eigene: manuelle Maße an, automatische/Decken aus, 30 %).
 `test-lageplan.mjs` reicht für seine älteren Fachprüfungen den früheren Optionssatz ausdrücklich
 als Aufrufer-Optionen durch (`ALT`), die neuen Standards prüft es am echten Modul.
+
+**Planlayout neu (T6, Felix Bauroth 12.12.2026, Vorlagen von Viktor).** Zusätzlicher Haken „Planlayout
+neu“ im Exportdialog (`exp-zeichnungen-planlayout`, startet AUS): dieselben Dateiarten und Dateinamen,
+die Blätter aber aus `docs/shared/sembla-planlayout.js` statt aus `lageplanBlattInhalt`/`wandBlattInhalt`
+(Schalter `planlayout: "neu"` an `blaetterProjekt`/`blaetterFuerGeschoss`; ohne ihn ist alles wie vorher,
+der alte Export bleibt Standard und Rückfall). `wandmontageplanSeite(w, {name, nr, geschoss_kuerzel, kopf,
+datum, verzahnung_partner, stangen_laengen_mm})`: „Wandmontageplan – Ansicht“, fest 1:20, Blatthöhe 297 mm,
+die Breite wächst mit der Wand (Zeichenfeld breiter; Stückliste rechts, Legende/Hinweise/Schriftfeld unten
+gleich groß; Blattformat im Schriftfeld = tatsächliches Format); eine Wand höher als das A3-Zeichenfeld
+(> 3000 mm) verlängert ausnahmsweise auch die Höhe (Warnung in `luecken`). `positionsplanSeite(daten, …)`:
+„Positionsplan – Grundriss“, A3 quer, aus `lageplanDaten()`, eingepasst (höchstens 1:25), Nummernblase mit
+Pfeil auf die Vorderseite (F30 schwarz, sonst weiß), F30 schraffiert, Verzahnung grün. **Nichts neu
+gerechnet:** Zeichnung und Mengen aus den bestehenden Ableitungen (Steine/Kanten, `stangenStuecke`,
+`wirksameZwischenpunkte`, `deckenanschlusspunkte`, `ausgleichspunkte`, `bodenblechTeile`/`-Kette`,
+`interlocks`, `anschluss_enden`, `bomZeilen`). **Eine Stiltabelle:** `docs/shared/sembla-planstil.js`
+(`PLANSTIL`: Farben, Linien 0,25/0,5/1,42 pt, Schrift, Blattraster aus den Leer-Vorlagen, `SYMBOL`:
+Deckenanschluss, Einlegeblech, Kupplungsmutter, Sechskantschraube, Achse leer/Spann/Decke, Ausgleichsplatte)
+— wirkt bis auf Weiteres NUR auf die neuen Blätter; `sembla-planlayout.js` führt keine eigenen Farbwerte
+(Test). Schrift vorerst Helvetica, IBM Plex später; Logo-Platz im Schriftfeld leer (`PLANSTIL.blatt.logo_b`).
+**Projektinfos:** `KOPFDATEN_FELDER` um `bauvorhaben`, `projekt_nr`, `freigabe`, `datum` erweitert; der
+Projektdialog von Modul 0 führt Bauvorhaben, Bauherr (mehrzeilig), Projekt-Nr., Index, Gezeichnet, Freigabe,
+Datum (leer = Exporttag) — gespeichert in `mappe.projekt.kopfdaten`, damit auch im Archiv. Plan-Nr.
+automatisch (`planNummer`: `<Geschosskürzel>-<NN>`, Positionsplan `-00`; Schema noch offen). Test:
+`tests/module/test-planlayout.mjs` mit dem anonymen Testgeschoss `tests/module/planlayout-testprojekt.mjs`.
 **Umbenennung (nur sichtbare Texte):** Modul 9 „Positionsplan“ (vorher „Lageplan“; Blatt-Planinhalt,
 Titel, `dateiRumpf` `SEMBLA_Positionsplan_…`), Modul 7 „Wandmontageplan“ (Navbar kurz „Wandplan“;
 Standard-Planinhalt `PLANINHALT_STANDARD`, der alte Standard „Wandabwicklung“ in gespeicherten

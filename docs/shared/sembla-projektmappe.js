@@ -109,6 +109,8 @@ export const MIGRATIONS_PROJEKT = "Projekt ohne Plan";
  */
 export const KOPFDATEN_FELDER = /** @type {ReadonlyArray<string>} */ ([
   "bauherr", "planverfasser", "phase", "plan_nr", "index", "gez",
+  // T6 (Felix Bauroth 12.12.2026): Projektinfos fuer das Schriftfeld des neuen Planlayouts.
+  "bauvorhaben", "projekt_nr", "freigabe", "datum",
 ]);
 
 // --- Geschosskuerzel und Wandnummer -----------------------------------------

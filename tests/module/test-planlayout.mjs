@@ -1,0 +1,125 @@
+// Logik-Test des neuen Planlayouts (T6, Felix Bauroth 12.12.2026) —
+// docs/shared/sembla-planlayout.js + docs/shared/sembla-planstil.js.
+//
+// Geprueft wird an einem nachgebauten, anonymen Testgeschoss (planlayout-testprojekt.mjs):
+//   * die Blattfolge mit `planlayout: "neu"`: Positionsplan zuerst, je Wand ein Wandmontageplan,
+//     dieselben Dateinamen-Angaben wie bisher; ohne Schalter das bisherige Layout unveraendert;
+//   * Blattformat: Wandmontageplan 297 mm hoch, Breite waechst mit der Wand, Stueckliste und
+//     Schriftfeld bleiben gleich gross; Positionsplan A3 quer;
+//   * Inhalte: Schriftfeld mit den Projektinfos, Planinhalt-Texte, Stueckliste = bomZeilen,
+//     Achsleiste mit einer Nummer je Rasterachse;
+//   * jedes Blatt laesst sich in ein Vektor-PDF uebersetzen (SVG-Teilmenge von sembla-pdfvektor);
+//   * EINE Stiltabelle: der Blattbaustein fuehrt keine eigenen Farbwerte, und die alten Bausteine
+//     (Modul 7/9, alter Export) haengen nicht an ihr.
+//
+// Aufruf:  node tests/module/test-planlayout.mjs
+
+import { readFileSync } from "node:fs";
+import { buildWall } from "../../docs/shared/sembla-core.js";
+import * as MAPPE from "../../docs/shared/sembla-projektmappe.js";
+import * as PDF from "../../docs/shared/sembla-zeichnungspdf.js";
+import * as PL from "../../docs/shared/sembla-planlayout.js";
+import { PLANSTIL } from "../../docs/shared/sembla-planstil.js";
+import { bomZeilen } from "../../docs/shared/sembla-zeichnung.js";
+import { testprojekt } from "./planlayout-testprojekt.mjs";
+
+const checks = []; const ok = (n, c) => checks.push([n, !!c]);
+const text = (s) => [...s.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]
+  .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"'));
+
+const T = testprojekt();
+T.mappe = MAPPE.setzeKopfdaten(T.mappe, { bauvorhaben: "Neubau Musterhaus\nMusterstraße 5",
+  projekt_nr: "P-0000", freigabe: "13.12.2026", datum: "12.12.2026" });
+
+// --- 1) Blattfolge ----------------------------------------------------------
+const neu = PDF.blaetterFuerGeschoss({ ...T, planlayout: "neu" });
+const alt = PDF.blaetterFuerGeschoss({ ...T });
+ok("Blattfolge neu: Positionsplan zuerst, danach je Wand ein Wandmontageplan",
+  neu.seiten.length === 6 && neu.seiten[0].art === "lageplan"
+  && neu.seiten.slice(1).every((s) => s.art === "wand"));
+ok("Blattfolge neu: Wandfolge und Dateinamen-Angaben wie im bisherigen Export",
+  JSON.stringify(neu.seiten.map((s) => s.wand || null)) === JSON.stringify(alt.seiten.map((s) => s.wand || null)));
+ok("ohne Schalter bleibt das bisherige Layout (Seiteninhalt unveraendert)",
+  alt.seiten[1].inhalt === PDF.blaetterFuerGeschoss({ ...T, planlayout: null }).seiten[1].inhalt
+  && !/pl-steine/.test(alt.seiten[1].inhalt) && /pl-steine/.test(neu.seiten[1].inhalt));
+ok("keine Luecken im Testgeschoss", neu.luecken.length === 0);
+
+// --- 2) Blattformat ----------------------------------------------------------
+const w1 = neu.seiten[1];
+ok("Wandmontageplan 5250 × 3000 passt auf DIN A3 (420 × 297)",
+  w1.papier_mm.w === 420 && w1.papier_mm.h === 297 && w1.rand_mm === 0);
+ok("Positionsplan A3 quer", neu.seiten[0].papier_mm.w === 420 && neu.seiten[0].papier_mm.h === 297);
+
+const lang = buildWall("Lang", 9000, 3000, [], null, { rod_lengths_mm: [1050, 820], rod_rest_mm: 100 });
+const sLang = PL.wandmontageplanSeite(lang, { name: "Wand_EG-99", nr: 99, geschoss_kuerzel: "EG", kopf: {} });
+ok("lange Wand: das Blatt waechst in der Breite, die Hoehe bleibt 297 mm",
+  sLang.papier_mm.w > 420 && sLang.papier_mm.h === 297
+  && Math.abs(sLang.papier_mm.w - 420 - (9000 - 5250) / 20) < 2 && sLang.warnungen.length === 0);
+const xStk = (s) => +(/<text x="([\d.]+)"[^>]*font-weight="700"[^>]*>STÜCKLISTE</.exec(s.inhalt) || [])[1];
+ok("lange Wand: Stueckliste bleibt am rechten Rand gleich gross",
+  Math.abs((sLang.papier_mm.w - xStk(sLang)) - (420 - xStk(w1))) < 1e-6);
+ok("lange Wand: Blattformat im Schriftfeld = tatsaechliches Format",
+  text(sLang.inhalt).includes(`A3 verlängert ${sLang.papier_mm.w} × 297 mm`)
+  && text(w1.inhalt).includes("DIN A3 420 × 297 mm"));
+const hoch = buildWall("Hoch", 2000, 3600, [], null, { rod_lengths_mm: [1050, 820], rod_rest_mm: 100 });
+const sHoch = PL.wandmontageplanSeite(hoch, { name: "Wand_EG-98", kopf: {} });
+ok("zu hohe Wand: das Blatt wird hoeher statt abgeschnitten, mit Warnung",
+  sHoch.papier_mm.h > 297 && sHoch.warnungen.length === 1);
+
+// --- 3) Inhalte ----------------------------------------------------------------
+const t1 = text(w1.inhalt);
+ok("Schriftfeld: Projektinfos aus der Projektmappe",
+  t1.includes("Neubau Musterhaus") && t1.includes("Musterstraße 5") && t1.includes("Muster Bauherr GmbH")
+  && t1.includes("P-0000") && t1.includes("12.12.2026") && t1.includes("13.12.2026") && t1.includes("XY")
+  && t1.includes("A") && t1.includes("1/1") && t1.includes("1:20"));
+ok("Schriftfeld: Plantitel, Planinhalt und automatische Plan-Nr.",
+  t1.includes("Wand_EG-01") && t1.includes("Wandmontageplan – Ansicht") && t1.includes("EG-01")
+  && text(neu.seiten[0].inhalt).includes("Positionsplan – Grundriss")
+  && text(neu.seiten[0].inhalt).includes("Positionsplan EG") && text(neu.seiten[0].inhalt).includes("EG-00"));
+ok("Kopfzeile: Wand, Masse, Wandart, Blickrichtung",
+  t1.includes("Wand_EG-01 • 5250 x 3000mm") && t1.includes("F30; Stoßfugenabdichtung")
+  && t1.includes("Ansicht: Vorderseite*"));
+const W1 = T.elemente[0].wandelement;
+ok("Stueckliste: jede Zeile aus bomZeilen mit ihrer Menge",
+  bomZeilen(W1).every((r) => t1.includes(r.label.replace(/^Deckenanschluss\s*–\s*/, ""))
+    || t1.some((z) => r.label.replace(/^Deckenanschluss\s*–\s*/, "").startsWith(z) && z.length > 8))
+  && bomZeilen(W1).every((r) => t1.includes(String(r.menge).replace("×", "x"))));
+const achsNr = [...w1.inhalt.matchAll(/<g class="pl-achsleiste">([\s\S]*?)<\/g>/g)][0][1];
+ok("Achsleiste: eine Nummer je Rasterachse (1 … N)",
+  text(achsNr).length === W1.N_grid && text(achsNr)[0] === "1" && text(achsNr)[W1.N_grid - 1] === String(W1.N_grid));
+ok("Wandenden: Fugen und angrenzendes Bauteil, Verzahnung mit Partnerwand",
+  t1.includes("Fuge 15mm") && t1.includes("Fuge 7,5mm") && t1.includes("ANGRENZENDES BAUTEIL")
+  && t1.includes("Verzahnung Wand_EG-02"));
+ok("Hinweise: Nenn-Vorspannung aus dem Wandelement", t1.includes("Nenn-Vorspannung 20 kN."));
+const pp = neu.seiten[0].inhalt;
+ok("Positionsplan: je verorteter Wand eine Nummernblase (F30 schwarz)",
+  ["01", "02", "03", "04", "05"].every((n) => text(pp).includes(n))
+  && (pp.match(new RegExp(`fill="${PLANSTIL.farbe.pp_blase}" stroke`, "g")) || []).length >= 3);
+
+// --- 4) Vektor-PDF ------------------------------------------------------------------
+let pdfOk = true, fehler = "";
+for (const s of [...neu.seiten, sLang, sHoch]) {
+  try { const v = PDF.blattPdfInhalt(s); if (!v.inhalt || v.nicht_darstellbar.length) { pdfOk = false; fehler = s.titel + " " + v.nicht_darstellbar; } }
+  catch (e) { pdfOk = false; fehler = s.titel + ": " + e.message; }
+}
+ok("jedes neue Blatt laesst sich ins Vektor-PDF uebersetzen (ohne Ersatzzeichen)" + (fehler ? ` — ${fehler}` : ""), pdfOk);
+const dateien = await PDF.pdfDateien({ dateien: [{ name: "EG", datei: "x.pdf", seiten: neu.seiten }] }, { dekodiere: null });
+const kopfPdf = new TextDecoder("latin1").decode(dateien[0].data.slice(0, 8));
+ok("pdfDateien schreibt eine PDF mit allen Seiten", kopfPdf.startsWith("%PDF-") && dateien[0].seiten.length === 6);
+
+// --- 5) Eine Stiltabelle, nur fuer die neuen Blaetter ------------------------------------
+const src = (f) => readFileSync(new URL(`../../docs/shared/${f}`, import.meta.url), "utf8");
+ok("der Blattbaustein fuehrt keine eigenen Farbwerte (alles aus sembla-planstil.js)",
+  !/#[0-9a-fA-F]{6}\b/.test(src("sembla-planlayout.js")));
+ok("Modul 7/9 und der bisherige Export haengen nicht an der neuen Stiltabelle",
+  !/sembla-planstil/.test(src("sembla-zeichnung.js")) && !/sembla-planstil/.test(src("sembla-lageplan.js"))
+  && !/sembla-planstil/.test(src("sembla-montage.js")));
+ok("Kopfdaten: die neuen Projektinfos sind zulaessige Felder der Projektmappe",
+  ["bauvorhaben", "projekt_nr", "freigabe", "datum"].every((k) => MAPPE.KOPFDATEN_FELDER.includes(k))
+  && MAPPE.kopfdaten(T.mappe).projekt_nr === "P-0000");
+
+// --- Ausgabe ----------------------------------------------------------------------
+let bad = 0;
+for (const [n, c] of checks) { if (!c) bad++; console.log(`${c ? "  ok " : "FAIL "} ${n}`); }
+console.log(`\n${checks.length - bad}/${checks.length} ok`);
+if (bad) process.exit(1);

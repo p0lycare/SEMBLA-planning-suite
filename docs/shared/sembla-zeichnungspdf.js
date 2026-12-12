@@ -114,6 +114,8 @@ import * as VEKTOR from "./sembla-pdfvektor.js";
 // Dateiname „_DB“ (Felix Bauroth 08.12.2026): hat die Wand einen Durchbruch (nur die
 // Oeffnungsart „Durchbruch“ aus Modul 1, nicht Tuer/Fenster)? Dieselbe Erkennung wie [G-20].
 import { durchbrueche } from "./sembla-durchbruch.js";
+// Planlayout neu (T6, 12.12.2026) — Seiten nach Viktors Vorlagen, wahlweise statt der alten.
+import * as PLANLAYOUT from "./sembla-planlayout.js";
 
 // Der PDF-Schreiber und die Grenze der Bilddichte gehoeren zur Ausgabe dieses Bausteins.
 export { pdfBytes, BILD_DPI_MAX } from "./sembla-pdfvektor.js";
@@ -1027,8 +1029,19 @@ export function blaetterFuerGeschoss(p) {
   // Automatische Masse (Felix Bauroth 02.12.2026): die gesammelte Ausgabe soll Wand-, Fugen- und
   // Durchbruchmasse enthalten — eingeschaltet wie im vorbelegten Haekchen von Modul 9.
   // Ohne gemerkten Stand gelten die gemeinsamen Standards (`LP.standardOptionen`), keine eigenen.
-  const lp = lageplanBlattInhalt(daten, darst ? { ...darst, format } : { format });
-  seiten.push({
+  // Planlayout neu (T6, Felix Bauroth 12.12.2026): dieselbe Blattfolge, die Seiten aber aus
+  // `sembla-planlayout.js` (Vorlagen von Viktor). Ohne Schalter bleibt alles beim Alten.
+  const neu = p.planlayout === "neu";
+  const kopfNeu = neu ? { ...MAPPE.kopfdaten(p.mappe) } : null;
+  const gkNeu = gs.kuerzel || gs.name || "";
+  if (neu) {
+    const pp = PLANLAYOUT.positionsplanSeite(daten, { kopf: kopfNeu, geschoss_kuerzel: gkNeu,
+      datum: p.datum, transparenz: darst && Number.isFinite(darst.transparenz) ? darst.transparenz : undefined });
+    for (const t of pp.warnungen) luecken.push(`${ort}: ${t}`);
+    seiten.push(pp);
+  }
+  const lp = neu ? null : lageplanBlattInhalt(daten, darst ? { ...darst, format } : { format });
+  if (lp) seiten.push({
     art: "lageplan",
     titel: lp.titel,
     inhalt: lp.inhalt,
@@ -1078,7 +1091,19 @@ export function blaetterFuerGeschoss(p) {
       // ohne Angabe dasselbe Wandelement — das Blatt bleibt dann zeichengleich.
       const weZ = mitAnschlussAusOrt(el.wandelement, { geschoss: gs, wand: w }, String(w.id),
         (id) => nachId.get(String(id)) || null);
-      blatt = wandBlattInhalt(weZ, eingaben, {
+      if (neu) {
+        // Verzahnungspartner je Bereich (Rasterfeld → Name der anderen Wand) aus der
+        // Geschossableitung — dieselbe Liste, die der Positionsplan zeigt.
+        const vp = new Map();
+        for (const v of (daten.verzahnungen || [])) {
+          if (String(v.a) === String(w.id)) vp.set(v.raster.a, v.name_b);
+          if (String(v.b) === String(w.id)) vp.set(v.raster.b, v.name_a);
+        }
+        blatt = PLANLAYOUT.wandmontageplanSeite(weZ, { name: w.name || String(w.id), nr: w.nr ?? null,
+          geschoss_kuerzel: gkNeu, kopf: kopfNeu, datum: p.datum, verzahnung_partner: vp,
+          stangen_laengen_mm: Array.isArray(p.stangen_laengen_mm) ? p.stangen_laengen_mm : undefined });
+        for (const t of blatt.warnungen) luecken.push(`${ort} · ${t}`);
+      } else blatt = wandBlattInhalt(weZ, eingaben, {
         ...optionenAusEingaben(eingaben),
         ...(Array.isArray(p.stangen_laengen_mm) ? { stangen_laengen_mm: p.stangen_laengen_mm } : {}),
       });
@@ -1133,7 +1158,7 @@ export function blaetterProjekt(p) {
       erg = blaetterFuerGeschoss({
         mappe: m, geschossId: o.geschoss.id, elemente: p.elemente,
         leseEingaben: p.leseEingaben, format: p.format, darstellung: p.darstellung,
-        stangen_laengen_mm: p.stangen_laengen_mm,
+        stangen_laengen_mm: p.stangen_laengen_mm, planlayout: p.planlayout, datum: p.datum,
         hintergrund: p.hintergruende ? p.hintergruende.get(o.geschoss.id) : undefined,
       });
     } catch (e) {

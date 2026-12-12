@@ -1582,20 +1582,20 @@ globalThis.fetch = echtesFetch;
   ok('Hinweis nennt Klappzustand, Hierarchie und Vorgabecharakter ([L-3]/[L-5]/[L-10])',
     /\[L-10\]/.test(html) && /\[L-5\]/.test(html) && /\[L-3\]/.test(html)
     && /unabhängig auf- und zuklappen/.test(html));
-  // #68: neben dem Projektnamen ist die Bauherrenschaft die EINZIGE Kopfdaten-Eingabe;
-  // Planverfasser, Phase, Plan-Nr., Index und Gez. sind ersatzlos aus dem Dialog entfernt.
-  ok('#68 Projekt-Popup fuehrt nur Bauherrenschaft als Kopfdaten-Eingabe ([L-11]/[L-12])',
-    /<input id="pp-bauherr"/.test(html) && !/id="pp-planverf"/.test(html)
-    && !/id="pp-phase"/.test(html) && !/id="pp-plannr"/.test(html)
-    && !/id="pp-index"/.test(html) && !/id="pp-gez"/.test(html)
+  // #68, abgeloest durch T6 (Felix Bauroth 12.12.2026): der Dialog fuehrt die Projektinfos fuer
+  // das Schriftfeld des neuen Planlayouts (Bauvorhaben, Bauherr, Projekt-Nr., Index, Gezeichnet,
+  // Freigabe, Datum); Planverfasser und Phase bleiben in Modul 7, die Plan-Nr. vergibt der Export.
+  ok('T6 Projekt-Popup fuehrt die Projektinfos des Schriftfelds ([L-11]/[L-12])',
+    /<textarea id="pp-bauherr"/.test(html) && /<textarea id="pp-bauvorhaben"/.test(html)
+    && /id="pp-projekt-nr"/.test(html) && /id="pp-index"/.test(html) && /id="pp-gez"/.test(html)
+    && /id="pp-freigabe"/.test(html) && /id="pp-datum"/.test(html)
+    && !/id="pp-planverf"/.test(html) && !/id="pp-phase"/.test(html) && !/id="pp-plannr"/.test(html)
     && /<select id="pp-katalog"/.test(html) && /\[L-11\]/.test(html) && /\[L-12\]/.test(html));
-  // #68 (Restpunkt): der Dialog laesst den Nutzer nicht im Unklaren, WO die uebrigen
-  // Kopfdaten gepflegt werden — er nennt Modul 7 als Pflegeort. Ein blosses „wird hier
-  // nicht bearbeitet" waere eine Sackgasse ([P-9]).
-  ok('#68 der Projekt-Dialog nennt Modul 7 als Pflegeort der uebrigen Kopfdaten',
-    /Planverfasser, Phase, Plan-Nr\., Index, Gez\./.test(html)
-    && /Modul 7 „Wandmontageplan“/.test(html)
-    && !/werden hier nicht bearbeitet/.test(html));
+  ok('T6 der Projekt-Dialog nennt Modul 7 als Pflegeort von Planverfasser und Phase',
+    /Planverfasser und Phase werden in <b>Modul 7 „Wandmontageplan“<\/b> gepflegt/.test(html)
+    && /Plan-Nr\. vergibt der Export/.test(html));
+  ok('T6 Exportdialog bietet „Planlayout neu“ an',
+    /id="exp-zeichnungen-planlayout"/.test(html) && /Planlayout neu/.test(html));
 
   // 8b) Mehrere Projekte nebeneinander ([L-6]) ------------------------------
   const vorher = projekte().length;

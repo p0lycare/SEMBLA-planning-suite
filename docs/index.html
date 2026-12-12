@@ -23,6 +23,7 @@
   .field{display:flex;flex-direction:column;gap:3px}
   .field label{font-size:11.5px;color:var(--sb-muted)}
   .field input{border:1px solid var(--sb-line);border-radius:7px;padding:7px 9px;font-size:14px;width:150px}
+  .field textarea{border:1px solid var(--sb-line);border-radius:7px;padding:7px 9px;font-size:14px;font-family:inherit;resize:vertical}
   button,.btn-p,.btn-s,.btn-d{border:0;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;line-height:1.15;cursor:pointer;display:inline-block}
   .btn-p{background:var(--sb-accent);color:#fff}
   .btn-s{background:#eef2f7;color:#33415c}
@@ -151,10 +152,9 @@
 <div class="overlay" id="pp-overlay" hidden>
   <div class="modal" id="pp-modal">
     <h3 id="pp-titel">Projekt anlegen</h3>
-    <p class="sub">Die <b>Kopfdaten</b> gehören zum Projekt ([L-11]). Gepflegt wird hier nur die
-      <b>Bauherrenschaft</b>; die übrigen Kopfdaten (Planverfasser, Phase, Plan-Nr., Index, Gez.)
-      bleiben am Projekt gespeichert und werden in <b>Modul 7 „Wandmontageplan“</b> gepflegt — dort,
-      wo das Schriftfeld sichtbar ist (#68).</p>
+    <p class="sub">Die <b>Kopfdaten</b> gehören zum Projekt ([L-11]) und stehen im Schriftfeld der
+      Pläne (Export „Planlayout neu“). Die Plan-Nr. vergibt der Export je Blatt automatisch.
+      Planverfasser und Phase werden in <b>Modul 7 „Wandmontageplan“</b> gepflegt (#68).</p>
     <div class="row">
       <div class="field" style="flex:1"><label for="pp-name">Projektname</label>
         <input id="pp-name" type="text" style="width:100%" placeholder="z. B. Aschersleben AWG"></div>
@@ -168,8 +168,21 @@
       Zeichnungsexports (z.&nbsp;B. <code>JJMMTT-ASL-AWG_EG.pdf</code>). Leer bleibt der Projektname
       (Leerzeichen als „-“).</div>
     <div class="subh">Kopfdaten</div>
+    <!-- Projektinfos fuer das Schriftfeld (T6, Felix Bauroth 12.12.2026): im Projekt gespeichert
+         (`mappe.projekt.kopfdaten`) und damit auch im Archiv-Export enthalten. -->
     <div class="row">
-      <div class="field"><label for="pp-bauherr">Bauherrenschaft</label><input id="pp-bauherr" type="text"></div>
+      <div class="field" style="flex:1"><label for="pp-bauvorhaben">Bauvorhaben <span class="muted">(Name, Adresse)</span></label>
+        <textarea id="pp-bauvorhaben" rows="3" style="width:100%"></textarea></div>
+      <div class="field" style="flex:1"><label for="pp-bauherr">Bauherr <span class="muted">(Name, Adresse)</span></label>
+        <textarea id="pp-bauherr" rows="3" style="width:100%"></textarea></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="pp-projekt-nr">Projekt-Nr.</label><input id="pp-projekt-nr" type="text" style="width:130px"></div>
+      <div class="field"><label for="pp-index">Index</label><input id="pp-index" type="text" style="width:60px"></div>
+      <div class="field"><label for="pp-gez">Gezeichnet</label><input id="pp-gez" type="text" style="width:80px"></div>
+      <div class="field"><label for="pp-freigabe">Freigabe</label><input id="pp-freigabe" type="text" style="width:110px"></div>
+      <div class="field"><label for="pp-datum">Datum <span class="muted">(leer = Exporttag)</span></label>
+        <input id="pp-datum" type="text" style="width:110px" placeholder="TT.MM.JJJJ"></div>
     </div>
     <div class="subh">Bauteilkatalog <span class="muted" style="text-transform:none;letter-spacing:0">
       · genau einer je Projekt ([L-12])</span></div>
@@ -490,6 +503,11 @@
         <span>Wandmontagepläne, eine PDF je Wand</span></label>
       <label style="display:flex;gap:6px;align-items:flex-start;margin-top:3px"><input type="checkbox" id="exp-zeichnungen-positionsplan" style="margin-top:2px">
         <span>Positionsplan je Geschoss</span></label>
+      <!-- Planlayout neu (T6, Felix Bauroth 12.12.2026): dieselben Dateien, die Blätter aber im
+           neuen Layout nach Viktors Vorlagen (sembla-planlayout.js). Ohne Haken: bisheriges Layout. -->
+      <label style="display:flex;gap:6px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="exp-zeichnungen-planlayout" style="margin-top:2px">
+        <span><b>Planlayout neu</b> — Wandmontageplan und Positionsplan im neuen Blattlayout
+          (Schriftfeld mit den Projektinfos aus „Projekt bearbeiten“)</span></label>
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap">
         <button type="button" class="btn-s" id="exp-darstellung">Darstellung…</button>
         <span>Darstellung des Positionsplans — dieselbe Einstellung wie in Modul&nbsp;9.</span>
@@ -1605,7 +1623,8 @@
   // #68: Der Anlagedialog fuehrt nur noch die Bauherrenschaft. Die uebrigen Kopfdatenfelder
   // bleiben am Projekt erhalten — `setzeKopfdaten` ist ein Patch, nicht genannte Felder
   // werden nie angefasst ([L-11]).
-  const PP_FELDER = { bauherr:'pp-bauherr' };
+  const PP_FELDER = { bauvorhaben:'pp-bauvorhaben', bauherr:'pp-bauherr', projekt_nr:'pp-projekt-nr',
+    index:'pp-index', gez:'pp-gez', freigabe:'pp-freigabe', datum:'pp-datum' };
   // Platzhalterwert der Katalogauswahl bei der Anlage: der mitgelieferte Standardkatalog
   // ist noch keine gespeicherte Ressource — geladen/zugeordnet wird erst mit „Speichern“.
   const PP_VORLAGE = '__vorlage__';
@@ -2446,7 +2465,8 @@
   function expZeichnungsWahl(){
     if ($('exp-zeichnungen-optionen').hidden) return { sammel: false, wand: false, positionsplan: false };
     return { sammel: !!$('exp-zeichnungen-sammel').checked, wand: !!$('exp-zeichnungen-wand').checked,
-      positionsplan: !!$('exp-zeichnungen-positionsplan').checked };
+      positionsplan: !!$('exp-zeichnungen-positionsplan').checked,
+      planlayout: $('exp-zeichnungen-planlayout').checked ? 'neu' : null };
   }
 
   // --- Popup „Darstellung“ (Felix Bauroth 08.12.2026) ----------------------------
@@ -2587,7 +2607,7 @@
       let zDateien = null;
       if (mitZeichnungen) {
         trZeige(`Zeichnungen für „${k.mappe.projekt.name}“ werden abgeleitet …`, true);
-        plan = await zpdfPlan(k.mappe, frisch, katalog);
+        plan = await zpdfPlan(k.mappe, frisch, katalog, zWahl.planlayout);
         for (const l of plan.luecken) luecken.push(l);
         // Zeichen, die die PDF-Schrift (Helvetica) nicht kennt, stehen im PDF ohne Akzent
         // bzw. als „?“ — das wird VOR dem Download benannt, nicht still hingenommen.
@@ -2707,7 +2727,7 @@
    * Der Planhintergrund kommt aus der Bilddatenbank und damit asynchron; das Blattbauen
    * selbst bleibt synchron und deterministisch.
    */
-  async function zpdfPlan(m, frisch, katalog){
+  async function zpdfPlan(m, frisch, katalog, planlayout){
     const hintergruende = new Map();
     const ids = new Set();
     for (const o of MAPPE.alleGeschosse(m)) {
@@ -2734,6 +2754,8 @@
       // Rangfolge der Stangenfarben ([D-4]): die Standardlängen des Projektkatalogs —
       // dieselbe Laenge hat damit in jedem Wandblatt dieselbe Farbe.
       stangen_laengen_mm: katalog ? KAT.stangenKatalogLaengen(katalog) : undefined,
+      // T6 (12.12.2026): „Planlayout neu“ im Exportdialog — sonst das bisherige Layout.
+      planlayout: planlayout || undefined,
     });
   }
 

@@ -1,0 +1,826 @@
+// @ts-check
+/**
+ * SEMBLA Planlayout (neu) — Wandmontageplan und Positionsplan nach Viktors Vorlagen
+ * (T6, Felix Bauroth 12.12.2026).
+ *
+ * NEBEN DEM ALTEN EXPORT. `sembla-zeichnungspdf.js` bleibt Standard und Rueckfall; dieser
+ * Baustein liefert fuer dieselbe Blattfolge (`blaetterFuerGeschoss`, Schalter
+ * `planlayout: "neu"`) Seiten in GENAU der Form, die `pdfDateien()` schon kennt
+ * (`{art, titel, inhalt, papier_mm, rand_mm, blatt_mm}`) — PDF-Schreiber, Dateinamen und
+ * Exportdialog bleiben dieselben.
+ *
+ * NICHTS NEU GERECHNET. Gezeichnet wird ausschliesslich aus den bestehenden Ableitungen:
+ * Steine (`w.courses`, `wandLagenKanten`), Kontur (`topLagen`), Spannachsen und Stangenstuecke
+ * (`w.tension_columns`, `stangenStuecke`, `stangenFarbFolge`/`stueckFarbe`), Zwischenspannpunkte
+ * (`wirksameZwischenpunkte`), Deckenanschluss (`w.deckenanschlusspunkte`), Ausgleichspunkte,
+ * Bodenblech (`bodenblechTeile`, `bodenblechKette`), Verzahnung (`w.interlocks`), Wandenden
+ * (`w.anschluss_enden`), Mengen (`bomZeilen`) und im Positionsplan `lageplanDaten()`. Neu ist
+ * nur die DARSTELLUNG — und die kommt aus der einen Stiltabelle `sembla-planstil.js`.
+ *
+ * Masstab Wandmontageplan fest 1:20, Blatthoehe 297 mm, die Breite waechst mit der Wand
+ * (Zeichenfeld breiter; Stueckliste rechts, Legende/Hinweise/Schriftfeld unten bleiben gleich
+ * gross). Ist eine Wand hoeher, als das A3-Zeichenfeld bei 1:20 traegt, waechst ausnahmsweise
+ * auch die Hoehe — abgeschnitten wird nie. Positionsplan: A3 quer.
+ *
+ * REIN UND LESEND, ohne DOM. ES-Modul.
+ */
+
+import { PLANSTIL, SYMBOL, pt } from "./sembla-planstil.js";
+import { textBreite } from "./sembla-pdfvektor.js";
+import { wandLagenKanten, wirksameZwischenpunkte } from "./sembla-core.js";
+import { normBrandklasse, normAbdichtung } from "./storage.js";
+import {
+  stangenStuecke, stangenFarbFolge, stueckFarbe, topLagen, bodenblechTeile, lagenOberkanteMm,
+} from "./sembla-montage.js";
+import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
+import { standardOptionen as lpStandard } from "./sembla-lageplan.js";
+
+// ------------------------------------------------------------------ Grundlagen
+
+const ST = PLANSTIL;
+const F = ST.farbe, B = ST.blatt, A = ST.ansicht, SY = ST.symbol;
+const FS = (p) => pt(p);                       // Schriftgroesse pt → Papier-mm
+const LW = (p) => pt(p);                       // Linienstaerke pt → Papier-mm
+
+const _n = (v) => (Math.round((Number.isFinite(v) ? v : 0) * 1000) / 1000).toString();
+const _esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const _tb = (t, fsMm, fett = false) => textBreite(String(t == null ? "" : t), fsMm, !!fett);
+/** Ganze Millimeter ohne Tausenderpunkt (wie die Vorlage: „5250“). */
+const _mm = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+
+/**
+ * @param {number} x @param {number} y @param {any} t
+ * @param {{fs?:number, fett?:boolean, farbe?:string, anker?:"start"|"middle"|"end", dreh?:number}} [o]
+ */
+function _text(x, y, t, o = {}) {
+  const fs = o.fs != null ? o.fs : FS(ST.schrift.grund);
+  const attr = `font-size="${_n(fs)}" fill="${o.farbe || F.text}"`
+    + (o.fett ? ` font-weight="700"` : "")
+    + (o.anker && o.anker !== "start" ? ` text-anchor="${o.anker}"` : "");
+  if (o.dreh) {
+    return `<g transform="translate(${_n(x)} ${_n(y)}) rotate(${_n(o.dreh)})">`
+      + `<text x="0" y="0" ${attr}>${_esc(t)}</text></g>`;
+  }
+  return `<text x="${_n(x)}" y="${_n(y)}" ${attr}>${_esc(t)}</text>`;
+}
+
+/** @param {number} x @param {number} y @param {number} w @param {number} h @param {any} [o] */
+function _rect(x, y, w, h, o = {}) {
+  return `<rect x="${_n(x)}" y="${_n(y)}" width="${_n(w)}" height="${_n(h)}"`
+    + (o.rx ? ` rx="${_n(o.rx)}"` : "")
+    + ` fill="${o.fill || "none"}"`
+    + (o.stroke ? ` stroke="${o.stroke}" stroke-width="${_n(o.sw != null ? o.sw : LW(ST.linie.fein))}"` : "")
+    + "/>";
+}
+
+function _linie(x1, y1, x2, y2, farbe, sw, dash) {
+  return `<line x1="${_n(x1)}" y1="${_n(y1)}" x2="${_n(x2)}" y2="${_n(y2)}" stroke="${farbe}" `
+    + `stroke-width="${_n(sw)}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+}
+
+/** Diagonalschraffur eines Rechtecks, exakt gekappt (kein Muster, kein Clip). */
+function _schraffur(x, y, w, h, farbe, abstand, sw, richtung = 1) {
+  if (!(w > 0) || !(h > 0)) return "";
+  let s = "";
+  if (richtung > 0) {
+    // Linien „/“: x + y = c
+    for (let c = x + y + abstand; c < x + w + y + h; c += abstand) {
+      const xa = Math.max(x, c - (y + h)), xb = Math.min(x + w, c - y);
+      if (xb > xa) s += _linie(xa, c - xa, xb, c - xb, farbe, sw);
+    }
+  } else {
+    for (let c = x - (y + h) + abstand; c < x + w - y; c += abstand) {
+      const xa = Math.max(x, c + y), xb = Math.min(x + w, c + y + h);
+      if (xb > xa) s += _linie(xa, xa - c, xb, xb - c, farbe, sw);
+    }
+  }
+  return s;
+}
+
+/** Zeilenumbruch nach Helvetica-Breiten; harte Umbrueche (\n) bleiben. */
+function _umbruch(text, breite, fs, fett = false) {
+  const out = [];
+  for (const absatz of String(text == null ? "" : text).split(/\n/)) {
+    let zeile = "";
+    for (const wort of absatz.split(/\s+/).filter(Boolean)) {
+      const probe = zeile ? zeile + " " + wort : wort;
+      if (zeile && _tb(probe, fs, fett) > breite) { out.push(zeile); zeile = wort; } else zeile = probe;
+    }
+    out.push(zeile);
+  }
+  return out;
+}
+
+const _rahmen = (x, y, w, h, sw = LW(ST.linie.rahmen)) =>
+  _rect(x, y, w, h, { stroke: F.rahmen, sw, rx: B.ecke_r });
+
+// ------------------------------------------------------------------ Kopfdaten
+
+/** Die Planverfasser-Zeilen, wenn das Projekt keine eigenen fuehrt (Polycare). */
+export const PLANVERFASSER_STANDARD = "Polycare Research Technology GmbH\nGlasmacherstrasse 11\n"
+  + "98528 Suhl OT Gehlberg Germany";
+
+/** Fester Hinweis am Fuss der Stueckliste (Vorlage). */
+export const STUECKLISTE_FUSS = [
+  { t: "Nur von Polycare gelieferte Bauteile verwenden!", fett: true },
+  { t: "Falls Bauteile fehlen oder beschädigt sind:" },
+  { t: "036845 40877 Mo.–Fr. 7–16 Uhr" },
+  { t: "" },
+  { t: "Technischer Support:" },
+  { t: "support@polycare.de" },
+];
+
+/** Hinweise des Wandmontageplans (Vorlage); die Vorspannung kommt aus dem Wandelement. */
+export function hinweiseWand(w) {
+  const h = [
+    "Wandmontage darf nur durch vorher geschultes Personal erfolgen.",
+    "Kontrolle der Ausführungsart der Wand durch Auftraggeber.",
+    "Detail zu den einzelnen Bauteilen ist den Systemzeichnungen zu entnehmen.",
+    "Maße sind am Bau zu prüfen.",
+  ];
+  const kn = w && w.prestress && Number.isFinite(+w.prestress.force_kN) && w.prestress.force_kN != null
+    ? +w.prestress.force_kN : null;
+  if (kn != null) h.push(`Nenn-Vorspannung ${_mm(kn)} kN.`);
+  return h;
+}
+
+/** Hinweise des Positionsplans (Vorlage). */
+export const HINWEISE_POSITIONSPLAN = [
+  { t: "Nicht maßstabsgerechter Positionsplan der Wände. Nicht für Einmaß verwenden!" },
+  { t: "Technischer Support:\nsupport@polycare.de" },
+];
+
+/** Datum TT.MM.JJJJ (lokal). @param {Date} [d] */
+export function planDatum(d = new Date()) {
+  const z = (n) => String(n).padStart(2, "0");
+  return `${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
+/**
+ * Automatische Plan-Nr. (Vorschlag, Rueckfrage an Felix): `<Geschosskuerzel>-<NN>` je Wand,
+ * Positionsplan `<Geschosskuerzel>-00`. Mit Projekt-Nr. davor, wenn es eine gibt.
+ * @param {{projekt_nr?:string}} kopf @param {string} gk @param {number|null} nr
+ */
+export function planNummer(kopf, gk, nr) {
+  const nn = nr == null ? "00" : String(nr).padStart(2, "0");
+  return `${gk || "X"}-${nn}`;
+}
+
+/**
+ * Wandart als Text (Vorlage: „F30; Schallschutzanforderung; Stoßfugenabdichtung“). Es steht
+ * nur, was das Wandelement wirklich traegt: Brandschutz F30 und Stossfugenabdichtung.
+ * Schallschutz gibt es als Planungsangabe noch nicht (offen).
+ * @param {any} w
+ */
+export function wandart(w) {
+  const t = [];
+  if (normBrandklasse(w && w.brandklasse) === "F30") t.push("F30");
+  if (normAbdichtung(w && w.abdichtung) === "abgedichtet") t.push("Stoßfugenabdichtung");
+  return t.length ? t.join("; ") : "ohne besondere Anforderungen";
+}
+
+// ------------------------------------------------------------------ Schriftfeld
+
+/**
+ * Schriftfeld nach Vorlage (179 × 50,1 mm). `f` traegt die Werte; leere Felder bleiben leer.
+ * @param {number} x @param {number} y
+ * @param {{bauvorhaben?:string, bauherr?:string, planverfasser?:string, plantitel?:string,
+ *   wandart?:string|null, planinhalt?:string, plan_nr?:string, index?:string, blatt?:string,
+ *   blattformat?:string, projekt_nr?:string, masstab?:string, datum?:string, gez?:string,
+ *   freigabe?:string}} f
+ */
+function _schriftfeld(x, y, f) {
+  const W = B.schriftfeld_b, Z = B.sf_zeilen;
+  const y1 = y + Z[0], y2 = y1 + Z[1], y3 = y2 + Z[2], y4 = y3 + Z[3];
+  const fs = FS(ST.schrift.grund), zl = fs * ST.schrift.zeile_faktor;
+  let s = _rahmen(x, y, W, y4 - y);
+  const hl = (yy) => _linie(x, yy, x + W, yy, F.rahmen, LW(ST.linie.rahmen));
+  const vl = (xx, ya, yb) => _linie(x + xx, ya, x + xx, yb, F.rahmen, LW(ST.linie.rahmen));
+  s += hl(y1) + hl(y2) + hl(y3);
+  for (const c of B.sf_z1.slice(1)) s += vl(c, y, y1);
+  if (f.wandart !== null) for (const c of B.sf_z2.slice(1)) s += vl(c, y1, y2);
+  for (const c of B.sf_z34.slice(1)) s += vl(c, y2, y4);
+  // Passt ein einzeiliger Wert (oder die Feldbezeichnung) nicht in die Spalte, wird die
+  // Schrift bis auf die kleine Schriftgroesse verkleinert — umgebrochen wird dort nicht.
+  const passend = (t, breite, f0, fett) => {
+    const b = _tb(t, f0, fett);
+    return b > breite ? Math.max(FS(ST.schrift.klein), f0 * breite / b) : f0;
+  };
+  const feld = (cx, cy, breite, k, v, o = {}) => {
+    let t = _text(x + cx + 1.3, cy + fs * 0.95, k, { fs: passend(k, breite - 2.0, fs, false) });
+    let vfs = o.fs || fs;
+    if ((o.max || 4) === 1) vfs = passend(String(v || ""), breite - 2.6, vfs, !!o.fett);
+    const zeilen = _umbruch(v || "", breite - 2.6, vfs, !!o.fett).slice(0, o.max || 4);
+    zeilen.forEach((z, i) => { t += _text(x + cx + 1.3, cy + fs * 0.95 + 1.2 + vfs * 0.95 + i * zl, z, { fs: vfs, fett: o.fett }); });
+    return t;
+  };
+  const c1 = B.sf_z1, c34 = B.sf_z34;
+  s += feld(c1[0], y, c1[1] - c1[0], "Bauvorhaben:", f.bauvorhaben);
+  s += feld(c1[1], y, c1[2] - c1[1], "Bauherr:", f.bauherr);
+  // Planverfasser: links Platz fuer ein spaeter hochladbares Logo (Entscheid 6) — leer.
+  {
+    const lx = c1[2], logo_b = B.logo_b;
+    s += _text(x + lx + 1.3, y + fs * 0.95, "Planverfasser:");
+    _umbruch(f.planverfasser || PLANVERFASSER_STANDARD, W - lx - logo_b - 2, fs).slice(0, 4)
+      .forEach((z, i) => { s += _text(x + lx + logo_b, y + fs * 0.95 + 1.6 + fs * 0.95 + i * zl, z); });
+  }
+  s += feld(0, y1, f.wandart === null ? W : B.sf_z2[1], "Plantitel:", f.plantitel,
+    { fs: FS(ST.schrift.plantitel), fett: true, max: 1 });
+  if (f.wandart !== null) s += feld(B.sf_z2[1], y1, W - B.sf_z2[1], "Wandart:", f.wandart, { max: 1 });
+  const r3 = [["Planinhalt:", f.planinhalt], ["Plan-Nr.:", f.plan_nr], ["Index:", f.index],
+    ["Blatt:", f.blatt], ["Blattformat:", f.blattformat]];
+  const r4 = [["Projekt-Nr.:", f.projekt_nr], ["Maßstab:", f.masstab], ["Datum:", f.datum],
+    ["Gezeichnet:", f.gez], ["Freigabe:", f.freigabe]];
+  for (let i = 0; i < 5; i++) {
+    const a = c34[i], b = i < 4 ? c34[i + 1] : W;
+    s += feld(a, y2, b - a, r3[i][0], r3[i][1], { max: 1 });
+    s += feld(a, y3, b - a, r4[i][0], r4[i][1], { max: 1 });
+  }
+  return s;
+}
+
+/** Textkasten (Hinweise) mit Absaetzen. */
+function _textkasten(x, y, w, h, absaetze) {
+  const fs = FS(ST.schrift.grund), zl = fs * ST.schrift.zeile_faktor;
+  let s = _rahmen(x, y, w, h), yy = y + 2.4 + fs;
+  for (const a of absaetze) {
+    const t = typeof a === "string" ? { t: a } : a;
+    for (const z of _umbruch(t.t, w - 5.8, fs, !!t.fett)) {
+      if (yy > y + h - 1.5) break;
+      s += _text(x + 2.9, yy, z, { fett: t.fett }); yy += zl;
+    }
+    yy += zl * 0.75;
+  }
+  return s;
+}
+
+// ------------------------------------------------------------------ Stueckliste
+
+/** Symbol der Stuecklistenzeile — aus dem Wortlaut der kanonischen Zeile (`bomZeilen`). */
+function _slSymbol(label, x, y, w, folge) {
+  const q = 2.1, sq = (fill, stroke) => _rect(x - q / 2, y - q / 2, q, q,
+    { fill, stroke, sw: stroke ? LW(ST.linie.mittel) : 0 });
+  if (/^Stein i3/.test(label)) return sq(F.stein_i3, F.stein_rand);
+  if (/^Stein i2/.test(label)) return sq(F.stein_i2, F.stein_rand);
+  if (/Gewindestange/.test(label)) {
+    if (/Sonderzuschnitt/.test(label)) return sq(F.stange_sonder);
+    if (/Reststück/.test(label)) return sq(F.stange_rest);
+    const m = /Gewindestange\s+([\d,]+)\s*cm/.exec(label);
+    const len = m ? Math.round(parseFloat(m[1].replace(",", ".")) * 10) : null;
+    return sq(len ? stueckFarbe("standard", len, folge) : F.mass);
+  }
+  if (/^Kopplungsmutter/.test(label)) return SYMBOL.kupplung(x, y);
+  if (/^Sechskantschraube/.test(label)) return SYMBOL.schraube(x, y + 1.3);
+  if (/^Spannplatte/.test(label)) return sq(F.spannplatte);
+  if (/^Einlegeblech/.test(label)) return SYMBOL.einlegeblech(x, y);
+  if (/^Bodenblech/.test(label)) return _rect(x - q / 2, y - 0.8, q, 1.6, { fill: F.bodenblech, stroke: F.bodenblech_rand, sw: LW(ST.linie.fein) });
+  if (/^Ausgleich/.test(label)) return SYMBOL.ausgleich(x, y - 1);
+  return "";
+}
+
+/**
+ * Stueckliste rechts (Vorlage): Symbolspalte, Bezeichnung, Menge. Die Zeilen sind
+ * unveraendert `bomZeilen(w)`; die Deckenanschluss-Teile stehen wie in der Vorlage unter
+ * einer gemeinsamen Ueberschrift.
+ */
+function _stueckliste(x, y, h, w, laengen) {
+  const W = B.stueckliste_b, fs = FS(ST.schrift.grund), zl = fs * ST.schrift.zeile_faktor;
+  let s = _rahmen(x, y, W, h);
+  s += _linie(x, y + B.kopf_h, x + W, y + B.kopf_h, F.rahmen, LW(ST.linie.rahmen));
+  s += _text(x + 4.8, y + 5.0, "STÜCKLISTE", { fett: true });
+  const fussY = y + h - B.stueckliste_fuss_h;
+  s += _linie(x, fussY, x + W, fussY, F.rahmen, LW(ST.linie.rahmen));
+  // Fuss
+  const ffs = FS(ST.schrift.klein);
+  STUECKLISTE_FUSS.forEach((z, i) => {
+    if (z.t) s += _text(x + W / 2, fussY + 3.0 + i * ffs * 1.25, z.t, { fs: ffs, fett: z.fett, anker: "middle" });
+  });
+  // Zeilen
+  const folge = stangenFarbFolge(w, laengen);
+  const zeilen = bomZeilen(w);
+  const tx = x + B.sl_text_x, mx = x + W - B.sl_menge_rechts, tb = mx - tx - 9;
+  let yy = y + B.kopf_h + 1.2, deckenKopf = false, letzteGruppe = null;
+  const gruppe = (l) => /^Stein/.test(l) ? "stein" : /Gewindestange/.test(l) ? "stange"
+    : /^Kopplungsmutter/.test(l) ? "kupplung" : /^(Sechskant|Spannmutter|Spannplatte)/.test(l) ? "spann"
+    : /^(Einlegeblech|Mutter Einlegeblech)/.test(l) ? "zwischen" : /^Deckenanschluss/.test(l) ? "decke"
+    : /^Bodenblech/.test(l) ? "boden" : "rest";
+  for (const r of zeilen) {
+    const g = gruppe(r.label);
+    if (letzteGruppe && g !== letzteGruppe) {
+      s += _linie(x, yy, x + W, yy, F.rahmen, LW(ST.linie.fein));
+      yy += 0.6;
+    }
+    letzteGruppe = g;
+    let label = r.label, einzug = 0;
+    if (g === "decke") {
+      if (!deckenKopf) {
+        deckenKopf = true;
+        s += `<g>${_dcSymbolKlein(x + B.sl_symbol_x + 1.4, yy + 1.4)}</g>`;
+        s += _text(tx, yy + 3.4, "Deckenanschluss");
+        yy += B.sl_zeile;
+      }
+      label = label.replace(/^Deckenanschluss\s*[–-]\s*/, "");
+      einzug = 2.6;
+    }
+    const z = _umbruch(label, tb - einzug, fs);
+    const hz = Math.max(B.sl_zeile, 1.8 + z.length * zl);
+    if (yy + hz > fussY - 1) {
+      s += _text(tx, fussY - 2, "… weitere Positionen siehe Stückliste (Modul 4)", { fs: ffs });
+      break;
+    }
+    if (g !== "decke") s += _slSymbol(r.label, x + B.sl_symbol_x + 1.05, yy + 2.4, w, folge);
+    z.forEach((t, i) => { s += _text(tx + einzug, yy + 3.4 + i * zl, t); });
+    s += _text(mx, yy + 3.4, String(r.menge).replace("×", "x"), { fett: true, anker: "end" });
+    yy += hz;
+  }
+  return s;
+}
+
+/** Kleines Deckenanschluss-Zeichen fuer Stueckliste/Legende. */
+function _dcSymbolKlein(x, y) {
+  return `<g transform="translate(${_n(x)} ${_n(y)}) scale(0.5)">${SYMBOL.deckenanschluss(0, 4.2)}</g>`;
+}
+
+// ------------------------------------------------------------------ Masskette
+
+/**
+ * Waagrechte Masskette: Linie, Teilstriche an den Punkten, Zahl mittig ueber/auf der Linie
+ * (die Linie ist um die Zahl unterbrochen — wie in der Vorlage).
+ * @param {number[]} xs Papier-x der Kettenpunkte @param {number[]} werte Masse (mm) je Glied
+ */
+function _ketteH(xs, y, werte, farbe, textFarbe) {
+  const fs = FS(ST.schrift.grund), sw = LW(ST.linie.mittel), t = A.massstrich;
+  let s = "";
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const a = xs[i], b = xs[i + 1], m = (a + b) / 2, txt = _mm(werte[i]);
+    const tw = _tb(txt, fs) + 2 * A.masstext_luft;
+    if (b - a > tw + 1) {
+      s += _linie(a, y, m - tw / 2, y, farbe, sw) + _linie(m + tw / 2, y, b, y, farbe, sw);
+      s += _text(m, y + fs * 0.35, txt, { anker: "middle", farbe: textFarbe });
+    } else {
+      s += _linie(a, y, b, y, farbe, sw);
+      s += _text(m, y - 0.8, txt, { anker: "middle", farbe: textFarbe });
+    }
+  }
+  for (const x of xs) s += _linie(x, y - t / 2, x, y + t / 2, farbe, LW(ST.linie.symbol));
+  return s;
+}
+
+/** Senkrechte Masskette (Zahl um 90° gedreht, links der Linie lesbar). */
+function _ketteV(x, ys, werte, farbe, textFarbe) {
+  const fs = FS(ST.schrift.grund), sw = LW(ST.linie.mittel), t = A.massstrich;
+  let s = "";
+  for (let i = 0; i + 1 < ys.length; i++) {
+    const a = Math.min(ys[i], ys[i + 1]), b = Math.max(ys[i], ys[i + 1]), m = (a + b) / 2;
+    const txt = _mm(werte[i]), tw = _tb(txt, fs) + 2 * A.masstext_luft;
+    if (b - a > tw + 1) {
+      s += _linie(x, a, x, m - tw / 2, farbe, sw) + _linie(x, m + tw / 2, x, b, farbe, sw);
+      s += _text(x + fs * 0.35, m, txt, { anker: "middle", farbe: textFarbe, dreh: -90 });
+    } else {
+      s += _linie(x, a, x, b, farbe, sw);
+      s += _text(x - 0.8, m, txt, { anker: "middle", farbe: textFarbe, dreh: -90 });
+    }
+  }
+  for (const y of ys) s += _linie(x - t / 2, y, x + t / 2, y, farbe, LW(ST.linie.symbol));
+  return s;
+}
+
+// ------------------------------------------------------------------ Wandansicht
+
+/** Lokale Wandoberkante an x (Staffelung) — wie `_obenBei` in sembla-zeichnung.js. */
+function _obenBei(w, x) {
+  for (const st of (w.steps || [])) if (x >= st.x0_mm && x < st.x1_mm) return st.height_mm;
+  return w.height_mm;
+}
+function _segmente(w, col) {
+  if (Array.isArray(col.segments) && col.segments.length) return col.segments;
+  return [{ z0_mm: 0, z1_mm: w.height_mm, anker_unten: "bodenblech", anker_oben: "kopfblech" }];
+}
+
+/** Platzbedarf der Ansicht um die Wand (Papier-mm): links, rechts, oben, unten. */
+export const ANSICHT_RAND = Object.freeze({ links: 22.8, rechts: 12.1, oben: 27.8, unten: 36.7 });
+
+/**
+ * Die Wandansicht (Vorderseite) im Stil der Vorlage, Masstab 1:20. Ursprung: linke
+ * Unterkante der Wand bei (x0, yb) in Papier-mm.
+ * @param {any} w Wandelement (mit `anschluss_enden`, wenn das Geschoss bekannt ist)
+ * @param {number} x0 @param {number} yb
+ * @param {{verzahnung_partner?:Map<number,string>, stangen_laengen_mm?:number[]}} [o]
+ */
+export function wandAnsichtSvg(w, x0, yb, o = {}) {
+  const sc = 1 / A.masstab, G = w.grid_mm || 125, L = w.length_mm, H = w.height_mm;
+  const X = (v) => x0 + v * sc, Y = (v) => yb - v * sc;
+  const KANTEN = wandLagenKanten(w);
+  const KA = (li) => KANTEN[li] || { unterkante_mm: 0, oberkante_mm: 0, hoehe_mm: 0 };
+  const OK = (n) => lagenOberkanteMm(w, n, KANTEN);
+  const tl = topLagen(w);
+  const fein = LW(ST.linie.fein), mittel = LW(ST.linie.mittel), stark = LW(ST.linie.stark);
+  let s = "";
+
+  // 1) Steine
+  s += `<g class="pl-steine">`;
+  for (const c of (w.courses || [])) {
+    const k = KA(c.lage);
+    for (const st of (c.stones || [])) {
+      s += _rect(X(st.x0), Y(k.oberkante_mm), (st.x1 - st.x0) * sc, k.hoehe_mm * sc,
+        { fill: st.type === "i3" ? F.stein_i3 : F.stein_i2, stroke: F.stein_rand, sw: mittel });
+    }
+  }
+  s += `</g>`;
+
+  // 2) Verzahnung: Schraffur in den ausgesparten Zellen, gestrichelte Raender, Mittellinie
+  const vzText = [];
+  for (const il of (w.interlocks || [])) {
+    const k0 = Math.max(0, Math.round(il.g0)), k1 = Math.min(tl.length, Math.round(il.g1));
+    if (!(k1 > k0)) continue;
+    const par = il.start_parity === 1 ? 1 : 0;
+    let oben = 0;
+    for (let k = k0; k < k1; k++) oben = Math.max(oben, tl[k]);
+    if (oben <= 0) continue;
+    s += `<g class="pl-verzahnung">`;
+    for (let li = par; li < oben; li += 2) {
+      const kk = KA(li);
+      s += _schraffur(X(k0 * G), Y(kk.oberkante_mm), (k1 - k0) * G * sc, kk.hoehe_mm * sc,
+        F.verzahnung, A.schraffur_abstand, mittel);
+    }
+    for (const k of [k0, k1]) s += _linie(X(k * G), Y(0), X(k * G), Y(OK(oben)), F.verzahnung, fein, ST.strich.verzahnung_rand);
+    const xm = X((k0 + k1) / 2 * G);
+    s += _linie(xm, Y(0), xm, Y(OK(oben)), F.verzahnung_mitte, LW(ST.linie.verzahnung_mitte), ST.strich.verzahnung_mitte);
+    s += `</g>`;
+    const partner = o.verzahnung_partner && o.verzahnung_partner.get(k0);
+    vzText.push({ x: X(k0 * G), text: partner ? `Verzahnung ${partner}` : "Verzahnung" });
+  }
+
+  // 3) Oeffnungen: weiss, Umriss und Kreuz in Oeffnungsfarbe
+  const OPS = (w.openings || []).map((op) => ({ x0: op.g0 * G, x1: op.g1 * G, y0: OK(op.l0), y1: OK(op.l1) }));
+  for (const op of OPS) {
+    const xa = X(op.x0), xb = X(op.x1), ya = Y(op.y1), yb2 = Y(op.y0);
+    s += _rect(xa, ya, xb - xa, yb2 - ya, { fill: F.papier, stroke: F.oeffnung, sw: mittel })
+      + _linie(xa, ya, xb, yb2, F.oeffnung, fein) + _linie(xa, yb2, xb, ya, F.oeffnung, fein);
+  }
+
+  // 4) Bodenblech (reale Teilfolge) mit Blechstoessen
+  const bh = SY.bodenblech_h;
+  const teile = bodenblechTeile(w);
+  if (teile.length) {
+    s += `<g class="pl-bodenblech">`;
+    for (const t of teile) {
+      s += _rect(X(t.x0_mm), yb, t.raster_mm * sc, bh, { fill: F.bodenblech, stroke: F.bodenblech_rand, sw: LW(ST.linie.blech) });
+    }
+    for (const t of teile.slice(1)) s += _linie(X(t.x0_mm), yb, X(t.x0_mm), yb + bh, F.blechstoss, SY.blechstoss_b);
+    s += `</g>`;
+  } else {
+    s += _rect(X(0), yb, L * sc, bh, { fill: F.bodenblech, stroke: F.bodenblech_rand, sw: LW(ST.linie.blech) });
+  }
+
+  // 5) Ausgleichsplatten unter dem Bodenblech
+  for (const p of (w.ausgleichspunkte || [])) {
+    const x = Math.min(Math.max(p.x_mm, 0), L);
+    s += SYMBOL.ausgleich(X(x), yb + bh);
+  }
+
+  // 6) Spannachsen: Stangenstuecke, Stoesse, Kupplungen, Fuss und Kopf
+  const FOLGE = stangenFarbFolge(w, o.stangen_laengen_mm);
+  const farbe = (st) => st.art === "sonder" ? F.stange_sonder : st.art === "rest" ? F.stange_rest
+    : stueckFarbe(st.art, st.len_mm, FOLGE);
+  const topConn = (w.prestress && w.prestress.top_connection) || "blech";
+  let stangen = "", vorn = "", platten = "";
+  for (const col of (w.tension_columns || [])) {
+    const x = X(col.x_mm), lt = _obenBei(w, col.x_mm);
+    for (const sg of _segmente(w, col)) {
+      const stuecke = stangenStuecke(w, sg);
+      stuecke.forEach((st, i) => {
+        stangen += _linie(x, Y(st.z0_mm), x, Y(st.z1_mm), farbe(st), stark);
+        if (i < stuecke.length - 1) {
+          stangen += _linie(x - stark / 2, Y(st.z1_mm), x + stark / 2, Y(st.z1_mm), F.stange_stoss, LW(ST.linie.stoss_haar));
+          vorn += SYMBOL.kupplung(x, Y(st.z1_mm));
+        }
+      });
+      const au = sg.anker_unten || (sg.z0_mm === 0 ? "bodenblech" : "spannplatte");
+      const ao = sg.anker_oben || (sg.z1_mm === lt ? topConn : "spannplatte");
+      if (au === "bodenblech") {
+        platten += SYMBOL.schraube(x, yb + bh + 0.6);
+        vorn += SYMBOL.kupplung(x, Y(sg.z0_mm) - SY.kupplung_h / 2);
+      } else {
+        platten += `<rect x="${_n(x - SY.spannplatte_b / 2)}" y="${_n(Y(sg.z0_mm))}" width="${_n(SY.spannplatte_b)}" `
+          + `height="${_n(SY.spannplatte_h)}" fill="${F.spannplatte}"/>`;
+      }
+      if (ao === "spannplatte") platten += SYMBOL.spannplatte(x, Y(sg.z1_mm));
+    }
+  }
+  s += `<g class="pl-stangen">${stangen}</g><g class="pl-platten">${platten}</g>`;
+
+  // 7) Einlegebleche (Zwischenspannpunkte)
+  const zp = wirksameZwischenpunkte(w);
+  if (zp.length) s += `<g class="pl-einlegeblech">${zp.map((p) => SYMBOL.einlegeblech(X(p.x_mm), Y(p.z_mm))).join("")}</g>`;
+  if (vorn) s += `<g class="pl-kupplung">${vorn}</g>`;
+
+  // 8) Deckenanschluss auf der Spannplatte
+  const dcK = new Set((w.deckenanschlusspunkte || []).map((p) => p.k));
+  const dcCols = (w.tension_columns || []).filter((c) => dcK.has(c.k)).sort((a, b) => a.x_mm - b.x_mm);
+  for (const col of dcCols) s += SYMBOL.deckenanschluss(X(col.x_mm), Y(_obenBei(w, col.x_mm)) - SY.spannplatte_h);
+
+  // 9) Lagennummern links
+  const nLagen = KANTEN.length || (w.courses || []).length;
+  for (let r = 0; r < nLagen; r++) {
+    const k = KA(r);
+    s += _text(X(0) - A.lagennr_abstand, Y(k.unterkante_mm + k.hoehe_mm / 2) + FS(ST.schrift.grund) * 0.35,
+      String(r + 1), { farbe: F.lagennummer, anker: "end" });
+  }
+
+  // 10) Bemassung
+  //  unten: Bodenblechkette, Gesamtlaenge
+  const kette = bodenblechKette(w);
+  if (kette.length) {
+    const xs = [X(kette[0].x0_mm), ...kette.map((g) => X(g.x1_mm))];
+    s += _ketteH(xs, yb + A.blech_kette_abstand, kette.map((g) => g.x1_mm - g.x0_mm), F.mass, F.mass_text);
+  }
+  s += _ketteH([X(0), X(L)], yb + A.gesamt_kette_abstand, [L], F.mass, F.mass_text);
+  //  links: Gesamthoehe und Oeffnungshoehen
+  s += _ketteV(X(0) - A.gesamt_hkette_abstand, [Y(0), Y(H)], [H], F.mass, F.mass_text);
+  if (OPS.length) {
+    const hs = [...new Set([0, H, ...OPS.flatMap((op) => [op.y0, op.y1])])].sort((a, b) => a - b);
+    s += _ketteV(X(0) - A.oeffnung_hkette_abstand, hs.map(Y), hs.slice(1).map((v, i) => v - hs[i]), F.oeffnung, F.oeffnung);
+    //  oben: Lage der Oeffnungen (ab Wandanfang bis Ende der letzten Oeffnung)
+    const bs = [...new Set([0, ...OPS.flatMap((op) => [op.x0, op.x1])])].sort((a, b) => a - b);
+    s += _ketteH(bs.map(X), Y(H) - A.oeffnung_bkette_abstand, bs.slice(1).map((v, i) => v - bs[i]), F.oeffnung, F.oeffnung);
+  }
+  //  oben: Abstaende der Deckenanschlussachsen
+  if (dcCols.length > 1) {
+    const xs = dcCols.map((c) => c.x_mm);
+    s += _ketteH(xs.map(X), Y(H) - A.decken_kette_abstand, xs.slice(1).map((v, i) => v - xs[i]), F.mass, F.mass_text);
+  }
+
+  // 11) Wandenden: Fugenstreifen, Fugen- und Bauteilbeschriftung
+  const enden = w.anschluss_enden || {};
+  const fugen = w.anschlussfugen || {};
+  const yTop = Y(H) - A.fuge_text_abstand;
+  for (const seite of ["links", "rechts"]) {
+    const e = enden[seite] || null;
+    const fuge = (e && e.fuge) || (fugen[seite] && fugen[seite] !== "keine" ? fugen[seite] : null);
+    const xw = seite === "links" ? X(0) : X(L);
+    const dir = seite === "links" ? -1 : 1;
+    if (fuge === "brandschutz" || fuge === "stoss") {
+      const fc = fuge === "brandschutz" ? F.fuge_brandschutz : F.fuge_stoss;
+      const xa = seite === "links" ? xw - A.fuge_breite : xw;
+      s += _rect(xa, Y(H), A.fuge_breite, H * sc, { fill: F.papier, stroke: fc, sw: fein });
+      s += _schraffur(xa, Y(H), A.fuge_breite, H * sc, fc, A.schraffur_abstand, fein);
+      const txt = fuge === "brandschutz" ? "Fuge 15mm" : "Fuge 7,5mm";
+      const xl = xw + dir * A.fuge_breite / 2;
+      s += _linie(xl, Y(H) - 1.5, xl, yTop - 0.6, fc, fein);
+      s += _linie(xl, yTop - 0.6, xl - dir * 1.8, yTop - 0.6, fc, fein);
+      s += _text(xl - dir * 2.4, yTop, txt, { farbe: fc, anker: seite === "links" ? "start" : "end" });
+    }
+    if (e && e.bauteil && e.bauteil !== "frei") {
+      const teil = (e.text || "").split(" · ").slice(-1)[0] || "";
+      const txt = ("Angrenzendes Bauteil" + (teil && !/^Rohbau$/i.test(teil) ? ": " + teil : "")).toUpperCase();
+      const xt = seite === "links" ? X(0) - A.bauteil_text_abstand + FS(ST.schrift.grund) * 0.8
+        : X(L) + A.fuge_breite + 2.6;
+      s += _text(xt, Y(H / 2), txt, { anker: "middle", dreh: -90 });
+    }
+  }
+  for (const v of vzText) {
+    s += _linie(v.x, Y(H) - 1.5, v.x, yTop - 0.6, F.verzahnung, fein)
+      + _linie(v.x, yTop - 0.6, v.x + 1.8, yTop - 0.6, F.verzahnung, fein)
+      + _text(v.x + 2.4, yTop, v.text, { farbe: F.verzahnung });
+  }
+
+  // 12) Achsleiste: je Rasterachse Symbol und Nummer
+  const spann = new Map((w.tension_columns || []).map((c) => [c.k, c]));
+  const nGrid = w.N_grid || Math.round(L / G);
+  const ya = yb + A.achsleiste_abstand, yn = yb + A.achsnr_abstand;
+  let leiste = "";
+  for (let k = 0; k < nGrid; k++) {
+    const x = X((k + 0.5) * G);
+    leiste += spann.has(k) ? (dcK.has(k) ? SYMBOL.achseDecke(x, ya) : SYMBOL.achseSpann(x, ya)) : SYMBOL.achseLeer(x, ya);
+    leiste += _text(x, yn, String(k + A.achsnummer_ab), { fs: FS(ST.schrift.achse), anker: "middle" });
+  }
+  s += `<g class="pl-achsleiste">${leiste}</g>`;
+  return s;
+}
+
+// ------------------------------------------------------------------ Wandmontageplan
+
+/**
+ * Das Blatt „Wandmontageplan – Ansicht“ einer Wand.
+ * @param {any} w Wandelement (lesende Sicht, ggf. mit `anschluss_enden`)
+ * @param {{name?:string, nr?:number|null, geschoss_kuerzel?:string, kopf?:Record<string,any>,
+ *   datum?:string, verzahnung_partner?:Map<number,string>, stangen_laengen_mm?:number[]}} p
+ * @returns {{art:"wand", titel:string, inhalt:string, format:string, papier_mm:{w:number,h:number},
+ *   rand_mm:number, blatt_mm:{w:number,h:number}, warnungen:string[]}}
+ */
+export function wandmontageplanSeite(w, p = {}) {
+  const sc = 1 / A.masstab, kopf = p.kopf || {};
+  const name = p.name || w.name || "Wand";
+  const wb = w.length_mm * sc, wh = w.height_mm * sc;
+  const R = ANSICHT_RAND;
+  // Zeichenfeld bei A3: Breite 420 − Raender − Stueckliste − Luecke
+  const feldA3 = B.breite_a3 - B.rand_links - B.rand_rechts - B.stueckliste_b - B.luecke;
+  const bedarfB = wb + R.links + R.rechts;
+  const breite = Math.max(B.breite_a3, Math.ceil(B.breite_a3 + Math.max(0, bedarfB - feldA3) - 0.05));
+  const feldH0 = B.hoehe - B.rand_oben - B.rand_unten - B.unten_h - B.unten_luecke;   // 221,8
+  const bedarfH = wh + R.oben + R.unten + B.kopf_h;
+  const zuHoch = Math.max(0, Math.ceil(bedarfH - feldH0));
+  const hoehe = B.hoehe + zuHoch;
+  const warnungen = zuHoch ? [`${name}: die Wand ist für die A3-Höhe bei 1:20 zu hoch — `
+    + `das Blatt wurde auf ${hoehe} mm Höhe verlängert.`] : [];
+
+  const fx = B.rand_links, fy = B.rand_oben;
+  const fw = breite - B.rand_links - B.rand_rechts - B.stueckliste_b - B.luecke;
+  const fh = hoehe - B.rand_oben - B.rand_unten - B.unten_h - B.unten_luecke;
+  const sx = fx + fw + B.luecke;
+  const uy = fy + fh + B.unten_luecke;
+
+  let s = _rect(0, 0, breite, hoehe, { fill: F.papier });
+  // Zeichenfeld mit Kopfzeile
+  s += _rahmen(fx, fy, fw, fh) + _linie(fx, fy + B.kopf_h, fx + fw, fy + B.kopf_h, F.rahmen, LW(ST.linie.rahmen));
+  const wa = wandart(w);
+  const kopfz = `${name} • ${_mm(w.length_mm)} x ${_mm(w.height_mm)}mm`;
+  let kx = fx + 2.7;
+  s += _text(kx, fy + 5.0, kopfz, { fett: true });
+  kx += _tb(kopfz, FS(ST.schrift.grund), true) + 6;
+  s += _text(kx, fy + 5.0, wa, { fett: true });
+  kx += _tb(wa, FS(ST.schrift.grund), true) + 12;
+  s += _text(Math.max(kx, fx + fw * 0.55), fy + 5.0, "Ansicht: Vorderseite*", { fett: true });
+  // Wand: waagrecht mittig im Zeichenfeld, Unterkante fest ueber den unteren Ketten
+  const x0 = fx + R.links + Math.max(0, (fw - (wb + R.links + R.rechts)) / 2);
+  const yb = fy + fh - R.unten;
+  s += wandAnsichtSvg(w, x0, yb, { verzahnung_partner: p.verzahnung_partner, stangen_laengen_mm: p.stangen_laengen_mm });
+
+  // Stueckliste
+  s += _stueckliste(sx, fy, fh, w, p.stangen_laengen_mm);
+
+  // Untere Reihe: Legende, Hinweise, Schriftfeld
+  let lg = _rahmen(fx - 0.2, uy, B.legende_b, B.unten_h);
+  const lzeilen = [
+    { sym: SYMBOL.achseLeer(fx + 3.2, uy + 1.0), t: "Achse ohne Spannelement" },
+    { sym: SYMBOL.achseSpann(fx + 3.2, uy + 6.4), t: "Achse mit Spannelement" },
+    { sym: SYMBOL.achseDecke(fx + 3.2, uy + 11.8), t: "Achse mit Spannelement und Deckenanschluss" },
+  ];
+  lzeilen.forEach((z, i) => { lg += z.sym + _text(fx + 8.8, uy + 2.9 + i * 5.4, z.t); });
+  lg += _text(fx + 1.8, uy + 22.4, "*") + _text(fx + 8.2, uy + 22.4,
+    "Pfeil im Positionsplan kennzeichnet die Blickrichtung und somit die Vorderseite");
+  s += lg;
+  s += _textkasten(fx - 0.2 + B.legende_b + B.kasten_luecke + 0.5, uy, B.hinweise_b, B.unten_h, hinweiseWand(w));
+  const sfx = breite - B.rand_rechts - B.schriftfeld_b;
+  const gk = p.geschoss_kuerzel || "";
+  s += _schriftfeld(sfx, uy, {
+    bauvorhaben: kopf.bauvorhaben || kopf.name || "", bauherr: kopf.bauherr || "",
+    planverfasser: kopf.planverfasser || "",
+    plantitel: name, wandart: wa,
+    planinhalt: "Wandmontageplan – Ansicht", plan_nr: planNummer(kopf, gk, p.nr ?? null),
+    index: kopf.index || "", blatt: "1/1",
+    blattformat: breite === B.breite_a3 && hoehe === B.hoehe ? "DIN A3 420 × 297 mm"
+      : `A3 verlängert ${breite} × ${hoehe} mm`,
+    projekt_nr: kopf.projekt_nr || "", masstab: `1:${A.masstab}`,
+    datum: kopf.datum || p.datum || planDatum(), gez: kopf.gez || "", freigabe: kopf.freigabe || "",
+  });
+  return { art: "wand", titel: `Wandmontageplan – Ansicht · ${name}`, inhalt: s,
+    format: breite === B.breite_a3 ? "a3" : "a3-lang", papier_mm: { w: breite, h: hoehe }, rand_mm: 0,
+    blatt_mm: { w: breite, h: hoehe }, warnungen };
+}
+
+// ------------------------------------------------------------------ Positionsplan
+
+/** Positionsplan-Raster (A3 quer), ausgemessen aus der Leer-Vorlage. */
+const PP = Object.freeze({ fx: 20.0, fy: 10.0, fw: 390.8, fh: 222.1, kopf: 7.3,
+  uy: 237.1, uh: 50.1, lb: 131.0, hx: 156.4, hb: 70.6, rand: 8 });
+
+function _blase(cx, cy, nr, f30) {
+  const r = SY.blase_r, fs = SY.blase_fs * 25.4 / 72;
+  return `<circle cx="${_n(cx)}" cy="${_n(cy)}" r="${_n(r)}" fill="${f30 ? F.pp_blase : F.pp_blase_f0}" `
+    + `stroke="${F.pp_blase}" stroke-width="${_n(LW(ST.linie.mittel))}"/>`
+    + _text(cx, cy + fs * 0.36, nr, { fs, fett: true, anker: "middle", farbe: f30 ? F.pp_blase_f0 : F.pp_blase });
+}
+function _pfeil(x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+  const sp = SY.pfeil_spitze, bx = x2 - ux * sp, by = y2 - uy * sp;
+  return _linie(x1, y1, bx, by, F.pp_blase, LW(ST.linie.mittel))
+    + `<polygon points="${_n(x2)},${_n(y2)} ${_n(bx - uy * sp * 0.45)},${_n(by + ux * sp * 0.45)} `
+    + `${_n(bx + uy * sp * 0.45)},${_n(by - ux * sp * 0.45)}" fill="${F.pp_blase}"/>`;
+}
+
+/**
+ * Das Blatt „Positionsplan – Grundriss“ eines Geschosses aus `lageplanDaten()`.
+ * @param {any} daten Ergebnis von `lageplanDaten()`
+ * @param {{kopf?:Record<string,any>, geschoss_kuerzel?:string, datum?:string,
+ *   transparenz?:number}} p
+ */
+export function positionsplanSeite(daten, p = {}) {
+  const kopf = p.kopf || {}, W = B.breite_a3, H = B.hoehe;
+  const gk = p.geschoss_kuerzel || (daten.geschoss && daten.geschoss.name) || "";
+  const titel = `Positionsplan ${gk}`.trim();
+  const waende = (daten.waende || []).filter((w) => w.rechteck);
+  const warnungen = [];
+  let s = _rect(0, 0, W, H, { fill: F.papier });
+
+  // Zeichenfeld (unter der Kopfzeile)
+  const zx = PP.fx, zy = PP.fy + PP.kopf, zw = PP.fw, zh = PP.fh - PP.kopf;
+  const rand = PP.rand + SY.blase_abstand + 2 * SY.blase_r + SY.pfeil_l;
+  let ext = null;
+  for (const w of waende) {
+    const r = w.rechteck;
+    ext = ext ? { x0: Math.min(ext.x0, r.x_min), y0: Math.min(ext.y0, r.y_min), x1: Math.max(ext.x1, r.x_max),
+      y1: Math.max(ext.y1, r.y_max) } : { x0: r.x_min, y0: r.y_min, x1: r.x_max, y1: r.y_max };
+  }
+  if (!ext) ext = { x0: 0, y0: 0, x1: 1000, y1: 1000 };
+  const bw = Math.max(125, ext.x1 - ext.x0), bh = Math.max(125, ext.y1 - ext.y0);
+  const bedarf = Math.max(bw / (zw - 2 * rand), bh / (zh - 2 * rand));
+  // Nicht massstabsgerecht (Vorlage): eingepasst, aber nie groesser als `pp_masstab_min`.
+  const m = Math.max(ST.ansicht.pp_masstab_min, Math.ceil(bedarf));
+  const ox = zx + (zw - bw / m) / 2 - ext.x0 / m, oy = zy + (zh - bh / m) / 2 - ext.y0 / m;
+  const X = (v) => ox + v / m, Y = (v) => oy + v / m;
+
+  s += `<clipPath id="pl-pp-feld"><rect x="${_n(zx)}" y="${_n(zy)}" width="${_n(zw)}" height="${_n(zh)}"/></clipPath>`;
+  let z = "";
+  // Planhintergrund ([N-9]) — wie im Lageplan, nur wenn kalibriert und gesetzt
+  const hg = daten.hintergrund;
+  const tr = Number.isFinite(p.transparenz) ? /** @type {number} */ (p.transparenz) : lpStandard().transparenz;
+  if (hg && hg.status === "gesetzt" && hg.url && tr < 100) {
+    z += `<image href="${_esc(hg.url)}" x="${_n(X(hg.x))}" y="${_n(Y(hg.y))}" width="${_n(hg.breite / m)}" `
+      + `height="${_n(hg.hoehe / m)}" preserveAspectRatio="none" opacity="${_n((100 - tr) / 100)}"/>`;
+  }
+  // Waende
+  for (const w of waende) {
+    const r = w.rechteck, x = X(r.x_min), y = Y(r.y_min), ww = (r.x_max - r.x_min) / m, hh = (r.y_max - r.y_min) / m;
+    z += _rect(x, y, ww, hh, { fill: F.pp_wand });
+    if (normBrandklasse(w.brandklasse) === "F30") {
+      z += _schraffur(x, y, ww, hh, F.pp_schraffur, Math.max(0.6, Math.min(ww, hh) * 0.9), LW(ST.linie.fein));
+    }
+    z += _rect(x, y, ww, hh, { stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) });
+  }
+  // Verzahnungen: gruene Marke an der Verbindungsstelle
+  for (const v of (daten.verzahnungen || [])) {
+    const a = waende.find((w) => w.id === v.a), b = waende.find((w) => w.id === v.b);
+    if (!a || !b) continue;
+    const ra = a.rechteck, rb = b.rechteck;
+    const ix0 = Math.max(ra.x_min, rb.x_min), ix1 = Math.min(ra.x_max, rb.x_max);
+    const iy0 = Math.max(ra.y_min, rb.y_min), iy1 = Math.min(ra.y_max, rb.y_max);
+    if (!(ix1 > ix0 && iy1 > iy0)) continue;
+    z += _rect(X(ix0), Y(iy0), (ix1 - ix0) / m, (iy1 - iy0) / m,
+      { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.mittel) });
+  }
+  // Nummernblasen mit Pfeil auf die Vorderseite
+  for (const w of waende) {
+    if (w.nr == null) continue;
+    const r = w.rechteck, sv = w.seiten && w.seiten.vorder;
+    const au = sv ? sv.aussen : { x: 0, y: 1 };
+    const mx = (r.x_min + r.x_max) / 2, my = (r.y_min + r.y_max) / 2;
+    // Punkt auf der Vorderseite (Papier), Blase davor in Richtung „aussen“
+    const fx = au.x > 0 ? X(r.x_max) : au.x < 0 ? X(r.x_min) : X(mx);
+    const fy = au.y > 0 ? Y(r.y_max) : au.y < 0 ? Y(r.y_min) : Y(my);
+    const d = SY.blase_r + SY.pfeil_l + SY.blase_abstand;
+    const bx = fx + au.x * d, by = fy + au.y * d;
+    z += _pfeil(bx - au.x * SY.blase_r, by - au.y * SY.blase_r, fx, fy);
+    z += _blase(bx, by, String(w.nr).padStart(2, "0"), normBrandklasse(w.brandklasse) === "F30");
+  }
+  s += `<g clip-path="url(#pl-pp-feld)">${z}</g>`;
+  // Rahmen und Kopf (ueber der Zeichnung)
+  s += _rahmen(PP.fx, PP.fy, PP.fw, PP.fh, LW(ST.linie.rahmen_pp))
+    + _linie(PP.fx, PP.fy + PP.kopf, PP.fx + PP.fw, PP.fy + PP.kopf, F.rahmen, LW(ST.linie.rahmen_pp));
+  s += _text(PP.fx + 3.7, PP.fy + 5.3, titel, { fs: FS(ST.schrift.blatttitel), fett: true });
+
+  // Legende
+  const lx = PP.fx, ly = PP.uy, rh = PP.uh / 4;
+  let lg = _rahmen(lx, ly, PP.lb, PP.uh);
+  for (let i = 1; i < 4; i++) lg += _linie(lx, ly + i * rh, lx + PP.lb, ly + i * rh, F.rahmen, LW(ST.linie.rahmen));
+  const tx = lx + 18.7, fs = FS(ST.schrift.grund);
+  // 1: Pfeil zur Vorderseite
+  lg += `<circle cx="${_n(lx + 5.2)}" cy="${_n(ly + rh / 2)}" r="${_n(SY.blase_r)}" fill="${F.pp_blase_f0}" stroke="${F.pp_blase}" `
+    + `stroke-width="${_n(LW(ST.linie.mittel))}"/>` + _pfeil(lx + 7.6, ly + rh / 2, lx + 11.4, ly + rh / 2)
+    + _text(tx, ly + rh / 2 + fs * 0.35, "Der Pfeil zeigt immer auf die Vorderseite der Wand");
+  // 2: SEMBLA-Wand ohne besondere Anforderungen
+  {
+    const y = ly + rh;
+    lg += _blase(lx + 5.2, y + 3.8, "18", false) + _pfeil(lx + 7.6, y + 3.8, lx + 11.4, y + 3.8)
+      + _rect(lx + 2.9, y + 7.6, 13.3, 3.1, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
+      + _text(tx, y + rh / 2 + fs * 0.35, "SEMBLA-Wand ohne besondere Anforderungen");
+  }
+  // 3: F30
+  {
+    const y = ly + 2 * rh;
+    lg += _blase(lx + 5.2, y + 3.8, "35", true) + _pfeil(lx + 7.6, y + 3.8, lx + 11.4, y + 3.8)
+      + _rect(lx + 2.9, y + 7.6, 13.3, 3.1, { fill: F.pp_wand })
+      + _schraffur(lx + 2.9, y + 7.6, 13.3, 3.1, F.pp_schraffur, 2.6, LW(ST.linie.mittel))
+      + _rect(lx + 2.9, y + 7.6, 13.3, 3.1, { stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
+      + _text(tx, y + rh / 2 + fs * 0.35, "SEMBLA-Wand mit F30 Brandschutzanforderung");
+  }
+  // 4: Verzahnung
+  {
+    const y = ly + 3 * rh + rh / 2;
+    lg += _rect(lx + 4.0, y - 1.6, 3.2, 3.2, { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.mittel) })
+      + _text(tx, y + fs * 0.35, "Verzahnter Stoß / Verzahnung");
+  }
+  s += lg;
+  s += _textkasten(PP.hx, PP.uy, PP.hb, PP.uh, HINWEISE_POSITIONSPLAN);
+  s += _schriftfeld(W - B.rand_rechts + 0.4 - B.schriftfeld_b, PP.uy, {
+    bauvorhaben: kopf.bauvorhaben || kopf.name || "", bauherr: kopf.bauherr || "",
+    planverfasser: kopf.planverfasser || "", plantitel: titel, wandart: null,
+    planinhalt: "Positionsplan – Grundriss", plan_nr: planNummer(kopf, gk, null), index: kopf.index || "",
+    blatt: "1/1", blattformat: "DIN A3 420 × 297 mm", projekt_nr: kopf.projekt_nr || "", masstab: "",
+    datum: kopf.datum || p.datum || planDatum(), gez: kopf.gez || "", freigabe: kopf.freigabe || "",
+  });
+  return { art: "lageplan", titel: `Positionsplan – Grundriss · ${titel}`, inhalt: s, format: "a3",
+    papier_mm: { w: W, h: H }, rand_mm: 0, blatt_mm: { w: W, h: H }, masstab: m, warnungen };
+}
