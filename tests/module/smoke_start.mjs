@@ -1595,7 +1595,8 @@ globalThis.fetch = echtesFetch;
     /Planverfasser und Phase werden in <b>Modul 7 „Wandmontageplan“<\/b> gepflegt/.test(html)
     && /Plan-Nr\. vergibt der Export/.test(html));
   ok('T6 Exportdialog bietet „Planlayout neu“ an',
-    /id="exp-zeichnungen-planlayout"/.test(html) && /Planlayout neu/.test(html));
+    /id="exp-zeichnungen-planlayout"/.test(html) && /Planlayout neu/.test(html)
+    && /id="exp-zeichnungen-einpassen"/.test(html) && /auf A3 einpassen/.test(html));
 
   // 8b) Mehrere Projekte nebeneinander ([L-6]) ------------------------------
   const vorher = projekte().length;

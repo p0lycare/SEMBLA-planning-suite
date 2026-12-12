@@ -66,6 +66,16 @@ const sHoch = PL.wandmontageplanSeite(hoch, { name: "Wand_EG-98", kopf: {} });
 ok("zu hohe Wand: das Blatt wird hoeher statt abgeschnitten, mit Warnung",
   sHoch.papier_mm.h > 297 && sHoch.warnungen.length === 1);
 
+const sEin = PL.wandmontageplanSeite(lang, { name: "Wand_EG-99", kopf: {}, einpassen: true });
+ok("Auf A3 einpassen: lange Wand auf DIN A3 mit gerundetem Massstab im Schriftfeld",
+  sEin.papier_mm.w === 420 && sEin.papier_mm.h === 297 && sEin.masstab > 20
+  && PLANSTIL.ansicht.einpass_masstaebe.includes(sEin.masstab)
+  && text(sEin.inhalt).includes(`1:${sEin.masstab}`) && text(sEin.inhalt).includes("DIN A3 420 × 297 mm"));
+ok("Auf A3 einpassen: eine Wand, die bei 1:20 passt, bleibt 1:20",
+  PL.wandmontageplanSeite(T.elemente[0].wandelement, { kopf: {}, einpassen: true }).masstab === 20);
+const neuEin = PDF.blaetterFuerGeschoss({ ...T, planlayout: "neu", einpassen: true });
+ok("Auf A3 einpassen reist durch die Blattfolge", neuEin.seiten.slice(1).every((x) => x.papier_mm.w === 420));
+
 // --- 3) Inhalte ----------------------------------------------------------------
 const t1 = text(w1.inhalt);
 ok("Schriftfeld: Projektinfos aus der Projektmappe",
@@ -98,7 +108,7 @@ ok("Positionsplan: je verorteter Wand eine Nummernblase (F30 schwarz)",
 
 // --- 4) Vektor-PDF ------------------------------------------------------------------
 let pdfOk = true, fehler = "";
-for (const s of [...neu.seiten, sLang, sHoch]) {
+for (const s of [...neu.seiten, sLang, sHoch, sEin]) {
   try { const v = PDF.blattPdfInhalt(s); if (!v.inhalt || v.nicht_darstellbar.length) { pdfOk = false; fehler = s.titel + " " + v.nicht_darstellbar; } }
   catch (e) { pdfOk = false; fehler = s.titel + ": " + e.message; }
 }

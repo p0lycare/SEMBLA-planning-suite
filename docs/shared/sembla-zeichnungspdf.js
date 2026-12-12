@@ -1101,7 +1101,8 @@ export function blaetterFuerGeschoss(p) {
         }
         blatt = PLANLAYOUT.wandmontageplanSeite(weZ, { name: w.name || String(w.id), nr: w.nr ?? null,
           geschoss_kuerzel: gkNeu, kopf: kopfNeu, datum: p.datum, verzahnung_partner: vp,
-          stangen_laengen_mm: Array.isArray(p.stangen_laengen_mm) ? p.stangen_laengen_mm : undefined });
+          stangen_laengen_mm: Array.isArray(p.stangen_laengen_mm) ? p.stangen_laengen_mm : undefined,
+          einpassen: !!p.einpassen });
         for (const t of blatt.warnungen) luecken.push(`${ort} · ${t}`);
       } else blatt = wandBlattInhalt(weZ, eingaben, {
         ...optionenAusEingaben(eingaben),
@@ -1159,6 +1160,7 @@ export function blaetterProjekt(p) {
         mappe: m, geschossId: o.geschoss.id, elemente: p.elemente,
         leseEingaben: p.leseEingaben, format: p.format, darstellung: p.darstellung,
         stangen_laengen_mm: p.stangen_laengen_mm, planlayout: p.planlayout, datum: p.datum,
+        einpassen: p.einpassen,
         hintergrund: p.hintergruende ? p.hintergruende.get(o.geschoss.id) : undefined,
       });
     } catch (e) {

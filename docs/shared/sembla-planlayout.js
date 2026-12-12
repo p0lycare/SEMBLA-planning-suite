@@ -406,10 +406,11 @@ export const ANSICHT_RAND = Object.freeze({ links: 22.8, rechts: 12.1, oben: 27.
  * Unterkante der Wand bei (x0, yb) in Papier-mm.
  * @param {any} w Wandelement (mit `anschluss_enden`, wenn das Geschoss bekannt ist)
  * @param {number} x0 @param {number} yb
- * @param {{verzahnung_partner?:Map<number,string>, stangen_laengen_mm?:number[]}} [o]
+ * @param {{verzahnung_partner?:Map<number,string>, stangen_laengen_mm?:number[], masstab?:number}} [o]
+ *   `masstab`: nur fuer „Auf A3 einpassen“; sonst fest 1:20.
  */
 export function wandAnsichtSvg(w, x0, yb, o = {}) {
-  const sc = 1 / A.masstab, G = w.grid_mm || 125, L = w.length_mm, H = w.height_mm;
+  const sc = 1 / (o.masstab || A.masstab), G = w.grid_mm || 125, L = w.length_mm, H = w.height_mm;
   const X = (v) => x0 + v * sc, Y = (v) => yb - v * sc;
   const KANTEN = wandLagenKanten(w);
   const KA = (li) => KANTEN[li] || { unterkante_mm: 0, oberkante_mm: 0, hoehe_mm: 0 };
@@ -606,24 +607,34 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
  * Das Blatt „Wandmontageplan – Ansicht“ einer Wand.
  * @param {any} w Wandelement (lesende Sicht, ggf. mit `anschluss_enden`)
  * @param {{name?:string, nr?:number|null, geschoss_kuerzel?:string, kopf?:Record<string,any>,
- *   datum?:string, verzahnung_partner?:Map<number,string>, stangen_laengen_mm?:number[]}} p
+ *   datum?:string, verzahnung_partner?:Map<number,string>, stangen_laengen_mm?:number[],
+ *   einpassen?:boolean}} p  `einpassen`: Backup-Option „Auf A3 einpassen“ (Felix 12.12.2026) —
+ *   statt 1:20 mit Ueberlaenge der kleinste Massstab aus `PLANSTIL.ansicht.einpass_masstaebe`, mit
+ *   dem die Wand auf DIN A3 passt; er steht im Schriftfeld.
  * @returns {{art:"wand", titel:string, inhalt:string, format:string, papier_mm:{w:number,h:number},
  *   rand_mm:number, blatt_mm:{w:number,h:number}, warnungen:string[]}}
  */
 export function wandmontageplanSeite(w, p = {}) {
-  const sc = 1 / A.masstab, kopf = p.kopf || {};
+  const kopf = p.kopf || {};
   const name = p.name || w.name || "Wand";
-  const wb = w.length_mm * sc, wh = w.height_mm * sc;
   const R = ANSICHT_RAND;
   // Zeichenfeld bei A3: Breite 420 − Raender − Stueckliste − Luecke
   const feldA3 = B.breite_a3 - B.rand_links - B.rand_rechts - B.stueckliste_b - B.luecke;
+  const feldH0 = B.hoehe - B.rand_oben - B.rand_unten - B.unten_h - B.unten_luecke;   // 221,8
+  let masstab = A.masstab;
+  if (p.einpassen) {
+    const passt = (m) => w.length_mm / m + R.links + R.rechts <= feldA3 + 0.05
+      && w.height_mm / m + R.oben + R.unten + B.kopf_h <= feldH0 + 0.05;
+    masstab = A.einpass_masstaebe.find(passt) || A.einpass_masstaebe[A.einpass_masstaebe.length - 1];
+  }
+  const sc = 1 / masstab;
+  const wb = w.length_mm * sc, wh = w.height_mm * sc;
   const bedarfB = wb + R.links + R.rechts;
   const breite = Math.max(B.breite_a3, Math.ceil(B.breite_a3 + Math.max(0, bedarfB - feldA3) - 0.05));
-  const feldH0 = B.hoehe - B.rand_oben - B.rand_unten - B.unten_h - B.unten_luecke;   // 221,8
   const bedarfH = wh + R.oben + R.unten + B.kopf_h;
   const zuHoch = Math.max(0, Math.ceil(bedarfH - feldH0));
   const hoehe = B.hoehe + zuHoch;
-  const warnungen = zuHoch ? [`${name}: die Wand ist für die A3-Höhe bei 1:20 zu hoch — `
+  const warnungen = zuHoch ? [`${name}: die Wand ist für die A3-Höhe bei 1:${masstab} zu hoch — `
     + `das Blatt wurde auf ${hoehe} mm Höhe verlängert.`] : [];
 
   const fx = B.rand_links, fy = B.rand_oben;
@@ -645,8 +656,12 @@ export function wandmontageplanSeite(w, p = {}) {
   s += _text(Math.max(kx, fx + fw * 0.55), fy + 5.0, "Ansicht: Vorderseite*", { fett: true });
   // Wand: waagrecht mittig im Zeichenfeld, Unterkante fest ueber den unteren Ketten
   const x0 = fx + R.links + Math.max(0, (fw - (wb + R.links + R.rechts)) / 2);
-  const yb = fy + fh - R.unten;
-  s += wandAnsichtSvg(w, x0, yb, { verzahnung_partner: p.verzahnung_partner, stangen_laengen_mm: p.stangen_laengen_mm });
+  // senkrecht mittig: der Block aus oberem Rand, Wand und unteren Ketten sitzt in der Mitte
+  // des Zeichenfelds (bei einer 3-m-Wand auf A3 fuellt er es genau aus)
+  const frei = Math.max(0, fh - B.kopf_h - (R.oben + wh + R.unten));
+  const yb = fy + B.kopf_h + frei / 2 + R.oben + wh;
+  s += wandAnsichtSvg(w, x0, yb, { verzahnung_partner: p.verzahnung_partner, stangen_laengen_mm: p.stangen_laengen_mm,
+    masstab });
 
   // Stueckliste
   s += _stueckliste(sx, fy, fh, w, p.stangen_laengen_mm);
@@ -673,12 +688,12 @@ export function wandmontageplanSeite(w, p = {}) {
     index: kopf.index || "", blatt: "1/1",
     blattformat: breite === B.breite_a3 && hoehe === B.hoehe ? "DIN A3 420 × 297 mm"
       : `A3 verlängert ${breite} × ${hoehe} mm`,
-    projekt_nr: kopf.projekt_nr || "", masstab: `1:${A.masstab}`,
+    projekt_nr: kopf.projekt_nr || "", masstab: `1:${masstab}`,
     datum: kopf.datum || p.datum || planDatum(), gez: kopf.gez || "", freigabe: kopf.freigabe || "",
   });
   return { art: "wand", titel: `Wandmontageplan – Ansicht · ${name}`, inhalt: s,
     format: breite === B.breite_a3 ? "a3" : "a3-lang", papier_mm: { w: breite, h: hoehe }, rand_mm: 0,
-    blatt_mm: { w: breite, h: hoehe }, warnungen };
+    blatt_mm: { w: breite, h: hoehe }, masstab, warnungen };
 }
 
 // ------------------------------------------------------------------ Positionsplan

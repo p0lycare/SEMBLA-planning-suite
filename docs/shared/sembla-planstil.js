@@ -67,6 +67,8 @@ export const PLANSTIL = Object.freeze({
   // --- Ansicht Wandmontageplan (Papier-mm, Masstab 1:20 fest) -------------------------
   ansicht: Object.freeze({
     masstab: 20,
+    // Backup „Auf A3 einpassen“ (Felix 12.12.2026): gerundete Massstaebe, der kleinste passende gilt
+    einpass_masstaebe: Object.freeze([20, 25, 30, 40, 50, 75, 100]),
     // Abstaende ausserhalb der Wand (ab Wandkante)
     lagennr_abstand: 4, oeffnung_hkette_abstand: 9, gesamt_hkette_abstand: 15,
     bauteil_text_abstand: 21,          // „ANGRENZENDES BAUTEIL“ (senkrecht)

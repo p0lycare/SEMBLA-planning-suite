@@ -1340,7 +1340,9 @@ der alte Export bleibt Standard und Rückfall). `wandmontageplanSeite(w, {name, 
 datum, verzahnung_partner, stangen_laengen_mm})`: „Wandmontageplan – Ansicht“, fest 1:20, Blatthöhe 297 mm,
 die Breite wächst mit der Wand (Zeichenfeld breiter; Stückliste rechts, Legende/Hinweise/Schriftfeld unten
 gleich groß; Blattformat im Schriftfeld = tatsächliches Format); eine Wand höher als das A3-Zeichenfeld
-(> 3000 mm) verlängert ausnahmsweise auch die Höhe (Warnung in `luecken`). `positionsplanSeite(daten, …)`:
+(> 3000 mm) verlängert ausnahmsweise auch die Höhe (Warnung in `luecken`). Backup-Unteroption „Wandmontagepläne auf A3
+einpassen“ (`exp-zeichnungen-einpassen`, Schalter `einpassen`, Felix 12.12.2026): kleinster passender
+Maßstab aus `PLANSTIL.ansicht.einpass_masstaebe` (20, 25, 30, 40, 50, 75, 100), steht im Schriftfeld. `positionsplanSeite(daten, …)`:
 „Positionsplan – Grundriss“, A3 quer, aus `lageplanDaten()`, eingepasst (höchstens 1:25), Nummernblase mit
 Pfeil auf die Vorderseite (F30 schwarz, sonst weiß), F30 schraffiert, Verzahnung grün. **Nichts neu
 gerechnet:** Zeichnung und Mengen aus den bestehenden Ableitungen (Steine/Kanten, `stangenStuecke`,
