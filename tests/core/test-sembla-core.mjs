@@ -3634,6 +3634,39 @@ t("[A-34] K4: im Auto-Pfad nie ein Deckenanschluss im Feld direkt an der Kante",
     for (const p of w.deckenanschlusspunkte) assert(p.k !== g0 - 1 && p.k !== g0 + b, `g0=${g0} b=${b}: ${p.k}`);
   }
 });
+t("[V-17] i2 an der Kante wird normal gespannt, wenn die 1125 mm halten", () => {
+  const w = buildWall("v17n", 12 * GRID, 800, [new Opening(4, 6, 3, 4, "durchbruch")]);
+  assert(w.courses[3].stones.some(s => s.type === "i2" && s.x1 / GRID === 4), "i2 links an der Kante");
+  deepEqual(achsen(w), [1, 3, 6, 8, 10]);   // Achse im Kantenfeld 3 bleibt (kein Verlegen ohne Not)
+  deepEqual(dcPunkte(w), [1, 10]);
+  assert(!("deckenanschluss_luecken" in w.validation), "keine Luecke");
+});
+t("[V-17] 750 mm mit i2 an der Kante: i2 in Feld 2, Deckenanschluss dort, 1125 mm gehalten", () => {
+  const w = buildWall("v17", 14 * GRID, 800, [new Opening(4, 10, 3, 4, "durchbruch")]);
+  assert(w.courses[3].stones.some(s => s.type === "i2" && s.x0 / GRID === 2 && s.x1 / GRID === 4), "i2 [2,4)");
+  const ks = achsen(w);
+  assert(ks.includes(2) && !ks.includes(3), "Feld 2 statt Kantenfeld: " + ks);
+  deepEqual(dcPunkte(w), [2, 11]);
+  assert(!("deckenanschluss_luecken" in w.validation), "keine Luecke");
+  assert(!("achsen_nebeneinander" in w.validation), "keine Nachbarachsen");
+});
+t("[V-17] Sweep: ein oben offener Durchbruch bis 750 mm laesst keine Luecke ueber ihn", () => {
+  let n = 0;
+  for (const N of [12, 14, 16, 18, 20, 24]) for (const L of [4, 7]) for (const g0 of [3, 4, 5, 6])
+    for (const b of [1, 2, 3, 4, 5, 6]) for (const t of [1, 2, 3]) {
+      if (g0 + b + 3 > N) continue;
+      const w = buildWall("sw", N * GRID, L * 200, [new Opening(g0, g0 + b, L - t, L, "durchbruch")]);
+      n++;
+      assert(!(w.validation.deckenanschluss_luecken || []).some(l => l.durchbruch), `N=${N} L=${L} g0=${g0} b=${b} t=${t}`);
+      assert(!w.validation.ungehaltene_steine.length && w.validation.tension_span_ok, "[V-2]/[V-4]");
+    }
+  assert(n > 500, "Sweep zu klein: " + n);
+});
+t("[V-17] nicht loesbar (Feld 2 gaebe Nachbarachsen): Verteilung bleibt, Luecke benannt", () => {
+  const w = buildWall("v17x", 24 * GRID, 1400, [new Opening(3, 9, 5, 7, "durchbruch"), new Opening(15, 21, 5, 7, "durchbruch")]);
+  assert(!("achsen_nebeneinander" in w.validation), "keine Nachbarachsen erzeugt");
+  assert((w.validation.deckenanschluss_luecken || []).some(l => l.durchbruch), "Luecke benannt");
+});
 
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -1728,5 +1728,22 @@ class TestBodenblechImVerband(unittest.TestCase):
                          ["fuge_an_kuerzung", "durchlaufend_lage1_belegt"])
 
 
+class I2AmDurchbruch(unittest.TestCase):
+    """[V-17] i2 am oben offenen Durchbruch: Feld 2 nur, wenn sonst die 1125 mm reissen."""
+
+    def test_normal_gespannt_wenn_1125_halten(self):
+        w = build_wall("v17n", 12 * 125, 800, [Opening(4, 6, 3, 4, "durchbruch")])
+        self.assertEqual([c["k"] for c in w["tension_columns"]], [1, 3, 6, 8, 10])
+        self.assertNotIn("deckenanschluss_luecken", w["validation"])
+
+    def test_750mm_feld_zwei(self):
+        w = build_wall("v17", 14 * 125, 800, [Opening(4, 10, 3, 4, "durchbruch")])
+        ks = [c["k"] for c in w["tension_columns"]]
+        self.assertIn(2, ks)
+        self.assertNotIn(3, ks)
+        self.assertEqual([p["k"] for p in w["deckenanschlusspunkte"]], [2, 11])
+        self.assertNotIn("deckenanschluss_luecken", w["validation"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

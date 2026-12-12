@@ -645,8 +645,8 @@ entfällt; KKI 2 „im ersten i3 doppelt") → **[V-15]** keine Nachbarachsen (s
 Durchbrüche“).** **[V-15]** (alle Wände): zwei Achsen direkt nebeneinander (125 mm) werden vermieden —
 `achsenOhneNachbarn` (JS/Orakel gleich) sucht per DP über die Rasterzellen die Achsmenge mit den
 wenigsten Nachbarpaaren und darunter der kleinsten Änderung gegen die Verteilung davor (Streichen 1,
-Mitte eines symmetrischen i3 streichen 10, Setzen 1, Achse im Kantenfeld eines oben offenen
-Durchbruchs +5), unter [V-2]/[V-4]/[V-12]/[V-16] und mit festen Achsen ([V-14] Verzahnung, [V-8]).
+Mitte eines symmetrischen i3 streichen 10, Setzen 1; die pauschale +5 fürs Kantenfeld eines oben
+offenen Durchbruchs ist seit 12.12. durch [V-17] ersetzt), unter [V-2]/[V-4]/[V-12]/[V-16] und mit festen Achsen ([V-14] Verzahnung, [V-8]).
 Rest ⇒ `validation.achsen_nebeneinander` (`k`, `x_mm`, `grund` `i3_drei_felder`/`verzahnung`/
 `nicht_aufloesbar`/`manuell`; Art `v15_achsen_nebeneinander`, quittierbar). Ausgenommen i2-Stapel
 und `max_span_grid` < 2; manuelle Achsen nur benannt. Ohne Nachbarpaar bit-gleich zur Verteilung
@@ -657,6 +657,14 @@ symmetrisch wie ein Kopfstein ([V-12]); Feld 1+3 nur, wenn [V-2]/[V-4] es verlan
 Feld 1 der Wand nie). K1 (Stein ganz unter dem Durchbruch = Kopfstein) galt schon. **[A-34] K4:**
 Achse im Feld direkt an der Kante (`g0-1`, `g1`) ist kein Deckenanschluss-Kandidat (Override:
 `deckenanschluss_durchbruch` Grund `neben_durchbruch`).
+
+**[V-17] i2 am oben offenen Durchbruch (Felix Bauroth 12.12.2026).** Ein i2, das in einer Lage des
+Durchbruchs an dessen Kante stößt, wird normal gespannt (auch im Kantenfeld). Nur wenn sonst die
+1125 mm zwischen den DA-Kandidaten über den Durchbruch reißen, erzwingt `i2FeldZwei` (JS) bzw.
+`_i2_feld_zwei` (Orakel) nach der [V-15]-DP eine Achse in Feld 2 (`g0-2` bzw. `g1+1`) und verteilt
+mit derselben DP neu (links, rechts, beide; kleinste Änderung). Angenommen nur ohne zusätzliche
+Nachbarpaare, mit geschlossener Lücke und ohne neue Lücke; sonst bleibt die Verteilung und
+`deckenanschluss_luecken` (mit `durchbruch`) benennt die Lücke. Kein Steintausch i2 → i3.
 
 `start_axis_grid` ist seit #104 **unwirksamer Altbestand**: [V-5] ist durch [V-3]/[V-11] abgelöst,
 der Core liest das Feld nicht mehr, und das Bedienelement in Modul 1 ist **ersatzlos

@@ -1892,7 +1892,7 @@ def _t_anschluss_verband(interlocks, cuts_je_lage, N):
 
 
 
-def _achsen_ohne_nachbarn(G, N, maxspan, stein_iv, sym_i3, nur_mittig, fest, sym_mitte, kante=frozenset()):
+def _achsen_ohne_nachbarn(G, N, maxspan, stein_iv, sym_i3, nur_mittig, fest, sym_mitte):
     """[V-15] Achsmenge mit den wenigsten Nachbarpaaren und kleinster Aenderung gegen G
     (Gegenstueck zu `achsenOhneNachbarn` der Betriebskopie, bit-gleich)."""
     NONE, FAR, E = maxspan + 1, maxspan + 2, maxspan + 3
@@ -1937,8 +1937,7 @@ def _achsen_ohne_nachbarn(G, N, maxspan, stein_iv, sym_i3, nur_mittig, fest, sym
                 if not ok:
                     continue
                 in_g = k in G
-                kosten = v[1] + (0 if x == (1 if in_g else 0) else (1 if x else (10 if k in sym_mitte else 1))) \
-                    + (5 if (x and k in kante) else 0)
+                kosten = v[1] + (0 if x == (1 if in_g else 0) else (1 if x else (10 if k in sym_mitte else 1)))
                 w = (v[0] + paar, kosten)
                 nz = nb * E + ne
                 alt = nd[nz]
@@ -2340,6 +2339,61 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                 return 2 if _feld13_erlaubt(a, S) else 3
             return 0 if any(op.g0 <= a and a + 3 <= op.g1 for op in _db_offen) else 1
 
+        def _i2_feld_zwei(S0, neu):
+            # [V-17] i2 am oben offenen Durchbruch: Feld 2 nur, wenn sonst die 1125 mm zwischen den
+            # Deckenanschluessen ueber den Durchbruch reissen (Gegenstueck zu `i2FeldZwei`).
+            kante_db = set()
+            for op in _db_offen:
+                if op.g0 >= 1: kante_db.add(op.g0 - 1)
+                if op.g1 < N: kante_db.add(op.g1)
+
+            def da_ok(k):
+                return (1 <= k <= N - 2 and not any(op.g0 <= k < op.g1 for op in _db_offen)
+                        and k not in kante_db)
+
+            def luecke(S, op):
+                E = sorted(k for k in S if da_ok(k))
+                ps = [k for k in E if k < op.g0]
+                qs = [k for k in E if k >= op.g1]
+                return bool(ps) and bool(qs) and qs[0] - ps[-1] > _DA_MAX
+
+            def luecken(S):
+                return sum(1 for op in _db_offen if luecke(S, op))
+
+            def paare(S):
+                ks = sorted(S)
+                return sum(1 for i in range(1, len(ks)) if ks[i] - ks[i - 1] == 1)
+
+            def i2_an(op, x0):
+                return any(st["type"] == "i2" and st["x0"] // GRID == x0
+                           for li in range(op.l0, L) for st in courses[li]["stones"])
+
+            S = S0
+            for op in sorted(_db_offen, key=lambda o: o.g0):
+                if not luecke(S, op):
+                    continue
+                L2, R2 = op.g0 - 2, op.g1 + 1
+                links = L2 >= 1 and i2_an(op, L2) and L2 not in S and da_ok(L2)
+                rechts = R2 <= N - 2 and i2_an(op, op.g1) and R2 not in S and da_ok(R2)
+                optionen = []
+                if links: optionen.append([L2])
+                if rechts: optionen.append([R2])
+                if links and rechts: optionen.append([L2, R2])
+                p0, l0 = paare(S), luecken(S)
+                best, best_d = None, None
+                for o in optionen:
+                    ziele = set(o)
+                    R = neu(S, ziele)
+                    if (not all(k in R for k in o) or paare(R) > p0 or luecke(R, op)
+                            or luecken(R) >= l0):
+                        continue
+                    d = len(R - S) + len(S - R)
+                    if best_d is None or d < best_d:
+                        best, best_d = R, d
+                if best is not None:
+                    S = best
+            return S
+
         def _auto_achsen():
             colset = _grundachsen(kopf, N, stapel)
             for a in neben_db:          # [V-16] i3 neben dem Durchbruch mittig
@@ -2426,11 +2480,11 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                 gegen13 = gegen is not None and gegen[0] is op and (g in fin or (g + 2) in fin)
                 if gegen13 or seite == "rechts":
                     nur_mittig.add(a)
-            kante = set()
-            for op in _db_offen:
-                if op.g0 >= 1: kante.add(op.g0 - 1)
-                if op.g1 < N: kante.add(op.g1)
-            fin = _achsen_ohne_nachbarn(fin, N, _maxspan, stein_iv, sym_i3, nur_mittig, fest, sym_mitte, kante)
+            fin = _achsen_ohne_nachbarn(fin, N, _maxspan, stein_iv, sym_i3, nur_mittig, fest, sym_mitte)
+            # [V-17] i2 am oben offenen Durchbruch in Feld 2, nur wenn sonst die 1125 mm reissen.
+            fin = _i2_feld_zwei(fin, lambda S, ziele: _achsen_ohne_nachbarn(
+                S, N, _maxspan, stein_iv, sym_i3, nur_mittig,
+                lambda k: fest(k) or k in ziele, sym_mitte))
             ks = sorted(fin)
             for i in range(1, len(ks)):
                 p, q = ks[i - 1], ks[i]

@@ -2171,13 +2171,15 @@ function tAnschlussVerband(interlocks, cutsJeLage, N) {
  * und Abstand zur letzten Achse. Nebenbedingungen: jeder Stein [a,b) aus `steinIv` gehalten
  * ([V-2]), Abstand benachbarter Achsen hoechstens `maxSpan` ([V-4]), jedes i3 aus `symI3`
  * symmetrisch ([V-12]/[V-16]; `nurMittig` = nur Feld 2), `fest(k)` = Achse muss bleiben.
- * Kosten: Achse aus G streichen 1 (Mitte eines i3 aus `symMitte`: 10), Achse setzen 1, eine
- * Achse in `kante` (Feld 1 an einem oben offenen Durchbruch, [A-34]/K4) zusaetzlich 5.
+ * Kosten: Achse aus G streichen 1 (Mitte eines i3 aus `symMitte`: 10), Achse setzen 1.
+ * (Die pauschale Zusatzstrafe 5 fuer Achsen im Kantenfeld eines oben offenen Durchbruchs,
+ * [A-34]/K4 vom 11.12.2026, ist seit 12.12.2026 ersetzt durch [V-17]: verlegt wird nur noch, wenn
+ * sonst die 1125 mm zwischen den Deckenanschluessen ueber den Durchbruch reissen.)
  * Gleichstand: es gewinnt die zuerst gefundene Belegung (Zustaende aufsteigend, erst „frei",
  * dann „Achse") — JS und Python-Orakel bit-gleich. Ohne Loesung bleibt G (nie der Fall, weil G
  * selbst alle Bedingungen erfuellt).
  */
-function achsenOhneNachbarn(G, N, maxSpan, steinIv, symI3, nurMittig, fest, symMitte, kante = new Set()) {
+function achsenOhneNachbarn(G, N, maxSpan, steinIv, symI3, nurMittig, fest, symMitte) {
   const NONE = maxSpan + 1, FAR = maxSpan + 2, E = maxSpan + 3;   // Abstand 0..maxSpan, NONE, FAR
   const endeBei = Array.from({ length: N }, () => []);
   for (const [a, b] of steinIv) if (b - 1 >= 0 && b - 1 < N) endeBei[b - 1].push(a);
@@ -2210,7 +2212,7 @@ function achsenOhneNachbarn(G, N, maxSpan, steinIv, symI3, nurMittig, fest, symM
         }
         if (!ok) continue;
         const inG = G.has(k);
-        const kosten = v[1] + (x === (inG ? 1 : 0) ? 0 : (x ? 1 : (symMitte.has(k) ? 10 : 1))) + (x && kante.has(k) ? 5 : 0);
+        const kosten = v[1] + (x === (inG ? 1 : 0) ? 0 : (x ? 1 : (symMitte.has(k) ? 10 : 1)));
         const w = [v[0] + paar, kosten], nz = nb * E + ne;
         const alt = nd[nz] || INF;
         if (w[0] < alt[0] || (w[0] === alt[0] && w[1] < alt[1])) { nd[nz] = w; bp[nz] = z * 2 + x; }
@@ -2630,6 +2632,50 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       if (nebenDb.has(a)) return feld13Erlaubt(a, S) ? 2 : 3;
       return dbOffen.some((op) => op.g0 <= a && a + 3 <= op.g1) ? 0 : 1;
     };
+    /** [V-17] Feld-2-Spannung der i2 an oben offenen Durchbruechen, wo sonst die 1125 mm
+     *  zwischen den Deckenanschluessen ueber den Durchbruch reissen (s. Aufruf unten).
+     *  `neu(S, ziele)` verteilt die Achsen mit den Pflichtachsen `ziele` neu ([V-15]). */
+    const i2FeldZwei = (S0, neu) => {
+      const kanteDb = new Set();
+      for (const op of dbOffen) { if (op.g0 >= 1) kanteDb.add(op.g0 - 1); if (op.g1 < N) kanteDb.add(op.g1); }
+      const unterDbK = (k) => dbOffen.some((op) => op.g0 <= k && k < op.g1);
+      // DA-Kandidat wie in [A-26]/[A-34]: nicht Feld 1 der Wand, nicht unter und nicht im
+      // Kantenfeld eines oben offenen Durchbruchs.
+      const daOk = (k) => k >= 1 && k <= N - 2 && !unterDbK(k) && !kanteDb.has(k);
+      const luecke = (S, op) => {
+        const E = [...S].filter(daOk).sort((x, y) => x - y);
+        const p = E.filter((k) => k < op.g0).pop(), q = E.find((k) => k >= op.g1);
+        return p !== undefined && q !== undefined && q - p > DA_MAX;
+      };
+      const luecken = (S) => dbOffen.filter((op) => luecke(S, op)).length;
+      const paare = (S) => { const ks = [...S].sort((x, y) => x - y); let n = 0;
+        for (let i = 1; i < ks.length; i++) if (ks[i] - ks[i - 1] === 1) n++; return n; };
+      const i2An = (op, x0) => courses.some((c, li) => li >= op.l0
+        && c.stones.some((st) => st.type === "i2" && st.x0 / GRID === x0));
+      let S = S0;
+      for (const op of [...dbOffen].sort((x, y) => x.g0 - y.g0)) {
+        if (!luecke(S, op)) continue;
+        const L2 = op.g0 - 2, R2 = op.g1 + 1;
+        const links = L2 >= 1 && i2An(op, L2) && !S.has(L2) && daOk(L2);
+        const rechts = R2 <= N - 2 && i2An(op, op.g1) && !S.has(R2) && daOk(R2);
+        const optionen = [];
+        if (links) optionen.push([L2]);
+        if (rechts) optionen.push([R2]);
+        if (links && rechts) optionen.push([L2, R2]);
+        const p0 = paare(S), l0 = luecken(S);
+        let best = null, bestD = Infinity;
+        for (const o of optionen) {
+          const ziele = new Set(o), R = neu(S, ziele);
+          if (!o.every((k) => R.has(k)) || paare(R) > p0 || luecke(R, op) || luecken(R) >= l0) continue;
+          let d = 0;
+          for (const k of R) if (!S.has(k)) d++;
+          for (const k of S) if (!R.has(k)) d++;
+          if (d < bestD) { best = R; bestD = d; }
+        }
+        if (best) S = best;
+      }
+      return S;
+    };
     const autoAchsen = () => {
       const colSet = grundachsen(kopf, N, stapel);
       // [V-16] (K2) Ein i3 neben einem oben offenen Durchbruch wird mittig gespannt.
@@ -2749,11 +2795,20 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
         const gegen13 = gegen && gegen.op === nb.op && (fin.has(g) || fin.has(g + 2));
         if (gegen13 || nb.seite === "rechts") nurMittig.add(a);
       }
-      // [A-34] (K4) Eine Achse im Feld direkt an der Kante eines oben offenen Durchbruchs traegt
-      // keinen Deckenanschluss: sie wird, wo es ohne Nachbarachse geht, um ein Feld verlegt.
-      const kante = new Set();
-      for (const op of dbOffen) { if (op.g0 >= 1) kante.add(op.g0 - 1); if (op.g1 < N) kante.add(op.g1); }
-      fin = achsenOhneNachbarn(fin, N, maxSpan, steinIv, symI3, nurMittig, fest, symMitte, kante);
+      fin = achsenOhneNachbarn(fin, N, maxSpan, steinIv, symI3, nurMittig, fest, symMitte);
+      // [V-17] i2 an einem oben offenen Durchbruch (Felix Bauroth 12.12.2026, ersetzt den
+      // Pruefhinweis als Regelfall): Das i2, das in einer Lage des Durchbruchs direkt an dessen
+      // Kante stoesst, wird normal gespannt — auch im Feld an der Kante, das nach [A-34] (K4)
+      // keinen Deckenanschluss traegt. NUR wenn sonst die 1125 mm zwischen den Deckenanschluessen
+      // ueber den Durchbruch hinweg reissen, wird es in Feld 2 (weg von der Kante) gespannt, damit
+      // dort der Deckenanschluss sitzen kann. Versucht wird links, rechts, dann beide Seiten (die
+      // kleinste Aenderung gewinnt, Gleichstand in dieser Reihenfolge); die Verteilung loest dabei
+      // [V-15] mit derselben Rechnung wie oben neu, [V-2]/[V-4]/[V-12]/[V-16]/[V-14]/[V-8] bleiben
+      // Nebenbedingungen. Angenommen wird nur ein Ergebnis ohne zusaetzliche Nachbarachsen, das
+      // die Luecke schliesst und keine neue oeffnet. Sonst bleibt die Verteilung, und die Luecke
+      // benennt [A-34] wie bisher als Pruefhinweis. Kein Steintausch i2 -> i3.
+      fin = i2FeldZwei(fin, (S, ziele) => achsenOhneNachbarn(S, N, maxSpan, steinIv, symI3, nurMittig,
+        (k) => fest(k) || ziele.has(k), symMitte));
       const ks = [...fin].sort((x, y) => x - y);
       for (let i = 1; i < ks.length; i++) {
         const p = ks[i - 1], q = ks[i];
