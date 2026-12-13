@@ -210,8 +210,10 @@ ok("storage: Klartexte je Wert", store.ABDICHTUNG_TEXT.einschiebling_8 === "Eins
     M.belegteKennfarben().includes(M.SEITENANSCHLUSS.farbe));
 
   const seite = PL.wandmontageplanSeite(w, { name: "Wand_EG-1", kopf: {} });
-  ok("Wandmontageplan neu: Winkel gezeichnet und in der Legende",
-    /pl-seitenanschluss/.test(seite.inhalt) && />Winkel Seitenanschluss</.test(seite.inhalt));
+  // K2 (Felix 13.12.2026): im Wandmontageplan nicht gezeichnet, nur in der Stueckliste (eine Zeile)
+  ok("Wandmontageplan neu: Winkel nicht gezeichnet, nur als Stuecklistenzeile",
+    !/pl-seitenanschluss/.test(seite.inhalt)
+    && (seite.inhalt.match(/>Winkel Seitenanschluss</g) || []).length === 1);
   const ohne = PL.wandmontageplanSeite(wand(3000, 2600, null), { name: "Wand_EG-2", kopf: {} });
   ok("Wandmontageplan neu: ohne Brandschutzfuge weder Symbol noch Legendeneintrag",
     !/pl-seitenanschluss/.test(ohne.inhalt) && !/>Winkel Seitenanschluss</.test(ohne.inhalt));

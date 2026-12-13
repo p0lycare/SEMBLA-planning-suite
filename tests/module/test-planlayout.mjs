@@ -88,7 +88,7 @@ ok("Schriftfeld: Plantitel, Planinhalt und automatische Plan-Nr.",
   && text(neu.seiten[0].inhalt).includes("Positionsplan – Grundriss")
   && text(neu.seiten[0].inhalt).includes("Positionsplan EG") && text(neu.seiten[0].inhalt).includes("EG-00"));
 ok("Kopfzeile: Wand, Masse, Wandart, Blickrichtung",
-  t1.includes("Wand_EG-01 • 5250 x 3000mm") && t1.includes("F30; Stoßfugenabdichtung")
+  t1.includes("Wand_EG-01 • 5250 x 3000mm") && t1.includes("F30; Stoßfugenabdichtung: Variante offen")
   && t1.includes("Ansicht: Vorderseite*"));
 const W1 = T.elemente[0].wandelement;
 const SLZ = PL.stuecklistenZeilen(W1);
@@ -111,9 +111,12 @@ ok("Stueckliste Runde 3: je Stange eine Zeile mit den vormontierten Teilen (Unte
   && SL.includes("Spannstück 10 cm")
   && SL.some((l) => /^Gewindestange Oben [\d,]+ cm Sonderzuschnitt mit Kopplungsmutter \(vormontiert\)$/.test(l))
   && !SL.some((l) => /ohne/.test(l)));
-ok("Stueckliste Runde 3: vormontierte Teile nicht doppelt, lose Teile (Kopplungsmutter Fuß) eigene Zeile",
+ok("Stueckliste Runde 3: vormontierte Teile nicht doppelt, lose Teile (Kopplungsmutter am Spannblech) eigene Zeile",
   !SL.some((l) => /^Kopplungsmutter Stangenstoß|^Einlegeblech|^Mutter Einlegeblech/.test(l))
-  && SL.some((l) => /^Kopplungsmutter Fuß/.test(l)));
+  && SL.includes("Kopplungsmutter (Spannblech)"));
+ok("K2 Stueckliste: „Spannblech“ statt „Fuß“ (nur im Plan)",
+  SL.includes("Sechskantschraube M10×25 (Spannblech)") && !SL.some((l) => /Fuß/.test(l))
+  && bomZeilen(W1).some((r) => /Fuß/.test(r.label)));
 const achsNr = [...w1.inhalt.matchAll(/<g class="pl-achsleiste">([\s\S]*?)<\/g>/g)][0][1];
 ok("Achsleiste: eine Nummer je Rasterachse (1 … N)",
   text(achsNr).length === W1.N_grid && text(achsNr)[0] === "1" && text(achsNr)[W1.N_grid - 1] === String(W1.N_grid));
@@ -142,11 +145,11 @@ ok("K1 Kopf: Deckenanschluss-Kasten nur Umriss — das Spannstueck bleibt sichtb
   /<rect [^>]*fill="none" stroke="#000000"/.test(w1.inhalt) && !/fill="#ffffff" stroke="#000000" stroke-width="0.176"/.test(w1.inhalt));
 ok("K1 Plan-Nr. = Wandnummer ohne „Wand“", PL.planNummer({}, "EG", 1, "Wand_EG-01") === "EG-01"
   && PL.planNummer({}, "OG", 12, "Wand_OG-12") === "OG-12" && PL.planNummer({}, "EG", null) === "EG-00");
-ok("K1 Wandart: Produkt der Stossfugendichtung, Schallschutz, Altwert ohne Produkt",
+ok("K2 Wandart: immer „Stoßfugenabdichtung: Keine|Einschiebling 8 mm|Vlies“, kein Schallschutzfeld",
   PL.wandart({ brandklasse: "F30", abdichtung: "einschiebling_8" }) === "F30; Stoßfugenabdichtung: Einschiebling 8 mm"
-  && PL.wandart({ abdichtung: "vlies", schallschutz: true }) === "Schallschutzanforderung; Stoßfugenabdichtung: Schallschutzstreifen Vlies"
-  && PL.wandart({ brandklasse: "F30", abdichtung: "abgedichtet" }) === "F30; Stoßfugenabdichtung"
-  && PL.wandart({}) === PL.WANDART_TEXT.ohne);
+  && PL.wandart({ abdichtung: "vlies", schallschutz: true }) === "Stoßfugenabdichtung: Vlies"
+  && PL.wandart({ brandklasse: "F30", abdichtung: "nicht_abgedichtet" }) === "F30; Stoßfugenabdichtung: Keine"
+  && PL.wandart({}) === "Stoßfugenabdichtung: Keine");
 {
   // Achsleiste: ○ nur, wo Bodenblech liegt (Wand 2: Aussparung an der Verzahnung, Raster 0)
   const W2 = T.elemente[1].wandelement;
@@ -156,9 +159,44 @@ ok("K1 Wandart: Produkt der Stossfugendichtung, Schallschutz, Altwert ohne Produ
   let erwartet = 0;
   const { bodenblechAussparungen } = await import("../../docs/shared/sembla-montage.js");
   const aus = bodenblechAussparungen(W2);
-  for (let k = 0; k < W2.N_grid; k++) if (!spann.has(k) && !aus.some((a) => k >= a.g0 && k < a.g1)) erwartet++;
-  ok("K1 Achsleiste: aus den Wanddaten, Nummern 1…N durchlaufend, ○ nur auf Bodenblech",
-    kreise === erwartet && text(leiste).join(",") === Array.from({ length: W2.N_grid }, (_, i) => i + 1).join(","));
+  let mitBlech = 0;
+  for (let k = 0; k < W2.N_grid; k++) if (!aus.some((a) => k >= a.g0 && k < a.g1)) { mitBlech++; if (!spann.has(k)) erwartet++; }
+  ok("K2 Achsleiste: je Loch des Spannblechs eine Nummer 1…N, ○ nur auf Bodenblech",
+    kreise === erwartet && text(leiste).join(",") === Array.from({ length: mitBlech }, (_, i) => i + 1).join(","));
+  const L2 = PL.achsleisteLoecher(W2);
+  ok("K2 Achsleiste: erstes Loch 61,5 mm ab Kante des Spannblechs, dann alle 125 mm",
+    Math.abs(L2[0].x_mm - (125 + 1 + 61.5)) < 1e-6 && L2.slice(1).every((l, i) => Math.abs(l.x_mm - L2[i].x_mm - 125) < 1e-6 || l.x_mm - L2[i].x_mm > 125));
+}
+
+// --- 3c) Korrekturrunde 2 (Felix Bauroth 13.12.2026) ---------------------------------
+ok("K2 Gewindestangen: keine weisse Stosslinie, Spannstueck vor Spannplatte und Deckenanschluss",
+  !/stroke="#ffffff" stroke-width="0.13"/.test(w1.inhalt)
+  && w1.inhalt.indexOf('class="pl-spannstueck"') > w1.inhalt.indexOf('class="pl-platten"')
+  && /fill="none" stroke="#000000"/.test(w1.inhalt.slice(w1.inhalt.indexOf('class="pl-platten"'),
+    w1.inhalt.indexOf('class="pl-spannstueck"'))));
+ok("K2 Winkel Seitenanschluss nicht gezeichnet und nicht in der Legende, aber in der Stueckliste",
+  !/pl-seitenanschluss/.test(w1.inhalt) && t1.filter((z) => z === "Winkel Seitenanschluss").length === 1);
+ok("K2 Kette der Ausgleichsbleche", /pl-ausgleich-kette/.test(w1.inhalt));
+ok("K2 Ueberschriften „Zeichenerklärung“/„Hinweise“ in beiden Plaenen",
+  ["Zeichenerklärung", "Hinweise"].every((h) => t1.includes(h) && text(neu.seiten[0].inhalt).includes(h)));
+ok("K2 Positionsplan: Legende „Verzahnter Stoß“, „Nicht für Einmaß verwenden!“ fett",
+  text(neu.seiten[0].inhalt).includes("Verzahnter Stoß") && !text(neu.seiten[0].inhalt).some((z) => /Verzahnung$/.test(z))
+  && /font-weight="700">Nicht für Einmaß verwenden!</.test(neu.seiten[0].inhalt));
+{
+  const R = (x0, x1, y0, y1) => ({ x_min: x0, x_max: x1, y_min: y0, y_max: y1 });
+  const T_ = PL.verzahnungsMarke(R(0, 5000, 0, 250), R(2000, 2250, 0, 3000));
+  const L_ = PL.verzahnungsMarke(R(0, 5000, 0, 250), R(4750, 5000, 0, 3000));
+  ok("K2 Verzahnungsmarke folgt der Geometrie: T-Stoss → T (Feld + 3 Schenkel), Ecke → L (Feld + 2)",
+    T_.length === 4 && L_.length === 3 && PL.verzahnungsMarke(R(0, 1, 0, 1), R(5, 6, 5, 6)).length === 0);
+}
+{
+  // [A-33] geteilte Spannachse: die Partnerwand zeigt sie nur angedeutet
+  const W2 = T.elemente[1].wandelement;
+  const sicht = { ...W2, tension_columns: W2.tension_columns.filter((c) => c.k !== 0),
+    angedeutete_achsen: [{ k: 0, x_mm: 62.5, z0_mm: 0, z1_mm: 3000 }] };
+  const sv = PL.wandAnsichtSvg(sicht, 0, 300);
+  ok("K2 [A-33] geteilte Spannachse in der Partnerwand nur angedeutet (gestrichelt)",
+    /class="pl-angedeutet"[\s\S]*stroke-dasharray/.test(sv));
 }
 
 // --- 4) Vektor-PDF ------------------------------------------------------------------

@@ -28,11 +28,11 @@
 import { PLANSTIL, SYMBOL, pt } from "./sembla-planstil.js";
 import { textBreite } from "./sembla-pdfvektor.js";
 import { wandLagenKanten, wirksameZwischenpunkte } from "./sembla-core.js";
-import { normBrandklasse, istAbgedichtet, normAbdichtung, ABDICHTUNG_TEXT, ABDICHTUNG_ALT } from "./storage.js";
+import { normBrandklasse, normAbdichtung } from "./storage.js";
 import { WANDNAME_PRAEFIX } from "./sembla-projektmappe.js";
 import {
   stangenStuecke, stangenFarbFolge, stueckFarbe, topLagen, bodenblechTeile, lagenOberkanteMm,
-  seitenanschlussWinkel, bodenblechAussparungen,
+  angedeuteteAchsen, angedeuteteAchseSvg,
 } from "./sembla-montage.js";
 import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
 import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung } from "./sembla-bom.js";
@@ -150,9 +150,13 @@ export function hinweiseWand(w) {
 
 /** Hinweise des Positionsplans (Vorlage). */
 export const HINWEISE_POSITIONSPLAN = [
-  { t: "Nicht maßstabsgerechter Positionsplan der Wände. Nicht für Einmaß verwenden!" },
+  { t: "Nicht maßstabsgerechter Positionsplan der Wände.", eng: true },
+  { t: "Nicht für Einmaß verwenden!", fett: true },
   { t: "Technischer Support:\nsupport@polycare.de" },
 ];
+
+/** Ueberschriften der Kaesten unten (Korrekturrunde 2, Felix 13.12.2026). */
+export const KASTEN_TITEL = Object.freeze({ legende: "Zeichenerklärung", hinweise: "Hinweise" });
 
 /** Datum TT.MM.JJJJ (lokal). @param {Date} [d] */
 export function planDatum(d = new Date()) {
@@ -175,37 +179,37 @@ export function planNummer(kopf, gk, nr, name) {
 }
 
 /**
- * Bezeichnungen der Wandart (Kopfzeile und Schriftfeld) — EINE Stelle; die Bezeichnungen werden
- * parallel ueberarbeitet (Korrekturrunde 1, Felix 13.12.2026). Das Produkt der
- * Stossfugenabdichtung kommt aus `ABDICHTUNG_TEXT` (storage.js), wie in Modul 1 gewaehlt.
+ * Bezeichnungen der Wandart (Kopfzeile und Schriftfeld) — EINE Stelle. Korrekturrunde 2 (Felix
+ * 13.12.2026): kein Feld „Schallschutzanforderung“ mehr; stattdessen steht immer
+ * „Stoßfugenabdichtung: <Wert>“ mit den Werten der Bauteilbezeichnung (Keine, Einschiebling 8 mm,
+ * Vlies; Promatect = der Einschiebling 8 mm, markenneutral).
  */
 export const WANDART_TEXT = Object.freeze({
   f30: "F30",
-  schallschutz: "Schallschutzanforderung",
-  abdichtung: "Stoßfugenabdichtung",
-  abdichtung_produkt: "Stoßfugenabdichtung: {produkt}",
-  ohne: "ohne besondere Anforderungen",
+  abdichtung: "Stoßfugenabdichtung: {wert}",
   trenner: "; ",
 });
 
+/** Wert der Stossfugenabdichtung im Plan je gespeicherter Variante (storage.js `ABDICHTUNGEN`). */
+export const STOSSFUGE_TEXT = Object.freeze({
+  nicht_abgedichtet: "Keine",
+  einschiebling_8: "Einschiebling 8 mm",
+  vlies: "Vlies",
+  abgedichtet: "Variante offen",     // Altbestand „abgedichtet“ ohne gewaehlte Variante
+});
+
 /**
- * Wandart als Text (Vorlage: „F30; Schallschutzanforderung; Stoßfugenabdichtung:
- * Promatect-Streifen“). Es steht nur, was das Wandelement wirklich traegt: Brandschutz F30,
- * Schallschutzanforderung (`w.schallschutz`, sobald es die Angabe gibt — noch ohne Eingabe) und
- * die Stossfugenabdichtung mit dem gewaehlten Produkt (T10: Einschiebling 8 mm,
- * Schallschutzstreifen Vlies; Altwert „abgedichtet“ ohne Produkt).
+ * Wandart als Text, z. B. „F30; Stoßfugenabdichtung: Einschiebling 8 mm“ oder
+ * „Stoßfugenabdichtung: Keine“. F30 nur, wenn die Wand es traegt; die Stossfugenabdichtung steht
+ * immer (Korrekturrunde 2).
  * @param {any} w
  */
 export function wandart(w) {
   const T = WANDART_TEXT, t = [];
   if (normBrandklasse(w && w.brandklasse) === "F30") t.push(T.f30);
-  if (w && w.schallschutz === true) t.push(T.schallschutz);
-  // T10: jede Variante der Stossfugendichtung (und der Altwert „abgedichtet“) zaehlt.
-  if (istAbgedichtet(w && w.abdichtung)) {
-    const a = normAbdichtung(w.abdichtung);
-    t.push(a === ABDICHTUNG_ALT ? T.abdichtung : T.abdichtung_produkt.replace("{produkt}", ABDICHTUNG_TEXT[a]));
-  }
-  return t.length ? t.join(T.trenner) : T.ohne;
+  const a = normAbdichtung(w && w.abdichtung);
+  t.push(T.abdichtung.replace("{wert}", STOSSFUGE_TEXT[a] || STOSSFUGE_TEXT.nicht_abgedichtet));
+  return t.join(T.trenner);
 }
 
 // ------------------------------------------------------------------ Schriftfeld
@@ -268,17 +272,36 @@ function _schriftfeld(x, y, f) {
   return s;
 }
 
-/** Textkasten (Hinweise) mit Absaetzen. */
-function _textkasten(x, y, w, h, absaetze) {
-  const fs = FS(ST.schrift.grund), zl = fs * ST.schrift.zeile_faktor;
-  let s = _rahmen(x, y, w, h), yy = y + 2.4 + fs;
+/** Versalhoehe der Helvetica (Anteil der Schriftgroesse) — fuer gleiche Innenabstaende. */
+const VERSAL = 0.72;
+
+/**
+ * Grundlinie der ersten Zeile eines Kastens: Abstand Text ↔ Rahmen oben = links
+ * (`kasten_innen`, Korrekturrunde 2, Felix 13.12.2026).
+ */
+const _kastenErsteZeile = (y) => y + B.kasten_innen + FS(ST.schrift.grund) * VERSAL;
+
+/** Ueberschrift eines Kastens (fett, oben links); liefert SVG und die naechste Grundlinie. */
+function _kastenTitel(x, y, titel) {
+  const yy = _kastenErsteZeile(y), zl = FS(ST.schrift.grund) * ST.schrift.zeile_faktor;
+  return { svg: _text(x + B.kasten_innen, yy, titel, { fett: true }), weiter: yy + zl + B.kasten_titel_luft };
+}
+
+/**
+ * Textkasten (Hinweise) mit Ueberschrift und Absaetzen. Ein Absatz mit `eng` schliesst ohne
+ * Leerraum an den naechsten an.
+ */
+function _textkasten(x, y, w, h, absaetze, titel) {
+  const fs = FS(ST.schrift.grund), zl = fs * ST.schrift.zeile_faktor, pad = B.kasten_innen;
+  let s = _rahmen(x, y, w, h), yy = _kastenErsteZeile(y);
+  if (titel) { const k = _kastenTitel(x, y, titel); s += k.svg; yy = k.weiter; }
   for (const a of absaetze) {
     const t = typeof a === "string" ? { t: a } : a;
-    for (const z of _umbruch(t.t, w - 5.8, fs, !!t.fett)) {
+    for (const z of _umbruch(t.t, w - 2 * pad, fs, !!t.fett)) {
       if (yy > y + h - 1.5) break;
-      s += _text(x + 2.9, yy, z, { fett: t.fett }); yy += zl;
+      s += _text(x + pad, yy, z, { fett: t.fett }); yy += zl;
     }
-    yy += zl * 0.75;
+    if (!t.eng) yy += zl * 0.75;
   }
   return s;
 }
@@ -335,9 +358,24 @@ export function stuecklistenZeilen(w) {
       }
       return;
     }
-    out.push({ label: stangenZeile(it) || _abdeckZeile(it) || r.label, menge: r.menge, item: it });
+    out.push({ label: _planWortlaut(stangenZeile(it) || _abdeckZeile(it) || r.label), menge: r.menge, item: it });
   });
   return out;
+}
+
+/**
+ * Wortlaut im Plan (Korrekturrunde 2, Felix 13.12.2026): „Spannblech“ statt „Fuß“ —
+ * „Kopplungsmutter Fuß (Bodenblech)“ → „Kopplungsmutter (Spannblech)“, „Sechskantschraube
+ * M10×25 (Fuß)“ → „… (Spannblech)“. Nur der Plan; Tool und Modul 4 bleiben.
+ */
+export const PLAN_WORTLAUT = Object.freeze([
+  [/\s*Fuß\s*\(Bodenblech\)/, " (Spannblech)"],
+  [/\(Fuß\)/, "(Spannblech)"],
+]);
+function _planWortlaut(label) {
+  let t = String(label);
+  for (const [re, neu] of PLAN_WORTLAUT) t = t.replace(re, neu);
+  return t;
 }
 
 /**
@@ -437,14 +475,17 @@ function _stueckliste(x, y, h, w, laengen) {
     letzteGruppe = g;
     let label = r.label, einzug = 0;
     if (g === "decke") {
+      einzug = 2.6;
       if (!deckenKopf) {
         deckenKopf = true;
         s += `<g>${_dcSymbolKlein(x + B.sl_symbol_x + 1.4, yy + 1.4)}</g>`;
         s += _text(tx, yy + 3.4, "Deckenanschluss");
         yy += B.sl_zeile;
       }
+      // K2 (Felix 13.12.2026): auch zwischen den Bauteilen einer Baugruppe eine Linie, kuerzer
+      // entsprechend der Einrueckung.
+      s += _linie(tx + einzug, yy, x + W, yy, F.rahmen, LW(ST.linie.fein));
       label = label.replace(/^Deckenanschluss\s*[–-]\s*/, "");
-      einzug = 2.6;
     }
     const z = _umbruch(label, tb - einzug, fs);
     const hz = Math.max(B.sl_zeile, 1.8 + z.length * zl);
@@ -612,20 +653,26 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
   const farbe = (st) => st.art === "sonder" ? F.stange_sonder : st.art === "rest" ? F.stange_rest
     : stueckFarbe(st.art, st.len_mm, FOLGE);
   const topConn = (w.prestress && w.prestress.top_connection) || "blech";
-  let stangen = "", vorn = "", platten = "";
+  // K2 (Felix 13.12.2026): zwischen den Stuecken keine Luecke (keine weisse Stosslinie); das
+  // Spannstueck (oberstes Stueck unter einer Spannplatte) liegt in der Ebene VOR Spannplatte und
+  // Deckenanschluss und steht an jeder Achse gleich sichtbar ueber die Spannplatte.
+  let stangen = "", vorn = "", platten = "", spannst = "";
   for (const col of (w.tension_columns || [])) {
     const x = X(col.x_mm), lt = _obenBei(w, col.x_mm);
     for (const sg of _segmente(w, col)) {
       const stuecke = stangenStuecke(w, sg);
-      stuecke.forEach((st, i) => {
-        stangen += _linie(x, Y(st.z0_mm), x, Y(st.z1_mm), farbe(st), stark);
-        if (i < stuecke.length - 1) {
-          stangen += _linie(x - stark / 2, Y(st.z1_mm), x + stark / 2, Y(st.z1_mm), F.stange_stoss, BT.stoss_haar * sc);
-          vorn += SYMBOL.kupplung(x, Y(st.z1_mm), sc);
-        }
-      });
       const au = sg.anker_unten || (sg.z0_mm === 0 ? "bodenblech" : "spannplatte");
       const ao = sg.anker_oben || (sg.z1_mm === lt ? topConn : "spannplatte");
+      stuecke.forEach((st, i) => {
+        const letztes = i === stuecke.length - 1;
+        if (letztes && ao === "spannplatte" && (st.art === "rest" || st.typ === "spannstueck")) {
+          const zTop = Math.max(st.z1_mm, sg.z1_mm + BT.spannplatte_h + BT.spannstueck_ueber);
+          spannst += _linie(x, Y(st.z0_mm), x, Y(zTop), farbe(st), stark);
+        } else {
+          stangen += _linie(x, Y(st.z0_mm), x, Y(st.z1_mm), farbe(st), stark);
+        }
+        if (!letztes) vorn += SYMBOL.kupplung(x, Y(st.z1_mm), sc);
+      });
       if (au === "bodenblech") {
         platten += SYMBOL.schraube(x, yb + bh + BT.schraube_luft * sc, sc);
         vorn += SYMBOL.kupplung(x, Y(sg.z0_mm) - BT.kupplung_h * sc / 2, sc);
@@ -635,6 +682,12 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
       if (ao === "spannplatte") platten += SYMBOL.spannplatte(x, Y(sg.z1_mm), sc);
     }
   }
+  // [A-33] Geteilte Spannachse an einer Verzahnung, die die Partnerwand fuehrt (deren
+  // durchlaufendes Spannblech stellt die Achse): hier nur angedeutet — gestrichelt, ohne Anker,
+  // ohne Stuecklisteneintrag (Felix 13.12.2026, wie Modul 1/5/7).
+  const andeut = angedeuteteAchsen(w).map((a) => angedeuteteAchseSvg(X(a.x_mm), Y(a.z0_mm), Y(a.z1_mm),
+    stark, { k: a.k, n: _n })).join("");
+  if (andeut) s += `<g class="pl-angedeutet">${andeut}</g>`;
   s += `<g class="pl-stangen">${stangen}</g><g class="pl-platten">${platten}</g>`;
 
   // 7) Einlegebleche (Zwischenspannpunkte)
@@ -648,6 +701,7 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
   for (const col of dcCols) {
     s += SYMBOL.deckenanschluss(X(col.x_mm), Y(_obenBei(w, col.x_mm)) - BT.spannplatte_h * sc, sc);
   }
+  if (spannst) s += `<g class="pl-spannstueck">${spannst}</g>`;
 
   // 9) Lagennummern links
   const nLagen = KANTEN.length || (w.courses || []).length;
@@ -658,7 +712,13 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
   }
 
   // 10) Bemassung
-  //  unten: Bodenblechkette, Gesamtlaenge
+  //  unten: Ausgleichsbleche (Unterlegplatten, K2 Felix 13.12.2026), Bodenblechkette, Gesamtlaenge
+  const ausgl = [...new Set([0, L, ...(w.ausgleichspunkte || [])
+    .map((p) => Math.min(Math.max(+p.x_mm, 0), L)).filter(Number.isFinite)])].sort((a, b) => a - b);
+  if ((w.ausgleichspunkte || []).length && ausgl.length > 1) {
+    s += `<g class="pl-ausgleich-kette">${_ketteH(ausgl.map(X), yb + A.ausgleich_kette_abstand,
+      ausgl.slice(1).map((v, i) => v - ausgl[i]), F.mass, F.mass_text)}</g>`;
+  }
   const kette = bodenblechKette(w);
   if (kette.length) {
     const xs = [X(kette[0].x0_mm), ...kette.map((g) => X(g.x1_mm))];
@@ -692,7 +752,8 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
     if (fuge === "brandschutz" || fuge === "stoss") {
       const fc = fuge === "brandschutz" ? F.fuge_brandschutz : F.fuge_stoss;
       const xa = seite === "links" ? xw - fb : xw;
-      s += _rect(xa, Y(H), fb, H * sc, { fill: F.papier, stroke: fc, sw: fein });
+      // K2: nur Schraffur, kein Rahmen
+      s += _rect(xa, Y(H), fb, H * sc, { fill: F.papier });
       s += _schraffur(xa, Y(H), fb, H * sc, fc, A.schraffur_abstand, fein);
       const txt = fuge === "brandschutz" ? "Fuge 15mm" : "Fuge 7,5mm";
       const xl = xw + dir * fb / 2;
@@ -703,39 +764,62 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
     if (e && e.bauteil && e.bauteil !== "frei") {
       const teil = (e.text || "").split(" · ").slice(-1)[0] || "";
       const txt = ("Angrenzendes Bauteil" + (teil && !/^Rohbau$/i.test(teil) ? ": " + teil : "")).toUpperCase();
+      // K2: mehr Luft zwischen Fugenstreifen und Text (gedreht: die Schrift liegt links der Grundlinie)
       const xt = seite === "links" ? X(0) - A.bauteil_text_abstand + FS(ST.schrift.grund) * 0.8
-        : X(L) + fb + 2.6;
+        : X(L) + fb + A.bauteil_text_luft + FS(ST.schrift.grund) * VERSAL;
       s += _text(xt, Y(H / 2), txt, { anker: "middle", dreh: -90 });
     }
   }
-  // T10 Winkel Seitenanschluss an den Enden mit Brandschutzfuge (eine Ableitung, sembla-bom.js)
-  const saW = seitenanschlussWinkel(w).winkel;
-  if (saW.length) s += `<g class="pl-seitenanschluss">${saW.map((p) => SYMBOL.seitenanschluss(
-    p.seite === "links" ? X(0) : X(L), Y(p.z_mm), p.seite === "links" ? -1 : 1, sc)).join("")}</g>`;
+  // T10 Winkel Seitenanschluss: seit K2 (Felix 13.12.2026) NICHT gezeichnet, nur in der Stueckliste.
   for (const v of vzText) {
     s += _linie(v.x, Y(H) - 1.5, v.x, yTop - 0.6, F.verzahnung, fein)
       + _linie(v.x, yTop - 0.6, v.x + 1.8, yTop - 0.6, F.verzahnung, fein)
       + _text(v.x + 2.4, yTop, v.text, { farbe: F.verzahnung });
   }
 
-  // 12) Achsleiste: je Rasterachse (= Loch im Bodenblech, Raster `grid_mm`) Symbol und Nummer,
-  //     links bei 1 beginnend und durchlaufend — zum Abzaehlen beim Vorbereiten der Bodenbleche.
-  //     „|“ Spannachse (Schraube + Kopplungsmutter), „T“ Spannachse mit Deckenanschluss, „○“ leeres
-  //     Loch. Alles aus den Wanddaten: `tension_columns`, `deckenanschlusspunkte`, Bodenblech-
-  //     Aussparungen ([A-28]: dort liegt kein Blech, also kein leeres Loch — die Nummer bleibt).
-  const spann = new Map((w.tension_columns || []).map((c) => [c.k, c]));
-  const nGrid = w.N_grid || Math.round(L / G);
-  const ohneBlech = (k) => bodenblechAussparungen(w).some((a) => k >= a.g0 && k < a.g1);
+  // 12) Achsleiste = Lochraster des unteren Spannblechs (K2, Felix 13.12.2026): je Blech erstes
+  //     Loch `loch_erstes_mm` (61,5) von der Blechkante (Bauteilmass mittig im Raster), dann alle
+  //     `grid_mm`; Nummern links ab 1 je Loch, damit Leiste und Blech in einer Flucht liegen.
+  //     „|“ Spannachse (Schraube + Kopplungsmutter), „T“ mit Deckenanschluss, „○“ leeres Loch.
+  //     Wo kein Blech liegt (Aussparung, [A-28]), gibt es kein Loch und keine Nummer.
+  const loecher = achsleisteLoecher(w);
   const ya = yb + A.achsleiste_abstand, yn = yb + A.achsnr_abstand;
   let leiste = "";
-  for (let k = 0; k < nGrid; k++) {
-    const x = X((k + 0.5) * G);
-    leiste += spann.has(k) ? (dcK.has(k) ? SYMBOL.achseDecke(x, ya) : SYMBOL.achseSpann(x, ya))
-      : (ohneBlech(k) ? "" : SYMBOL.achseLeer(x, ya));
-    leiste += _text(x, yn, String(k + A.achsnummer_ab), { fs: FS(ST.schrift.achse), anker: "middle" });
-  }
+  loecher.forEach((l, i) => {
+    const x = X(l.x_mm);
+    leiste += l.spann ? (l.decke ? SYMBOL.achseDecke(x, ya) : SYMBOL.achseSpann(x, ya)) : SYMBOL.achseLeer(x, ya);
+    leiste += _text(x, yn, String(i + A.achsnummer_ab), { fs: FS(ST.schrift.achse), anker: "middle" });
+  });
   s += `<g class="pl-achsleiste">${leiste}</g>`;
   return s;
+}
+
+/**
+ * Loecher der Achsleiste (K2): Lochraster der unteren Spannbleche aus `bodenblechTeile` — je Blech
+ * erstes Loch `loch_erstes_mm` von der Bauteilkante, dann alle `grid_mm`. Eine Spannachse sitzt
+ * auf dem Loch, dessen Rasterfeld sie traegt. Ohne Blechdaten: die Rastermitten.
+ * @returns {Array<{x_mm:number, spann:boolean, decke:boolean}>}
+ */
+export function achsleisteLoecher(w) {
+  const G = w.grid_mm || 125, L = w.length_mm;
+  const cols = w.tension_columns || [];
+  const dcK = new Set((w.deckenanschlusspunkte || []).map((p) => p.k));
+  const xs = [];
+  const teile = bodenblechTeile(w);
+  if (teile.length) {
+    for (const t of teile) {
+      const bt = Number.isFinite(+t.bauteil_mm) ? +t.bauteil_mm : +t.raster_mm;
+      const kante = t.x0_mm + (t.raster_mm - bt) / 2;
+      for (let h = kante + A.loch_erstes_mm; h < kante + bt - 1e-6; h += G) xs.push(h);
+    }
+  } else {
+    const n = w.N_grid || Math.round(L / G);
+    for (let k = 0; k < n; k++) xs.push((k + 0.5) * G);
+  }
+  return xs.map((x) => {
+    const col = cols.find((c) => Math.abs(c.x_mm - x) < G / 2);
+    return { x_mm: x, spann: !!col, decke: !!col && dcK.has(col.k) };
+  });
 }
 
 // ------------------------------------------------------------------ Wandmontageplan
@@ -803,22 +887,29 @@ export function wandmontageplanSeite(w, p = {}) {
   // Stueckliste
   s += _stueckliste(sx, fy, fh, w, p.stangen_laengen_mm);
 
-  // Untere Reihe: Legende, Hinweise, Schriftfeld
-  let lg = _rahmen(fx - 0.2, uy, B.legende_b, B.unten_h);
+  // Untere Reihe: Legende, Hinweise, Schriftfeld — beide Kaesten mit Ueberschrift im Feld und
+  // gleichem Innenabstand oben wie links (K2, Felix 13.12.2026)
+  const lgx = fx - 0.2;
+  let lg = _rahmen(lgx, uy, B.legende_b, B.unten_h);
+  const kt = _kastenTitel(lgx, uy, KASTEN_TITEL.legende);
+  lg += kt.svg;
+  const zeile = 5.4, symX = lgx + B.kasten_innen + 0.5, txX = fx + 8.8;
   const lzeilen = [
-    { sym: SYMBOL.achseLeer(fx + 3.2, uy + 1.0), t: "Achse ohne Spannelement" },
-    { sym: SYMBOL.achseSpann(fx + 3.2, uy + 6.4), t: "Achse mit Spannelement" },
-    { sym: SYMBOL.achseDecke(fx + 3.2, uy + 11.8), t: "Achse mit Spannelement und Deckenanschluss" },
+    { sym: (y) => SYMBOL.achseLeer(symX, y), t: "Achse ohne Spannelement" },
+    { sym: (y) => SYMBOL.achseSpann(symX, y), t: "Achse mit Spannelement" },
+    { sym: (y) => SYMBOL.achseDecke(symX, y), t: "Achse mit Spannelement und Deckenanschluss" },
   ];
-  // T10: Winkel Seitenanschluss nur, wenn die Wand einen traegt (sonst bleibt die Legende wie bisher)
-  if (seitenanschlussWinkel(w).winkel.length)
-    lzeilen.push({ sym: SYMBOL.seitenanschluss(fx + 4.0, uy + 19.6, 1), t: "Winkel Seitenanschluss" });
-  lzeilen.forEach((z, i) => { lg += z.sym + _text(fx + 8.8, uy + 2.9 + i * 5.4, z.t); });
-  const ySt = uy + 22.4 + Math.max(0, lzeilen.length - 3) * 5.4;
-  lg += _text(fx + 1.8, ySt, "*") + _text(fx + 8.2, ySt,
+  // Winkel Seitenanschluss: seit K2 nicht gezeichnet → kein Legendeneintrag
+  lzeilen.forEach((z, i) => {
+    const yy = kt.weiter + i * zeile;
+    lg += z.sym(yy - SY.achse_h + 0.4) + _text(txX, yy, z.t);
+  });
+  const ySt = kt.weiter + lzeilen.length * zeile + 1.6;
+  lg += _text(lgx + B.kasten_innen, ySt, "*") + _text(txX, ySt,
     "Pfeil im Positionsplan kennzeichnet die Blickrichtung und somit die Vorderseite");
   s += lg;
-  s += _textkasten(fx - 0.2 + B.legende_b + B.kasten_luecke + 0.5, uy, B.hinweise_b, B.unten_h, hinweiseWand(w));
+  s += _textkasten(lgx + B.legende_b + B.kasten_luecke + 0.5, uy, B.hinweise_b, B.unten_h, hinweiseWand(w),
+    KASTEN_TITEL.hinweise);
   const sfx = breite - B.rand_rechts - B.schriftfeld_b;
   const gk = p.geschoss_kuerzel || "";
   s += _schriftfeld(sfx, uy, {
@@ -855,6 +946,40 @@ function _pfeil(x1, y1, x2, y2) {
   return _linie(x1, y1, bx, by, F.pp_blase, LW(ST.linie.mittel))
     + `<polygon points="${_n(x2)},${_n(y2)} ${_n(bx - uy * sp * 0.45)},${_n(by + ux * sp * 0.45)} `
     + `${_n(bx + uy * sp * 0.45)},${_n(by - ux * sp * 0.45)}" fill="${F.pp_blase}"/>`;
+}
+
+/**
+ * Gruene Verzahnungsmarke (K2, Felix 13.12.2026): das Kreuzungsfeld der beiden Wandrechtecke und
+ * je Seite, auf der eine der Waende weiterlaeuft, ein Schenkel von der Dicke des Feldes und der
+ * Laenge Wanddicke × `verzahnung_arm` (hoechstens bis zum Wandende). Ecke → L, T-Stoss → T,
+ * Kreuzung → +. Gleiche Einheiten wie die Rechtecke.
+ * @param {{x_min:number,x_max:number,y_min:number,y_max:number}} ra
+ * @param {{x_min:number,x_max:number,y_min:number,y_max:number}} rb
+ * @returns {Array<{x0:number,y0:number,x1:number,y1:number}>} leer ohne Ueberlappung
+ */
+export function verzahnungsMarke(ra, rb) {
+  const ix0 = Math.max(ra.x_min, rb.x_min), ix1 = Math.min(ra.x_max, rb.x_max);
+  const iy0 = Math.max(ra.y_min, rb.y_min), iy1 = Math.min(ra.y_max, rb.y_max);
+  if (!(ix1 > ix0 && iy1 > iy0)) return [];
+  const f = SY.verzahnung_arm, eps = 1e-6, dx = ix1 - ix0, dy = iy1 - iy0;
+  const out = [{ x0: ix0, y0: iy0, x1: ix1, y1: iy1 }];
+  const quer = (r, a, b, lo, hi) => r[lo] <= a + eps && r[hi] >= b - eps;   // deckt das Feld quer ab
+  let l = ix0, rr = ix1, o = iy0, u = iy1;
+  for (const r of [ra, rb]) {
+    if (quer(r, iy0, iy1, "y_min", "y_max")) {
+      if (r.x_min < ix0 - eps) l = Math.min(l, Math.max(r.x_min, ix0 - dy * f));
+      if (r.x_max > ix1 + eps) rr = Math.max(rr, Math.min(r.x_max, ix1 + dy * f));
+    }
+    if (quer(r, ix0, ix1, "x_min", "x_max")) {
+      if (r.y_min < iy0 - eps) o = Math.min(o, Math.max(r.y_min, iy0 - dx * f));
+      if (r.y_max > iy1 + eps) u = Math.max(u, Math.min(r.y_max, iy1 + dx * f));
+    }
+  }
+  if (l < ix0) out.push({ x0: l, y0: iy0, x1: ix0, y1: iy1 });
+  if (rr > ix1) out.push({ x0: ix1, y0: iy0, x1: rr, y1: iy1 });
+  if (o < iy0) out.push({ x0: ix0, y0: o, x1: ix1, y1: iy0 });
+  if (u > iy1) out.push({ x0: ix0, y0: iy1, x1: ix1, y1: u });
+  return out;
 }
 
 /**
@@ -906,16 +1031,15 @@ export function positionsplanSeite(daten, p = {}) {
     }
     z += _rect(x, y, ww, hh, { stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) });
   }
-  // Verzahnungen: gruene Marke an der Verbindungsstelle
+  // Verzahnungen: gruene Marke, die der Geometrie folgt (K2, Felix 13.12.2026) — T-Stoss als
+  // gruenes T, Ecke als gruenes L (`verzahnungsMarke`)
   for (const v of (daten.verzahnungen || [])) {
     const a = waende.find((w) => w.id === v.a), b = waende.find((w) => w.id === v.b);
     if (!a || !b) continue;
-    const ra = a.rechteck, rb = b.rechteck;
-    const ix0 = Math.max(ra.x_min, rb.x_min), ix1 = Math.min(ra.x_max, rb.x_max);
-    const iy0 = Math.max(ra.y_min, rb.y_min), iy1 = Math.min(ra.y_max, rb.y_max);
-    if (!(ix1 > ix0 && iy1 > iy0)) continue;
-    z += _rect(X(ix0), Y(iy0), (ix1 - ix0) / m, (iy1 - iy0) / m,
-      { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.mittel) });
+    for (const r of verzahnungsMarke(a.rechteck, b.rechteck)) {
+      z += _rect(X(r.x0), Y(r.y0), (r.x1 - r.x0) / m, (r.y1 - r.y0) / m,
+        { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.mittel) });
+    }
   }
   // Nummernblasen mit Pfeil auf die Vorderseite
   for (const w of waende) {
@@ -937,39 +1061,46 @@ export function positionsplanSeite(daten, p = {}) {
     + _linie(PP.fx, PP.fy + PP.kopf, PP.fx + PP.fw, PP.fy + PP.kopf, F.rahmen, LW(ST.linie.rahmen_pp));
   s += _text(PP.fx + 3.7, PP.fy + 5.3, titel, { fs: FS(ST.schrift.blatttitel), fett: true });
 
-  // Legende
-  const lx = PP.fx, ly = PP.uy, rh = PP.uh / 4;
-  let lg = _rahmen(lx, ly, PP.lb, PP.uh);
-  for (let i = 1; i < 4; i++) lg += _linie(lx, ly + i * rh, lx + PP.lb, ly + i * rh, F.rahmen, LW(ST.linie.rahmen));
+  // Legende: Ueberschrift „Zeichenerklärung“ im Feld (K2), darunter vier Zeilen
+  const lx = PP.fx, ly = PP.uy, kt = _kastenTitel(lx, ly, KASTEN_TITEL.legende);
+  const yk = kt.weiter - FS(ST.schrift.grund) * ST.schrift.zeile_faktor + 0.4;   // Linie unter der Ueberschrift
+  const rh = (ly + PP.uh - yk) / 4;
+  let lg = _rahmen(lx, ly, PP.lb, PP.uh) + kt.svg;
+  for (let i = 0; i < 4; i++) lg += _linie(lx, yk + i * rh, lx + PP.lb, yk + i * rh, F.rahmen, LW(ST.linie.rahmen));
   const tx = lx + 18.7, fs = FS(ST.schrift.grund);
   // 1: Pfeil zur Vorderseite
-  lg += `<circle cx="${_n(lx + 5.2)}" cy="${_n(ly + rh / 2)}" r="${_n(SY.blase_r)}" fill="${F.pp_blase_f0}" stroke="${F.pp_blase}" `
-    + `stroke-width="${_n(LW(ST.linie.mittel))}"/>` + _pfeil(lx + 7.6, ly + rh / 2, lx + 11.4, ly + rh / 2)
-    + _text(tx, ly + rh / 2 + fs * 0.35, "Der Pfeil zeigt immer auf die Vorderseite der Wand");
+  lg += `<circle cx="${_n(lx + 5.2)}" cy="${_n(yk + rh / 2)}" r="${_n(SY.blase_r)}" fill="${F.pp_blase_f0}" stroke="${F.pp_blase}" `
+    + `stroke-width="${_n(LW(ST.linie.mittel))}"/>` + _pfeil(lx + 7.6, yk + rh / 2, lx + 11.4, yk + rh / 2)
+    + _text(tx, yk + rh / 2 + fs * 0.35, "Der Pfeil zeigt immer auf die Vorderseite der Wand");
   // 2: SEMBLA-Wand ohne besondere Anforderungen
   {
-    const y = ly + rh;
-    lg += _blase(lx + 5.2, y + 3.8, "18", false) + _pfeil(lx + 7.6, y + 3.8, lx + 11.4, y + 3.8)
-      + _rect(lx + 2.9, y + 7.6, 13.3, 3.1, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
+    const y = yk + rh;
+    lg += _blase(lx + 5.2, y + 3.3, "18", false) + _pfeil(lx + 7.6, y + 3.3, lx + 11.4, y + 3.3)
+      + _rect(lx + 2.9, y + 6.8, 13.3, 3.1, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
       + _text(tx, y + rh / 2 + fs * 0.35, "SEMBLA-Wand ohne besondere Anforderungen");
   }
   // 3: F30
   {
-    const y = ly + 2 * rh;
-    lg += _blase(lx + 5.2, y + 3.8, "35", true) + _pfeil(lx + 7.6, y + 3.8, lx + 11.4, y + 3.8)
-      + _rect(lx + 2.9, y + 7.6, 13.3, 3.1, { fill: F.pp_wand })
-      + _schraffur(lx + 2.9, y + 7.6, 13.3, 3.1, F.pp_schraffur, 2.6, LW(ST.linie.mittel))
-      + _rect(lx + 2.9, y + 7.6, 13.3, 3.1, { stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
+    const y = yk + 2 * rh;
+    lg += _blase(lx + 5.2, y + 3.3, "35", true) + _pfeil(lx + 7.6, y + 3.3, lx + 11.4, y + 3.3)
+      + _rect(lx + 2.9, y + 6.8, 13.3, 3.1, { fill: F.pp_wand })
+      + _schraffur(lx + 2.9, y + 6.8, 13.3, 3.1, F.pp_schraffur, 2.6, LW(ST.linie.mittel))
+      + _rect(lx + 2.9, y + 6.8, 13.3, 3.1, { stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
       + _text(tx, y + rh / 2 + fs * 0.35, "SEMBLA-Wand mit F30 Brandschutzanforderung");
   }
-  // 4: Verzahnung
+  // 4: Verzahnter Stoss — Zeichen wie im Plan (T an zwei kleinen Wandstuecken)
   {
-    const y = ly + 3 * rh + rh / 2;
-    lg += _rect(lx + 4.0, y - 1.6, 3.2, 3.2, { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.mittel) })
-      + _text(tx, y + fs * 0.35, "Verzahnter Stoß / Verzahnung");
+    const y = yk + 3 * rh + rh / 2, d = 2.0, cx = lx + 9.5;
+    lg += _rect(lx + 2.9, y - 2.6, 13.3, d, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
+      + _rect(cx - d / 2, y - 0.6, d, 3.4, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) });
+    for (const r of verzahnungsMarke({ x_min: lx + 2.9, x_max: lx + 16.2, y_min: y - 2.6, y_max: y - 0.6 },
+      { x_min: cx - d / 2, x_max: cx + d / 2, y_min: y - 2.6, y_max: y + 2.8 })) {
+      lg += _rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.fein) });
+    }
+    lg += _text(tx, y + fs * 0.35, "Verzahnter Stoß");
   }
   s += lg;
-  s += _textkasten(PP.hx, PP.uy, PP.hb, PP.uh, HINWEISE_POSITIONSPLAN);
+  s += _textkasten(PP.hx, PP.uy, PP.hb, PP.uh, HINWEISE_POSITIONSPLAN, KASTEN_TITEL.hinweise);
   s += _schriftfeld(W - B.rand_rechts + 0.4 - B.schriftfeld_b, PP.uy, {
     bauvorhaben: kopf.bauvorhaben || kopf.name || "", bauherr: kopf.bauherr || "",
     planverfasser: kopf.planverfasser || "", plantitel: titel, wandart: null,

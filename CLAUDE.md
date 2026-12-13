@@ -1433,6 +1433,19 @@ nach Stück benannt (`stangenZeile` → `stangenBezeichnung`, Runde 3): „Gewin
 <L> cm mit Kopplungsmutter[, Einlegeblech und Mutter] (vormontiert)“, „Spannstück <L> cm“ — gelesen aus
 `typ`/`baugruppe` der T10-Positionen, Mengen unverändert; vormontierte Teile (`bestandteil`) stehen
 nicht noch einmal, nur ein loser Rest („(lose)“, `STANGEN_ZEILE_TEXT.lose`).
+**Korrekturrunde 2 (T6, Felix Bauroth 13.12.2026).** Wandmontageplan: Spannstück liegt vor Spannplatte und
+Deckenanschluss und steht an jeder Achse mindestens `PLANSTIL.bauteil.spannstueck_ueber` über die Spannplatte; keine
+weiße Stoßlinie zwischen den Stücken; Winkel Seitenanschluss nicht gezeichnet (nur Stückliste, kein Legendeneintrag);
+Fugenstreifen nur Schraffur, mehr Luft zum Text „Angrenzendes Bauteil“ (`ansicht.bauteil_text_luft`); Achsleiste =
+Lochraster des Spannblechs (`achsleisteLoecher`: je Blech erstes Loch `ansicht.loch_erstes_mm` = 61,5 mm ab Bauteilkante,
+dann `grid_mm`; Nummern je Loch, keine an Aussparungen); zusätzliche Kette der Ausgleichsbleche
+(`ansicht.ausgleich_kette_abstand`); Kästen unten mit Überschrift „Zeichenerklärung“/„Hinweise“ (`KASTEN_TITEL`, Innenabstand
+oben = links `blatt.kasten_innen`); Stückliste: kurze Trennlinien zwischen den Teilen des Deckenanschlusses, „Spannblech“
+statt „Fuß“ nur im Plan (`PLAN_WORTLAUT`); Wandart ohne Schallschutzfeld, immer „Stoßfugenabdichtung: Keine|Einschiebling
+8 mm|Vlies“ (`STOSSFUGE_TEXT`; Promatect = Einschiebling 8 mm); [A-33] angedeutete Achse der Partnerwand gestrichelt
+(`angedeuteteAchseSvg`). Positionsplan: Verzahnungsmarke folgt der Geometrie (`verzahnungsMarke`: Feld + Schenkel je
+weiterlaufender Wand → T/L/+), Legende „Verzahnter Stoß“ mit T-Zeichen, Überschriften wie oben, „Nicht für Einmaß
+verwenden!“ fett. Tests: Blöcke „K2“ in `test-planlayout.mjs`.
 **Umbenennung (nur sichtbare Texte):** Modul 9 „Positionsplan“ (vorher „Lageplan“; Blatt-Planinhalt,
 Titel, `dateiRumpf` `SEMBLA_Positionsplan_…`), Modul 7 „Wandmontageplan“ (Navbar kurz „Wandplan“;
 Standard-Planinhalt `PLANINHALT_STANDARD`, der alte Standard „Wandabwicklung“ in gespeicherten

@@ -49,7 +49,7 @@ export const PLANSTIL = Object.freeze({
     stein_i3: "#e3e6ea", stein_i2: "#a3a8ad", stein_rand: "#676767",
     // Gewindestangen: Standardlaengen kommen nach Rang aus `stueckFarbe()` (sembla-montage.js,
     // dieselbe Folge wie Modul 1); Sonderzuschnitt und Reststueck setzt die Vorlage hier.
-    stange_sonder: "#ff9d23", stange_rest: "#e64980", stange_stoss: "#ffffff",
+    stange_sonder: "#ff9d23", stange_rest: "#e64980",
     kupplung: "#000000", einlegeblech: "#000000", schraube: "#5c3d1e", schraube_rand: "#ffffff",
     spannplatte: "#14559c", bodenblech: "#5b6673", bodenblech_rand: "#3a4350",
     blechstoss: "#ffffff", ausgleich: "#000000", deckenanschluss: "#000000", seitenanschluss: "#000000",
@@ -72,14 +72,19 @@ export const PLANSTIL = Object.freeze({
     // Abstaende ausserhalb der Wand (ab Wandkante)
     lagennr_abstand: 4, oeffnung_hkette_abstand: 9, gesamt_hkette_abstand: 15,
     bauteil_text_abstand: 21,          // „ANGRENZENDES BAUTEIL“ (senkrecht)
+    bauteil_text_luft: 2.4,            // K2: Abstand Fugenstreifen ↔ Text „Angrenzendes Bauteil“
     oeffnung_bkette_abstand: 7.7,      // Breitenmasse der Oeffnungen ueber der Wand
     decken_kette_abstand: 12,          // Kette der Deckenanschlussachsen ueber der Wand
     fuge_text_abstand: 23,             // Fugen-/Verzahnungsbeschriftung ueber der Wand
+    ausgleich_kette_abstand: 6.4,      // K2: Kette der Ausgleichsbleche (Unterlegplatten)
     blech_kette_abstand: 11,           // Bodenblechkette unter der Wand
     gesamt_kette_abstand: 16.8,        // Gesamtlaenge unter der Wand
     achsleiste_abstand: 21,            // Achsleiste (Symbole) unter der Wand
     achsnr_abstand: 26,                // Achsnummern unter der Wand
     achsnummer_ab: 1,                  // erste Achsnummer der Leiste (Vorlage: 1)
+    // K2 (Felix 13.12.2026): Achsleiste = Lochraster des unteren Spannblechs (Zeichnungs-mm):
+    // erstes Loch 61,5 mm von der Blechkante, dann alle 125 mm (`grid_mm`).
+    loch_erstes_mm: 61.5,
     schraffur_abstand: 0.9,            // Linienabstand der Schraffuren
     massstrich: 1.15,                  // Laenge des senkrechten Teilstrichs einer Kette
     masstext_luft: 0.8,                // Abstand Text ↔ Masslinie
@@ -93,8 +98,11 @@ export const PLANSTIL = Object.freeze({
   // passen sie genauso zur Wand wie bei 1:20. Die Werte sind die Vorlagengeometrie bei 1:20
   // (Papier-mm × 20); Schrift, Bemassung und Achsleiste bleiben in Blattgroesse.
   bauteil: Object.freeze({
-    // Gewindestange (Strichbreite) und Stoss-Haarlinie
-    stange_b: 10.0, stoss_haar: 2.6,
+    // Gewindestange (Strichbreite). K2: keine Haarlinie mehr am Stoss der Stuecke.
+    stange_b: 10.0,
+    // K2: das Spannstueck liegt VOR Spannplatte und Deckenanschluss und steht sichtbar ueber
+    // die Spannplatte (Zeichnungs-mm ueber deren Oberkante, mindestens).
+    spannstueck_ueber: 40.0,
     // Kupplungsmutter: zwei Balken beidseits der Stange
     kupplung_b: 7.6, kupplung_h: 32.0, kupplung_luft: 9.4,
     // Einlegeblech / Sechskantschraube: Vorlagengeometrie (Einheiten der Vorlage) × Faktor
@@ -121,6 +129,8 @@ export const PLANSTIL = Object.freeze({
     // Positionsplan: Nummernblase, Pfeil, Verzahnungsmarke
     blase_r: 2.35, blase_fs: 6.4, pfeil_l: 3.2, pfeil_spitze: 1.0, blase_abstand: 0.6,
     verzahnung_lw: 3.0, verzahnung_schenkel: 2.6,
+    // K2: Verzahnungsmarke folgt der Geometrie (T/L): Schenkel je Seite = Wanddicke × Faktor
+    verzahnung_arm: 1.0,
   }),
 
   // --- Blattraster (Papier-mm), ausgemessen aus den Leer-Vorlagen --------------------
@@ -134,6 +144,8 @@ export const PLANSTIL = Object.freeze({
     unten_h: 50.1, unten_luecke: 5.1,    // untere Reihe (Legende, Hinweise, Schriftfeld)
     legende_b: 118.7, hinweise_b: 84.0, schriftfeld_b: 179.0, kasten_luecke: 4.5,
     ecke_r: 1.0, logo_b: 23.8,        // Platz fuer das spaetere Logo im Feld Planverfasser
+    // K2: Kasten-Ueberschrift („Zeichenerklärung“, „Hinweise“): Innenabstand links = oben
+    kasten_innen: 2.9, kasten_titel_luft: 2.0,
     // Schriftfeld: Zeilenhoehen und Spaltengrenzen (ab linker Kante des Schriftfelds)
     sf_zeilen: Object.freeze([20.0, 10.0, 10.0, 10.1]),
     sf_z1: Object.freeze([0, 38.5, 102.6]),           // Bauvorhaben | Bauherr | Planverfasser

@@ -192,7 +192,7 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   ok("Plan-Stueckliste: je Stange eine Zeile, vormontierte Teile nicht noch einmal",
     pl.some((l) => /Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter \(vormontiert\)$/.test(l))
     && !pl.some((l) => /^Kopplungsmutter Stangenstoß|^Einlegeblech|^Mutter Einlegeblech/.test(l))
-    && pl.some((l) => /^Kopplungsmutter Fuß/.test(l))
+    && pl.includes("Kopplungsmutter (Spannblech)")  // K2: „Spannblech“ statt „Fuß“ im Plan
     && pl.some((l) => /^Spannstück 10 cm$/.test(l.replace(/^\S\s+/, "")))
     && pl.some((l) => /^Abdeckblech 1\.250 mm/.test(l)));
 }
