@@ -1395,6 +1395,22 @@ Projektdialog von Modul 0 führt Bauvorhaben, Bauherr (mehrzeilig), Projekt-Nr.,
 Datum (leer = Exporttag) — gespeichert in `mappe.projekt.kopfdaten`, damit auch im Archiv. Plan-Nr.
 automatisch (`planNummer`: `<Geschosskürzel>-<NN>`, Positionsplan `-00`; Schema noch offen). Test:
 `tests/module/test-planlayout.mjs` mit dem anonymen Testgeschoss `tests/module/planlayout-testprojekt.mjs`.
+**Korrekturrunde 1 Wandmontageplan (T6, Felix Bauroth 13.12.2026).** (1) Bauteilsymbole in
+Zeichnungsmaß: `PLANSTIL.bauteil` (mm am Bauteil = Vorlage bei 1:20 × 20: Gewindestange, Kupplungsmutter,
+Einlegeblech, Schraube, Spannplatte, Deckenanschluss, Ausgleichsplatte, Bodenblech, Fugenstreifen, Winkel
+Seitenanschluss); die `SYMBOL`-Zeichner nehmen als letzten Parameter `m` = Papier-mm je Zeichnungs-mm (ohne
+Angabe 1:20 = `M_BEZUG`, Stückliste/Legende), Strichbreiten über `bauteilStrich`. Bei „Auf A3 einpassen“
+(1:40 …) passen die Symbole wie bei 1:20 zur Wand; Schrift, Ketten und Achsleiste (`PLANSTIL.symbol`)
+bleiben Blattgröße. (2) Kopf der Spannachse vorlagengetreu: Deckenanschluss-Kasten nur Umriss, das
+Spannstück ragt an jeder Achse gleich über die Spannplatte. (3) Plan-Nr. = Wandname ohne `Wand_`
+(`planNummer(kopf, gk, nr, name)`, „EG-01“). (4) Achsleiste: je Rasterachse (= Loch im Bodenblech),
+Nummern links ab 1 durchlaufend; „|“/„T“ aus `tension_columns`/`deckenanschlusspunkte`, „○“ nur, wo
+Bodenblech liegt (`bodenblechAussparungen`). (5) Wandart aus `WANDART_TEXT` (eine Stelle): F30,
+Schallschutzanforderung (`w.schallschutz === true`, noch ohne Eingabe), „Stoßfugenabdichtung: <Produkt>“
+aus `ABDICHTUNG_TEXT`. (6) Stückliste: `stuecklistenZeilen(w)` = `bomZeilen(w)` mit den Gewindestangen
+nach Stück benannt (`stangenZeile`, Wortlaut in `STANGEN_ZEILE_TEXT`): „Gewindestange unten/Mitte/oben
+<L> cm mit [Einlegeblech und] Kopplungsmutter“, „Spannstück <L> cm (ohne Kopplungsmutter)“ — gelesen aus
+`typ`/`baugruppe` der T10-Positionen, Mengen unverändert.
 **Umbenennung (nur sichtbare Texte):** Modul 9 „Positionsplan“ (vorher „Lageplan“; Blatt-Planinhalt,
 Titel, `dateiRumpf` `SEMBLA_Positionsplan_…`), Modul 7 „Wandmontageplan“ (Navbar kurz „Wandplan“;
 Standard-Planinhalt `PLANINHALT_STANDARD`, der alte Standard „Wandabwicklung“ in gespeicherten

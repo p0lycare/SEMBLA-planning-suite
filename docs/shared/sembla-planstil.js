@@ -33,7 +33,7 @@ export const pt = (v) => v * MM_JE_PT;
 export const PLANSTIL = Object.freeze({
   // --- Linien (pt) — drei Stufen nach Vorlage: fein / mittel / stark --------------------
   linie: Object.freeze({ fein: 0.25, mittel: 0.5, stark: 1.42, rahmen: 0.5, rahmen_pp: 0.75,
-    masshilfe: 0.25, symbol: 1.0, blech: 0.31, stoss_haar: 0.37, verzahnung_mitte: 1.5 }),
+    masshilfe: 0.25, symbol: 1.0, blech: 0.31, verzahnung_mitte: 1.5 }),
 
   // --- Strichmuster (Papier-mm) ---------------------------------------------------------
   strich: Object.freeze({ verzahnung_rand: "1.2 0.8", verzahnung_mitte: "2.14 2.14" }),
@@ -80,37 +80,47 @@ export const PLANSTIL = Object.freeze({
     achsleiste_abstand: 21,            // Achsleiste (Symbole) unter der Wand
     achsnr_abstand: 26,                // Achsnummern unter der Wand
     achsnummer_ab: 1,                  // erste Achsnummer der Leiste (Vorlage: 1)
-    fuge_breite: 2.4,                  // Schraffurstreifen an einem Wandende mit Fuge
     schraffur_abstand: 0.9,            // Linienabstand der Schraffuren
     massstrich: 1.15,                  // Laenge des senkrechten Teilstrichs einer Kette
     masstext_luft: 0.8,                // Abstand Text ↔ Masslinie
     pp_masstab_min: 25,                // Positionsplan: eingepasst, hoechstens 1:25
   }),
 
-  // --- Symbole (Papier-mm, Geometrie nach Vorlage) ------------------------------------
-  symbol: Object.freeze({
+  // --- Bauteile der Wandansicht in ZEICHNUNGSMASS (mm am Bauteil, nicht Papier) ----------
+  // Korrekturrunde 1 (Felix Bauroth 13.12.2026): Muttern, Kopplungsmuttern, Spannplatten,
+  // Einlegebleche, Deckenanschluss, Ausgleichsplatten, Schrauben, Gewindestange, Bodenblech und
+  // Winkel Seitenanschluss werden mit dem BLATTMASSSTAB skaliert — bei 1:40 („Auf A3 einpassen“)
+  // passen sie genauso zur Wand wie bei 1:20. Die Werte sind die Vorlagengeometrie bei 1:20
+  // (Papier-mm × 20); Schrift, Bemassung und Achsleiste bleiben in Blattgroesse.
+  bauteil: Object.freeze({
+    // Gewindestange (Strichbreite) und Stoss-Haarlinie
+    stange_b: 10.0, stoss_haar: 2.6,
     // Kupplungsmutter: zwei Balken beidseits der Stange
-    kupplung_b: 0.38, kupplung_h: 1.6, kupplung_luft: 0.47,
-    // Einlegeblech: Vorlagengeometrie (Einheiten der Vorlage) × Massstab
-    einlegeblech_sk: 0.3525,
-    // Sechskantschraube Fuss: Vorlagengeometrie × Massstab
-    schraube_sk: 0.341,
-    // Spannplatte oben
-    spannplatte_b: 6.0, spannplatte_h: 0.5,
-    // Deckenanschluss: Linie oben + Kasten
-    decken_linie_b: 10.0, decken_kasten_b: 3.1, decken_kasten_h: 4.2,
+    kupplung_b: 7.6, kupplung_h: 32.0, kupplung_luft: 9.4,
+    // Einlegeblech / Sechskantschraube: Vorlagengeometrie (Einheiten der Vorlage) × Faktor
+    einlegeblech_sk: 7.05, schraube_sk: 6.82, schraube_luft: 12.0,
+    // Spannplatte
+    spannplatte_b: 120.0, spannplatte_h: 10.0,
+    // Deckenanschluss: Linie oben + Kasten (Umriss, die Stange bleibt darin sichtbar)
+    decken_linie_b: 200.0, decken_kasten_b: 62.0, decken_kasten_h: 84.0,
     // Ausgleichsplatte (Dreieck unter dem Bodenblech)
-    ausgleich_b: 3.2, ausgleich_h: 2.0,
+    ausgleich_b: 64.0, ausgleich_h: 40.0,
+    // Bodenblech
+    bodenblech_h: 24.0, blechstoss_b: 16.0,
+    // Fugenstreifen an einem Wandende (traegt den Winkel Seitenanschluss)
+    fuge_breite: 48.0,
+    // T10 Winkel Seitenanschluss: L-Schenkel in der Lagerfuge / am Bauteil; der senkrechte
+    // Schenkel steht mittig im Fugenstreifen (`fuge_breite` / 2).
+    sa_schenkel: 60.0, sa_h: 60.0, sa_versatz: 24.0,
+  }),
+
+  // --- Symbole in Blattgroesse (Papier-mm) ---------------------------------------------
+  symbol: Object.freeze({
     // Achsleiste
     achse_h: 2.4, achse_t_b: 1.4, achse_leer_r: 0.4,
-    // Bodenblech
-    bodenblech_h: 1.2, blechstoss_b: 0.8,
     // Positionsplan: Nummernblase, Pfeil, Verzahnungsmarke
     blase_r: 2.35, blase_fs: 6.4, pfeil_l: 3.2, pfeil_spitze: 1.0, blase_abstand: 0.6,
     verzahnung_lw: 3.0, verzahnung_schenkel: 2.6,
-    // T10 Winkel Seitenanschluss: L-Schenkel in der Lagerfuge / am Bauteil; der senkrechte
-    // Schenkel steht mittig im Fugenstreifen (`ansicht.fuge_breite` / 2).
-    sa_schenkel: 3.0, sa_h: 3.0, sa_versatz: 1.2,
   }),
 
   // --- Blattraster (Papier-mm), ausgemessen aus den Leer-Vorlagen --------------------
@@ -139,20 +149,41 @@ export const PLANSTIL = Object.freeze({
 const _n = (v) => (Math.round((Number.isFinite(v) ? v : 0) * 1000) / 1000).toString();
 
 /**
+ * Bezugsmassstab der Bauteilsymbole in Stueckliste und Legende: Papier-mm je Zeichnungs-mm bei
+ * 1:20 (dort sind die Symbole so gross wie in der Vorlage).
+ */
+export const M_BEZUG = 1 / PLANSTIL.ansicht.masstab;
+
+/**
+ * Strichbreite eines Bauteilsymbols (pt-Wert der Vorlage bei 1:20) im Blattmassstab `m`;
+ * nie duenner als die feine Linie, damit es im Druck nicht verschwindet.
+ * @param {number} ptWert @param {number} m Papier-mm je Zeichnungs-mm
+ */
+export function bauteilStrich(ptWert, m = M_BEZUG) {
+  return Math.max(pt(PLANSTIL.linie.fein) * 0.5, pt(ptWert) * m / M_BEZUG);
+}
+
+/**
  * Symbol-Zeichner: jeder liefert eine SVG-Zeichenkette (Teilmenge von `sembla-pdfvektor.js`)
  * an der Stelle (x, y) in Papier-mm. Massgebend ist allein die Stiltabelle.
+ *
+ * BAUTEILE (Kupplungsmutter, Einlegeblech, Schraube, Spannplatte, Deckenanschluss, Winkel
+ * Seitenanschluss, Ausgleichsplatte) sind in Zeichnungsmass definiert (`PLANSTIL.bauteil`)
+ * und nehmen als letzten Parameter `m` = Papier-mm je Zeichnungs-mm (1 / Massstab); ohne
+ * Angabe gilt 1:20 (Stueckliste, Legende). Die Achsleisten-Zeichen sind Blattzeichen wie
+ * Schrift und skalieren nicht.
  */
 export const SYMBOL = Object.freeze({
   /** Kupplungsmutter am Stangenstoss bzw. am Fuss: zwei Balken, mittig auf y. */
-  kupplung(x, y) {
-    const S = PLANSTIL.symbol, F = PLANSTIL.farbe.kupplung;
-    const h = S.kupplung_h, b = S.kupplung_b, l = S.kupplung_luft;
+  kupplung(x, y, m = M_BEZUG) {
+    const S = PLANSTIL.bauteil, F = PLANSTIL.farbe.kupplung;
+    const h = S.kupplung_h * m, b = S.kupplung_b * m, l = S.kupplung_luft * m;
     return `<rect x="${_n(x - l - b)}" y="${_n(y - h / 2)}" width="${_n(b)}" height="${_n(h)}" fill="${F}"/>`
       + `<rect x="${_n(x + l)}" y="${_n(y - h / 2)}" width="${_n(b)}" height="${_n(h)}" fill="${F}"/>`;
   },
   /** Einlegeblech (Zwischenspannpunkt): Fluegel und Mutter; y = Lagerfuge. */
-  einlegeblech(x, y) {
-    const k = PLANSTIL.symbol.einlegeblech_sk, F = PLANSTIL.farbe.einlegeblech;
+  einlegeblech(x, y, m = M_BEZUG) {
+    const k = PLANSTIL.bauteil.einlegeblech_sk * m, F = PLANSTIL.farbe.einlegeblech;
     // Vorlage: Breite 13,39, Fluegeloberkante 2,91 (= Lagerfuge), Mitte bei 6,72.
     const P = (pts) => pts.map(([u, v]) => `${_n(x + (u - 6.72) * k)},${_n(y + (v - 2.91) * k)}`).join(" ");
     const R = (u, v, w, h) => `<rect x="${_n(x + (u - 6.72) * k)}" y="${_n(y + (v - 2.91) * k)}" `
@@ -162,45 +193,55 @@ export const SYMBOL = Object.freeze({
       + R(4.59, 0, 1.19, 2.74) + R(7.61, 0, 1.19, 2.74);
   },
   /** Sechskantschraube am Fuss: Kopf unten (yKopf = Unterkante Kopf), Schaft nach oben. */
-  schraube(x, yKopf) {
-    const k = PLANSTIL.symbol.schraube_sk;
+  schraube(x, yKopf, m = M_BEZUG) {
+    const k = PLANSTIL.bauteil.schraube_sk * m;
     const P = [[0.12, 7.38], [0.12, 5.65], [1.33, 5.65], [1.33, 0.12], [3, 0.12], [3, 5.65],
       [4.2, 5.65], [4.2, 7.38]].map(([u, v]) => `${_n(x + (u - 2.165) * k)},${_n(yKopf + (v - 7.38) * k)}`).join(" ");
     return `<polygon points="${P}" fill="${PLANSTIL.farbe.schraube}" stroke="${PLANSTIL.farbe.schraube_rand}" `
-      + `stroke-width="${_n(pt(PLANSTIL.linie.fein) * 0.5)}"/>`;
+      + `stroke-width="${_n(pt(PLANSTIL.linie.fein) * 0.5 * m / M_BEZUG)}"/>`;
   },
   /** Spannplatte am oberen Stangenende (y = Oberkante Wand / Segment). */
-  spannplatte(x, y) {
-    const S = PLANSTIL.symbol;
-    return `<rect x="${_n(x - S.spannplatte_b / 2)}" y="${_n(y - S.spannplatte_h)}" width="${_n(S.spannplatte_b)}" `
-      + `height="${_n(S.spannplatte_h)}" fill="${PLANSTIL.farbe.spannplatte}"/>`;
+  spannplatte(x, y, m = M_BEZUG) {
+    const S = PLANSTIL.bauteil, b = S.spannplatte_b * m, h = S.spannplatte_h * m;
+    return `<rect x="${_n(x - b / 2)}" y="${_n(y - h)}" width="${_n(b)}" `
+      + `height="${_n(h)}" fill="${PLANSTIL.farbe.spannplatte}"/>`;
   },
-  /** Deckenanschluss: Kasten auf der Spannplatte, Linie oben (y = Oberkante Spannplatte). */
-  deckenanschluss(x, y) {
-    const S = PLANSTIL.symbol, F = PLANSTIL.farbe.deckenanschluss, L = PLANSTIL.linie;
-    const yo = y - S.decken_kasten_h;
-    return `<rect x="${_n(x - S.decken_kasten_b / 2)}" y="${_n(yo)}" width="${_n(S.decken_kasten_b)}" `
-      + `height="${_n(S.decken_kasten_h)}" fill="#ffffff" stroke="${F}" stroke-width="${_n(pt(L.mittel))}"/>`
-      + `<line x1="${_n(x - S.decken_linie_b / 2)}" y1="${_n(yo)}" x2="${_n(x + S.decken_linie_b / 2)}" `
-      + `y2="${_n(yo)}" stroke="${F}" stroke-width="${_n(pt(L.symbol))}"/>`;
+  /** Spannplatte unter einem Segment, das auf einer Spannplatte steht (y = Segmentfuss). */
+  spannplatteUnten(x, y, m = M_BEZUG) {
+    return SYMBOL.spannplatte(x, y + PLANSTIL.bauteil.spannplatte_h * m, m);
+  },
+  /**
+   * Deckenanschluss: Kasten auf der Spannplatte, Linie oben (y = Oberkante Spannplatte). Der
+   * Kasten ist nur Umriss — das Spannstueck darin bleibt sichtbar wie an jeder Achse (Vorlage
+   * Gefuellt_01; Korrekturrunde 1, Felix 13.12.2026).
+   */
+  deckenanschluss(x, y, m = M_BEZUG) {
+    const S = PLANSTIL.bauteil, F = PLANSTIL.farbe.deckenanschluss, L = PLANSTIL.linie;
+    const kb = S.decken_kasten_b * m, kh = S.decken_kasten_h * m, lb = S.decken_linie_b * m;
+    const yo = y - kh;
+    return `<rect x="${_n(x - kb / 2)}" y="${_n(yo)}" width="${_n(kb)}" `
+      + `height="${_n(kh)}" fill="none" stroke="${F}" stroke-width="${_n(bauteilStrich(L.mittel, m))}"/>`
+      + `<line x1="${_n(x - lb / 2)}" y1="${_n(yo)}" x2="${_n(x + lb / 2)}" `
+      + `y2="${_n(yo)}" stroke="${F}" stroke-width="${_n(bauteilStrich(L.symbol, m))}"/>`;
   },
   /**
    * Winkel Seitenanschluss (T10, Felix Bauroth 13.12.2026): einfaches L. Waagrechter Schenkel
    * in der Lagerfuge (y) in die Wand, senkrechter im Fugenstreifen nach oben.
    * @param {number} x Stirnseite der Wand @param {number} y Lagerfuge @param {1|-1} aussen Richtung zum Bauteil
+   * @param {number} [m] Papier-mm je Zeichnungs-mm
    */
-  seitenanschluss(x, y, aussen) {
-    const S = PLANSTIL.symbol, xv = x + aussen * S.sa_versatz;
-    return `<polyline points="${_n(xv)},${_n(y - S.sa_h)} ${_n(xv)},${_n(y)} ${_n(x - aussen * S.sa_schenkel)},${_n(y)}" `
-      + `fill="none" stroke="${PLANSTIL.farbe.seitenanschluss}" stroke-width="${_n(pt(PLANSTIL.linie.symbol))}" `
+  seitenanschluss(x, y, aussen, m = M_BEZUG) {
+    const S = PLANSTIL.bauteil, xv = x + aussen * S.sa_versatz * m;
+    return `<polyline points="${_n(xv)},${_n(y - S.sa_h * m)} ${_n(xv)},${_n(y)} ${_n(x - aussen * S.sa_schenkel * m)},${_n(y)}" `
+      + `fill="none" stroke="${PLANSTIL.farbe.seitenanschluss}" stroke-width="${_n(bauteilStrich(PLANSTIL.linie.symbol, m))}" `
       + `stroke-linejoin="miter"/>`;
   },
   /** Ausgleichsplatte: Dreieck (Umriss), Spitze oben an y. */
-  ausgleich(x, y) {
-    const S = PLANSTIL.symbol;
-    return `<polygon points="${_n(x)},${_n(y)} ${_n(x + S.ausgleich_b / 2)},${_n(y + S.ausgleich_h)} `
-      + `${_n(x - S.ausgleich_b / 2)},${_n(y + S.ausgleich_h)}" fill="#ffffff" stroke="${PLANSTIL.farbe.ausgleich}" `
-      + `stroke-width="${_n(pt(PLANSTIL.linie.fein))}"/>`;
+  ausgleich(x, y, m = M_BEZUG) {
+    const S = PLANSTIL.bauteil, b = S.ausgleich_b * m, h = S.ausgleich_h * m;
+    return `<polygon points="${_n(x)},${_n(y)} ${_n(x + b / 2)},${_n(y + h)} `
+      + `${_n(x - b / 2)},${_n(y + h)}" fill="#ffffff" stroke="${PLANSTIL.farbe.ausgleich}" `
+      + `stroke-width="${_n(bauteilStrich(PLANSTIL.linie.fein, m))}"/>`;
   },
   /** Achsleiste: Achse mit Spannelement („I“), y = Oberkante des Zeichens. */
   achseSpann(x, y) {
@@ -215,7 +256,7 @@ export const SYMBOL = Object.freeze({
       + `<line x1="${_n(x - S.achse_t_b / 2)}" y1="${_n(y)}" x2="${_n(x + S.achse_t_b / 2)}" y2="${_n(y)}" `
       + `stroke="${PLANSTIL.farbe.achse}" stroke-width="${_n(pt(PLANSTIL.linie.symbol))}"/>`;
   },
-  /** Achsleiste: Achse ohne Spannelement („○“). */
+  /** Achsleiste: Achse ohne Spannelement („○“ = leeres Loch im Bodenblech). */
   achseLeer(x, y) {
     const S = PLANSTIL.symbol;
     return `<circle cx="${_n(x)}" cy="${_n(y + S.achse_h / 2)}" r="${_n(S.achse_leer_r)}" fill="none" `

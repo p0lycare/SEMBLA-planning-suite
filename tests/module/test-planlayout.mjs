@@ -90,10 +90,23 @@ ok("Kopfzeile: Wand, Masse, Wandart, Blickrichtung",
   t1.includes("Wand_EG-01 • 5250 x 3000mm") && t1.includes("F30; Stoßfugenabdichtung")
   && t1.includes("Ansicht: Vorderseite*"));
 const W1 = T.elemente[0].wandelement;
-ok("Stueckliste: jede Zeile aus bomZeilen mit ihrer Menge",
-  bomZeilen(W1).every((r) => t1.includes(r.label.replace(/^Deckenanschluss\s*–\s*/, ""))
+const SLZ = PL.stuecklistenZeilen(W1);
+ok("Stueckliste: jede Zeile aus bomZeilen mit ihrer Menge (Gewindestangen nach Stueck benannt)",
+  SLZ.length === bomZeilen(W1).length && SLZ.every((r, i) => r.menge === bomZeilen(W1)[i].menge)
+  && SLZ.every((r) => t1.includes(r.label.replace(/^Deckenanschluss\s*–\s*/, ""))
     || t1.some((z) => r.label.replace(/^Deckenanschluss\s*–\s*/, "").startsWith(z) && z.length > 8))
-  && bomZeilen(W1).every((r) => t1.includes(String(r.menge).replace("×", "x"))));
+  && SLZ.every((r) => t1.includes(String(r.menge).replace("×", "x"))));
+// Korrekturrunde 1 (Felix 13.12.2026): vier Arten, je Laenge und Menge, aus der T10-Ableitung
+const SL = SLZ.map((r) => r.label);
+ok("Stueckliste K1: Gewindestangen nach Stueck (unten/Mitte/oben/Spannstueck) mit vormontierten Teilen",
+  SL.includes("Gewindestange unten 105 cm mit Kopplungsmutter")
+  && SL.includes("Gewindestange Mitte 105 cm mit Einlegeblech und Kopplungsmutter")
+  && SL.includes("Gewindestange oben 82 cm mit Kopplungsmutter")
+  && SL.includes("Spannstück 10 cm (ohne Kopplungsmutter)")
+  && SL.some((l) => /^Gewindestange oben [\d,]+ cm Sonderzuschnitt mit Kopplungsmutter$/.test(l)));
+ok("Stueckliste K1: Teile „vormontiert an der Gewindestange“ tragen kein Stangensymbol",
+  (() => { const i = SLZ.findIndex((r) => /^Kopplungsmutter Stangenstoß/.test(r.label)); return i > 0; })()
+  && !/Gewindestange/.test(SL.find((l) => /^Kopplungsmutter Stangenstoß/.test(l)).split("(")[0]));
 const achsNr = [...w1.inhalt.matchAll(/<g class="pl-achsleiste">([\s\S]*?)<\/g>/g)][0][1];
 ok("Achsleiste: eine Nummer je Rasterachse (1 … N)",
   text(achsNr).length === W1.N_grid && text(achsNr)[0] === "1" && text(achsNr)[W1.N_grid - 1] === String(W1.N_grid));
@@ -105,6 +118,41 @@ const pp = neu.seiten[0].inhalt;
 ok("Positionsplan: je verorteter Wand eine Nummernblase (F30 schwarz)",
   ["01", "02", "03", "04", "05"].every((n) => text(pp).includes(n))
   && (pp.match(new RegExp(`fill="${PLANSTIL.farbe.pp_blase}" stroke`, "g")) || []).length >= 3);
+
+// --- 3b) Korrekturrunde 1 (Felix Bauroth 13.12.2026) ---------------------------------
+const breiteVon = (svg, farbe) => [...svg.matchAll(new RegExp(`<rect [^>]*width="([\\d.]+)"[^>]*fill="${farbe}"`, "g"))]
+  .map((m) => +m[1]);
+const spB20 = breiteVon(PL.wandAnsichtSvg(lang, 0, 0, { masstab: 20 }), PLANSTIL.farbe.spannplatte);
+const spB40 = breiteVon(PL.wandAnsichtSvg(lang, 0, 0, { masstab: 40 }), PLANSTIL.farbe.spannplatte);
+ok("K1 Skalierung: Spannplatte in Zeichnungsmass — bei 1:40 halb so breit wie bei 1:20",
+  spB20.length && spB40.length && Math.abs(spB20[0] - PLANSTIL.bauteil.spannplatte_b / 20) < 1e-3
+  && Math.abs(spB40[0] - spB20[0] / 2) < 1e-3);
+const strich = (svg) => +(/<g class="pl-stangen"><line [^>]*stroke-width="([\d.]+)"/.exec(svg) || [])[1];
+ok("K1 Skalierung: Gewindestange skaliert mit, Schrift (Achsnummern) bleibt Blattgroesse",
+  Math.abs(strich(sEin.inhalt) - PLANSTIL.bauteil.stange_b / sEin.masstab) < 1e-3
+  && /font-size="2.117"[^>]*>1</.test(sEin.inhalt.split('class="pl-achsleiste"')[1] || ""));
+ok("K1 Kopf: Deckenanschluss-Kasten nur Umriss — das Spannstueck bleibt sichtbar wie an jeder Achse",
+  /<rect [^>]*fill="none" stroke="#000000"/.test(w1.inhalt) && !/fill="#ffffff" stroke="#000000" stroke-width="0.176"/.test(w1.inhalt));
+ok("K1 Plan-Nr. = Wandnummer ohne „Wand“", PL.planNummer({}, "EG", 1, "Wand_EG-01") === "EG-01"
+  && PL.planNummer({}, "OG", 12, "Wand_OG-12") === "OG-12" && PL.planNummer({}, "EG", null) === "EG-00");
+ok("K1 Wandart: Produkt der Stossfugendichtung, Schallschutz, Altwert ohne Produkt",
+  PL.wandart({ brandklasse: "F30", abdichtung: "einschiebling_8" }) === "F30; Stoßfugenabdichtung: Einschiebling 8 mm"
+  && PL.wandart({ abdichtung: "vlies", schallschutz: true }) === "Schallschutzanforderung; Stoßfugenabdichtung: Schallschutzstreifen Vlies"
+  && PL.wandart({ brandklasse: "F30", abdichtung: "abgedichtet" }) === "F30; Stoßfugenabdichtung"
+  && PL.wandart({}) === PL.WANDART_TEXT.ohne);
+{
+  // Achsleiste: ○ nur, wo Bodenblech liegt (Wand 2: Aussparung an der Verzahnung, Raster 0)
+  const W2 = T.elemente[1].wandelement;
+  const leiste = /<g class="pl-achsleiste">([\s\S]*?)<\/g>/.exec(neu.seiten[2].inhalt)[1];
+  const kreise = (leiste.match(/<circle /g) || []).length;
+  const spann = new Set((W2.tension_columns || []).map((c) => c.k));
+  let erwartet = 0;
+  const { bodenblechAussparungen } = await import("../../docs/shared/sembla-montage.js");
+  const aus = bodenblechAussparungen(W2);
+  for (let k = 0; k < W2.N_grid; k++) if (!spann.has(k) && !aus.some((a) => k >= a.g0 && k < a.g1)) erwartet++;
+  ok("K1 Achsleiste: aus den Wanddaten, Nummern 1…N durchlaufend, ○ nur auf Bodenblech",
+    kreise === erwartet && text(leiste).join(",") === Array.from({ length: W2.N_grid }, (_, i) => i + 1).join(","));
+}
 
 // --- 4) Vektor-PDF ------------------------------------------------------------------
 let pdfOk = true, fehler = "";
