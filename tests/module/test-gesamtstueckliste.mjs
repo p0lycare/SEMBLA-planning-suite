@@ -205,17 +205,18 @@ const Z = { wandId: "w-a", geschossId: EG, gebaeudeId: GEB1 };
 // ---- 4. Zusammenführung: gleiche Art/Fertigmaß verschmilzt, Sondermaße bleiben getrennt --
 {
   const d = daten("geschoss", Z);   // Wand A und B sind baugleich -> jede Position hat 2 Herkünfte
-  const rodStd = d.positionen.filter(p => p.key === "rod_std");
-  const sonder = d.positionen.filter(p => p.key === "rod_sonder");
+  // T10: Gewindestangen stehen als Baugruppen je Typ (`gs_*`); gleich sind Schluessel + Fertigmass.
+  const rodStd = d.positionen.filter(p => /^gs_/.test(p.key) && p.art !== "sonder");
+  const sonder = d.positionen.filter(p => /^gs_/.test(p.key) && p.art === "sonder");
   ok("gleiche Art und gleiches Fertigmaß werden zu EINER Zeile",
     rodStd.length > 0 && rodStd.every(p => p.herkunft.length === 2)
-    && new Set(rodStd.map(p => p.fertigmass_mm)).size === rodStd.length);
+    && new Set(rodStd.map(p => p.key + "@" + p.fertigmass_mm)).size === rodStd.length);
   ok("Fixture liefert mindestens zwei Sonderzuschnitt-Fertigmaße", (() => {
     const masse = new Set(sonder.map(p => p.fertigmass_mm));
     return masse.size >= 2;
   })());
   ok("Sonderzuschnitte verschiedener Fertigmaße bleiben getrennt",
-    sonder.length === new Set(sonder.map(p => p.fertigmass_mm)).size);
+    sonder.length === new Set(sonder.map(p => p.key + "@" + p.fertigmass_mm)).size);
   ok("Reststück bleibt eigene Position ([Z-6])", d.positionen.some(p => p.key === "rod_rest"));
   ok("Menge einer verschmolzenen Zeile = Summe der Teilmengen",
     rodStd.every(p => p.menge === p.herkunft.reduce((a, h) => a + h.menge, 0)));
@@ -251,7 +252,7 @@ const Z = { wandId: "w-a", geschossId: EG, gebaeudeId: GEB1 };
       && st[0].menge + fu[0].menge === soll
       && st[0].produktId === "kuppl" && fu[0].produktId === "kuppl"
       && st[0].ep != null && st[0].ep === fu[0].ep && st[0].gp != null && fu[0].gp != null
-      && st[0].label === "Kopplungsmutter Stangenstoß (vorkonfektioniert)"
+      && st[0].label === "Kopplungsmutter Stangenstoß (vormontiert an der Gewindestange)"
       && fu[0].label === "Kopplungsmutter Fuß (Bodenblech)";
   })());
   ok("Herkunftstext nennt Wand und Teilmenge", /Wand_EG-01: \d+ · Wand_EG-02: \d+/.test(herkunftText(rodStd[0])));
@@ -1067,7 +1068,7 @@ const P = (ueber = {}) => ({
 
   // (b) Ein vollstaendig gepflegtes Produkt steht WORTGLEICH zum Katalog in der Zeile.
   const labelI3 = datenvon(wandMit).map((z) => z[0]).find((l) => /i3/i.test(String(l)));
-  const labelRod = datenvon(wandMit).map((z) => z[0]).find((l) => /^Gewindestange 100 cm/.test(String(l)));
+  const labelRod = datenvon(wandMit).map((z) => z[0]).find((l) => /^(\S+ )?Gewindestange (unten |Mitte |oben )?100 cm/.test(String(l)));   // T10: Baugruppe mit Typ
   ok("#113 Testvoraussetzung: die Zeilen der gepflegten Produkte sind auffindbar",
     !!labelI3 && !!labelRod);
   ok("#113 ein vollständig gepflegtes Produkt steht wortgleich zum Katalog in der Zeile",
@@ -1083,7 +1084,7 @@ const P = (ueber = {}) => ({
   ok("#113 ein nicht gepflegtes Beschaffungsfeld bleibt leer, ohne Platzhalter",
     JSON.stringify(block(wandOhne, labelI3))
       === JSON.stringify(["Stein i3", "", "", "", "", "", "375 × 200 × 125", "", ""]));
-  const labelKuppl = datenvon(wandMit).map((z) => z[0]).find((l) => /kopplung/i.test(String(l)));
+  const labelKuppl = datenvon(wandMit).map((z) => z[0]).find((l) => /^Kopplungsmutter/.test(String(l)));   // T10: nicht die Baugruppe „ohne Kopplungsmutter“
   ok("#113 ein Produkt ohne Maßfelder hat eine leere Abmessung",
     !!labelKuppl && zelle(wandMit, labelKuppl, "Abmessung (mm)") === ""
     && zelle(wandMit, labelKuppl, "Norm / Typ") === "DIN 6334");
@@ -1562,7 +1563,7 @@ const P = (ueber = {}) => ({
   // deterministische Nachschaerfung (gleiches Mass -> Produkt-Kennung -> Spaltennummer).
   const titel = matrixSpaltenTitel(d.positionen);
   ok("#132 zwei Sonderzuschnitt-Fertigmaße sind zwei getrennte, eindeutige Spalten",
-    d.positionen.filter((p) => p.key === "rod_sonder").length >= 2
+    d.positionen.filter((p) => /^gs_/.test(p.key) && p.art === "sonder").length >= 2
     && new Set(titel).size === titel.length);
   const synth = [
     { label: "Teil X", fertigmass_mm: 500, unit: "Stk", produktId: "p-1" },

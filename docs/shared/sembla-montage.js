@@ -33,7 +33,7 @@
  * Einheiten: mm (intern), Ausgabe in cm/m (Labels).
  */
 
-import { semblaBomItems, semblaBomMenge, seitenanschlussWinkel } from "./sembla-bom.js";
+import { semblaBomItems, semblaBomMenge, seitenanschlussWinkel, stangenTypen } from "./sembla-bom.js";
 // T10: die EINE Ableitung der Winkel Seitenanschluss — hier weitergereicht, damit Modul 1/7 und
 // das Planlayout sie zusammen mit dem Symbol aus derselben Datei beziehen.
 export { seitenanschlussWinkel };
@@ -68,7 +68,8 @@ export const UEBERSTAND_MM = 80;
 export const STUECK_FARBE = { standard: "#1f6feb", sonder: "#e8702a", rest: "#e64980" };
 
 /** Klartext der Stueckarten — identisch in Wandansicht, Baugruppenbild und Zeichnungslegende. */
-export const STUECK_LABEL = { standard: "Standardlänge", sonder: "Sonderzuschnitt", rest: "Reststück oben" };
+// T10 (Felix Bauroth 13.12.2026): das Reststueck heisst wie im Leitfaden „Spannstück“.
+export const STUECK_LABEL = { standard: "Standardlänge", sonder: "Sonderzuschnitt", rest: "Spannstück" };
 
 /**
  * Geordnete Palette der STANDARDLAENGEN ([D-4]): Rang 0 = laengste Standardlaenge (Blau),
@@ -230,10 +231,19 @@ export function stangenLegende(stuecke, folge) {
   const std = _laengen(st.filter((p) => p.art !== "sonder" && p.art !== "rest").map((p) => p.len_mm));
   const rang = (x) => { const i = (folge || []).indexOf(x); return i >= 0 ? i : Infinity; };
   std.sort((a, b) => rang(a) - rang(b) || b - a);
+  // T10: je Eintrag die Typen der Baugruppen, in denen die Laenge vorkommt („unten, Mitte“) —
+  // nur wenn die Stuecke ihren Typ tragen (sonst bleibt der Wortlaut wie bisher).
+  const TYP_KURZ = { unten: "unten", mitte: "Mitte", oben: "oben" };
+  const typen = (f) => {
+    const t = [...new Set(st.filter(f).map((p) => p.typ).filter((x) => TYP_KURZ[x]))]
+      .sort((a, b) => Object.keys(TYP_KURZ).indexOf(a) - Object.keys(TYP_KURZ).indexOf(b));
+    return t.length ? ` (${t.map((x) => TYP_KURZ[x]).join(", ")})` : "";
+  };
   const out = std.map((x) => ({ art: "standard", len_mm: x, farbe: stueckFarbe("standard", x, folge),
-    label: `Gewindestange ${_mmText(x)}` }));
+    label: `Gewindestange ${_mmText(x)}` + typen((p) => p.art !== "sonder" && p.art !== "rest" && _lk(p.len_mm) === x) }));
   if (st.some((p) => p.art === "sonder"))
-    out.push({ art: "sonder", len_mm: null, farbe: STUECK_FARBE.sonder, label: STUECK_LABEL.sonder });
+    out.push({ art: "sonder", len_mm: null, farbe: STUECK_FARBE.sonder,
+      label: STUECK_LABEL.sonder + typen((p) => p.art === "sonder") });
   for (const x of _laengen(st.filter((p) => p.art === "rest").map((p) => p.len_mm)))
     out.push({ art: "rest", len_mm: x, farbe: STUECK_FARBE.rest, label: `${STUECK_LABEL.rest} (${_mmText(x)})` });
   return out;
@@ -1405,11 +1415,15 @@ export function stangenStuecke(w, sg) {
   const fo = _fussOffset(w, sg);
   if (hat) {
     let z = sg.z0_mm + fo;
+    const arten = sg.stuecke.map((_, i) => stueckArt(w, sg, i, i === sg.stuecke.length - 1));
+    // T10: Typ der Baugruppe je Position (unten/Mitte/oben/Spannstueck) — dieselbe Ableitung wie
+    // die Stueckliste (`stangenTypen`, sembla-bom.js).
+    const typen = stangenTypen(arten);
     for (let i = 0; i < sg.stuecke.length; i++) {
       const st = sg.stuecke[i], letzter = i === sg.stuecke.length - 1;
       const ende = z + st.len_mm;
       out.push({ z0_mm: z, z1_mm: letzter ? Math.max(sg.z1_mm, ende) : ende,
-        len_mm: st.len_mm, art: stueckArt(w, sg, i, letzter) });
+        len_mm: st.len_mm, art: arten[i], typ: typen[i] });
       z = ende;
     }
     return out;
@@ -1464,10 +1478,12 @@ function _stueckeSicht(w, sg, echtMm, obenMm) {
   // als das fertige Blatt.
   const fo = _fussOffset(w, sg);
   let z = sg.z0_mm + fo, material = sg.z0_mm + fo;
+  // T10: Typ der Baugruppe je Stueck — fuer die Legende des Baugruppenbilds (wie Modul 1/7).
+  const typen = stangenTypen(sg.stuecke.map((_, i) => stueckArt(w, sg, i, i === sg.stuecke.length - 1)));
   for (let i = 0; i < sg.stuecke.length; i++) {
     const art = stueckArt(w, sg, i, i === sg.stuecke.length - 1);
     const z1 = z + sg.stuecke[i].len_mm;
-    out.push({ z0_mm: z, z1_mm: Math.min(z1, echtMm), len_mm: sg.stuecke[i].len_mm, art });
+    out.push({ z0_mm: z, z1_mm: Math.min(z1, echtMm), len_mm: sg.stuecke[i].len_mm, art, typ: typen[i] });
     z = z1; material = z1;
     if (z >= echtMm - 1e-9) break;
   }

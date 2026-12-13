@@ -100,6 +100,106 @@ export function einbauteilId(k, segment, stueck) {
   return "GS-k" + k + "." + segment + "." + stueck;
 }
 
+// ------------------------------------------- Gewindestangen-Baugruppen (T10, Felix 13.12.2026)
+//
+// Die Gewindestangen kommen als VORMONTIERTE BAUGRUPPEN auf die Baustelle, je POSITION in der
+// Spannachse (Segment) ein Typ:
+//   „Gewindestange unten“ — unterstes Stück, l = 1050 + Kopplungsmutter
+//   „Gewindestange Mitte“ — Stücke dazwischen, l = 1050 + Kopplungsmutter + Einlegeblech +
+//                           Mutter M10 DIN 934 darüber (Zwischenspannpunkt)
+//   „Gewindestange oben“  — oberstes Stück unter dem Spannstück, l = 820 + Kopplungsmutter;
+//                           kürzer bei Ausgleichslage oder unter Durchbrüchen (Sonderzuschnitt)
+//   „Spannstück“          — darüber als letztes Stück (l = 100, Katalogrolle `rod_rest`)
+//
+// REGEL (Vorschlag T10, an Felix zur Bestätigung): Der TYP folgt allein der Position im Segment
+// (unterstes Stück = unten, oberstes Stück unter dem Spannstück = oben, dazwischen = Mitte; ein
+// EINZIGES Stück ist „oben“). Die AUSSTATTUNG folgt dem, was dort real verbaut ist — sie wird
+// nicht dem Typ zuliebe erfunden oder weggelassen:
+//   - Kopplungsmutter: an jedem Stück, über dem in diesem Segment ein weiteres Stück sitzt
+//     (Summe = `bom.verbindungsmuttern` des Rechenkerns, Σ(Stücke − 1)). Die Kopplungsmutter am
+//     unteren Spannblech (Fuß) gehört keiner Baugruppe an und bleibt eigene Position.
+//   - Einlegeblech + Mutter: an dem Stück, auf dessen Länge der Zwischenspannpunkt des
+//     Rechenkerns liegt ([A-15], `wirksameZwischenpunkte`). Ein Punkt genau auf einem Stoß (nur
+//     bei Konflikten möglich, [Z-7] sperrt das sonst) bleibt keiner Baugruppe zugeordnet.
+// Weicht die Ausstattung vom Regelaufbau des Typs ab (z. B. Mitte ohne Einlegeblech in hohen
+// Wänden, unten mit Einlegeblech in Wänden bis ~2,1 m), wird das im Namen BENANNT und bildet
+// eine eigene Position — die Mengen von Kopplungsmutter, Einlegeblech und Mutter bleiben exakt
+// die des Rechenkerns (keine Doppelzählung, nichts erfunden).
+
+/** Klartext der Gewindestangen-Typen (T10). */
+export const STANGEN_TYP_LABEL = Object.freeze({
+  unten: "Gewindestange unten", mitte: "Gewindestange Mitte", oben: "Gewindestange oben",
+  spannstueck: "Spannstück",
+});
+
+/** Regelaufbau je Typ: Kopplungsmutter ja/nein, Zahl der Einlegebleche (T10, Felix 13.12.). */
+export const STANGEN_TYP_REGEL = Object.freeze({
+  unten: Object.freeze({ kopplungsmutter: true, einlegeblech: 0 }),
+  mitte: Object.freeze({ kopplungsmutter: true, einlegeblech: 1 }),
+  oben: Object.freeze({ kopplungsmutter: true, einlegeblech: 0 }),
+});
+
+/**
+ * Typ je Stück EINES Segments aus der Stückfolge von unten (T10) — die eine Ableitung für
+ * Stückliste und Zeichnungen: Spannstück (`rest`) → „spannstueck“; von den übrigen ist das
+ * oberste „oben“, das unterste (bei mindestens zwei) „unten“, alle dazwischen „mitte“.
+ * @param {string[]} arten Art je Stück von unten (`standard`/`sonder`/`rest`)
+ * @returns {Array<"unten"|"mitte"|"oben"|"spannstueck">}
+ */
+export function stangenTypen(arten) {
+  const idx = [];
+  arten.forEach((a, i) => { if (a !== "rest") idx.push(i); });
+  const n = idx.length;
+  return arten.map((a, i) => {
+    if (a === "rest") return "spannstueck";
+    const j = idx.indexOf(i);
+    return j === n - 1 ? "oben" : (j === 0 ? "unten" : "mitte");
+  });
+}
+
+/**
+ * Typ und Ausstattung der Stücke EINES Segments setzen (in place). `seg` ist von unten nach oben
+ * geordnet und trägt `z0_mm`/`z1_mm` (reale Einbaulage); `zp` sind die Höhen der
+ * Zwischenspannpunkte dieses Segments.
+ * @param {Array<any>} seg @param {number[]} zp
+ */
+function _typUndAusstattung(seg, zp) {
+  const typen = stangenTypen(seg.map((t) => t.art));
+  for (let i = 0; i < seg.length; i++) {
+    const t = seg[i];
+    t.typ = typen[i];
+    if (t.art === "rest") { t.kopplungsmutter = false; t.einlegeblech = 0; continue; }
+    t.kopplungsmutter = i < seg.length - 1;
+    t.einlegeblech = zp.filter((z) => z > t.z0_mm + 1e-6 && z < t.z1_mm - 1e-6).length;
+  }
+}
+
+/**
+ * Schlüssel und Zusatz einer Baugruppen-Position: Typ plus — nur bei Abweichung vom Regelaufbau —
+ * die Abweichung. Der Schlüssel ist zugleich Teil der Positionskennung ([P-20]: `key@Fertigmaß`)
+ * und muss deshalb Typ UND Ausstattung tragen.
+ * @param {{typ:string,kopplungsmutter:boolean,einlegeblech:number}} t
+ */
+export function stangenBaugruppe(t) {
+  const r = STANGEN_TYP_REGEL[t.typ];
+  let key = "gs_" + t.typ;
+  const abw = [];
+  if (r && t.einlegeblech !== r.einlegeblech) {
+    if (t.einlegeblech === 0) { key += "_ohne_eb"; abw.push("ohne Einlegeblech"); }
+    else if (t.einlegeblech === 1) { key += "_eb"; abw.push("mit Einlegeblech"); }
+    else { key += "_eb" + t.einlegeblech; abw.push("mit " + t.einlegeblech + " Einlegeblechen"); }
+  }
+  if (r && t.kopplungsmutter !== r.kopplungsmutter) {
+    key += t.kopplungsmutter ? "_km" : "_ohne_km";
+    abw.push(t.kopplungsmutter ? "mit Kopplungsmutter" : "ohne Kopplungsmutter");
+  }
+  const teile = [];
+  if (t.kopplungsmutter) teile.push("Kopplungsmutter");
+  if (t.einlegeblech > 0) teile.push((t.einlegeblech > 1 ? t.einlegeblech + " × " : "")
+    + "Einlegeblech", (t.einlegeblech > 1 ? t.einlegeblech + " × " : "") + "Mutter M10 DIN 934");
+  return { key, abweichung: abw.join(", "), teile };
+}
+
 /**
  * Stücke eines Segments für Alt-Bundles OHNE `stuecke` — dieselbe Ableitung wie bisher
  * (Stangenzahl − 1 Standardlängen plus, falls vorhanden, `letzte_stange_mm` als Sonderlänge).
@@ -133,6 +233,9 @@ export function einbauteile(w) {
   const out = [];
   const rodFallback = (w && w.rod_mm) || 1100;
   const wand = wandReferenz(w);
+  // T10 Baugruppen (Felix Bauroth 13.12.2026): die Zwischenspannpunkte des Rechenkerns, um je
+  // Stueck festzustellen, ob Einlegeblech + Mutter auf IHM sitzen (s. `_typUndAusstattung`).
+  const zpAlle = wirksameZwischenpunkte(w);
   for (const col of ((w && w.tension_columns) || [])) {
     const segs = col.segments || [];
     for (let si = 0; si < segs.length; si++) {
@@ -145,13 +248,16 @@ export function einbauteile(w) {
       const au = sg.anker_unten || (sg.z0_mm === 0 ? "bodenblech" : "spannplatte");
       const fo = au === "bodenblech" ? ((w.prestress && w.prestress.rod_fuss_offset_mm) || 0) : 0;
       let z = (+sg.z0_mm || 0) + fo;
+      const zpSeg = zpAlle.filter((p) => p.k === col.k && p.x_mm === col.x_mm
+        && p.z0_mm === sg.z0_mm && p.z1_mm === sg.z1_mm).map((p) => p.z_mm);
+      const seg = [];
       for (let i = 0; i < roh.length; i++) {
         const s = roh[i];
         const len = Math.round(s.len_mm);
         // Unbekannte/fehlende Art gilt als Standardlänge — dieselbe Festlegung wie in
         // `stueckFarbe()` (sembla-montage.js), damit nirgends eine Art erfunden wird.
         const art = (s.art === "rest" || s.art === "sonder") ? s.art : "standard";
-        out.push({
+        seg.push({
           id: einbauteilId(col.k, si + 1, i + 1),
           kategorie: "gewindestange", rolle: ART_ROLLE[art], art,
           fertigmass_mm: len, wand, k: col.k, segment: si + 1, stueck: i + 1,
@@ -159,6 +265,8 @@ export function einbauteile(w) {
         });
         z += len;
       }
+      _typUndAusstattung(seg, zpSeg);
+      out.push(...seg);
     }
   }
   return out;
@@ -229,6 +337,27 @@ export function semblaBom(w) {
     e.anzahl++; e.ids.push(t.id);
     m.set(key, e);
   }
+  // T10 Baugruppen: dieselben Einbauteile, gruppiert nach Typ + Ausstattung + Art + Fertigmass.
+  // Reihenfolge: unten, Mitte, oben (je Typ die Regelausfuehrung zuerst), darin laengste zuerst.
+  const bgMap = new Map();
+  const TYP_RANG = { unten: 0, mitte: 1, oben: 2 };
+  let kmInBaugruppen = 0, ebInBaugruppen = 0;
+  for (const t of teile) {
+    if (t.art === "rest" || !t.typ) continue;
+    const bg = stangenBaugruppe(t);
+    kmInBaugruppen += t.kopplungsmutter ? 1 : 0;
+    ebInBaugruppen += t.einlegeblech || 0;
+    const k = bg.key + "|" + t.art + "|" + t.fertigmass_mm;
+    const e = bgMap.get(k) || { key: bg.key, typ: t.typ, art: t.art, len_mm: t.fertigmass_mm,
+      kopplungsmutter: t.kopplungsmutter, einlegeblech: t.einlegeblech,
+      abweichung: bg.abweichung, teile: bg.teile, anzahl: 0, ids: [] };
+    e.anzahl++; e.ids.push(t.id);
+    bgMap.set(k, e);
+  }
+  const stangenBaugruppen = [...bgMap.values()].sort((a, b) =>
+    (TYP_RANG[a.typ] - TYP_RANG[b.typ]) || (a.abweichung ? 1 : 0) - (b.abweichung ? 1 : 0)
+    || (a.art === b.art ? 0 : (a.art === "standard" ? -1 : 1)) || b.len_mm - a.len_mm
+    || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const stangenStd = [...stdMap.values()].sort((a, b) => b.len_mm - a.len_mm);
   const stangenSonder = [...sonderMap.values()].sort((a, b) => a.len_mm - b.len_mm);
   const stangenRest = [...restMap.values()].sort((a, b) => b.len_mm - a.len_mm);
@@ -349,6 +478,7 @@ export function semblaBom(w) {
            ausgleich_hoehe_mm: agHoehe,
            rod_mm: rodFallback, rodStd, rodSonder, rodRest, sonderList,
            stangenStd, stangenSonder, stangenRest, stueckAbleitung: haveStuecke,
+           stangenBaugruppen, km_in_baugruppen: kmInBaugruppen, eb_in_baugruppen: ebInBaugruppen,
            einbauteile: teile, wand: wandReferenz(w),
            gewindestangen_gesamt: gesamt, verbindungsmuttern: verbSplice,
            senkkopfschrauben: senkkopf, kopplungsmuttern_basis: kopplBasis,
@@ -511,6 +641,9 @@ export const DECKENANSCHLUSS_TEILE = [
   { key: "dc_anker",        je_punkt: 2, label: "Deckenanschluss – Hohldeckenanker" },
   { key: "dc_bohrschraube", je_punkt: 2, label: "Deckenanschluss – Bohrschraube" },
   { key: "dc_scheibe_bohr", je_punkt: 2, label: "Deckenanschluss – Unterlegscheibe Bohrschraube" },
+  // T10 (Felix Bauroth 13.12.2026): zwei Holzhalterungen je Deckenanschluss, nur Stueckliste.
+  { key: "dc_halterung_seitenverkleidung", je_punkt: 2,
+    label: "Deckenanschluss – Halterung Seitenverkleidung" },
 ];
 
 /**
@@ -551,8 +684,25 @@ function _flachePositionen(w, b) {
   // Je verwendete Standardlänge EINE Position ([Z-4]/[P-14]): `mass_mm` ist das maßgebende
   // Maß dieser Position, damit die Preisauflösung genau ein Katalogprodukt findet, obwohl
   // mehrere Standardlängen gleichzeitig eingebaut sind. Menge = Anzahl realer Stücke.
-  const rodStdItems = (b.stangenStd.length ? b.stangenStd : [{ len_mm: b.rod_mm, anzahl: 0, ids: [] }])
-    .map(x => stange("standard", x, "Gewindestange " + cm(x.len_mm) + " cm"));
+  //
+  // T10 (Felix Bauroth 13.12.2026): die Stangen stehen als VORMONTIERTE BAUGRUPPEN je Typ
+  // (unten/Mitte/oben, s. `_typUndAusstattung`) — je Typ, Ausstattung und Fertigmass eine Position.
+  // `rolle` bleibt die Katalogrolle der STANGE (`rod_std`/`rod_sonder`): bepreist wird die Stange,
+  // Kopplungsmutter, Einlegeblech und Mutter behalten ihre eigenen (als Bestandteil benannten)
+  // Positionen mit den Mengen des Rechenkerns — nichts wird doppelt gezaehlt. Ohne jedes Stueck
+  // (Altbestand ohne Zerlegung) bleibt die fruehere Menge-0-Zeile stehen.
+  const baugruppe = (e) => {
+    const t = STANGEN_TYP_LABEL[e.typ] + " " + cm(e.len_mm) + " cm"
+      + (e.art === "sonder" ? " Sonderzuschnitt" : "")
+      + (e.abweichung ? ", " + e.abweichung : "");
+    return { ...stange(e.art, e, t), key: e.key, rolle: ART_ROLLE[e.art], typ: e.typ,
+      baugruppe: { kopplungsmutter: e.kopplungsmutter, einlegeblech: e.einlegeblech,
+        teile: e.teile.slice() } };
+  };
+  const rodStdItems = b.stangenBaugruppen.length
+    ? b.stangenBaugruppen.map(baugruppe)
+    : (b.stangenStd.length ? b.stangenStd : [{ len_mm: b.rod_mm, anzahl: 0, ids: [] }])
+      .map(x => stange("standard", x, "Gewindestange " + cm(x.len_mm) + " cm"));
   // Sonderzuschnitte ([P-18]): Die Stückliste ist die BAUSTELLENLISTE — sie nennt das
   // Fertigmaß und die Stückzahl, die verbaut werden. Aus welcher Lagerlänge geschnitten wird,
   // ist Sache des Einkaufs: es gibt kein Ausgangsprodukt, keine Herkunftsangabe im Label und
@@ -562,13 +712,14 @@ function _flachePositionen(w, b) {
   // braucht. Der frühere Platzhalter aus #22 trug obendrein das irreführende Maß `rod_mm`
   // (seit [Z-2] die GRÖSSTE Standardlänge) und stand damit als „Sonderzuschnitt 1000 mm"
   // neben dem echten Standardteil 1000 mm.
-  const rodSonderItems = b.stangenSonder
+  // T10: Sonderzuschnitte stehen seit den Baugruppen in deren Positionen (Typ + „Sonderzuschnitt“).
+  const rodSonderItems = b.stangenBaugruppen.length ? [] : b.stangenSonder
     .map(x => stange("sonder", x, "Gewindestange Sonderzuschnitt " + cm(x.len_mm) + " cm"));
   // [Z-6] Reststueck am oberen Wandabschluss: eigene Rolle, eigene Position, eigenes Maß.
   // Ohne gewaehltes Reststueck existiert die Position gar nicht (Menge 0 waere eine
   // Behauptung ueber ein Produkt, das niemand gewaehlt hat).
   const rodRestItems = b.stangenRest.map(x =>
-    stange("rest", x, "Gewindestange Reststück " + cm(x.len_mm) + " cm (oberer Abschluss)"));
+    stange("rest", x, STANGEN_TYP_LABEL.spannstueck + " " + cm(x.len_mm) + " cm (oberer Abschluss)"));
   // Steintypen wie Standardlaengen ([Z-4], #134): je VERWENDETEM Typ eine Position. Eine
   // Wand im reinen i2-Verband fuehrt keine i3-Zeile mit Menge 0 (und umgekehrt) — ein nicht
   // verwendeter Typ spannt keine Zeile auf. BEWUSST anders bleiben die festen Einbaustellen
@@ -628,8 +779,9 @@ function _flachePositionen(w, b) {
     // ([P-14]) sowie die Baugruppenauflösung lesen `rolle` vor `key`. Menge 0 ⇒ keine Zeile
     // (ohne Stangenstoß gibt es keine vorkonfektionierte Mutter, ohne Fuß keine Fußmutter).
     ...[
-      { key: "kupplung",      rolle: "kupplung", label: "Kopplungsmutter Stangenstoß (vorkonfektioniert)",
-        unit: "Stk", menge: b.verbindungsmuttern },
+      // T10: Bestandteil der Gewindestangen-Baugruppen — Menge unveraendert die des Kerns.
+      { key: "kupplung",      rolle: "kupplung", label: "Kopplungsmutter Stangenstoß (vormontiert an der Gewindestange)",
+        unit: "Stk", menge: b.verbindungsmuttern, bestandteil: true },
       { key: "kupplung_fuss", rolle: "kupplung", label: "Kopplungsmutter Fuß (Bodenblech)",
         unit: "Stk", menge: b.kopplungsmuttern_basis },
     ].filter((k) => k.menge > 0),
@@ -660,10 +812,25 @@ function _flachePositionen(w, b) {
     // Ausdrucksform einer schon gezaehlten Ware ([A-6]) — sie werden regulaer bepreist ([P-14]).
     // Ein Zwischenspannpunkt ist KEIN Anker: `spannplatten`/`spannmuttern` aus [A-2]/[A-3]
     // bleiben davon unberührt, und die Bauteile werden mit ihnen nicht zusammengelegt.
-    { key: "einlegeblech", label: "Einlegeblech (Zwischenspannpunkt)", unit: "Stk",
-      menge: b.zwischenpunkte },
-    { key: "zp_mutter", label: "Mutter Einlegeblech M10,8 DIN 934 (von oben)", unit: "Stk",
-      menge: b.zwischenpunkte },
+    // T10: Einlegeblech und Mutter sind Bestandteil der Gewindestangen-Baugruppe, auf der der
+    // Punkt liegt (Regel „Gewindestange Mitte“). Menge unveraendert die des Kerns; liegt ein
+    // Punkt keiner Stange zu (Konfliktsegment ohne Stuecke, Punkt auf einem Stoss), wird der
+    // lose Teil benannt.
+    ...(() => {
+      const lose = Math.max(0, b.zwischenpunkte - (b.eb_in_baugruppen || 0));
+      const TYP_KURZ = { unten: "unten", mitte: "Mitte", oben: "oben" };
+      const typen = ["unten", "mitte", "oben"].filter((t) => b.stangenBaugruppen
+        .some((g) => g.typ === t && g.einlegeblech > 0)).map((t) => TYP_KURZ[t]);
+      const zus = typen.length
+        ? ", vormontiert an Gewindestange " + typen.join("/") + (lose ? ", " + lose + " lose" : "")
+        : "";
+      return [
+        { key: "einlegeblech", label: "Einlegeblech (Zwischenspannpunkt" + zus + ")", unit: "Stk",
+          menge: b.zwischenpunkte, bestandteil: true },
+        { key: "zp_mutter", label: "Mutter Einlegeblech M10,8 DIN 934 (von oben" + zus + ")", unit: "Stk",
+          menge: b.zwischenpunkte, bestandteil: true },
+      ];
+    })(),
     // [P-24]/#95 Deckenanschluss: je Anschlusspunkt genau EINE Baugruppe — hier stehen ihre
     // Einzelteile FLACH ([P-19]), jede Verwendungsstelle als eigene Position, weil der
     // Rollenschluessel zugleich der Stuecklistenschluessel ist ([P-13]): die beiden Scheiben

@@ -1362,7 +1362,7 @@ export function vorspannZeilen(w) {
     // [Z-6]: Ohne Reststueck ist der obere Abschluss OFFEN. Das wird beim Namen genannt und
     // nicht als „–" verschwiegen (ein „–" liest sich wie „nicht erforderlich"); ersetzt wird
     // es nie durch eine Standardlaenge. Die betroffenen Segmente stehen im Mangelblock.
-    { label: "Reststück oben", wert: rest.size
+    { label: "Spannstück", wert: rest.size
         ? [...rest].sort((a, b) => a - b).map(m => _fmt(m / 10, 1) + " cm").join(", ") + " · " + restAnz + "×"
         : (konfliktZeilen(w).length ? "fehlt — siehe Zuschnittkonflikte" : "–") },
     { label: "oberer Anschluss", wert: ((w.prestress && w.prestress.top_connection) || "blech") === "blech" ? "Kopfblech" : "Spannplatte" },
@@ -1418,8 +1418,8 @@ export function einbauteilZeilen(w) {
  * unveraendert benannt statt weggelassen.
  */
 export const KONFLIKT_TEXT = {
-  kein_reststueck: "Oberer Wandabschluss offen: kein Reststück gewählt ([Z-6]) — Vorspannung nicht bestückbar.",
-  reststueck_zu_lang: "Gewähltes Reststück ist länger als das Segment ([Z-6]) — keine Zerlegung möglich.",
+  kein_reststueck: "Oberer Wandabschluss offen: kein Spannstück gewählt ([Z-6]) — Vorspannung nicht bestückbar.",
+  reststueck_zu_lang: "Gewähltes Spannstück ist länger als das Segment ([Z-6]) — keine Zerlegung möglich.",
   mindestmass: "Fertigmaß unter dem Mindestmaß ([Z-5]) — weitere Standardlänge wählen.",
   kein_ausgangsprodukt: "Kein Ausgangsprodukt für das nötige Fertigmaß ([Z-2]/[Z-5]).",
   keine_standardlaenge: "Keine Standardlänge gewählt ([Z-1]) — Zerlegung nicht bestimmt.",
@@ -1609,7 +1609,9 @@ export function stangenLegendeZ(w, opts = {}) {
   if (!w) return [];
   const folge = stangenFarbFolge(w, opts && opts.stangen_laengen_mm);
   return stangenLegende(wandStangenStuecke(w), folge).map(e => ({ art: e.art, len_mm: e.len_mm,
-    farbe: e.farbe, text: e.art === "sonder" ? `${e.label} / abgelängt` : e.label }));
+    // T10: der Typzusatz („(oben)“) steht hinter „/ abgelängt“.
+    farbe: e.farbe, text: e.art === "sonder"
+      ? e.label.replace(STUECK_LABEL.sonder, STUECK_LABEL.sonder + " / abgelängt") : e.label }));
 }
 
 /**

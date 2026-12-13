@@ -2633,8 +2633,8 @@ WP.run();
 // Produktinformation ohne erklaerenden Fliesstext; nur der offene Reststueck-Konflikt
 // ([Z-6], hier ist kein Reststueckprodukt gewaehlt) bleibt als kurze Meldung sichtbar.
 ok('[#69] prodInfo ist mit Katalog und Wand leer', document.getElementById('prodInfo').innerHTML==='');
-ok('[#69] Reststueck-Konflikt bleibt als kurze Meldung sichtbar',
-  /Kein Reststück gewählt/.test(document.getElementById('rodRestQuelle').innerHTML));
+ok('[#69] Reststueck-Konflikt bleibt als kurze Meldung sichtbar (T10: „Spannstück“)',
+  /Kein Spannstück gewählt/.test(document.getElementById('rodRestQuelle').innerHTML));
 ok('[#69] Rollen-Hinweisprosa (r.hinweis) erscheint nicht mehr',
   !/Innenraum montiert/.test(prodHtml()) && !/bauteilgleich/.test(prodHtml()));
 ok('[#69] Produkt-Hinweisprosa aus Katalogdaten erscheint nicht mehr',

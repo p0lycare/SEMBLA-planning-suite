@@ -146,16 +146,18 @@ const EING = {
   // muessen daher beide bepreist werden (genau das war mit einer Aggregatposition unmoeglich).
   const w = buildWall("bom", 1000, 2600, [], null, { rod_lengths_mm: [1000, 600] });
   const b = semblaBom(w), items = semblaBomItems(w);
-  const std = items.filter(i => i.key === "rod_std"), so = items.filter(i => i.key === "rod_sonder");
-  ok("je Standardlaenge eine Position", std.length === b.stangenStd.length && std.length === 2);
+  // T10: die Stangen stehen als Baugruppen je Typ (`gs_*`); bepreist wird ueber die Rolle der Stange.
+  const std = items.filter(i => i.rolle === "rod_std"), so = items.filter(i => i.rolle === "rod_sonder");
+  ok("je Standardlaenge (mindestens) eine Position, nur verwendete Laengen",
+    new Set(std.map(i => i.mass_mm)).size === b.stangenStd.length && b.stangenStd.length === 2);
   ok("Standardpositionen tragen ihr Maß", std.every(i => +i.mass_mm > 0));
   ok("Einbaumenge unveraendert (Summe = Core)",
     std.concat(so).reduce((a, i) => a + i.menge, 0) === w.bom.gewindestangen);
 
   const rs = stuecklistePositionen(w, EING, KAT);
-  const rstd = rs.filter(r => r.key === "rod_std");
+  const rstd = rs.filter(r => /^gs_/.test(r.key) && r.art !== "sonder");
   ok("beide Standardlaengen sind eindeutig bepreist",
-    rstd.length === 2 && rstd.every(r => r.status === "ok" && r.ep != null));
+    new Set(rstd.map(r => r.fertigmass_mm)).size === 2 && rstd.every(r => r.status === "ok" && r.ep != null));
   ok("Preis je Position stammt aus dem passenden Produkt",
     rstd.find(r => /100 cm/.test(r.label)).produktId === "rod-1000"
     && rstd.find(r => /60 cm/.test(r.label)).produktId === "rod-600");
@@ -166,13 +168,13 @@ const EING = {
 {
   // 3,40 m aus {100 cm, 60 cm} -> 3×100 + 40 cm Sonderzuschnitt aus der 60er.
   const w = buildWall("sonder", 1000, 3400, [], null, { rod_lengths_mm: [1000, 600] });
-  const so = semblaBomItems(w).filter(i => i.key === "rod_sonder");
+  const so = semblaBomItems(w).filter(i => i.rolle === "rod_sonder");
   // [P-18]: Fertigmaß ist das maßgebende Maß der Position, es gibt kein Ausgangsprodukt mehr.
   ok("Sonderposition traegt ihr FERTIGMASS", so.every(i => i.mass_mm === 400));
   ok("Sonder-Bezeichnung nennt nur das Fertigmaß", /40 cm/.test(so[0].label) && !/\(aus /.test(so[0].label));
   const rs = stuecklistePositionen(w, EING, KAT);
   ok("Sonderzuschnitt wird nicht bepreist (Beschaffung, [P-18])",
-    rs.filter(r => r.key === "rod_sonder").every(r =>
+    rs.filter(r => /^gs_/.test(r.key) && r.art === "sonder").every(r =>
       r.status === "beschaffung" && r.ep === null && r.bepreisbar === false));
 }
 {
@@ -182,7 +184,7 @@ const EING = {
   const eng = JSON.parse(JSON.stringify(EING));
   eng.planung.produkte.rollen.rod_std = ["rod-1000"];
   const rs = stuecklistePositionen(w, eng, KAT);
-  const off = rs.filter(r => r.key === "rod_std" && r.gp == null);
+  const off = rs.filter(r => /^gs_/.test(r.key) && r.art !== "sonder" && r.gp == null);
   ok("nur die unauflösbare Groesse bleibt ohne Preis", off.length === 1 && /60 cm/.test(off[0].label));
   ok("Grund wird benannt", off[0].status === "mass_abweichend" && off[0].statusText.length > 0);
   ok("Menge bleibt unveraendert", off[0].menge > 0);
@@ -346,7 +348,7 @@ console.log("\n[Z-6] Reststueck am oberen Wandabschluss:");
   // -- Stueckliste: eigene Position, nicht unter den Standardlaengen versteckt
   const items = semblaBomItems(w);
   const restPos = items.filter(i => i.key === "rod_rest");
-  const stdPos = items.filter(i => i.key === "rod_std");
+  const stdPos = items.filter(i => i.rolle === "rod_std");
   ok("Stueckliste hat eine eigene Reststueck-Position", restPos.length === 1);
   ok("Reststueck-Menge = Zahl der Straenge an der Oberkante",
     restPos[0].menge === w.tension_columns.length);
@@ -498,7 +500,7 @@ console.log("\n[Z-9] Feste Stangenfolge:");
   ok("Wand 3,0 m: keine Rueckfall-Liste in der Validierung",
     !("stangenschema_rueckfall" in W30.validation) && W30.validation.zuschnitt_konflikte.length === 0);
   const items = semblaBomItems(W30), nK = W30.tension_columns.length;
-  const menge = (key, mass) => items.filter(i => i.key === key && (mass == null || i.mass_mm === mass))
+  const menge = (key, mass) => items.filter(i => (/^gs_/.test(i.key) ? i.rolle : i.key) === key && (mass == null || i.mass_mm === mass))
     .reduce((a, i) => a + i.menge, 0);
   ok("Stueckliste 3,0 m: 2 x 1050 je Strang, 1 Sonderzuschnitt, 1 Spannstueck",
     menge("rod_std", 1050) === 2 * nK && menge("rod_sonder") === nK && menge("rod_rest", 100) === nK);
@@ -533,7 +535,7 @@ console.log("\n[Z-9] Fassung 07.12.: Mutterhoehe, ungeschnittene Standardlaenge,
     rod_kopf_zuschlag_mm: 10, spannmutter_h_mm: 10, top_connection: "spannplatte" };
   const alle = (w) => w.tension_columns.flatMap(c => c.segments);
   const items = (w) => semblaBomItems(w);
-  const menge = (w, key, mass) => items(w).filter(i => i.key === key && (mass == null || i.mass_mm === mass))
+  const menge = (w, key, mass) => items(w).filter(i => (/^gs_/.test(i.key) ? i.rolle : i.key) === key && (mass == null || i.mass_mm === mass))
     .reduce((a, i) => a + i.menge, 0);
 
   // (a) Standard: Wand 3,0 m -> 1050 + 1050 + 820 + 100, alles Standard bzw. Spannstueck.

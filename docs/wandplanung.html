@@ -2310,8 +2310,8 @@ function syncLegacyFelder(){
   else {
     const s=prodSpez(), mehrere=!!(s&&s.rod.rest_ids&&s.rod.rest_ids.length>1);
     rh.innerHTML=mehrere
-      ? '<b>Reststück mehrdeutig</b> — mehrere Produkte gewählt; die Stränge bleiben oben offen.'
-      : '<b>Kein Reststück gewählt</b> — der obere Wandabschluss bleibt je Strang offen.';
+      ? '<b>Spannstück mehrdeutig</b> — mehrere Produkte gewählt; die Stränge bleiben oben offen.'
+      : '<b>Kein Spannstück gewählt</b> — der obere Wandabschluss bleibt je Strang offen.';
   }
   // #92 Die Einbaulagen sind Pflichtmaße der Berechnung: im fehlerfreien Zustand steht hier
   // NICHTS, jede Lücke wird einzeln und konkret benannt statt gefüllt.
@@ -2983,7 +2983,7 @@ const AX_TEXTE = {
     'Am Fuß liegt immer ein Bodenblech. Oben wahlweise Spannplatten auf der Steinkante oder '
     + 'Kopfblech-Module.'],
   'rodUeber': ['Überstand über Spannmutter in Millimetern',
-    'Überstand des Spannstücks (Reststücks) über die Oberkante der Spannmutter — freies '
+    'Überstand des Spannstücks über die Oberkante der Spannmutter — freies '
     + 'Gewinde für das Spannwerkzeug. Plattendicke und Mutterhöhe kommen aus dem '
     + 'Bauteilkatalog und werden zusätzlich bestückt. Ist eine Standardlänge nur wenige '
     + 'Millimeter länger als nötig, wird sie ungeschnitten verbaut; der Überstand ist dann '

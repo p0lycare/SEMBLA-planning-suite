@@ -3354,7 +3354,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
                        'topconn', 'blech', 'ueber'];
   const BESCHRIFTUNG111 = ['Wandh', 'Windsituation', 'Brandschutzklasse', 'fugen-Abdichtung',
                            'Funktion der Vorderseite', 'Funktion der R', 'Oberer Anschluss',
-                           'Kopfblech-Modull', 'berstand Rest'];
+                           'Kopfblech-Modull', 'berstand Spann'];
   const blattHtml111 = (html.split('id="gp-sammelblatt"')[1] || '').split('id="gp-msg"')[0];
   ok('#111 (Akzeptanz 1) das Popup enthaelt alle NEUN Merkmale — je Haekchen, Feld und Ist-Anzeige',
     MERKMALE111.length === 9
@@ -3594,7 +3594,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
       // nicht waehlbaren Sonderzuschnitte bleiben wie `rod_sonder` draussen (s. u.).
       // 26 seit T10 (13.12.2026): +4 (Winkel/Schraube Seitenanschluss, Stossfugendichtung
       // Einschiebling/Vlies), −2 (dicht_stk/dicht nur noch fuer den Altwert, nicht im Popup).
-      erwartet111.length === 26
+      // 27 seit T10/v8: + Halterung Seitenverkleidung (Deckenanschluss).
+      erwartet111.length === 27
       && JSON.stringify(gezeigt111) === JSON.stringify(erwartet111));
     const gruppen111 = [...rollenHtml111.matchAll(/class="sgruppe">([^<]+)</g)].map(m => m[1]);
     ok('#111 (Muss 1) gegliedert nach `gruppe` — dieselbe Gruppenreihenfolge wie Modul 1',
@@ -7303,7 +7304,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     ['wandtyp', 'Windsituation', null], ['brand', 'Brandschutzklasse', null],
     ['abdicht', 'Stoßfugen-Abdichtung', null], ['vorne', 'Funktion der Vorderseite', null],
     ['hinten', 'Funktion der Rückseite', null], ['topconn', 'Oberer Anschluss', null],
-    ['blech', 'Kopfblech-Modullänge', 'mm'], ['ueber', 'Überstand Reststück', 'mm']];
+    ['blech', 'Kopfblech-Modullänge', 'mm'], ['ueber', 'Überstand Spannstück', 'mm']];
   ok('#145 alle zehn Wertfelder des Sammel-Editors haben einen eigenen Namen — mit Einheit, '
     + 'wo es eine gibt (vorher: zehn namenlose Felder)',
     S145.every(([id, name, einheit]) => {

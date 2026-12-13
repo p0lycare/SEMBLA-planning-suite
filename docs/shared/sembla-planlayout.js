@@ -265,10 +265,11 @@ function _slSymbol(label, x, y, w, folge) {
     { fill, stroke, sw: stroke ? LW(ST.linie.mittel) : 0 });
   if (/^Stein i3/.test(label)) return sq(F.stein_i3, F.stein_rand);
   if (/^Stein i2/.test(label)) return sq(F.stein_i2, F.stein_rand);
-  if (/Gewindestange/.test(label)) {
+  if (/Gewindestange|Spannstück/.test(label)) {
     if (/Sonderzuschnitt/.test(label)) return sq(F.stange_sonder);
-    if (/Reststück/.test(label)) return sq(F.stange_rest);
-    const m = /Gewindestange\s+([\d,]+)\s*cm/.exec(label);
+    if (/Reststück|Spannstück/.test(label)) return sq(F.stange_rest);
+    // T10: die Baugruppen tragen den Typ vor der Laenge („Gewindestange Mitte 105 cm …“).
+    const m = /Gewindestange\s+(?:(?:unten|Mitte|oben)\s+)?([\d,]+)\s*cm/.exec(label);
     const len = m ? Math.round(parseFloat(m[1].replace(",", ".")) * 10) : null;
     return sq(len ? stueckFarbe("standard", len, folge) : F.mass);
   }
@@ -304,7 +305,7 @@ function _stueckliste(x, y, h, w, laengen) {
   const zeilen = bomZeilen(w);
   const tx = x + B.sl_text_x, mx = x + W - B.sl_menge_rechts, tb = mx - tx - 9;
   let yy = y + B.kopf_h + 1.2, deckenKopf = false, letzteGruppe = null;
-  const gruppe = (l) => /^Stein/.test(l) ? "stein" : /Gewindestange/.test(l) ? "stange"
+  const gruppe = (l) => /^Stein/.test(l) ? "stein" : /Gewindestange|Spannstück/.test(l) ? "stange"
     : /^Kopplungsmutter/.test(l) ? "kupplung" : /^(Sechskant|Spannmutter|Spannplatte)/.test(l) ? "spann"
     : /^(Einlegeblech|Mutter Einlegeblech)/.test(l) ? "zwischen" : /^Deckenanschluss/.test(l) ? "decke"
     : /^Bodenblech/.test(l) ? "boden" : /Seitenanschluss/.test(l) ? "seite" : "rest";

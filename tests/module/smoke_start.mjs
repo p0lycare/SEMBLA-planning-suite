@@ -1135,7 +1135,9 @@ ok('Katalogvorlage traegt Katalogformat v2 und die zwei Baugruppen der oberen Au
   && JSON.stringify(katRoh.sets[1].positionen.map(p => [p.rolle, p.menge])) === JSON.stringify(
     [['spannplatte', 1], ['spannmutter', 1], ['dc_winkel_wand', 1], ['dc_winkel_decke', 1],
      ['dc_schraube', 2], ['dc_scheibe', 2], ['dc_anker', 2], ['dc_bohrschraube', 2],
-     ['dc_scheibe_bohr', 2]]));
+     ['dc_scheibe_bohr', 2],
+     // T10/v8 (Felix 13.12.2026): zwei Halterungen Seitenverkleidung je Anschlusspunkt.
+     ['dc_halterung_seitenverkleidung', 2]]));
 // Die v1-Migration bleibt geprueft ([P-22]) — am selben echten Ladeweg, mit einer aus der
 // Vorlage ABGELEITETEN v1-Fassung: Produkte unveraendert, leere Baugruppenliste.
 ok('eine v1-Fassung derselben Vorlage wird beim Laden verlustfrei auf v2 migriert', (() => {
@@ -1167,7 +1169,8 @@ ok('jedes vorlaeufige Produkt ist einzeln gekennzeichnet',
   // T10/v7: die „Dichtstreifen Rollenware (vorläufig)“ ist ersetzt -> zehn. Der neue Winkel
   // Seitenanschluss heisst „(Maße vorläufig)“ und faellt wie die Mutter M10 aus dem Muster; sein
   // `hinweis` beginnt regulaer mit „vorläufig — fachlich unbestätigt“ (test-seitenanschluss.mjs).
-  katRoh.produkte.filter(p => /\(vorläufig\)/.test(p.bezeichnung)).length === 10
+  // T10/v8: das Spannstueck (bisher „Reststück … (vorläufig)“) ist bestaetigt benannt -> neun.
+  katRoh.produkte.filter(p => /\(vorläufig\)/.test(p.bezeichnung)).length === 9
   && katRoh.produkte.filter(p => /\(vorläufig\)/.test(p.bezeichnung))
        .every(p => (p.hinweis || '').startsWith('vorläufig — fachlich unbestätigt')));
 ok('Wandvorlage traegt Projektformat v2 (kein Formatbump)',
@@ -1328,7 +1331,7 @@ ok('Laden schreibt NICHT ins Wandelement und nicht in die Projektauswahl',
                 'verbrauch-senkkopfschraube-fuss'];
   ok('#97 die vorbelegte Fassung ist die aus VORLAGE_KATALOG_PFAD',
     kat().id === KAT.vorlageKatalogId(KAT.VORLAGE_KATALOG_PFAD)
-    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v7/.test(kat().name));
+    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v8/.test(kat().name));
   // Seit Fassung v5 fuehrt das Einlegeblech sein Mass in Wandrichtung als `breite_mm` (30 mm)
   // und das Mass quer zur Wand als `hoehe_mm` (110 mm) — in v4 waren beide vertauscht.
   ok('v5/v6 die vorbelegte Fassung fuehrt das Einlegeblech mit 30 mm in Wandrichtung',
@@ -1471,8 +1474,8 @@ ok('erneuter Klick auf „Importieren" speichert nicht doppelt',
   // Grund und nicht als geratenes Produkt. Reihenfolge ist die der flachen Liste.
   const OFFEN_ERWARTET = ['einlegeblech', 'zp_mutter',
     'dc_winkel_wand', 'dc_winkel_decke', 'dc_schraube', 'dc_scheibe', 'dc_anker',
-    'dc_bohrschraube', 'dc_scheibe_bohr', 'ausgleichsblech'];
-  ok('Vorlage + Standardkatalog: alles loest auf ausser den zehn nicht gewaehlten Bauteilen (#96/#93/#95)',
+    'dc_bohrschraube', 'dc_scheibe_bohr', 'dc_halterung_seitenverkleidung', 'ausgleichsblech'];
+  ok('Vorlage + Standardkatalog: alles loest auf ausser den elf nicht gewaehlten Bauteilen (#96/#93/#95, T10)',
     offen.length === OFFEN_ERWARTET.length
     && offen.map(r => r.key).join() === OFFEN_ERWARTET.join()
     && offen.every(r => r.status === 'keine_auswahl' && r.ep === null && r.gp === null
@@ -1498,8 +1501,9 @@ ok('erneuter Klick auf „Importieren" speichert nicht doppelt',
   // und die gespeicherte Zerlegung des Wandelements fuehrt dieselbe Laenge — nur dann loest
   // die Position nach [P-14] ueberhaupt auf (Mass gegen Mass, keine Umrechnung).
   ok('Vorlage nutzt die zur Wand passende Stangenlänge (1050 mm)',
-    rsMw.find(r => r.key === 'rod_std').produktId === 'gewindestange-m10-1050'
-    && rsMw.find(r => r.key === 'rod_std').status === 'ok'
+    // T10: die 1050-mm-Stange steht als Baugruppe „Gewindestange unten“ (`gs_unten`).
+    rsMw.find(r => r.key === 'gs_unten').produktId === 'gewindestange-m10-1050'
+    && rsMw.find(r => r.key === 'gs_unten').status === 'ok'
     && mw.wandelement.prestress.rod_lengths_mm.join() === '1050'
     && mw.wandelement.rod_mm === 1050);
   ok('Vorlage: Boden- und Kopfblech getrennt bepreist',

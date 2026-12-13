@@ -70,7 +70,7 @@ export const KATALOG_FORMAT = "SEMBLA-Bauteilkatalog";
  * Diese Konstante bleibt der EINE Vorgabewert (Autoload beim Anlegen einer Wand,
  * [P-18]); WELCHE Fassungen es gibt, steht im Manifest (VORLAGEN_MANIFEST_PFAD).
  */
-export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v7.json";
+export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v8.json";
 
 /** Pfad des Vorlagenverzeichnisses (relativ zu `docs/`). */
 export const VORLAGEN_MANIFEST_PFAD = "./vorlagen/kataloge.json";
@@ -896,12 +896,14 @@ export const ROLLEN = [
     hinweis: "Sonderlängen stehen als Bedarf der Baustelle in der Stückliste. AUS WELCHER "
       + "Lagerlänge sie geschnitten werden, ist Sache des Einkaufs — dazu wird hier kein Produkt "
       + "gewählt und keine Zuschnitt-/Verschnittplanung gerechnet ([P-18])." },
-  { id: "rod_rest", label: "Gewindestange – Reststück oberer Abschluss", kategorie: "gewindestange",
+  // T10 (Felix Bauroth 13.12.2026): Name wie im Leitfaden und im Einkauf — „Spannstück“ (bisher
+  // „Gewindestange – Reststück oberer Abschluss“). Rollen-ID `rod_rest` bleibt (gespeicherte Wahl).
+  { id: "rod_rest", label: "Spannstück", kategorie: "gewindestange",
     modul: 1, gruppe: "Vorspannung", einheit: "Stk", mass: { felder: ["laenge_mm"], kontext: "rod_rest_mm" },
     bepreist: true, einzeln: true,
     hinweis: "Die Wände werden im Innenraum montiert — unter der Decke ist kein Platz mehr, eine "
       + "lange Gewindestange einzufädeln. Jeder Strang, der an der Wandoberkante endet, schließt "
-      + "deshalb mit genau diesem kurzen Reststück ab ([Z-6]). Es wird EIN Produkt gewählt; ohne "
+      + "deshalb mit genau diesem kurzen Spannstück ab ([Z-6]). Es wird EIN Produkt gewählt; ohne "
       + "Auswahl wird der obere Abschluss sichtbar als offen gemeldet, es wird keine Länge geraten." },
   { id: "kupplung", label: "Kopplungsmutter", kategorie: "verbrauch", modul: 1,
     gruppe: "Vorspannung", einheit: "Stk", mass: null, bepreist: true,
@@ -1006,6 +1008,14 @@ export const ROLLEN = [
       + "(SHB-DIN9021-140HV-(A2K)-D6,4, Würth 04166, Stahl verzinkt). ZWEI je Anschlusspunkt. "
       + "Getrennt von der Scheibe M10 am Winkelstoß (Rolle `dc_scheibe`). Es wird GENAU EIN "
       + "Produkt gewählt." },
+  // T10 Halterung Seitenverkleidung (Felix Bauroth 13.12.2026): Holzklotz 60 × 127 × 100 mm,
+  // ZWEI je Deckenanschluss (links und rechts am Deckenwinkel). Nur Stueckliste, nicht gezeichnet.
+  // Die Menge kommt wie bei den uebrigen Deckenanschlussteilen aus der Zahl der Anschlusspunkte.
+  { id: "dc_halterung_seitenverkleidung", label: "Deckenanschluss – Halterung Seitenverkleidung",
+    kategorie: "verbrauch", modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
+    hinweis: "Holz, 60 × 127 × 100 mm. ZWEI je Deckenanschlusspunkt (links und rechts am "
+      + "Deckenwinkel), tragen die Seitenverkleidung. Steht nur in der Stückliste und wird nicht "
+      + "gezeichnet. Es wird GENAU EIN Produkt gewählt." },
   // T10 Winkel Seitenanschluss (Felix Bauroth 13.12.2026): an jedem Wandende mit
   // Brandschutzfuge 15 mm (F30) zwei Winkel, je zwei Schrauben ins angrenzende Bauteil. Die
   // Menge leitet allein `seitenanschlussWinkel()` (sembla-bom.js) ab; hier steht nur das Bauteil.

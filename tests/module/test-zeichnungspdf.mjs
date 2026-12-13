@@ -352,10 +352,11 @@ ok("die bedingten Legendeneintraege haengen an denselben Abfragen ([D-4])",
   const PSV = { rod_lengths_mm: [1050, 820], rod_rest_mm: 100, rod_overhang_mm: 10 };
   const WH = buildWall("IW-H", 3000, 2200, [], null, PSV);
   const o = { stangen_laengen_mm: [1050, 820] };
-  const leg = PDF.legendeWand(WH, o).filter((e) => /Gewindestange|Sonderzuschnitt|Reststück/.test(e.text));
+  const leg = PDF.legendeWand(WH, o).filter((e) => /Gewindestange|Sonderzuschnitt|Spannstück/.test(e.text));
+  // T10: je Eintrag die Typen der Baugruppen; das Reststueck heisst „Spannstück“.
   ok("[D-4] PDF-Legende: je Standardlaenge ein Eintrag mit Laenge, gleiche Farben wie im HTML",
-    leg.map((e) => e.text).join("|") === "Gewindestange 1050 mm|Gewindestange 820 mm|"
-      + "Sonderzuschnitt / abgelängt|Reststück oben (100 mm)"
+    leg.map((e) => e.text).join("|") === "Gewindestange 1050 mm (unten)|Gewindestange 820 mm (Mitte)|"
+      + "Sonderzuschnitt / abgelängt (oben)|Spannstück (100 mm)"
     && leg[0].marke_farbe === MONT.STANGEN_PALETTE[0] && leg[1].marke_farbe === MONT.STANGEN_PALETTE[1]
     && leg.every((e) => Z.legendeHtml(WH, o).includes(`background:${e.marke_farbe}"></i>${e.text}`)));
   const mit = PDF.blaetterFuerGeschoss({ mappe: m, geschossId: gsA_EG, elemente: ELEMENTE,

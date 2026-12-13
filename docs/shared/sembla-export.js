@@ -138,6 +138,9 @@ export function stuecklistePositionen(w, eingaben, katalog = null) {
     const art = teileart(it, p);
     return {
       key: it.key, label: positionsLabel(it, p), unit: it.unit, menge: it.menge,
+      // T10: Verwendungsrolle der Position (Gewindestangen-Baugruppen `gs_*` -> `rod_std`/
+      // `rod_sonder`, Kopplungsmutter Fuss -> `kupplung`); sonst gleich dem Schluessel.
+      rolle: it.rolle || it.key,
       wand: it.wand || null,
       art, art_label: art ? ART_LABEL[art] : null, art_symbol: art ? ART_SYMBOL[art] : null,
       fertigmass_mm: it.fertigmass_mm != null ? it.fertigmass_mm : null,

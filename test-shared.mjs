@@ -44,8 +44,10 @@ for(const [name,l,h,ops] of cases){
   // Deckenanschlusses ([P-24]/#95), die es nur bei wirklich vorhandenem Anschlusspunkt gibt.
   t(name+" · Positionen = 12 + Deckenanschluss + Stangen- und Bodenblechgruppen",
     semblaBomItems(w).length === 11 + (b.verbindungsmuttern > 0 ? 1 : 0)
-      + (b.kopplungsmuttern_basis > 0 ? 1 : 0) + (b.deckenanschlusspunkte > 0 ? 7 : 0)
-      + Math.max(1,b.stangenStd.length) + Math.max(1,b.stangenSonder.length)
+      + (b.kopplungsmuttern_basis > 0 ? 1 : 0) + (b.deckenanschlusspunkte > 0 ? DC_KEYS.length : 0)
+      // T10: je Gewindestangen-Baugruppe (Typ + Ausstattung + Fertigmass) eine Position statt je
+      // Standardlaenge/Sonderzuschnitt; das Spannstueck (`rod_rest`) je Laenge wie bisher.
+      + b.stangenBaugruppen.length + b.stangenRest.length
       + b.blech_boden_teile.length);
   // [A-25]/#93 Einlegeblech und Mutter: je GENAU EINE Position, Menge = Zahl der wirksamen
   // Zwischenspannpunkte. Verglichen wird gegen `wirksameZwischenpunkte(w).length` — NICHT gegen
@@ -68,10 +70,10 @@ for(const [name,l,h,ops] of cases){
     const ks=semblaBomItems(w).map(it=>it.key), i=ks.indexOf('einlegeblech');
     // Hinter der Mutter folgt die Deckenanschlussgruppe ([P-24]) und erst danach das Bodenblech;
     // ohne Anschlusspunkt entfaellt sie ersatzlos und das Bodenblech schliesst unmittelbar an.
-    const nach=ks.slice(i+2, i+2+(b.deckenanschlusspunkte>0?7:0)+1);
+    const nach=ks.slice(i+2, i+2+(b.deckenanschlusspunkte>0?DC_KEYS.length:0)+1);
     const blech=nach.pop();
     return i>0 && ks[i-1]==='spannplatte' && ks[i+1]==='zp_mutter'
-      && nach.join()===DC_KEYS.slice(0, b.deckenanschlusspunkte>0?7:0).join()
+      && nach.join()===DC_KEYS.slice(0, b.deckenanschlusspunkte>0?DC_KEYS.length:0).join()
       && (blech==='blech_boden' || blech==='blech_boden_sonder'); })());
   // [P-24]/#95 Deckenanschluss: je Verwendungsstelle EINE Position, Menge = Stueckzahl je Punkt
   // mal Zahl der Anschlusspunkte des Rechenkerns. Verglichen wird gegen
@@ -135,18 +137,18 @@ for(const [name,l,h,ops] of cases){
       && st[0].menge===b.verbindungsmuttern && fu[0].menge===b.kopplungsmuttern_basis
       && st[0].menge>0 && fu[0].menge>0
       && st[0].menge+fu[0].menge===w.bom.verbindungsmuttern+w.bom.kopplungsmuttern_basis
-      && st[0].label==='Kopplungsmutter Stangenstoß (vorkonfektioniert)'
+      && st[0].label==='Kopplungsmutter Stangenstoß (vormontiert an der Gewindestange)'
       && fu[0].label==='Kopplungsmutter Fuß (Bodenblech)'
       && st[0].rolle==='kupplung' && fu[0].rolle==='kupplung'
       && positionsRolle(fu[0])==='kupplung' && positionsRolle({key:'i3'})==='i3'
       && its.indexOf(fu[0])===its.indexOf(st[0])+1; })());
   // Die Einbaumenge bleibt unverändert: Summe aller Stangenpositionen = Core-Gesamtzahl.
   t(name+" · Stangenpositionen summieren zur Core-Zahl",
-    semblaBomItems(w).filter(it=>it.key==='rod_std'||it.key==='rod_sonder')
+    semblaBomItems(w).filter(it=>positionsRolle(it)==='rod_std'||positionsRolle(it)==='rod_sonder')
       .reduce((a,it)=>a+it.menge,0)===w.bom.gewindestangen);
   // Jede Stangenposition trägt ihr eigenes maßgebendes Maß -> in Modul 4 eindeutig bepreisbar.
   t(name+" · jede Stangenposition hat mass_mm",
-    semblaBomItems(w).filter(it=>it.key==='rod_std'||it.key==='rod_sonder').every(it=>+it.mass_mm>0));
+    semblaBomItems(w).filter(it=>positionsRolle(it)==='rod_std'||positionsRolle(it)==='rod_sonder').every(it=>+it.mass_mm>0));
   t(name+" · Dichtstreifen-Stück = Stoßfugen", semblaBomItems(w).find(it=>it.key==='dicht_stk').menge===w.bom.stossfugen);
   t(name+" · rodStd+Sonder = gesamt", b.rodStd+b.rodSonder===b.gewindestangen_gesamt);
   // [A-1]: Boden-/Kopfblech getrennt bepreisbar — abgeleitet aus den REALEN Platten des
@@ -211,7 +213,7 @@ for(const [name,l,h,ops] of cases){
   t("alt_bundle · Bodenblech = ceil(L/Modul)", bo.menge===Math.ceil(alt.length_mm/alt.prestress.blech_mm));
   // [P-19] Auch das Alt-Bundle bekommt Einbauteile: die IDs werden abgeleitet, nicht gespeichert.
   t("alt_bundle · Einbauteile = Stangenzahl der Positionen", (()=>{
-    const rod=items.filter(it=>it.key.startsWith('rod_'));
+    const rod=items.filter(it=>/^(rod_|gs_)/.test(it.key));   // T10: Baugruppen `gs_*`
     return einbauteile(alt).length===rod.reduce((a,it)=>a+it.menge,0); })());
 }
 
@@ -264,13 +266,17 @@ for(const [name,l,h,ops] of cases){
   // Seit #133 existiert eine Sonderzuschnitt-Zeile nur noch bei realen Stuecken; der
   // Altbestand ohne `tension_columns` hat keine — verglichen wird deshalb OHNE die
   // Stangenzeilen: gemeint war hier immer, dass die ZP-Zeilen stehen bleiben.
-  const ohneRod=its=>its.filter(it=>!String(it.key).startsWith('rod')).length;
+  // T10: die Gewindestangen-Baugruppen (`gs_*`) tragen Einlegeblech + Mutter in Namen und
+  // Schluessel — ohne Zwischenspannpunkt wechselt „Mitte“ zu „Mitte, ohne Einlegeblech“. Sie
+  // zaehlen deshalb wie die Stangenzeilen nicht mit.
+  const ohneRod=its=>its.filter(it=>!/^(rod|gs_)/.test(String(it.key))).length;
   t("A-25 · Positionszahl unterscheidet sich nicht (die Zeilen bleiben stehen)",
-    iLeer.length===iVoll.length && ohneRod(iAlt)===ohneRod(iVoll));
+    ohneRod(iLeer)===ohneRod(iVoll) && ohneRod(iAlt)===ohneRod(iVoll));
   // Der Override aendert die Zwischenpunkte — und NUR sie. Verglichen wird deshalb gegen den
   // Auto-Stand derselben Wand: jede uebrige Position muss bitgenau gleich bleiben.
   t("A-25 · uebrige Positionen bitgenau gleich (rein additiv)", (()=>{
-    const strip=its=>JSON.stringify(its.filter(it=>!ZP.has(it.key)).map(it=>({...it, wand:null})));
+    const strip=its=>JSON.stringify(its.filter(it=>!ZP.has(it.key) && !/^gs_/.test(it.key))
+      .map(it=>({...it, wand:null})));
     return strip(iLeer)===strip(iVoll) && strip(iVoll).length>0; })());
   // Der Override beruehrt die Ankerzaehlung nicht ([A-16]) — die Core-BOM bleibt gleich.
   t("A-25 · leerer Override laesst die Core-Ankermengen unverändert",
@@ -286,7 +292,7 @@ for(const [name,l,h,ops] of cases){
   const w=abgedichtet(buildWall("einbauteile",3000,3000,[new Opening(6,10,4,10,"fenster")],null,
     {rod_lengths_mm:[1000,500],rod_rest_mm:300}));
   const teile=einbauteile(w), items=semblaBomItems(w);
-  const rod=items.filter(it=>it.key.startsWith('rod_'));
+  const rod=items.filter(it=>/^(rod_|gs_)/.test(it.key));   // T10: Baugruppen `gs_*`
   t("P-19 · Einbauteile = Core-Gesamtzahl der Gewindestangen", teile.length===w.bom.gewindestangen);
   t("P-19 · keine Zuschnittkonflikte im Fixture", (w.validation.zuschnitt_konflikte||[]).length===0);
   t("P-19 · IDs sind eindeutig", new Set(teile.map(x=>x.id)).size===teile.length);
@@ -304,7 +310,8 @@ for(const [name,l,h,ops] of cases){
   t("P-19 · Aggregation verliert kein Einzelteil",
     rod.flatMap(it=>it.ids).sort().join()===teile.map(x=>x.id).sort().join());
   t("P-19 · gleichartige Fertigteile in EINER Position (Art + Fertigmass eindeutig)",
-    new Set(rod.map(it=>it.art+':'+it.fertigmass_mm)).size===rod.length);
+    // T10: dieselbe Laenge kann als „unten“ und „Mitte“ stehen — eindeutig ist Schluessel + Art + Mass.
+    new Set(rod.map(it=>it.key+':'+it.art+':'+it.fertigmass_mm)).size===rod.length);
   t("P-19 · Art, Symbol und Fertigmass an jeder Stangenposition",
     rod.every(it=>it.art && it.art_symbol && it.art_label && it.fertigmass_mm===it.mass_mm));
   t("P-19 · Sonderzuschnitt traegt Fertiglaenge und IDs",
@@ -312,7 +319,7 @@ for(const [name,l,h,ops] of cases){
   t("P-19 · Wandreferenz an JEDER Position (auch ohne Einzelteil-ID)",
     items.every(it=>it.wand==='einbauteile'));
   t("P-19 · keine erfundene Einzel-ID fuer Steine/Muttern/Bleche/Dichtstreifen",
-    items.filter(it=>!it.key.startsWith('rod_')).every(it=>!it.ids && !it.art));
+    items.filter(it=>!/^(rod_|gs_)/.test(it.key)).every(it=>!it.ids && !it.art));
   // Ein VORHANDENES, aber leeres `stuecke` ist ein gemeldeter Konflikt ([Z-6]) — dafuer darf
   // kein Ersatz-Einbauteil entstehen.
   const leer=JSON.parse(JSON.stringify(w));
@@ -470,8 +477,10 @@ for(const [name,l,h,ops] of cases){
     t("P-24 · " + nm + " · Deckenanschluss ist aufgeloest, ohne eine Menge zu bewegen", (() => {
       const st = semblaBomSets(w, KAT), dc = w.deckenanschlusspunkte.length;
       const pos = st.positionen.filter(x => x.set === "set-deckenanschluss");
+      // T10: die Halterung Seitenverkleidung kennt die Baugruppe erst ab Fassung v8 — in diesem
+      // aelteren Katalog bleibt sie flach stehen (mengengleich, s. `spur`).
       return dc > 0 && pos.length === 9
-        && DECKENANSCHLUSS_TEILE.every(tl => {
+        && DECKENANSCHLUSS_TEILE.filter(tl => tl.key !== "dc_halterung_seitenverkleidung").every(tl => {
           const p2 = pos.find(x => x.key === tl.key);
           return p2 && p2.je_instanz === tl.je_punkt && p2.stueck === tl.je_punkt * dc; })
         && spur(semblaBomItems(w, KAT)) === spur(semblaBomItems(w)); })());

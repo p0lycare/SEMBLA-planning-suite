@@ -1263,7 +1263,7 @@ ok("[#104] Vorspann-Kennzahlen fuehren keine Startachse mehr",
 ok("[#104] die uebrigen Vorspann-Kennzahlen stehen unveraendert in dieser Reihenfolge",
   JSON.stringify(Z.vorspannZeilen(W).map(r => r.label))
   === JSON.stringify(["Spannachsen", "max. Achsabstand", "Vorspannkraft N", "Gewindestange",
-    "Stangenstücke", "Sonderlängen", "Reststück oben", "oberer Anschluss"]));
+    "Stangenstücke", "Sonderlängen", "Spannstück", "oberer Anschluss"]));
 ok("Strangzeilen je Spannachse", Z.strangZeilen(W).length === W.tension_columns.length);
 
 // --- [P-19] Einbauteil-IDs: Liste und Zeichnung benennen dieselben KONKRETEN Stuecke -------
@@ -1286,10 +1286,13 @@ ok("Strangzeilen je Spannachse", Z.strangZeilen(W).length === W.tension_columns.
   // in der Legende; sein Symbol ist das Standardteil-Symbol.
   ok("[P-19] Blatt erklaert Symbole UND ID-Schema in der Legende",
     /■ Standardteil/.test(blatt.html) && /◆ Sonderteil/.test(blatt.html)
-    && !/Reststück oben ·/.test(blatt.html) && !/▲/.test(blatt.html)
+    && !/Spannstück ·/.test(blatt.html) && !/▲/.test(blatt.html)
     && /Einbauteil-ID GS-k&lt;Spannachse&gt;/.test(blatt.html));
   ok("[P-19] Mengentabelle des Blattes kennzeichnet die Stueckart mit Symbol",
-    Z.bomZeilen(W).filter(r => /Gewindestange/.test(r.label)).every(r => /^[■◆▲] /.test(r.label))
+    // T10: nur die Stangenzeilen selbst (Baugruppen + Spannstueck) — die Bestandteile nennen die
+    // Gewindestange nur im Zusatz „vormontiert an …“.
+    Z.bomZeilen(W).filter(r => /^([■◆▲] )?(Gewindestange|Spannstück)/.test(r.label)).every(r => /^[■◆▲] /.test(r.label))
+    && Z.bomZeilen(W).filter(r => /^([■◆▲] )?(Gewindestange|Spannstück)/.test(r.label)).length > 0
     && Z.bomZeilen(W).filter(r => /Stein i/.test(r.label)).every(r => !/^[■◆▲] /.test(r.label)));
   ok("[P-19] ID-Ableitung ist deterministisch (zweimal bitgleich)",
     JSON.stringify(Z.einbauteilZeilen(W)) === JSON.stringify(Z.einbauteilZeilen(W)));
@@ -1313,8 +1316,8 @@ ok("Legende erklaert den Darstellungsschluessel",
   ok("[D-4] Reststueck wird in eigener Farbe gezeichnet",
     svg.includes(Z.FARBE.stange_rest) && Z.FARBE.stange_rest !== Z.FARBE.stange
     && Z.FARBE.stange_rest !== Z.FARBE.stange_sonder);
-  ok("[D-4] Legende benennt das Reststueck", /Reststück oben \(100 mm\)/.test(Z.legendeHtml(WR)));
-  const zr = Z.vorspannZeilen(WR).find(r => r.label === "Reststück oben");
+  ok("[D-4] Legende benennt das Reststueck (T10: Spannstück)", /Spannstück \(100 mm\)/.test(Z.legendeHtml(WR)));
+  const zr = Z.vorspannZeilen(WR).find(r => r.label === "Spannstück");
   ok("[Z-6] Reststueck als eigene Kennzahl mit Laenge und Anzahl",
     !!zr && /10,0 cm/.test(zr.wert) && zr.wert.includes(stuecke.filter(s => s.art === "rest").length + "×"));
   ok("[Z-6] Reststueck laeuft NICHT unter den Sonderlaengen mit", (() => {
@@ -1323,7 +1326,7 @@ ok("Legende erklaert den Darstellungsschluessel",
   })());
   ok("[Z-6] ohne Reststueck wird keine Laenge erfunden (keine ersatzweise Standardlaenge)", (() => {
     const WO = buildWall("IW-ohne", 2000, 2600, [], null, { rod_lengths_mm: [1000] });
-    const wert = Z.vorspannZeilen(WO).find(r => r.label === "Reststück oben").wert;
+    const wert = Z.vorspannZeilen(WO).find(r => r.label === "Spannstück").wert;
     return !/cm/.test(wert) && !Z.zeichnungSvg(WO, {}).svg.includes(Z.FARBE.stange_rest);
   })());
 }
@@ -1371,7 +1374,7 @@ console.log("\n[Z-6] Reststueck: Geometrie inkl. Ueberstand");
     kurzL.length === WK.tension_columns.length
     && kurzL.every(l => Math.abs(l - 10 * (1 / zk.masstab)) < 0.01));
   ok("[Z-6] auch dieses kurze Stueck steht als eigene Position in der Blatt-Stueckliste",
-    Z.bomZeilen(WK).some(r => /Reststück/.test(r.label)));
+    Z.bomZeilen(WK).some(r => /Spannstück/.test(r.label)));
 }
 
 // [Z-5]/[Z-6] Zuschnittkonflikte: das Blatt darf einen unvollstaendigen Zuschnitt nicht als
@@ -1388,8 +1391,8 @@ console.log("\n[Z-5]/[Z-6] Zuschnittkonflikte stehen auf dem Blatt");
   ok("Blatt benennt den Konflikt im Mangelblock", blattO.includes(Z.MANGEL_TITEL)
     && blattO.includes("zmangel") && blattO.includes(Z.KONFLIKT_TEXT.kein_reststueck));
   ok("Blatt sagt, dass es damit unvollstaendig ist", /unvollständig/.test(blattO));
-  ok("Kennzahl „Reststück oben\" verschweigt den Mangel nicht als „–\"",
-    Z.vorspannZeilen(WO).find(r => r.label === "Reststück oben").wert !== "–");
+  ok("Kennzahl „Spannstück\" verschweigt den Mangel nicht als „–\"",
+    Z.vorspannZeilen(WO).find(r => r.label === "Spannstück").wert !== "–");
   ok("derselbe Mangel steht im zentralen Export ([D-6])",
     zeichnungHtml(WO, eingaben, {}).includes(Z.KONFLIKT_TEXT.kein_reststueck));
 
@@ -2390,9 +2393,14 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
     // kein Reststueck-Eintrag mehr, weil diese Wand keines hat). Das SVG ist unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "1950c41bf8fc4726"
+    // 2026-12-13 (T10, Felix: Gewindestangen-Baugruppen, Spannstueck, Halterung
+    // Seitenverkleidung) die zwei Blatt-HTML-Hashes neu eingefroren: allein Texte der
+    // Mengentabelle (Baugruppen unten/Mitte/oben, Bestandteile „vormontiert an …“, neue Zeile
+    // Halterung Seitenverkleidung), der Kennzahl/Meldung „Spannstück“ und der Legende (Typen je
+    // Laenge) — gegen den Stand davor Zeile fuer Zeile verglichen; das SVG ist unveraendert.
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "d0cc383bf780bcc4"
     && kurz(Z.zeichnungSvg(W136r, {}).svg) === "f896c2d6c1f70eb9"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "8335669d8c390a43");
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "80a3b0cb53568d14");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 

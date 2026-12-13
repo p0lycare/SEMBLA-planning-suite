@@ -2,8 +2,14 @@
   "format": "SEMBLA-Katalogvorlagen",
   "version": 1,
   "hinweis": "Herausgegebene Fassungen des mitgelieferten Standardkatalogs. Eine geaenderte Fassung ERSETZT keine bestehende, sondern tritt als eigene Datei daneben — die Vorlagenidentitaet der Browserressource leitet sich allein aus dem PFAD ab (vorlageKatalogId, #102). Alte Fassungen bleiben deshalb dauerhaft im Repo: ein Projekt, das ihnen zugeordnet ist, muss seinen Katalog auch in einem frischen Browser laden koennen. Neueste Fassung zuerst.",
-  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v7.json",
+  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v8.json",
   "fassungen": [
+    {
+      "pfad": "./vorlagen/SEMBLA_Standardkatalog-v8.json",
+      "version": "v8",
+      "datum": "2026-12-13",
+      "notiz": "Wie v7, mit zwei Aenderungen (T10, Felix Bauroth 13.12.2026). (1) Das Reststueck oberer Abschluss heisst wie im Leitfaden Spannstueck (Produkt gewindestange-m10-100-rest, Kennung unveraendert, Kennzeichnung vorlaeufig entfaellt); die Gewindestangen stehen in der Stueckliste als Baugruppen unten/Mitte/oben (Rechenlogik, kein Katalogfeld). (2) Neu: Halterung Seitenverkleidung (Rolle dc_halterung_seitenverkleidung, Holz 60 x 127 x 100 mm, zwei je Deckenanschlusspunkt, nur Stueckliste), auch in der Baugruppe Deckenanschluss. Preis Platzhalter 0 (im Hinweis benannt)."
+    },
     {
       "pfad": "./vorlagen/SEMBLA_Standardkatalog-v7.json",
       "version": "v7",

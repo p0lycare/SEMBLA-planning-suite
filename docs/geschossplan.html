@@ -674,7 +674,7 @@
         </div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-ueber-lab" for="gp-sammel-ueber-an">
-            <input type="checkbox" id="gp-sammel-ueber-an"><span>Überstand Reststück<span class="ax-sr"> ändern</span></span></label>
+            <input type="checkbox" id="gp-sammel-ueber-an"><span>Überstand Spannstück<span class="ax-sr"> ändern</span></span></label>
           <input id="gp-sammel-ueber" type="number" step="1" min="0" disabled>
           <span class="sist" id="gp-sammel-ueber-ist">–</span>
         </div>
@@ -3529,11 +3529,11 @@ const SAMMEL_FELDER = [
     setze: (vorg, v) => { vorg.prestress.blech_mm = v; } },
 
   // [Z-6]: der Überstand ist eingebautes Material, kein Verschnitt.
-  { id: 'ueber', name: 'Überstand Reststück', core: true, wahl: false,
+  { id: 'ueber', name: 'Überstand Spannstück', core: true, wahl: false,
     // #145 Einheit und Hinweis benennen das WERTFELD; das Häkchen daneben heißt
     // „<Merkmal> ändern“ — beide bekommen ihren eigenen Namen (`axSammelBenennen`).
     einheit: 'mm',
-    hinweis: 'Überstand des Reststücks (Spannstücks) über die Oberkante der Spannmutter, bei Kopfblech über die Wandoberkante: ganze Zahl ab 0. Ein unzulässiger Wert wird benannt abgewiesen, nie gerundet.',
+    hinweis: 'Überstand des Spannstücks über die Oberkante der Spannmutter, bei Kopfblech über die Wandoberkante: ganze Zahl ab 0. Ein unzulässiger Wert wird benannt abgewiesen, nie gerundet.',
     lies: we => {
       const v = (we.prestress || {}).rod_overhang_mm;
       return (v != null && +v >= 0) ? +v : UEBERSTAND_STD;
@@ -3542,7 +3542,7 @@ const SAMMEL_FELDER = [
     pruefe: (roh) => {
       const v = ganzeZahl(roh);
       return (!roh || v === null || v < 0)
-        ? { fehler: 'der Überstand des Reststücks muss eine ganze Zahl in mm ab 0 sein — '
+        ? { fehler: 'der Überstand des Spannstücks muss eine ganze Zahl in mm ab 0 sein — '
             + `„${roh || '(leer)'}“ passt nicht. Es wird nichts geklemmt und nichts gerundet.` }
         : { wert: v };
     },

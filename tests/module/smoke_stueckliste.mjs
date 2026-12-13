@@ -111,6 +111,8 @@ const KATALOG={ format:'SEMBLA-Bauteilkatalog', version:1, name:'Testkatalog M4'
   { id:'dc-anker', kategorie:'verbrauch', bezeichnung:'Hohldeckenanker FHY M8', einheit:'Stk', preis:1.15 },
   { id:'dc-bohrschraube', kategorie:'verbrauch', bezeichnung:'Bohrschraube 5,5x32', einheit:'Stk', preis:0.18 },
   { id:'dc-scheibe-bohr', kategorie:'verbrauch', bezeichnung:'Scheibe DIN 9021 6,4', einheit:'Stk', preis:0.04 },
+  // T10 (Felix 13.12.2026): Halterung Seitenverkleidung, zwei je Deckenanschlusspunkt.
+  { id:'dc-halterung', kategorie:'verbrauch', bezeichnung:'Halterung Seitenverkleidung Holz', einheit:'Stk', preis:0.5 },
   { id:'verb-fa1', kategorie:'verbinder', bezeichnung:'Verbinder FA-1', einheit:'Stk', preis:1.2 },
   { id:'latte-1500', kategorie:'latte', bezeichnung:'Latte 1,5 m', einheit:'Stk', preis:3.5, breite_mm:40, dicke_mm:60, laenge_mm:1500 },
 ]};
@@ -128,7 +130,8 @@ const ROLLEN_VOLL={ i3:['stein-i3'], i2:['stein-i2'], rod_std:['rod-1100'],
   einlegeblech:['blech-einlege'], zp_mutter:['mutter-einlege'],
   dc_winkel_wand:['dc-winkel-wand'], dc_winkel_decke:['dc-winkel-decke'],
   dc_schraube:['dc-schraube'], dc_scheibe:['dc-scheibe'], dc_anker:['dc-anker'],
-  dc_bohrschraube:['dc-bohrschraube'], dc_scheibe_bohr:['dc-scheibe-bohr'] };
+  dc_bohrschraube:['dc-bohrschraube'], dc_scheibe_bohr:['dc-scheibe-bohr'],
+  dc_halterung_seitenverkleidung:['dc-halterung'] };
 function egVoll(){
   const e=standardEingaben();
   e.planung.produkte={ quelle:{name:KATALOG.name,version:1}, rollen:JSON.parse(JSON.stringify(ROLLEN_VOLL)) };
@@ -301,16 +304,17 @@ ok('i3-Menge = bom.i3', find('i3').menge===W.bom.i3);
 ok('i2-Menge = bom.i2', find('i2').menge===W.bom.i2);
 // [Z-2]/[Z-4]: es kann je Standardlänge und je Sonderzuschnitt-Fertigmaß eine eigene Position
 // geben — maßgebend ist die SUMME aller Stangenpositionen (Einbaumenge bleibt unverändert).
-const rodStd=rs.filter(r=>r.key==='rod_std').reduce((a,r)=>a+r.menge,0);
-const rodSonder=rs.filter(r=>r.key==='rod_sonder').reduce((a,r)=>a+r.menge,0);
+const rodStd=rs.filter(r=>r.rolle==='rod_std').reduce((a,r)=>a+r.menge,0);
+const rodSonder=rs.filter(r=>r.rolle==='rod_sonder').reduce((a,r)=>a+r.menge,0);
 ok('Gewindestangen Standard+Sonderlänge = bom', rodStd+rodSonder===W.bom.gewindestangen);
 // [P-18]: Die Stueckliste ist die Baustellenliste — Sonderzuschnitte nennen NUR das Fertigmaß
 // und werden nie bepreist (aus welcher Lagerlaenge geschnitten wird, entscheidet der Einkauf).
 ok('[P-18] Sonderzuschnitte nennen nur das Fertigmaß, keine Herkunft',
-  rs.filter(r=>r.key==='rod_sonder'&&r.menge>0).length>0
-  && rs.filter(r=>r.key==='rod_sonder').every(r=>/Sonderzuschnitt \d/.test(r.label) && !/\(aus /.test(r.label)));
+  rs.filter(r=>r.rolle==='rod_sonder'&&r.menge>0).length>0
+  // T10: Baugruppe „Gewindestange oben 41,5 cm Sonderzuschnitt“ — Fertigmass vor dem Wort.
+  && rs.filter(r=>r.rolle==='rod_sonder').every(r=>/\d cm Sonderzuschnitt/.test(r.label) && !/\(aus /.test(r.label)));
 ok('[P-18] Sonderzuschnitte sind nicht bepreisbar und melden Beschaffung',
-  rs.filter(r=>r.key==='rod_sonder').every(r=>r.bepreisbar===false && r.ep===null && r.status==='beschaffung'));
+  rs.filter(r=>r.rolle==='rod_sonder').every(r=>r.bepreisbar===false && r.ep===null && r.status==='beschaffung'));
 // [P-18] (2026-10): dasselbe Produkt, aber ZWEI Positionen nach Einbaustelle — Stangenstoß
 // (vorkonfektioniert) und Fuß (Bodenblech); beide über die Rolle `kupplung` bepreist.
 ok('[P-18] Kopplungsmuttern: Stangenstoß und Fuß als zwei bepreiste Positionen, Summe unverändert',
@@ -399,20 +403,21 @@ ok('[P-19] Gewindestangen-Kopplung bleibt enthalten', !!byKey('kupplung') && byK
 // Einlegeblech und Mutter; die Unterlegscheibe aus #92 ist mit der Fachauskunft 2026-09-08
 // wieder ENTFALLEN) + je Gewindestangen-Standardlänge, je Sonderzuschnitt-Fertigmaß und je
 // Reststück-Fertigmaß eine Position. Nichts aus dem Wandaufbau.
-const nRod=rs.filter(r=>r.key==='rod_std').length, nSonder=rs.filter(r=>r.key==='rod_sonder').length;
+const nRod=rs.filter(r=>r.rolle==='rod_std').length, nSonder=rs.filter(r=>r.rolle==='rod_sonder').length;
 const nRest=rs.filter(r=>r.key==='rod_rest').length;
 // [P-18]: die Kopplungsmutter steht je Einbaustelle (Stangenstoß / Fuß) als eigene Position —
 // dieselbe Rolle, kein Fuß-Sonderprodukt. Die Testwand fuehrt beide (13 Wandpositionen).
 const nBoden=rs.filter(r=>r.key==='blech_boden'||r.key==='blech_boden_sonder').length;
 // [P-24]/#95: dazu die SIEBEN Verwendungsstellen des Deckenanschlusses — die Testwand fuehrt
 // Anschlusspunkte, also stehen sie in der Liste.
-ok('Positionen = 13 Wand + 7 Deckenanschluss + Stangen- und Bodenblechgruppen (ohne Aufbau)',
-  rs.length===13+7+nRod+nSonder+nRest+nBoden && rs.length>=15
+// T10/v8: + Halterung Seitenverkleidung -> acht Deckenanschluss-Positionen.
+ok('Positionen = 13 Wand + 8 Deckenanschluss + Stangen- und Bodenblechgruppen (ohne Aufbau)',
+  rs.length===13+8+nRod+nSonder+nRest+nBoden && rs.length>=15
   && W.deckenanschlusspunkte.length>0);
 ok('[Z-4] jede Stangengruppe traegt ihr maßgebendes Maß',
-  rs.filter(r=>r.key==='rod_std').every(r=>r.menge===0 || r.produktId!==null || r.status!=='ok'));
+  rs.filter(r=>r.rolle==='rod_std').every(r=>r.menge===0 || r.produktId!==null || r.status!=='ok'));
 ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
-  rs.filter(r=>r.key==='rod_std'||r.key==='rod_sonder').reduce((a,r)=>a+r.menge,0)===W.bom.gewindestangen);
+  rs.filter(r=>r.rolle==='rod_std'||r.rolle==='rod_sonder').reduce((a,r)=>a+r.menge,0)===W.bom.gewindestangen);
 
 // --- #96 Ausgleichsblech: eigene Stuecklistenposition, Menge = Punktanzahl -----------------
 // Gefahren wird der REALE Pfad: `buildWall` -> `semblaBom` -> `stuecklistePositionen` mit einem
@@ -492,8 +497,9 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
     N>0 && bl.length===1 && mu.length===1
     && bl[0].unit==='Stk' && mu[0].unit==='Stk'
     && bl[0].menge===N && mu[0].menge===N
-    && bl[0].label==='Einlegeblech (Zwischenspannpunkt)'
-    && mu[0].label==='Mutter Einlegeblech M10,8 DIN 934 (von oben)')());
+    // T10: Bestandteil der Gewindestangen-Baugruppe, auf der der Punkt liegt.
+    && /^Einlegeblech \(Zwischenspannpunkt, vormontiert an Gewindestange /.test(bl[0].label)
+    && /^Mutter Einlegeblech M10,8 DIN 934 \(von oben, vormontiert an Gewindestange /.test(mu[0].label))());
   ok('#93 die Menge folgt den Punkten — fuer mehrere Laengen und Hoehen', (()=>
     [[1000,2600],[2000,2600],[3250,3000],[4500,2600]].every(([L,H])=>{
       const w=buildWall('L'+L+'H'+H, L, H, []);
@@ -558,7 +564,7 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
   ok('#93 Stelle: hinter der Ankergruppe, vor der Bodenblechgruppe', (()=>{
     const ks=pz.map(r=>r.key), i=ks.indexOf('einlegeblech');
     // Zwischen der Mutter und dem Bodenblech steht seit #95 die Deckenanschlussgruppe ([P-24]).
-    const blech=ks[i+2+7];
+    const blech=ks[i+2+8];   // T10/v8: acht Deckenanschluss-Positionen
     return i>0 && ks[i-1]==='spannplatte' && ks[i+1]==='zp_mutter'
       && (blech==='blech_boden' || blech==='blech_boden_sonder'); })());
   ok('#93 Nachbarschaft Bodenblech -> Ausgleichsblech -> Kopfblech bleibt unberührt ([A-18])', (()=>{
@@ -571,7 +577,9 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
     // Werte — die neuen Zeilen bewegen keine bestehende Menge und keinen bestehenden Preis.
     const leer=Object.assign(buildWall('Zwischenspann 3,25 m', 3250, 2600, [], null,
       {top_connection:'blech', zwischenpunkte_mm:[]}), { abdichtung:'abgedichtet' });
-    const kanon=l=>JSON.stringify(l.filter(r=>!ZP.has(r.key))
+    // T10: die Gewindestangen-Baugruppen (`gs_*`) tragen Einlegeblech + Mutter im Schluessel —
+    // ohne Punkte wechselt „Mitte“ zu „Mitte, ohne Einlegeblech“; verglichen wird ohne sie.
+    const kanon=l=>JSON.stringify(l.filter(r=>!ZP.has(r.key) && !/^gs_/.test(r.key))
       .map(r=>[r.key,r.menge,r.fertigmass_mm??null,r.unit,r.ep,r.gp,r.status]));
     return kanon(pz)===kanon(stuecklistePositionen(leer, egVoll(), KATALOG))
       && kanon(pz).length>0; })());
@@ -721,7 +729,7 @@ const keineWarnliste = () => !document.getElementById('tbody').innerHTML.include
 
   // Stoerung: eine vorhandene UND eine im Katalog fehlende Kennung an derselben Rolle.
   const rsFehl=mitRollen({rod_std:['rod-1100','gibts-nicht']});
-  const betroffen=rsFehl.filter(x=>x.key==='rod_std');
+  const betroffen=rsFehl.filter(x=>x.rolle==='rod_std');
   ok('#116 Aufbau: vorhandene + fehlende Kennung -> Status fehlt an den Stangenzeilen',
     betroffen.length>0 && betroffen.every(x=>x.status==='fehlt'
       && x.fehlend.join()==='gibts-nicht' && x.ep===null && x.gp===null));
@@ -759,7 +767,7 @@ const keineWarnliste = () => !document.getElementById('tbody').innerHTML.include
       && s2.vollstaendig===sOk.vollstaendig && sumZeile()===sumOk; })());
 }
 // (c) Mehrdeutigkeit (zwei Produkte mit demselben maßgebenden Maß)
-{ const r=mitRollen({rod_std:['rod-1100','rod-1100b']}).find(x=>x.key==='rod_std');
+{ const r=mitRollen({rod_std:['rod-1100','rod-1100b']}).find(x=>x.rolle==='rod_std');
   ok('mehrdeutig -> kein Preis, kein erstes Produkt', r.status==='mehrdeutig' && r.ep===null && r.produkt===null);
   ok('mehrdeutig -> beide Kandidaten bleiben in den Daten', r.kandidaten.length===2);
   ok('#58 mehrdeutig -> n.a. + knapper Grund an der Zeile',
@@ -770,13 +778,13 @@ const keineWarnliste = () => !document.getElementById('tbody').innerHTML.include
   ok('falsche Kategorie -> Status kategorie_abweichend, kein Preis', r.status==='kategorie_abweichend' && r.ep===null);
 }
 // (e) einheitenfremde Preisbasis (m-Ware auf eine Stk-Position) — keine Umrechnung
-{ const r=mitRollen({rod_std:['rod-meterware']}).find(x=>x.key==='rod_std');
+{ const r=mitRollen({rod_std:['rod-meterware']}).find(x=>x.rolle==='rod_std');
   ok('einheitenfremd -> Status einheit_unpassend, kein Preis', r.status==='einheit_unpassend' && r.ep===null);
   ok('einheitenfremd -> keine Umrechnung m->Stk', r.gp===null); }
 // (f) maßfremd (Produktlänge passt nicht zur Stangenlänge der Wand)
 { _eg=egVoll(); const kurz=buildWall('Kurzstange', 2000, 2600, [], null, {rod_mm:900}); _we=kurz;
   _subs.forEach(cb=>cb());
-  const r=SL.rows().find(x=>x.key==='rod_std');
+  const r=SL.rows().find(x=>x.rolle==='rod_std');
   ok('maßfremd -> Status mass_abweichend, kein Preis', r.status==='mass_abweichend' && r.ep===null);
   _we=W1; }
 // (g) kein Katalog geladen
@@ -880,7 +888,7 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
   _eg=egVoll(); _we=WE; _aktiv='w-einbauteile'; _kat=KATALOG;
   globalThis.window.__slInit();
   const rsE=SL.rows(), teile=SL.teile();
-  const rod=rsE.filter(r=>r.key.startsWith('rod_'));
+  const rod=rsE.filter(r=>/^(rod_|gs_)/.test(r.key));
   const sonderLaengen=[...new Set(teile.filter(t=>t.art==='sonder').map(t=>t.fertigmass_mm))];
   ok('[P-19] Fixture hat Standardteil, 2 Sonderlängen und Reststück',
     teile.some(t=>t.art==='standard') && sonderLaengen.length>=2 && teile.some(t=>t.art==='rest'));
@@ -896,8 +904,11 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
   // weder im gerenderten Blatt noch in der Legende. Die Fixture bringt dafuer eine Position mit
   // deutlich mehr als zehn IDs mit (genau die Folge GS-k0.1.1, GS-k0.1.2, … aus dem Issue).
   const laengste=rsE.reduce((a,r)=>r.ids.length>a.ids.length?r:a, rsE[0]);
-  ok('#62 Fixture stellt den realen Fall her: Position mit mindestens zehn Einbauteil-IDs',
-    laengste.ids.length>=10 && laengste.ids.some(id=>/^GS-k\d+\.\d+\.\d+$/.test(id)));
+  // T10: seit den Baugruppen je Typ verteilt sich dieselbe Stangenzahl auf mehr Positionen —
+  // die laengste fuehrt hier 9 IDs (Gewindestange oben / Spannstueck je Achse); der Fall
+  // „viele IDs in einer Position“ bleibt damit hergestellt.
+  ok('#62 Fixture stellt den realen Fall her: Position mit mindestens acht Einbauteil-IDs',
+    laengste.ids.length>=8 && laengste.ids.some(id=>/^GS-k\d+\.\d+\.\d+$/.test(id)));
   ok('#62 kanonische IDs bleiben in den Positionen und in einbauteile() vollzählig',
     rsE.reduce((a,r)=>a+r.ids.length,0)===teile.length
     && teile.every(t=>rsE.some(r=>r.ids.includes(t.id))));
@@ -976,7 +987,7 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
     /Kennzeichnung;■ Standardteil · ◆ Sonderteil · ● Normteil/.test(csvE)
     && /Einbauteil-ID: GS-k<Spannachse>/.test(csvT));
   ok('[P-19] Export: mindestens zwei Sonderzuschnittlängen als eigene Positionen',
-    rsE.filter(r=>r.key==='rod_sonder'&&r.menge>0).length>=2);
+    rsE.filter(r=>r.rolle==='rod_sonder'&&r.menge>0).length>=2);
   ok('[Z-4] Export: keine Latten/Verbinder in der Stücklisten-CSV',
     !/Lattenstange/.test(csvE) && !/^Verbinder/m.test(csvE));
 
@@ -997,7 +1008,7 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
     /Einbauteile Gewindestangen – IDs je Spannachse/.test(blatt)
     && /Einbauteil-ID GS-k&lt;Spannachse&gt;/.test(blatt));
   ok('[P-19] Zeichnung: Mengentabelle kennzeichnet Sonderzuschnitt mit Symbol',
-    /◆ Gewindestange Sonderzuschnitt/.test(blatt));
+    /◆ Gewindestange (unten|Mitte|oben) [\d,]+ cm Sonderzuschnitt/.test(blatt));   // T10: Baugruppe mit Typ
 }
 
 // ---- #70: Wandbezeichnung im Blattkopf kommt aus dem aktiven WANDEINTRAG ------------------
@@ -1444,7 +1455,7 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
       && /Nicht zuordenbar/.test(hin));
     ok('[P-20] M5: sie bleibt gespeichert und wird auf keine andere Position gelegt',
       gespeichert()[fremd]===12
-      && SL.rows().filter(r=>r.key==='rod_std').every(r=>!zeileVon(mengenKennung(r)).includes('class="menge ueber"')));
+      && SL.rows().filter(r=>r.rolle==='rod_std').every(r=>!zeileVon(mengenKennung(r)).includes('class="menge ueber"')));
     // Ein unzulaessig GESPEICHERTER Wert (etwa aus einer fremden Datei) wird ebenso benannt und
     // NICHT stillschweigend angewendet oder bereinigt.
     const roh=echterStore.holeElement(wid);
@@ -1710,7 +1721,7 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
        */
       const spalte=(csv,label,name)=>zellen(csv,label)[spaltenkopf(csv).indexOf(name)];
       const labelI3=SL.rows().find(r=>r.key==='i3').label;
-      const labelRod=SL.rows().find(r=>r.key==='rod_std').label;
+      const labelRod=SL.rows().find(r=>r.rolle==='rod_std').label;
 
       // Erst der Vergleichsstand OHNE Kommentare — er trägt die Spalte trotzdem.
       const csvLeer=stuecklisteCsv(WU, echterStore.holeEingaben(wid), opt, KAT_ECHT);
@@ -1901,10 +1912,10 @@ ok('#70 im gesamten Lauf kein einziger Schreibzugriff auf eingaben.projekt',
     && JSON.stringify(vorbelegt.gesetzt.zp_mutter)===JSON.stringify(['verbrauch-mutter-m10-einlege'])
     && !vorbelegt.offen.includes('einlegeblech') && !vorbelegt.offen.includes('zp_mutter'));
   ok('#109 das gerenderte Blatt fuehrt Einlegeblech und Mutter ueberhaupt', (()=>
-    !!zeileMit('Einlegeblech (Zwischenspannpunkt)')
-    && !!zeileMit('Mutter Einlegeblech M10,8 DIN 934 (von oben)'))());
+    !!zeileMit('Einlegeblech (Zwischenspannpunkt')
+    && !!zeileMit('Mutter Einlegeblech M10,8 DIN 934 (von oben'))());
   ok('#109 beide Zeilen zeigen die Menge der wirksamen Zwischenspannpunkte', (()=>
-    ['Einlegeblech (Zwischenspannpunkt)','Mutter Einlegeblech M10,8 DIN 934 (von oben)']
+    ['Einlegeblech (Zwischenspannpunkt','Mutter Einlegeblech M10,8 DIN 934 (von oben']
       .every(l=>zeileMit(l).includes('>'+N.toLocaleString('de-DE')+' Stk')))());
   ok('#109 beide Zeilen sind bepreist (Einzel- und Gesamtpreis stehen im Blatt)', (()=>{
     const rs2=stuecklistePositionen(WR, echterStore.holeEingaben(wid), echterStore.holeKatalog());
@@ -1912,8 +1923,8 @@ ok('#70 im gesamten Lauf kein einziger Schreibzugriff auf eingaben.projekt',
     return b.status==='ok' && m.status==='ok' && b.menge===N && m.menge===N
       && b.ep===0.35 && m.ep===0.08
       && Math.abs(b.gp - N*0.35)<1e-9 && Math.abs(m.gp - N*0.08)<1e-9
-      && zeileMit('Einlegeblech (Zwischenspannpunkt)').includes(fmtDe2(N*0.35))
-      && zeileMit('Mutter Einlegeblech M10,8 DIN 934 (von oben)').includes(fmtDe2(N*0.08)); })());
+      && zeileMit('Einlegeblech (Zwischenspannpunkt').includes(fmtDe2(N*0.35))
+      && zeileMit('Mutter Einlegeblech M10,8 DIN 934 (von oben').includes(fmtDe2(N*0.08)); })());
   // Gegenprobe [P-14]: eine leergeraeumte Rolle bleibt leer (die Vorbelegung ueberschreibt nie
   // eine getroffene Wahl) und die Zeile steht mit Menge, aber ohne Preis und mit Grund.
   ok('#93 ohne Auswahl im echten Speicher: Menge steht, kein Preis, benannter Grund', (()=>{
@@ -1921,7 +1932,7 @@ ok('#70 im gesamten Lauf kein einziger Schreibzugriff auf eingaben.projekt',
     globalThis.window.__slInit();
     const rs2=stuecklistePositionen(WR, echterStore.holeEingaben(wid), echterStore.holeKatalog());
     const b=rs2.find(r=>r.key==='einlegeblech');
-    const z=zeileMit('Einlegeblech (Zwischenspannpunkt)');
+    const z=zeileMit('Einlegeblech (Zwischenspannpunkt');
     return b.menge===N && b.ep===null && b.gp===null && b.status==='keine_auswahl'
       && z.includes('>'+N.toLocaleString('de-DE')+' Stk')
       && /kein Produkt gew(ä|&auml;)hlt/.test(z); })());

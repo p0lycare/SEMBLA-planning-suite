@@ -617,6 +617,29 @@ oder zu langes Reststück ⇒ `validation.zuschnitt_konflikte` (`kein_reststueck
 In der Stückliste ist das Reststück eine **eigene Position** mit eigenem `mass_mm` (`art:"rest"` in
 `stuecke`), damit [P-14] eindeutig bleibt; der Stoß dorthin ist eine reguläre Kopplung.
 
+**Gewindestangen als Baugruppen (Regel [Z-10], T10, Felix Bauroth 13.12.2026).** Das Reststück heißt
+seit Katalog **v8** wie im Leitfaden **„Spannstück“** (Rolle `rod_rest` bleibt, Produkt
+`gewindestange-m10-100-rest` ohne „(vorläufig)“). Jedes Stangenstück ist eine **vormontierte
+Baugruppe**; der **Typ folgt der Position** im Segment (`stangenTypen()` in `sembla-bom.js`, auch von
+`sembla-montage.js` für die Legenden benutzt): unterstes = **unten**, oberstes unter dem Spannstück =
+**oben** (einziges Stück ⇒ oben), dazwischen **Mitte**. Die **Ausstattung folgt dem Verbauten**
+(`einbauteile()` setzt `typ`, `kopplungsmutter`, `einlegeblech`): Kopplungsmutter an jedem Stück mit
+einem Stück darüber, Einlegeblech + Mutter an dem Stück, auf dem der Zwischenspannpunkt liegt.
+Regelaufbau `STANGEN_TYP_REGEL` (unten: KM; Mitte: KM + EB + Mutter; oben: KM); Abweichungen bilden
+eigene Positionen mit benanntem Zusatz (`stangenBaugruppe()`, Schlüssel `gs_<typ>[_eb|_ohne_eb|_ohne_km]`,
+z. B. „Gewindestange Mitte 105 cm, ohne Einlegeblech“ ab ≈ 3,4 m, „unten …, mit Einlegeblech“ bis ≈ 2,1 m).
+Stückliste: je Typ/Ausstattung/Fertigmaß eine Position, `rolle` = `rod_std`/`rod_sonder` (Preis der
+Stange, [P-14]), `baugruppe.teile` nennt die Bestandteile; `kupplung` („vormontiert an der
+Gewindestange“), `einlegeblech`/`zp_mutter` („vormontiert an Gewindestange Mitte …“) bleiben eigene
+Positionen mit `bestandteil: true` und den Kernmengen — keine Doppelzählung; `kupplung_fuss` bleibt
+eigenständig. `stuecklistePositionen()` führt dafür `rolle` mit. Mengenkennung `key@Fertigmaß` ⇒
+gespeicherte Übersteuerungen auf `rod_std@…`/`rod_sonder@…` werden „nicht zuordenbar“ gemeldet.
+Legenden (Modul 1/5/7, Wandmontageplan) nennen je Länge die Typen („Gewindestange 1050 mm (unten,
+Mitte)“). Dazu im Deckenanschluss neu **Halterung Seitenverkleidung** (`dc_halterung_seitenverkleidung`,
+Holz 60 × 127 × 100 mm, 2 je Anschlusspunkt, nur Stückliste, auch im Set der v8). **Nicht umgesetzt:**
+Abdeckblech/Gipsfaserstreifen — das Abdeckblech des Leitfadens liegt *unter* den Spannplatten, das
+Kopfblech des Tools *ersetzt* sie (Klärung mit Felix offen). Tests: `test-stangen-baugruppen.mjs`.
+
 **Feste Stangenfolge (Regel [Z-9], Miro R01 / Felix Bauroth, 28.10.2026).** Unter dem Reststück
 (dem **Spannstück**) liegt je Segment mit Oberkantenbezug eine **feste** Folge: die **größte gewählte
 Standardlänge** so oft wie nötig (Standardkatalog: 1050 unten und in der Mitte), darüber **genau ein
