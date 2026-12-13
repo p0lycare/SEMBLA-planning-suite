@@ -146,9 +146,11 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   ok("v8: Spannstueck benannt, Kennzeichnung „(vorläufig)“ entfallen, Rolle heisst Spannstück",
     sp.bezeichnung === "Spannstück M10 100 mm (8.8)" && !/vorläufig/.test(sp.bezeichnung)
     && KAT.rolle("rod_rest").label === "Spannstück");
-  ok("keine weiteren Umbenennungen: Kopfblech und Gewindestangen-Rolle unveraendert",
-    KAT.rolle("blech_kopf").label === "Kopfblech" && KAT.rolle("rod_std").label === "Gewindestange"
-    && semblaBomItems(w, V8).some((i) => i.key === "blech_kopf" && /^Kopfblech/.test(i.label)));
+  // Runde 4 (Felix 13.12.2026): das Kopfblech heisst „Spannblech oben“ (Kennung blech_kopf bleibt).
+  ok("Runde 4: Kopfblech heisst Spannblech oben, Gewindestangen-Rolle unveraendert",
+    KAT.rolle("blech_kopf").label === "Spannblech oben" && KAT.rolle("rod_std").label === "Gewindestange"
+    && semblaBomItems(w, V8).some((i) => i.key === "blech_kopf" && /^Spannblech oben/.test(i.label))
+    && !semblaBomItems(w, V8).some((i) => /Kopfblech/.test(i.label)));
 }
 
 // --- 7) Runde 3: Baugruppe Abdeckblech (nur Stueckliste), Katalog v9 --------------------------
@@ -167,10 +169,11 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   ok("Gipsfaserstreifen: 2 je Abdeckblech, gleiche Laenge",
     gf.length === ab.length && gf.every((g, i) => g.menge === 2 * ab[i].menge
       && g.fertigmass_mm === ab[i].fertigmass_mm && g.mass_mm === ab[i].mass_mm));
-  ok("Bohrschrauben: alle 37,5 cm je Seite eine (Tabelle)",
-    schraubenJeAbdeckblech(1250) === 8 && schraubenJeAbdeckblech(625) === 4
-    && schraubenJeAbdeckblech(375) === 2 && schraubenJeAbdeckblech(250) === 2
-    && schraubenJeAbdeckblech(750) === 4 && schraubenJeAbdeckblech(1125) === 6
+  // Runde 4 (Felix 13.12.2026): je Seite eine je angefangene 37,5 cm, ab 375 mm mindestens zwei.
+  const TAB = { 1250: 8, 1125: 6, 1000: 6, 875: 6, 750: 4, 625: 4, 500: 4, 375: 4, 250: 2 };
+  ok("Bohrschrauben Runde 4: je angefangene 37,5 cm je Seite, ab 375 mm mindestens 2 je Seite (Tabelle)",
+    Object.entries(TAB).every(([L, n]) => schraubenJeAbdeckblech(+L) === n)
+    && schraubenJeAbdeckblech(0) === 0
     && bs.menge === ab.reduce((a, i) => a + i.menge * schraubenJeAbdeckblech(i.mass_mm), 0));
   ok("Montagereihenfolge: Bodenanschluss, Steine, Gewindestangen, Abdeckblech, oberer Abschluss, Deckenanschluss",
     ks.indexOf("blech_boden") < ks.indexOf("i3") && ks.indexOf("i3") < ks.indexOf("gs_unten")
@@ -182,8 +185,8 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   ok("v9 belegt die Abdeckblech-Rollen vor und loest eindeutig auf (Preis Platzhalter 0)",
     sl.filter((r) => /^(abdeckblech|gipsfaser_abdeckblech|bohrschraube_gipsfaser)$/.test(r.key))
       .every((r) => r.status === "ok" && r.ep === 0));
-  ok("Dicke des Abdeckblechs offen: Platzhalter, keine Rechengroesse",
-    ABDECKBLECH_DICKE_MM === null && ab.every((i) => /Dicke offen/.test(i.label)));
+  ok("Runde 4: Dicke des Abdeckblechs 0,5 mm, kein „Dicke offen“ mehr in der Stueckliste",
+    ABDECKBLECH_DICKE_MM === 0.5 && ab.every((i) => !/Dicke offen/.test(i.label)));
   ok("Modul 4: vormontierte Teile und Abdeckblech-Teile als Bestandteil markiert",
     sl.filter((r) => r.bestandteil).map((r) => r.key).join()
       === "kupplung,einlegeblech,zp_mutter," + gf.map(() => "gipsfaser_abdeckblech").join() + ",bohrschraube_gipsfaser");
@@ -195,6 +198,48 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
     && pl.includes("Kopplungsmutter (Spannblech)")  // K2: „Spannblech“ statt „Fuß“ im Plan
     && pl.some((l) => /^Spannstück 10 cm$/.test(l.replace(/^\S\s+/, "")))
     && pl.some((l) => /^Abdeckblech 1\.250 mm/.test(l)));
+}
+
+// --- 7b) Runde 4: Ausschluss Spannblech oben, Aussparungen, Plan-Zeilen, Katalog v10 -----------
+{
+  const V10 = JSON.parse(readFileSync(new URL("../../docs/vorlagen/SEMBLA_Standardkatalog-v10.json", import.meta.url), "utf8"));
+  const E10 = produktrollenPatch(V10).patch;
+  // Spannblech oben (top_connection "blech") — die Baugruppe Abdeckblech entfaellt ganz.
+  const PSb = { ...vorspannEingaenge(E10, V10, "blech"), top_connection: "blech" };
+  const wb = buildWall("R4-SO", 5250, 3000, [], null, PSb, [], null, false, null);
+  const ib = semblaBomItems(wb, V10);
+  ok("Runde 4: an einer Wand mit Spannblech oben entfaellt die Baugruppe Abdeckblech",
+    !!wb.top_plate && abdeckblechTeile(wb) === null
+    && !ib.some((i) => /^(abdeckblech|gipsfaser_abdeckblech|bohrschraube_gipsfaser)/.test(i.key))
+    && ib.some((i) => i.key === "blech_kopf" && i.menge > 0 && /^Spannblech oben/.test(i.label)));
+  // Von Hand ausgesparte Felder: das Abdeckblech laeuft trotzdem ueber die ganze Wandlaenge.
+  const PSs = vorspannEingaenge(E10, V10, "spannplatte");
+  const ws = buildWall("R4-AS", 5250, 3000, [], null,
+    { ...PSs, base_plate_aussparungen_grid: [10, 11, 12, 13] }, [], null, false, null);
+  const wv = buildWall("R4-OA", 5250, 3000, [], null, PSs, [], null, false, null);
+  const summe = (t) => t.reduce((a, x) => a + x.raster_mm, 0);
+  ok("Runde 4: Aussparung im Spannblech unten verkuerzt das Bodenblech (Vorbedingung)",
+    summe(ws.base_plate.teile) < 5250);
+  ok("Runde 4: das Abdeckblech laeuft ueber die ganze Wandlaenge, auch ueber ausgesparte Felder",
+    summe(abdeckblechTeile(ws)) === 5250
+    && JSON.stringify(abdeckblechTeile(ws)) === JSON.stringify(abdeckblechTeile(wv)));
+  // Plan: Abdeckblech + Gipsfaserstreifen in einer Zeile, keine Dicht-Gesamtlaenge.
+  const wd = { ...wv, abdichtung: "abgedichtet" };
+  const pl = stuecklistenZeilen(wd);
+  const abZ = pl.filter((r) => r.item && r.item.key === "abdeckblech");
+  ok("Runde 4 Plan: Abdeckblech und Gipsfaserstreifen gleicher Laenge in einer Zeile, Menge = Bleche",
+    abZ.length > 0 && abZ.every((r) => / \+ 2 Gipsfaserstreifen$/.test(r.label)
+      && parseInt(r.menge, 10) === r.item.menge)
+    && !pl.some((r) => r.item && r.item.key === "gipsfaser_abdeckblech")
+    && pl.some((r) => /^Abdeckblech 1\.250 mm \+ 2 Gipsfaserstreifen$/.test(r.label)));
+  ok("Runde 4 Plan: keine Zeile „Stoßfugen-Abdichtung – Gesamtlänge“ (Tool behaelt sie)",
+    !pl.some((r) => /Gesamtlänge/.test(r.label))
+    && semblaBomItems(wd, V10).some((i) => i.key === "dicht"));
+  ok("Runde 4: Katalog v10 — Spannblech oben benannt, Abdeckblech 0,5 mm ohne Platzhalter",
+    KAT.produkt(V10, "blech-kopfblech-1000").bezeichnung === "Spannblech oben 1000×125 mm, 10 mm"
+    && V10.produkte.filter((p) => (p.rollen || []).includes("abdeckblech"))
+      .every((p) => p.dicke_mm === 0.5 && !/Dicke offen|PLATZHALTER, keine/.test(p.bezeichnung + p.hinweis))
+    && !JSON.stringify(V10).includes("Kopfblech"));
 }
 
 // --- 8) Spannstueck immer 100 mm -------------------------------------------------------------

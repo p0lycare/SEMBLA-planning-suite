@@ -89,7 +89,7 @@ const KATALOG={ format:'SEMBLA-Bauteilkatalog', version:1, name:'Testkatalog M4'
   { id:'blech-boden-1250', kategorie:'blech_platte', bezeichnung:'Bodenblech 1250', einheit:'Stk', preis:18, breite_mm:1250, hoehe_mm:125, dicke_mm:15 },
   // [A-10] (08.12.2026) 375 statt 750 mm: 750 ist vorerst keine zulaessige Bodenblechlaenge.
   { id:'blech-boden-375', kategorie:'blech_platte', bezeichnung:'Bodenblech 375', einheit:'Stk', preis:6, breite_mm:375, hoehe_mm:125, dicke_mm:15 },
-  { id:'blech-kopf', kategorie:'blech_platte', bezeichnung:'Kopfblech 1000', einheit:'Stk', preis:21, breite_mm:1000, hoehe_mm:125, dicke_mm:15 },
+  { id:'blech-kopf', kategorie:'blech_platte', bezeichnung:'Spannblech oben 1000', einheit:'Stk', preis:21, breite_mm:1000, hoehe_mm:125, dicke_mm:15 },
   // #96 Ausgleichsblech unter dem Bodenblech: 20 mm in Wandrichtung, 100 mm quer, 8 mm dick.
   // Ohne Maß-Diskriminator an der Rolle — eindeutig ist die Auswahl allein durch GENAU EIN
   // gewaehltes Produkt ([P-14]).
@@ -418,12 +418,14 @@ const nRest=rs.filter(r=>r.key==='rod_rest').length;
 // dieselbe Rolle, kein Fuß-Sonderprodukt. Die Testwand fuehrt beide (13 Wandpositionen).
 const nBoden=rs.filter(r=>r.key==='blech_boden'||r.key==='blech_boden_sonder').length;
 // Runde 3: Baugruppe Abdeckblech — je Laenge Blech + Gipsfaserstreifen, dazu die Bohrschrauben.
+// Runde 4: die Testwand hat ein Spannblech oben (`top_connection: 'blech'`), Abdeckblech und
+// Spannblech oben schliessen sich aus — die Baugruppe entfaellt hier (nAbdeck === 0).
 const nAbdeck=rs.filter(r=>/^(abdeckblech|gipsfaser_abdeckblech)(_sonder)?$|^bohrschraube_gipsfaser$/.test(r.key)).length;
 // [P-24]/#95: dazu die SIEBEN Verwendungsstellen des Deckenanschlusses — die Testwand fuehrt
 // Anschlusspunkte, also stehen sie in der Liste.
 // T10/v8: + Halterung Seitenverkleidung -> acht Deckenanschluss-Positionen.
 ok('Positionen = 13 Wand + 8 Deckenanschluss + Stangen- und Bodenblechgruppen (ohne Aufbau)',
-  rs.length===13+8+nRod+nSonder+nRest+nBoden+nAbdeck && rs.length>=15 && nAbdeck>=3
+  rs.length===13+8+nRod+nSonder+nRest+nBoden+nAbdeck && rs.length>=15 && nAbdeck===0
   && W.deckenanschlusspunkte.length>0);
 ok('[Z-4] jede Stangengruppe traegt ihr maßgebendes Maß',
   rs.filter(r=>r.rolle==='rod_std').every(r=>r.menge===0 || r.produktId!==null || r.status!=='ok'));
@@ -847,9 +849,9 @@ const keineWarnliste = () => !document.getElementById('tbody').innerHTML.include
   ok('CSV: Produkt- und Zuordnungsspalte vorhanden', /Produkt \(Katalog\);Preisbasis;Zuordnung/.test(csv));
   ok('CSV: Einbauteil-Spalten vorhanden',
     /Einbauteil;Art;Fertigmaß \(mm\);Wand;Einheit;Menge;Einbauteil-IDs;/.test(csv));
-  ok('CSV: Bodenblech je Standardlaenge und Kopfblech getrennt',
+  ok('CSV: Bodenblech je Standardlaenge und Spannblech oben getrennt',
     /Bodenblech 1\.250 mm \(Bauteilmaß 1\.248 mm/.test(csv) && /Bodenblech 375 mm \(Bauteilmaß 373 mm/.test(csv)
-    && /Kopfblech-Modul/.test(csv));
+    && /Spannblech oben – Modul/.test(csv) && !/Kopfblech/.test(csv));
   ok('CSV: nachrichtliche Dicht-Gesamtlänge ohne Preis', /Gesamtlänge;;;Testwand;m;[\d.,]+;;;;;;nachrichtliche Menge/.test(csv));
   ok('CSV: vollständige Summe wird als solche benannt', /alle Positionen bepreist/.test(csv));
   ok('CSV: keine Latten/Verbinder/Platten-Zeile', !/Lattenstange/.test(csv) && !/^Verbinder/m.test(csv));

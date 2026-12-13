@@ -19,12 +19,12 @@
  * Einzelteile mit. Für Steine, Muttern, Bleche und Dichtstreifen wird KEINE Einzel-ID
  * erfunden — der Rechenkern kennt dort keine Einzelteil-Identität ([P-9]).
  *
- * Boden- und Kopfblech werden hier aus den realen Platten (`base_plate`/`top_plate`)
+ * Boden- und Spannblech oben werden hier aus den realen Platten (`base_plate`/`top_plate`)
  * in getrennte Positionen aufgeteilt ([A-1]). Das BODENBLECH kommt seit #91 als reale
  * Teilliste aus dem Rechenkern (`base_plate.teile`, [A-10]/[A-11]/[A-12]) und steht je
  * Standardlänge bzw. je Sonder-Fertigmaß als eigene Position — abgeleitet, nie nachgerechnet.
- * Das Kopfblech bleibt eine Modulzählung. `bom.stahlblech_module` bleibt als Aggregat
- * erhalten (Anzahl Bodenblechteile + Kopfblechmodule).
+ * Das Spannblech oben bleibt eine Modulzählung. `bom.stahlblech_module` bleibt als Aggregat
+ * erhalten (Anzahl Bodenblechteile + Module Spannblech oben).
  *
  * Kennt der wirksame Bauteilkatalog BAUGRUPPEN ([P-21]), werden sie hier — und nur hier
  * ([P-23]) — in Einzelteile aufgeloest und merkmalsgleich mit den flachen Positionen
@@ -50,7 +50,7 @@
 // Eine Zweitrechnung an dieser Stelle waere genau der Drift, den [P-6] ausschliesst; der Kern
 // importiert selbst nichts, es entsteht also kein Zyklus.
 import { wirksameZwischenpunkte, ausgleichPruefhinweis, wandLagenKanten, zerlegeBodenblech,
-  normBodenblechAussparungen, GRID } from "./sembla-core.js";
+  GRID } from "./sembla-core.js";
 
 /** Deutsche Tausendertrennung ohne Nachkommastellen (für Labels). */
 function _semNum(n) { return (isFinite(n) ? n : 0).toLocaleString("de-DE"); }
@@ -465,18 +465,18 @@ export function semblaBom(w) {
   // Deckenanschluss beide Baugruppen und waere doppelt gezaehlt.
   //
   // Nach unten begrenzt auf 0, und die Spannplattenmenge selbst bleibt UNANGETASTET: fuehrt
-  // eine Wand mehr Anschlusspunkte als Spannplatten — eine Wand mit KOPFBLECH etwa hat oben
+  // eine Wand mehr Anschlusspunkte als Spannplatten — eine Wand mit SPANNBLECH OBEN etwa hat oben
   // gar keine Platte, traegt nach [A-26] aber trotzdem Anschlusspunkte —, wird hier keine
   // Platte erfunden und keine weggerechnet. Die Baugruppe fordert dann mehr, als der
   // Rechenkern fuehrt, und genau das meldet die Aufloesung benannt ([P-9]).
   const wandabschluesse = Math.max(0, spannplatten - deckenanschlusspunkte);
 
-  // Boden- und Kopfblech sind PHYSISCH GETRENNTE Bauteile ([A-1]) und werden hier — in der
+  // Boden- und Spannblech oben sind PHYSISCH GETRENNTE Bauteile ([A-1]) und werden hier — in der
   // gemeinsamen Ausgabeschicht — aus den REAL vorhandenen Platten des Wandelements getrennt.
   // Der Rechenkern bleibt unveraendert; er fuehrt `base_plate`/`top_plate` (je mit `module`)
   // bereits einzeln und aggregiert sie nur in `bom.stahlblech_module`. Fehlen die Platten
   // (Alt-Bundle), wird das Bodenblech aus Wandlaenge/Modullaenge nachgerechnet und der Rest
-  // dem Kopfblech zugeordnet — die SUMME bleibt in jedem Fall die Core-Gesamtzahl, es kann
+  // dem Spannblech oben zugeordnet — die SUMME bleibt in jedem Fall die Core-Gesamtzahl, es kann
   // also weder eine Doppelzaehlung noch eine Fehlmenge entstehen.
   const blechModulMm = (w.prestress && +w.prestress.blech_mm > 0) ? +w.prestress.blech_mm : 1000;
   const bpModule = (w.base_plate && Number.isFinite(+w.base_plate.module)) ? +w.base_plate.module : null;
@@ -588,24 +588,29 @@ function _dichtVariante(w) {
 
 // ------------------------------------------- Baugruppe Abdeckblech (Runde 3, Felix 13.12.2026)
 //
-// Das ABDECKBLECH liegt auf der Steinoberkante, darüber kommen die Spannplatten. Es hat NICHTS mit
-// dem Kopfblech (dem oberen Spannblech) zu tun und gehört an JEDE Wand. Zur Baugruppe gehören je
-// Abdeckblech zwei Gipsfaserstreifen gleicher Länge und Bohrschrauben (alle 37,5 cm je Seite
-// eine). Die Baugruppe steht NUR in der Stückliste und wird nicht gezeichnet.
+// Das ABDECKBLECH liegt auf der Steinoberkante, darüber kommen die Spannplatten. Zur Baugruppe
+// gehören je Abdeckblech zwei Gipsfaserstreifen gleicher Länge und Bohrschrauben (Regel s.
+// `schraubenJeAbdeckblech`). Die Baugruppe steht NUR in der Stückliste und wird nicht gezeichnet.
+//
+// AUSSCHLUSS (Runde 4, Felix 13.12.2026): Abdeckblech und SPANNBLECH OBEN (bis Runde 3
+// „Spannblech oben“) schließen sich aus. Das Spannblech oben ist eine Eigenschaft der WAND
+// (`prestress.top_connection = "blech"`, Kern: `top_plate`) und liegt über die ganze Oberkante —
+// an einer solchen Wand entfällt die ganze Baugruppe (Abdeckblech, Gipsfaserstreifen,
+// Bohrschrauben). Maßgebend ist `top_plate` des Kerns; fehlt es (Altbundle), der Eingang.
 //
 // Längen und Verteilung: wie das untere Spannblech (Bodenblech, [A-10]…[A-12], [A-28]), aber
-// OHNE die Kürzungen unter der Verzahnung ([A-32]). Ohne Verzahnungskürzung ist die Zerlegung
-// deshalb genau die des Bodenblechs (`base_plate.teile`, übernommen, nicht nachgerechnet); mit
-// Kürzung wird derselbe Kernweg `zerlegeBodenblech` mit denselben Eingaben gerufen, nur ohne die
-// Verzahnungsfelder — es gibt keine zweite Zerlegungsregel.
+// OHNE die Kürzungen unter der Verzahnung ([A-32]) und OHNE von Hand ausgesparte Felder
+// ([A-29]): das Abdeckblech liegt oben auf den Steinen und läuft über die ganze Wandlänge
+// (Runde 4). Ohne Kürzung und Aussparung ist die Zerlegung genau die des Bodenblechs
+// (`base_plate.teile`, übernommen, nicht nachgerechnet); sonst wird derselbe Kernweg
+// `zerlegeBodenblech` mit denselben Stoßpunkten gerufen, nur ohne ausgesparte Bereiche — es gibt
+// keine zweite Zerlegungsregel.
 //
-// DICKE: noch nicht bekannt (Platzhalter `ABDECKBLECH_DICKE_MM = null`, Katalog „Dicke offen“).
-// Sie geht heute in KEINE Rechnung ein. Fachlich hebt sie Spannplatte und Spannmutter um ihr Maß
-// an; der Stangenbedarf am Wandkopf ([Z-8], `rod_kopf_zuschlag_mm`) wüchse um die Dicke — die
-// Gewindestange Oben würde entsprechend länger (Spannstück bleibt 100 mm).
+// DICKE: 0,5 mm (Felix 13.12.2026, Katalog), vernachlässigbar — sie geht in KEINE Rechnung ein,
+// auch nicht in den Stangenbedarf am Wandkopf ([Z-8]).
 
-/** Dicke des Abdeckblechs in mm — unbekannt (Platzhalter, geht in keine Rechnung ein). */
-export const ABDECKBLECH_DICKE_MM = null;
+/** Dicke des Abdeckblechs in mm (Felix 13.12.2026) — vernachlässigbar, ohne Rechenwirkung. */
+export const ABDECKBLECH_DICKE_MM = 0.5;
 
 /** Abstand der Bohrschrauben am Gipsfaserstreifen je Seite (mm), Felix 13.12.2026. */
 export const ABDECKBLECH_SCHRAUBEN_ABSTAND_MM = 375;
@@ -613,15 +618,34 @@ export const ABDECKBLECH_SCHRAUBEN_ABSTAND_MM = 375;
 /** Gipsfaserstreifen je Abdeckblech (je Seite einer, gleiche Länge). */
 export const ABDECKBLECH_GIPSFASER_JE_BLECH = 2;
 
+/** Ab dieser Blechlänge (mm) sitzen je Seite mindestens zwei Bohrschrauben (Runde 4). */
+export const ABDECKBLECH_ZWEI_SCHRAUBEN_AB_MM = 375;
+
 /**
- * Bohrschrauben je Abdeckblech: je Seite eine je angefangene 37,5 cm Blechlänge (Rastermaß), also
- * `2 × ceil(L / 375)`, mindestens eine je Seite. 1250 → 8, 625 → 4, 375 → 2, 250 → 2.
+ * Bohrschrauben je Abdeckblech (Felix 13.12.2026, Runde 4): je Seite eine je angefangene 37,5 cm
+ * Blechlänge (Rastermaß), ab 375 mm Länge aber mindestens ZWEI je Seite:
+ * `2 × max(⌈L / 375⌉, L ≥ 375 ? 2 : 1)`.
+ * 1250 → 8, 1125/1000/875 → 6, 750/625/500 → 4, 375 → 4, 250 → 2.
  * @param {number} laengeMm Rastermaß des Blechs
  */
 export function schraubenJeAbdeckblech(laengeMm) {
   const L = +laengeMm;
   if (!(L > 0)) return 0;
-  return 2 * Math.max(1, Math.ceil(L / ABDECKBLECH_SCHRAUBEN_ABSTAND_MM - 1e-9));
+  const jeSeite = Math.max(Math.ceil(L / ABDECKBLECH_SCHRAUBEN_ABSTAND_MM - 1e-9),
+    L >= ABDECKBLECH_ZWEI_SCHRAUBEN_AB_MM - 1e-9 ? 2 : 1);
+  return 2 * jeSeite;
+}
+
+/**
+ * Hat die Wand ein Spannblech oben (bis Runde 3 „Spannblech oben“)? Dann entfällt die Baugruppe
+ * Abdeckblech (Runde 4). Maßgebend ist das Kernergebnis `top_plate`; nur ein Altbundle ohne
+ * dieses Feld fällt auf den Eingang `prestress.top_connection` zurück.
+ * @param {any} w Wandelement
+ */
+export function hatSpannblechOben(w) {
+  if (!w) return false;
+  if ("top_plate" in w) return !!w.top_plate;
+  return !!(w.prestress && w.prestress.top_connection === "blech");
 }
 
 /**
@@ -630,21 +654,24 @@ export function schraubenJeAbdeckblech(laengeMm) {
  * @param {any} w Wandelement
  */
 export function abdeckblechTeile(w) {
+  if (hatSpannblechOben(w)) return null;
   const bp = w && w.base_plate;
   if (!bp || !Array.isArray(bp.teile)) return null;
   const vk = Array.isArray(bp.verzahnung_kuerzungen) ? bp.verzahnung_kuerzungen : [];
   const kopie = (t) => ({ x0_mm: t.x0_mm, raster_mm: t.raster_mm, bauteil_mm: t.bauteil_mm,
     art: t.art === "sonder" ? "sonder" : "standard" });
-  if (!vk.length) return bp.teile.map(kopie);
-  const L = +w.length_mm || 0, N = Math.round(L / GRID);
+  const L = +w.length_mm || 0;
+  const belegt = bp.teile.reduce((a, t) => a + (+t.raster_mm || 0), 0);
+  // Weder Verzahnungskürzung noch Aussparung: die Bodenblech-Teile decken die ganze Wand.
+  if (!vk.length && Math.abs(belegt - L) < 0.5) return bp.teile.map(kopie);
+  const N = Math.round(L / GRID);
   const ps = w.prestress || {};
-  const manuell = normBodenblechAussparungen(ps.base_plate_aussparungen_grid, N).bereiche;
   const il = Array.isArray(w.interlocks) ? w.interlocks : [];
   const lage1 = (w.courses && w.courses[0] && w.courses[0].joints_grid) || [];
-  // Dieselben Stosspunkte wie im Kern (`buildWall`, [A-11]).
+  // Dieselben Stosspunkte wie im Kern (`buildWall`, [A-11]); keine ausgesparten Bereiche.
   const stoesse = [...new Set([...lage1, ...il.filter((x) => x.start_parity === 0)
     .flatMap((x) => [x.g0, x.g1]).filter((g) => g > 0 && g < N)])].sort((a, b) => a - b);
-  return zerlegeBodenblech(L, ps.blech_lengths_mm, stoesse, manuell).teile.map(kopie);
+  return zerlegeBodenblech(L, ps.blech_lengths_mm, stoesse, []).teile.map(kopie);
 }
 
 // ------------------------------------------- Winkel Seitenanschluss (T10, Felix 13.12.2026)
@@ -845,7 +872,7 @@ function _flachePositionen(w, b) {
   // Steintypen wie Standardlaengen ([Z-4], #134): je VERWENDETEM Typ eine Position. Eine
   // Wand im reinen i2-Verband fuehrt keine i3-Zeile mit Menge 0 (und umgekehrt) — ein nicht
   // verwendeter Typ spannt keine Zeile auf. BEWUSST anders bleiben die festen Einbaustellen
-  // mit Nullfall-Aussage: Einlegeblech/Mutter ([A-25]), Ausgleichsblech (#96) und Kopfblech
+  // mit Nullfall-Aussage: Einlegeblech/Mutter ([A-25]), Ausgleichsblech (#96) und Spannblech oben
   // beim oberen Anschluss „Spannplatte" stehen weiter mit Menge 0 (nicht_erforderlich).
   // #136 Die Steine der oberen AUSGLEICHSLAGE stehen als EIGENE Positionen ([G-16]/[G-17]) —
   // getrennt nach Steintyp und getrennt nach Katalogstein und Sonderzuschnitt. Sie treten NEBEN
@@ -890,7 +917,7 @@ function _flachePositionen(w, b) {
   // Runde 3 (Felix Bauroth 13.12.2026): Reihenfolge = MONTAGEREIHENFOLGE, jede Baugruppe mit ihren
   // Teilen direkt darunter: Bodenanschluss → Steine mit Stossfugendichtung → Seitenanschluss →
   // Gewindestangen (Unten, Mitte, Oben, vormontierte Teile, Spannstueck) → Abdeckblech →
-  // oberer Abschluss (Spannplatte, Spannmutter bzw. Kopfblech) → Deckenanschluss.
+  // oberer Abschluss (Spannplatte, Spannmutter bzw. Spannblech oben) → Deckenanschluss.
   return _mitWand(b.wand, [
     // 1) Bodenanschluss (unteres Spannblech)
     // [A-10]/[A-12] Bodenblech: je verwendeter Standardlänge und je Sonder-Fertigmaß eine
@@ -913,7 +940,7 @@ function _flachePositionen(w, b) {
            menge: b.stahlblech_module_boden }]),
     // [A-18] Ausgleichsblech: EINE Position, Menge = Zahl der Ausgleichspunkte ([A-20]…[A-23]).
     // Die Stelle ist bewusst gewaehlt und nicht beliebig: das Blech liegt UNTER dem Bodenblech,
-    // es steht deshalb unmittelbar hinter dessen Gruppe und VOR dem Kopfblech. Eine Einfuegung
+    // es steht deshalb unmittelbar hinter dessen Gruppe und VOR dem Spannblech oben. Eine Einfuegung
     // dahinter verschoebe die Dichtstreifen aus ihrer geprueften Lage am Listenende ([A-6]);
     // so bleibt jede bestehende Position in ihrer relativen Ordnung.
     // Kein `mass_mm`/`fertigmass_mm`: die Rolle hat keinen Maß-Diskriminator, weil es keinen
@@ -985,7 +1012,7 @@ function _flachePositionen(w, b) {
     // Verbrauchsmaterial) und [P-14] je Position genau ein Katalogprodukt auflöst.
     // Die Stelle ist bewusst gewaehlt: unmittelbar hinter der Ankergruppe (Spannmutter,
     // Spannplatte, Unterlegscheibe) und VOR der Bodenblechgruppe. Damit bleiben die nach [A-18]
-    // benannte Nachbarschaft Bodenblech → Ausgleichsblech → Kopfblech und die geprüfte Lage der
+    // benannte Nachbarschaft Bodenblech → Ausgleichsblech → Spannblech oben und die geprüfte Lage der
     // Dichtstreifen am Listenende ([A-6]) unberührt; jede bestehende Position behält ihre
     // relative Ordnung.
     // Kein `mass_mm`/`fertigmass_mm`: die Rollen haben keinen Maß-Diskriminator, weil es keinen
@@ -1018,17 +1045,18 @@ function _flachePositionen(w, b) {
     // Runde 3 (Felix Bauroth 13.12.2026) Baugruppe ABDECKBLECH auf der Steinoberkante (unter den
     // Spannplatten): je Laenge eine Position wie beim Bodenblech, darunter die Gipsfaserstreifen
     // (2 je Blech, gleiche Laenge) und die Bohrschrauben (alle 37,5 cm je Seite eine). Nur
-    // Stueckliste, nicht gezeichnet. Die Dicke ist offen (Platzhalter, `ABDECKBLECH_DICKE_MM`).
+    // Stueckliste, nicht gezeichnet. Dicke 0,5 mm ohne Rechenwirkung; entfaellt bei Spannblech oben
+    // (Runde 4, `hatSpannblechOben`).
     ...(b.abdeckbleche ? [
       ...b.abdeckbleche.map((t) => t.art === "sonder"
         ? { key: "abdeckblech_sonder",
             label: "Abdeckblech Sonderzuschnitt " + _semNum(t.bauteil_mm) + " mm (Raster "
-              + _semNum(t.raster_mm) + " mm, Dicke offen)",
+              + _semNum(t.raster_mm) + " mm)",
             unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm,
             baugruppe_abdeckblech: true }
         : { key: "abdeckblech",
             label: "Abdeckblech " + _semNum(t.raster_mm) + " mm (Bauteilmaß "
-              + _semNum(t.bauteil_mm) + " mm, Dicke offen)",
+              + _semNum(t.bauteil_mm) + " mm)",
             unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm,
             baugruppe_abdeckblech: true }),
       ...b.abdeckbleche.map((t) => ({
@@ -1054,9 +1082,9 @@ function _flachePositionen(w, b) {
     // gezählt; das war eine bepreiste Position für ein Bauteil, das an dieser Einbaustelle
     // nicht verbaut wird. Die Position ist deshalb ersatzlos entfallen und NICHT auf Menge 0
     // gesetzt: eine Zeile mit 0 behauptet weiter eine Einbaustelle ([P-14]).
-    // [A-1] Das Kopfblech traegt SEINE EIGENE Dicke aus `top_plate` — bis hierher stand hier
+    // [A-1] Das Spannblech oben traegt SEINE EIGENE Dicke aus `top_plate` — bis hierher stand hier
     // die BODENblechdicke (`bom.stahlblech_dicke_mm`), also das Mass eines anderen Bauteils.
-    { key: "blech_kopf",  label: "Kopfblech-Modul (" + kbdTxt + ")",   unit: "Stk", menge: b.stahlblech_module_kopf },
+    { key: "blech_kopf",  label: "Spannblech oben – Modul (" + kbdTxt + ")",   unit: "Stk", menge: b.stahlblech_module_kopf },
     // 7) Deckenanschluss
     // [P-24]/#95 Deckenanschluss: je Anschlusspunkt genau EINE Baugruppe — hier stehen ihre
     // Einzelteile FLACH ([P-19]), jede Verwendungsstelle als eigene Position, weil der
@@ -1084,7 +1112,7 @@ function _flachePositionen(w, b) {
     //
     // Die Stelle ist bewusst gewaehlt: unmittelbar hinter der Zwischenpunktgruppe und VOR der
     // Bodenblechgruppe. Damit bleiben die geprueften Nachbarschaften Spannplatte -> Einlegeblech
-    // -> Mutter Einlegeblech, Bodenblech -> Ausgleichsblech -> Kopfblech ([A-18]) und die Lage
+    // -> Mutter Einlegeblech, Bodenblech -> Ausgleichsblech -> Spannblech oben ([A-18]) und die Lage
     // der Dichtstreifen am Listenende ([A-6]) unberuehrt; jede bestehende Position behaelt ihre
     // relative Ordnung.
     //
@@ -1119,11 +1147,11 @@ function _flachePositionen(w, b) {
  * WORAUS eine Baugruppe besteht ([P-21]).
  *
  * `set-wandabschluss` -> `wandabschluesse`: der Rechenkern zaehlt je Anker mit Spannplatte eine
- * Platte (Segmentfuss ueber einer Oeffnung und Segmentkopf, sofern nicht Kopfblech). Genau dort
+ * Platte (Segmentfuss ueber einer Oeffnung und Segmentkopf, sofern nicht Spannblech oben). Genau dort
  * sitzt der obere Abschluss — ABZUEGLICH der Achsen, die ihn als DECKENANSCHLUSS ausfuehren
  * ([P-24]: genau eine von zwei Ausfuehrungen, nie beide). Der Abzug liegt in `semblaBom()` und
  * nicht hier, weil er eine Aussage ueber die WAND ist und keine ueber die Baugruppe. Die
- * Muttern, die unmittelbar auf dem KOPFBLECH sitzen, stehen in `spannmuttern` und gehoeren
+ * Muttern, die unmittelbar auf dem SPANNBLECH OBEN sitzen, stehen in `spannmuttern` und gehoeren
  * KEINER Baugruppe an — sie bleiben flacher Rest (s. u.).
  *
  * `set-deckenanschluss` -> `deckenanschlusspunkte`: die LAENGE der vom Rechenkern gerechneten
@@ -1257,7 +1285,7 @@ function _setAufloesung(items, b, katalog) {
     const basis = basisJeKey.has(key) ? basisJeKey.get(key) : 0;
     // Abgezogen wird nur, was der Rechenkern an dieser Einbaustelle wirklich fuehrt; der
     // verbleibende REST gehoert keiner Baugruppe (die Spannmutter unmittelbar auf dem
-    // Kopfblech) und bleibt flach stehen. Fordert eine Baugruppe MEHR, bleibt die
+    // Spannblech oben) und bleibt flach stehen. Fordert eine Baugruppe MEHR, bleibt die
     // ausgewiesene Menge die gerechnete und die Abweichung wird benannt ([P-9]).
     const gedeckt = Math.min(stueck, basis);
     if (stueck > basis) {

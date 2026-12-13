@@ -805,9 +805,11 @@ ok('Stueckliste-CSV traegt Produktzuordnung und Grund statt Nullpreisen',
   (() => { const csv = projektDateien[1].data;
            return /Produkt \(Katalog\);Preisbasis;Zuordnung/.test(csv)
              // [A-10]: Das Bodenblech steht je Standardlaenge mit Raster- UND Bauteilmass
-             // in der Datei (keine Modulzaehlung mehr); das Kopfblech unveraendert.
+             // in der Datei (keine Modulzaehlung mehr); das Spannblech oben (bis Runde 4
+             // „Kopfblech“) unveraendert als Modulzaehlung.
              && /Bodenblech \d[\d.]* mm \(Bauteilmaß \d[\d.]* mm/.test(csv)
-             && !/Bodenblech-Modul/.test(csv) && /Kopfblech-Modul/.test(csv); })());
+             && !/Bodenblech-Modul/.test(csv) && /Spannblech oben – Modul/.test(csv)
+             && !/Kopfblech/.test(csv); })());
 
 // --- 6) Projekt-/Wandimport mit Bestaetigung (Issue #28) -------------------
 // Alles ueber den ECHTEN Modul-0-Handler: Dateiauswahl an #f-import, Dialogfelder,
@@ -1331,7 +1333,7 @@ ok('Laden schreibt NICHT ins Wandelement und nicht in die Projektauswahl',
                 'verbrauch-senkkopfschraube-fuss'];
   ok('#97 die vorbelegte Fassung ist die aus VORLAGE_KATALOG_PFAD',
     kat().id === KAT.vorlageKatalogId(KAT.VORLAGE_KATALOG_PFAD)
-    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v9/.test(kat().name));
+    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v10/.test(kat().name));
   // Seit Fassung v5 fuehrt das Einlegeblech sein Mass in Wandrichtung als `breite_mm` (30 mm)
   // und das Mass quer zur Wand als `hoehe_mm` (110 mm) — in v4 waren beide vertauscht.
   ok('v5/v6 die vorbelegte Fassung fuehrt das Einlegeblech mit 30 mm in Wandrichtung',
@@ -1476,13 +1478,15 @@ ok('erneuter Klick auf „Importieren" speichert nicht doppelt',
   // Runde 3 (Felix 13.12.2026): Montagereihenfolge (Ausgleichsblech beim Bodenanschluss vorn) und
   // die Baugruppe Abdeckblech — die Musterwand nennt ihre Rollen ebenfalls nicht. Ihre Zahl folgt
   // den Blechlaengen der Wand (je Laenge Blech + Gipsfaserstreifen), dazu die Bohrschrauben.
+  // Runde 4: die Musterwand hat ein Spannblech oben (`top_connection: "blech"`) — Abdeckblech und
+  // Spannblech oben schliessen sich aus, die Baugruppe entfaellt hier also ganz.
   const ABDECK = rsMw.filter(r => /^(abdeckblech|gipsfaser_abdeckblech|bohrschraube_gipsfaser)$/.test(r.key))
     .map(r => r.key);
   const OFFEN_ERWARTET = ['ausgleichsblech', 'einlegeblech', 'zp_mutter', ...ABDECK,
     'dc_winkel_wand', 'dc_winkel_decke', 'dc_schraube', 'dc_scheibe', 'dc_anker',
     'dc_bohrschraube', 'dc_scheibe_bohr', 'dc_halterung_seitenverkleidung'];
-  ok('Vorlage + Standardkatalog: alles loest auf ausser den nicht gewaehlten Bauteilen (#96/#93/#95, T10, Runde 3)',
-    ABDECK.length >= 3 &&
+  ok('Vorlage + Standardkatalog: alles loest auf ausser den nicht gewaehlten Bauteilen (#96/#93/#95, T10, Runde 3/4)',
+    ABDECK.length === 0 && !rsMw.some(r => /abdeckblech|gipsfaser/.test(r.key)) &&
     offen.length === OFFEN_ERWARTET.length
     && offen.map(r => r.key).join() === OFFEN_ERWARTET.join()
     && offen.every(r => r.status === 'keine_auswahl' && r.ep === null && r.gp === null

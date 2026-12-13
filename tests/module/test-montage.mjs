@@ -294,8 +294,8 @@ ok("Abschnittsseiten: Orientierung + Bauteilpositionen der Straenge",
   seitenR.filter(s => s.art === "abschnitt").every((s, i) => /Blick von vorne, x ab links/.test(s.html)
     && /Bauteilpositionen dieses Abschnitts/.test(s.html)
     && absR[i].straenge.every(st => s.html.includes(posCm(st.x_mm)))));
-ok("Anschluss oben je Strang benannt (Kopfblech/Spannplatte/Kopplung)",
-  /Kopfblech \+ Spannmutter/.test(seitenR[seitenR.length - 1].html)
+ok("Anschluss oben je Strang benannt (Spannblech oben/Spannplatte/Kopplung)",
+  /Spannblech oben \+ Spannmutter/.test(seitenR[seitenR.length - 1].html)
   && /Kopplungsmutter \(Stange läuft weiter\)/.test(seitenR[1].html));
 ok("Uebersichtsseite nennt die bestaetigte Kopplungsregel",
   /vor<\/b> der Steinreihe/.test(seitenR[0].html));
@@ -1832,7 +1832,10 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
     // oben und den Bestandteil-Namen, dazu der Legendentext der Bilder (s. o.); sonst gleich.
     // 2026-12-13 (Runde 3) neu eingefroren: Stueckliste in Montagereihenfolge, Namen mit den
     // vormontierten Teilen (kein „ohne …“), Baugruppe Abdeckblech, Legendentext gross; sonst gleich.
-    && kurz(JSON.stringify(montageSeiten(W200))) === "605399c10b6ca601");
+    // 2026-12-13 (Runde 4) neu eingefroren: „Kopfblech“ heisst „Spannblech oben“, und weil die
+    // Referenzwand ein Spannblech oben hat, entfaellt die Baugruppe Abdeckblech — gegen den Stand
+    // davor verglichen (alter Text mit diesen Ersetzungen und ohne die fuenf Zeilen = neuer Text).
+    && kurz(JSON.stringify(montageSeiten(W200))) === "b0d12d1637d66538");
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand nennt keine Ausgleichslage",
     !/Ausgleichslage/.test(montageSeiten(W200).map(s => s.html).join("")));
 }

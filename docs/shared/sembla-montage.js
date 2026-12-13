@@ -1088,7 +1088,7 @@ export const DECKENANSCHLUSS = { farbe: "#c0392b", label: "Deckenanschluss" };
  * Der Bezug fuer die Plattenoberkante ist die schon vorhandene Plattendicke
  * (`prestress.rod_kopf_zuschlag_mm`), gerechnet mit DEMSELBEN Baustein wie die Platte selbst
  * (`_plattenDicke`) — es entsteht keine zweite Fassung dieser Regel ([D-4]). OHNE das Mass —
- * und ebenso an einer Achse, die oben ein KOPFBLECH statt einer Spannplatte traegt und damit
+ * und ebenso an einer Achse, die oben ein SPANNBLECH OBEN statt einer Spannplatte traegt und damit
  * gar keine Platte hat — bleibt es beim benannten festen Symbolmass `SPANN_MM.platte_h * e`.
  * Es wird kein Mass erfunden und kein Sonderfall gebaut.
  *
@@ -1512,7 +1512,7 @@ export function topLagen(w) {
  * Horizontale Abschnitte der TATSAECHLICH GEBAUTEN Wandoberkante ([A-1]/[D-4]).
  *
  * Faltet `topLagen()` zu maximalen Laeufen gleicher lokaler Oberkante — die kanonische
- * Ableitung fuer jede Ansicht, die den oberen Wandabschluss zeigt (Kopfblech in der
+ * Ableitung fuer jede Ansicht, die den oberen Wandabschluss zeigt (Spannblech oben in der
  * technischen Zeichnung und in der 3D-Vorschau). Rasterspalten OHNE Wand (lokale
  * Oberkante 0, z. B. eine Aussparung ueber die volle Hoehe) liefern KEINEN Abschnitt:
  * dort steht nichts, worauf ein Blech liegen koennte — es entsteht eine echte Luecke
@@ -1550,7 +1550,7 @@ export function oberkantenAbschnitte(w) {
  *   `fuss`      — Segmentbeginn auf dem Bodenblech (erste Gewindestange),
  *   `neustart`  — Segmentbeginn oberhalb des Bodens (Spannplatte, neue Stange),
  *   `kopplung`  — Stangenstoss innerhalb eines Segments,
- *   `abschluss` — Segmentende (Kopfblech an der Wandoberkante oder Spannplatte).
+ *   `abschluss` — Segmentende (Spannblech oben an der Wandoberkante oder Spannplatte).
  *
  * Ereignisse gleicher Art auf gleicher Hoehe werden zu EINEM Ereignis mit allen
  * betroffenen Straengen zusammengefasst; jeder Strang bleibt einzeln sichtbar.
@@ -1626,7 +1626,7 @@ function _ereignisTexte(e) {
   const kopf = e.straenge.filter(s => s.anker === "kopfblech");
   const platte = e.straenge.filter(s => s.anker !== "kopfblech");
   const teile = [];
-  if (kopf.length) teile.push(`<b>Kopfblech</b> (10 mm, in Modulen) auflegen und die <b>Spannmuttern</b> `
+  if (kopf.length) teile.push(`<b>Spannblech oben</b> (10 mm, in Modulen) auflegen und die <b>Spannmuttern</b> `
     + `anziehen (Endvorspannung) — x = ${kopf.map(s => posCm(s.x_mm)).join(", ")}`);
   if (platte.length) teile.push(`je Strang die <b>Spannplatte</b> auf die obere Steinkante legen und die `
     + `<b>Spannmutter</b> anziehen — x = ${platte.map(s => posCm(s.x_mm)).join(", ")}`);
@@ -1766,7 +1766,7 @@ const _segKey = (k, z0, z1) => k + ":" + z0 + "-" + z1;
  *
  * `abgeschlossen` ist genau dann wahr, wenn das Abschluss-Ereignis des Segments in
  * DIESEM Abschnitt liegt — dann wird die Stange bis zur Segmentoberkante mit
- * Kopfblech/Spannplatte gezeichnet. Andernfalls laeuft die Stange weiter und wird
+ * Spannblech oben/Spannplatte gezeichnet. Andernfalls laeuft die Stange weiter und wird
  * sichtbar ueber die letzte dargestellte Steinreihe hinaus gezeichnet
  * (offenes Stangenende, Kopplung folgt).
  */
@@ -2043,7 +2043,7 @@ export function bauteilMasse(w) {
 /**
  * Baugruppenbild eines Abschnitts (reines SVG-Innere, mm-basiert).
  * Zeigt: bereits montierte Reihen (blass), die Reihen dieses Abschnitts mit
- * Nummern, Bodenblech/Kopfblech/Spannplatten, die Gewindestangen mit
+ * Nummern, Bodenblech/Spannblech oben/Spannplatten, die Gewindestangen mit
  * Positionsangabe und die Ereignishoehen.
  * @param {any} w @param {any} ab Abschnitt aus montageAbschnitte()
  * @param {number} [vbW] @param {number} [vbH]
@@ -2110,7 +2110,7 @@ export function abschnittSvg(w, ab, vbW = 900, vbH = 430, opts = {}) {
   const bth = Math.max(3, 15 * sc);
   s += bodenblechSvg(w, X, Y, sc, bth, { rand: 0.6 });
 
-  // Kopfblech-Abschnitte der in diesem Abschnitt abgeschlossenen Straenge
+  // Abschnitte Spannblech oben der in diesem Abschnitt abgeschlossenen Straenge
   for (const e of ab.ereignisse) {
     if (e.art !== "abschluss") continue;
     const kopf = e.straenge.filter(x => x.anker === "kopfblech");
@@ -2124,7 +2124,7 @@ export function abschnittSvg(w, ab, vbW = 900, vbH = 430, opts = {}) {
   // Spannkomponenten und Gewindestangen — seit 2026-10-07 mit DENSELBEN Bausteinen und
   // DENSELBEN Bauteilmassen wie die Wandansicht (Modul 1) und das Blatt (Modul 7): Schraube
   // am Fuss mit aufliegender Kopplungsmutter ([A-19]), Kopplungsmutter am Stoss, Spannplatte
-  // samt Spannmutter ([A-3]), Spannmutter unter dem Kopfblech, Einlegeblech samt Mutter
+  // samt Spannmutter ([A-3]), Spannmutter unter dem Spannblech oben, Einlegeblech samt Mutter
   // ([A-14]/[A-16]). Bis dahin standen hier eigene Altformen (Kreis, 9 x 6-Rechteck, flacher
   // Balken) in festen Bildeinheiten — dasselbe Bauteil sah in Modul 5 anders aus als in
   // Modul 1/7 ([D-4]/[D-9], benannter Nachziehpunkt [P-6] aus #106/#110).
@@ -2536,7 +2536,7 @@ export function montageSeiten(w, eingaben = {}, opts = {}) {
       + "<tr><th>Strang x (ab links)</th><th>Stange von–bis</th><th>Anschluss oben</th></tr>"
       + ab.straenge.map(st => `<tr><td>${posCm(st.x_mm)}</td>`
         + `<td>${posCm(st.z_unten_mm)} – ${posCm(st.z_oben_real_mm)}</td>`
-        + `<td>${st.abgeschlossen ? (st.anker_oben === "kopfblech" ? "Kopfblech + Spannmutter" : "Spannplatte + Spannmutter") : "Kopplungsmutter (Stange läuft weiter)"}</td></tr>`).join("")
+        + `<td>${st.abgeschlossen ? (st.anker_oben === "kopfblech" ? "Spannblech oben + Spannmutter" : "Spannplatte + Spannmutter") : "Kopplungsmutter (Stange läuft weiter)"}</td></tr>`).join("")
       + "</table>";
     seiten.push({ art: s0 ? "schnitt0" : "abschnitt", titel: ab.titel, abschnitt: ab, html: `<section class="mseite">${b}</section>` });
   });

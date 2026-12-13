@@ -632,7 +632,7 @@ function _schraffur(x, y, w, h, farbe) {
  * Gelesen wird ausschliesslich `w.interlocks` — die vom Rechenkern normalisierten,
  * GUELTIGEN Bereiche; ein abgewiesener Bereich steht dort nicht und wird deshalb auch
  * nicht gezeichnet (er erscheint benannt im Mangelblock). Die Hoehe kommt je Rasterspalte
- * aus `topLagen()`, also aus derselben kanonischen Kontur wie Wandumriss und Kopfblech
+ * aus `topLagen()`, also aus derselben kanonischen Kontur wie Wandumriss und Spannblech oben
  * ([D-4]): ueber einer Spalte ohne Wand (Staffelung, lokale Hoehe 0) wird NICHTS
  * gezeichnet, statt eine Kennzeichnung ins Leere zu setzen.
  *
@@ -882,7 +882,7 @@ export function zeichnungTitel(w, masstab, planinhalt = PLANINHALT_STANDARD) {
  * Masstabsgetreue Wandabwicklung als SVG.
  *
  * Zeichnet ausschliesslich aus dem Wandelement: Steine je Lage (i2/i3), Oeffnungen,
- * gestufte Kontur, Boden-/Kopfblech, Vorspannstraenge mit den REALEN Stangenstuecken
+ * gestufte Kontur, Bodenblech / Spannblech oben, Vorspannstraenge mit den REALEN Stangenstuecken
  * (Kopplungen, Sonderlaengen) und Ankerungen, Bemassung, Steinreihen-Nummerierung.
  *
  * @param {object} w Wandelement
@@ -941,7 +941,7 @@ export function zeichnungSvg(w, opts = {}) {
   }
 
   // Wandkontur je Rasterspalte (lokale Oberkante) — die kanonische Ableitung aus
-  // `sembla-montage.js`. Sie traegt Wandumriss, Kopfbleche UND die Verzahnungskennzeichnung;
+  // `sembla-montage.js`. Sie traegt Wandumriss, Spannbleche oben UND die Verzahnungskennzeichnung;
   // eine zweite Konturrechnung waere nach [A-1]/[D-4] unzulaessig.
   const tl = topLagen(w), N = tl.length;
 
@@ -956,12 +956,12 @@ export function zeichnungSvg(w, opts = {}) {
   // ihre eigenen Raender und zeichnen den Umriss damit ohnehin. Es tritt KEINE Ersatzlinie an
   // ihre Stelle — auch keine duennere und keine andere Farbe.
   //
-  // `tl`/`N` bleiben: sie tragen weiterhin Kopfblech, Verzahnungskennzeichnung, Anker und
+  // `tl`/`N` bleiben: sie tragen weiterhin Spannblech oben, Verzahnungskennzeichnung, Anker und
   // Bemassung. Die Konturableitung selbst (`topLagen`) ist unberuehrt, ebenso `FARBE.kontur`
   // (Schriftfeldtext) und die Konturen der Baugruppenbilder von Modul 5.
 
   // Anschluesse: Bodenblech als REALE TEILFOLGE mit Stoessen ([A-10]/[A-11]/[A-12]),
-  // Kopfblech unveraendert je Rasterspalte (wenn oben Blech).
+  // Spannblech oben unveraendert je Rasterspalte (wenn oben Blech).
   //
   // Gezeichnet wird ueber `bodenblechSvg()` aus `sembla-montage.js` — dieselbe
   // Ableitung, die Baugruppenbild und Wandueberblick von Modul 5 benutzen. Damit sind
@@ -969,7 +969,7 @@ export function zeichnungSvg(w, opts = {}) {
   // entsteht KEINE zweite Blechzerlegung im Ausgabemodul ([A-1]/[D-4]) — genau dasselbe
   // Muster wie bei `topLagen()` und `stangenStuecke()`. Weil das Blatt-SVG hier
   // entsteht, tragen Vorschau, Druck-HTML und die eigenstaendige SVG-Datei dieselbe
-  // Zeichenkette ([D-6]). Masstab, Bemassung und Kopfblech bleiben unberuehrt.
+  // Zeichenkette ([D-6]). Masstab, Bemassung und Spannblech oben bleiben unberuehrt.
   // [A-1]/[D-9] Die Blechdicke ist ein Katalogmass; fehlt es, bleibt hier ein reines
   // ZEICHENMASS uebrig — gezeichnet wird das Blech trotzdem, ein Bauteilmass wird daraus
   // ausdruecklich NICHT zurueckgelesen.
@@ -978,7 +978,7 @@ export function zeichnungSvg(w, opts = {}) {
   // [D-4]/#97 Plattendicke: das reale Katalogmass der Spannplatte steht seit #92 als
   // `rod_kopf_zuschlag_mm` im Wandelement. Es wird hier NUR GELESEN und unveraendert an
   // `spannplatteSvg()` durchgereicht — dieselbe Zahl, die Modul 1 durchreicht, damit dasselbe
-  // Bauteil in beiden Ausgaben gleich dick ist. Fehlt es (Kopfblech oder kein eindeutiges
+  // Bauteil in beiden Ausgaben gleich dick ist. Fehlt es (Spannblech oben oder kein eindeutiges
   // Katalogmass), bleibt es beim festen Symbolmass; nachgerechnet und ersetzt wird nichts.
   const plD = (w.prestress && w.prestress.rod_kopf_zuschlag_mm) || 0;
   // [D-4]/#97 Kopplungsmutterhoehe: die reale Einbauhoehe ist das DOPPELTE des seit #92 im
@@ -1053,7 +1053,7 @@ export function zeichnungSvg(w, opts = {}) {
   }
   if (topConn === "blech") {
     for (let k = 0; k < N; k++) {
-      // #136 Das Kopfblech liegt auf der REALEN lokalen Oberkante (bei Ausgleichslage also
+      // #136 Das Spannblech oben liegt auf der REALEN lokalen Oberkante (bei Ausgleichslage also
       // auf der Wandhoehe, nicht auf dem naechsten 200er-Raster).
       const h = OK(tl[k]);
       if (h <= 0) continue;
@@ -1153,7 +1153,7 @@ export function zeichnungSvg(w, opts = {}) {
       // bisher), seit #97 die Plattendicke (`plD`, oben wie unten dasselbe Bauteil), Hoehe
       // (`kuH`) und Schluesselweite (`kuSw`) der Kopplungsmutter sowie Hoehe (`smH`) und
       // Schluesselweite (`smSw`) der SPANNMUTTER — gleich, ob sie auf der Platte sitzt oder
-      // unter einem Kopfblech allein steht. Die Platte LIEGT AUF der Kante — oben wie unten.
+      // unter einem Spannblech oben allein steht. Die Platte LIEGT AUF der Kante — oben wie unten.
       if (au === "bodenblech") {
         // Fussfolge nach [A-19] (#97): von unten die Sechskantschraube (ihr Kopf ragt unter
         // dem Bodenblech heraus), darauf das Blech, darauf AUFLIEGEND die Kopplungsmutter.
@@ -1188,7 +1188,7 @@ export function zeichnungSvg(w, opts = {}) {
   // Spannplatte; eine Achse unter einer Staffelstufe traegt ihr Symbol an der Stufenoberkante.
   // `plD`/`sc` sind dieselben Zahlen, die auch die Spannplatte bekommt (#97): der untere Schenkel
   // liegt unmittelbar ueber deren Oberkante. Ohne Plattenmass — und ebenso an einer Achse mit
-  // Kopfblech, die gar keine Platte hat — bleibt es beim festen Symbolmass der geteilten
+  // Spannblech oben, die gar keine Platte hat — bleibt es beim festen Symbolmass der geteilten
   // Funktion; hier wird nichts nachgerechnet und kein Sonderfall gebaut.
   {
     const dcK = new Set((w.deckenanschlusspunkte || []).map(p => p.k));
@@ -1365,7 +1365,7 @@ export function vorspannZeilen(w) {
     { label: "Spannstück", wert: rest.size
         ? [...rest].sort((a, b) => a - b).map(m => _fmt(m / 10, 1) + " cm").join(", ") + " · " + restAnz + "×"
         : (konfliktZeilen(w).length ? "fehlt — siehe Zuschnittkonflikte" : "–") },
-    { label: "oberer Anschluss", wert: ((w.prestress && w.prestress.top_connection) || "blech") === "blech" ? "Kopfblech" : "Spannplatte" },
+    { label: "oberer Anschluss", wert: ((w.prestress && w.prestress.top_connection) || "blech") === "blech" ? "Spannblech oben" : "Spannplatte" },
   ];
   return rows;
 }
@@ -1644,7 +1644,7 @@ export function legendeHtml(w, opts = {}) {
     + `<span>${i(FARBE.mutter, "zyl")}Verankerung (Mutter)</span>`
     + `<span>${i(FARBE.schraube, "zyl")}Sechskantschraube Fuß</span>`
     + `<span>${i(FARBE.platte, "plate")}Spannplatte</span>`
-    + `<span>${i(FARBE.stahl, "plate")}Boden-/Kopfblech</span>`
+    + `<span>${i(FARBE.stahl, "plate")}Bodenblech / Spannblech oben</span>`
     // Reale Bodenblechteile ([A-10]/[A-11]/[A-12]): Stoss und Sonderzuschnitt stehen
     // NUR dann in der Legende, wenn sie im Blatt auch gezeichnet wurden — ein
     // Alt-Wandelement ohne `base_plate.teile` zeigt eine durchgehende Platte und
@@ -1702,7 +1702,7 @@ export function legendeHtml(w, opts = {}) {
     // Bedeutung in Worten — der Kurztext auf dem Blatt ist sonst nicht aufloesbar.
     // Schluessel ist das KUERZEL, kein Farbfeld: `FARBE.stahl` ist dieselbe Farbe
     // wie die kanonische F0-Kennfarbe, ein Farbfeld hiesse also zugleich
-    // „Boden-/Kopfblech". Der Buchstabenschluessel folgt ohnehin dem ■/◆/▲-Muster
+    // „Bodenblech / Spannblech oben". Der Buchstabenschluessel folgt ohnehin dem ■/◆/▲-Muster
     // aus [P-19] und traegt schwarz-weiss.
     + `<span><b style="color:${BRANDKLASSE.F0.farbe}">${BRANDKLASSE.F0.kuerzel}</b>`
     + ` ${BRANDKLASSE.F0.name}</span>`

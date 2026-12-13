@@ -358,9 +358,30 @@ export function stuecklistenZeilen(w) {
       }
       return;
     }
-    out.push({ label: _planWortlaut(stangenZeile(it) || _abdeckZeile(it) || r.label), menge: r.menge, item: it });
+    // Runde 4: die Gesamtlaenge der Stossfugen-Abdichtung steht nur im Tool (Platz im Plan).
+    if (it.key === "dicht") return;
+    // Runde 4: Gipsfaserstreifen gleicher Laenge stehen in der Zeile ihres Abdeckblechs.
+    if (_GIPS_ZU_BLECH[it.key] && items.some((b) => b.key === _GIPS_ZU_BLECH[it.key]
+      && _abdeckLaenge(b) === _abdeckLaenge(it))) return;
+    let label = stangenZeile(it) || _abdeckZeile(it) || r.label;
+    const gipsKey = Object.keys(_GIPS_ZU_BLECH).find((k) => _GIPS_ZU_BLECH[k] === it.key);
+    const gips = gipsKey && items.find((g) => g.key === gipsKey && _abdeckLaenge(g) === _abdeckLaenge(it));
+    if (gips) {
+      const jeBlech = it.menge > 0 ? Math.round(gips.menge / it.menge) : 0;
+      if (jeBlech > 0 && jeBlech * it.menge === gips.menge)
+        label += ` + ${jeBlech} Gipsfaserstreifen`;
+    }
+    out.push({ label: _planWortlaut(label), menge: r.menge, item: it });
   });
   return out;
+}
+
+/** Gipsfaserstreifen → Abdeckblech derselben Art (Runde 4: eine Zeile im Plan). */
+const _GIPS_ZU_BLECH = Object.freeze({ gipsfaser_abdeckblech: "abdeckblech",
+  gipsfaser_abdeckblech_sonder: "abdeckblech_sonder" });
+/** Laenge, unter der Abdeckblech und Gipsfaserstreifen gleich lang sind (Raster bzw. Fertigmass). */
+function _abdeckLaenge(it) {
+  return /_sonder$/.test(it.key) ? Math.round(+it.fertigmass_mm) : Math.round(+it.mass_mm);
 }
 
 /**
@@ -435,8 +456,78 @@ function _slSymbol(label, x, y, w, folge, it) {
  * `stuecklistenZeilen(w)` (= `bomZeilen(w)`, Gewindestangen nach Stueck benannt); die Deckenanschluss-Teile stehen wie in der Vorlage unter
  * einer gemeinsamen Ueberschrift.
  */
-function _stueckliste(x, y, h, w, laengen) {
-  const W = B.stueckliste_b, fs = FS(ST.schrift.grund), zl = fs * ST.schrift.zeile_faktor;
+/**
+ * Zeilenmasse der Stueckliste. Runde 4 (Felix 13.12.2026): die Stueckliste schneidet nie Zeilen ab
+ * — wird es eng, rueckt sie erst die Zeilen etwas zusammen (`kompakt`), sonst waechst das Blatt
+ * nach unten (`wandmontageplanSeite`).
+ */
+function _slMasse(kompakt) {
+  const fs = FS(ST.schrift.grund);
+  return kompakt
+    ? { fs, zl: fs * ST.schrift.zeile_faktor * SL_KOMPAKT.zeile_faktor, zeile: B.sl_zeile * SL_KOMPAKT.zeile,
+      luft: 1.4 * SL_KOMPAKT.zeile, oben: 1.2 * SL_KOMPAKT.zeile, trenn: 0.4 }
+    : { fs, zl: fs * ST.schrift.zeile_faktor, zeile: B.sl_zeile, luft: 1.8, oben: 1.2, trenn: 0.6 };
+}
+
+/** Wie stark die Stueckliste zusammenruecken darf, bevor das Blatt waechst (Runde 4). */
+export const SL_KOMPAKT = Object.freeze({ zeile: 0.84, zeile_faktor: 0.92 });
+
+/**
+ * Hoehe, die die Zeilen der Stueckliste brauchen (ab Oberkante bis Fusslinie, ohne Fuss).
+ * Dieselbe Schleife wie `_stueckliste` — Gruppenlinien, Deckenanschluss-Kopf, Umbrueche.
+ */
+function _slBedarf(w, kompakt) {
+  const M = _slMasse(kompakt);
+  const tb = B.stueckliste_b - B.sl_menge_rechts - B.sl_text_x - 9;
+  let yy = B.kopf_h + M.oben, letzte = null, deckenKopf = false;
+  for (const r of stuecklistenZeilen(w)) {
+    const g = _slGruppe(r);
+    if (letzte && g !== letzte) yy += M.trenn;
+    letzte = g;
+    let label = r.label, einzug = 0;
+    if (g === "decke") {
+      einzug = 2.6;
+      if (!deckenKopf) { deckenKopf = true; yy += M.zeile; }
+      label = label.replace(/^Deckenanschluss\s*[–-]\s*/, "");
+    }
+    const z = _umbruch(label, tb - einzug, M.fs);
+    yy += Math.max(M.zeile, M.luft + z.length * M.zl);
+  }
+  return yy + 1;
+}
+
+/**
+ * Gruppe einer Stuecklistenzeile (Runde 3: Montagereihenfolge, Trennlinie je Gruppe).
+ * @param {{label:string, item:any}} r
+ */
+function _slGruppe(r) {
+  const l = r.label, k = r.item && r.item.key;
+  if (k && _SL_BODEN.has(k)) return "boden";
+  if (k && _SL_ABDECK.has(k)) return "abdeck";
+  if (k && _SL_STANGE.has(k)) return "stange";
+  return /^(?:\S\s+)?Stein/.test(l) || /^Stoßfug/.test(l) ? "stein" : _IST_STANGE.test(l) ? "stange"
+    : /^(Spannmutter|Spannplatte|Spannblech oben)/.test(l) ? "spann" : /^Deckenanschluss/.test(l) ? "decke"
+    : /^Bodenblech/.test(l) ? "boden" : /Seitenanschluss/.test(l) ? "seite" : "rest";
+}
+const _SL_BODEN = new Set(["blech_boden", "blech_boden_sonder", "ausgleichsblech", "senkkopf", "kupplung_fuss"]);
+const _SL_STANGE = new Set(["kupplung", "einlegeblech", "zp_mutter"]);
+const _SL_ABDECK = new Set(["abdeckblech", "abdeckblech_sonder", "gipsfaser_abdeckblech",
+  "gipsfaser_abdeckblech_sonder", "bohrschraube_gipsfaser"]);
+
+/**
+ * Platzbedarf der Stueckliste fuer ein Zeichenfeld der Hoehe `fh` (Runde 4): passt sie normal,
+ * bleibt alles; sonst kompakt; passt auch das nicht, um wie viel mm das Blatt wachsen muss.
+ * @returns {{kompakt:boolean, mehr_mm:number}}
+ */
+export function stuecklistePlatz(w, fh) {
+  const frei = fh - B.stueckliste_fuss_h - 1;
+  if (_slBedarf(w, false) <= frei) return { kompakt: false, mehr_mm: 0 };
+  const k = _slBedarf(w, true);
+  return { kompakt: true, mehr_mm: k <= frei ? 0 : Math.ceil(k - frei) };
+}
+
+function _stueckliste(x, y, h, w, laengen, kompakt = false) {
+  const W = B.stueckliste_b, M = _slMasse(kompakt), fs = M.fs, zl = M.zl;
   let s = _rahmen(x, y, W, h);
   s += _linie(x, y + B.kopf_h, x + W, y + B.kopf_h, F.rahmen, LW(ST.linie.rahmen));
   s += _text(x + 4.8, y + 5.0, "STÜCKLISTE", { fett: true });
@@ -451,36 +542,24 @@ function _stueckliste(x, y, h, w, laengen) {
   const folge = stangenFarbFolge(w, laengen);
   const zeilen = stuecklistenZeilen(w);
   const tx = x + B.sl_text_x, mx = x + W - B.sl_menge_rechts, tb = mx - tx - 9;
-  let yy = y + B.kopf_h + 1.2, deckenKopf = false, letzteGruppe = null;
-  // Runde 3: Gruppen in Montagereihenfolge (wie die Stueckliste im Tool) — Trennlinie je Gruppe.
-  const BODEN = new Set(["blech_boden", "blech_boden_sonder", "ausgleichsblech", "senkkopf", "kupplung_fuss"]);
-  const STANGE = new Set(["kupplung", "einlegeblech", "zp_mutter"]);
-  const ABDECK = new Set(["abdeckblech", "abdeckblech_sonder", "gipsfaser_abdeckblech",
-    "gipsfaser_abdeckblech_sonder", "bohrschraube_gipsfaser"]);
-  const gruppe = (r) => {
-    const l = r.label, k = r.item && r.item.key;
-    if (k && BODEN.has(k)) return "boden";
-    if (k && ABDECK.has(k)) return "abdeck";
-    if (k && STANGE.has(k)) return "stange";
-    return /^(?:\S\s+)?Stein/.test(l) || /^Stoßfug/.test(l) ? "stein" : _IST_STANGE.test(l) ? "stange"
-      : /^(Spannmutter|Spannplatte|Kopfblech)/.test(l) ? "spann" : /^Deckenanschluss/.test(l) ? "decke"
-      : /^Bodenblech/.test(l) ? "boden" : /Seitenanschluss/.test(l) ? "seite" : "rest";
-  };
+  let yy = y + B.kopf_h + M.oben, deckenKopf = false, letzteGruppe = null;
   for (const r of zeilen) {
-    const g = gruppe(r);
+    const g = _slGruppe(r);
     if (letzteGruppe && g !== letzteGruppe) {
       s += _linie(x, yy, x + W, yy, F.rahmen, LW(ST.linie.fein));
-      yy += 0.6;
+      yy += M.trenn;
     }
     letzteGruppe = g;
     let label = r.label, einzug = 0;
+    // Textlage in der Zeile: bei kompakter Liste mit der Zeilenhoehe nach oben geschoben.
+    const dy = M.zeile - 1.6;
     if (g === "decke") {
       einzug = 2.6;
       if (!deckenKopf) {
         deckenKopf = true;
-        s += `<g>${_dcSymbolKlein(x + B.sl_symbol_x + 1.4, yy + 1.4)}</g>`;
-        s += _text(tx, yy + 3.4, "Deckenanschluss");
-        yy += B.sl_zeile;
+        s += `<g>${_dcSymbolKlein(x + B.sl_symbol_x + 1.4, yy + 1.4 - (B.sl_zeile - M.zeile) / 2)}</g>`;
+        s += _text(tx, yy + dy, "Deckenanschluss");
+        yy += M.zeile;
       }
       // K2 (Felix 13.12.2026): auch zwischen den Bauteilen einer Baugruppe eine Linie, kuerzer
       // entsprechend der Einrueckung.
@@ -488,14 +567,16 @@ function _stueckliste(x, y, h, w, laengen) {
       label = label.replace(/^Deckenanschluss\s*[–-]\s*/, "");
     }
     const z = _umbruch(label, tb - einzug, fs);
-    const hz = Math.max(B.sl_zeile, 1.8 + z.length * zl);
-    if (yy + hz > fussY - 1) {
+    const hz = Math.max(M.zeile, M.luft + z.length * zl);
+    // Runde 4: kein Abschneiden mehr — `wandmontageplanSeite` sorgt ueber `stuecklistePlatz`
+    // fuer genug Hoehe. Passt es trotzdem nicht (Aufruf ohne Platzpruefung), steht ein Hinweis.
+    if (yy + hz > fussY - 1 + 0.01) {
       s += _text(tx, fussY - 2, "… weitere Positionen siehe Stückliste (Modul 4)", { fs: ffs });
       break;
     }
-    if (g !== "decke") s += _slSymbol(r.label, x + B.sl_symbol_x + 1.05, yy + 2.4, w, folge, r.item);
-    z.forEach((t, i) => { s += _text(tx + einzug, yy + 3.4 + i * zl, t); });
-    s += _text(mx, yy + 3.4, String(r.menge).replace("×", "x"), { fett: true, anker: "end" });
+    if (g !== "decke") s += _slSymbol(r.label, x + B.sl_symbol_x + 1.05, yy + dy - 1.0, w, folge, r.item);
+    z.forEach((t, i) => { s += _text(tx + einzug, yy + dy + i * zl, t); });
+    s += _text(mx, yy + dy, String(r.menge).replace("×", "x"), { fett: true, anker: "end" });
     yy += hz;
   }
   return s;
@@ -853,10 +934,16 @@ export function wandmontageplanSeite(w, p = {}) {
   const bedarfB = wb + R.links + R.rechts;
   const breite = Math.max(B.breite_a3, Math.ceil(B.breite_a3 + Math.max(0, bedarfB - feldA3) - 0.05));
   const bedarfH = wh + R.oben + R.unten + B.kopf_h;
-  const zuHoch = Math.max(0, Math.ceil(bedarfH - feldH0));
+  const zuHochWand = Math.max(0, Math.ceil(bedarfH - feldH0));
+  // Runde 4: die Stueckliste schneidet nie ab — erst enger, sonst waechst das Blatt nach unten.
+  const slPlatz = stuecklistePlatz(w, feldH0 + zuHochWand);
+  const zuHoch = zuHochWand + slPlatz.mehr_mm;
   const hoehe = B.hoehe + zuHoch;
-  const warnungen = zuHoch ? [`${name}: die Wand ist für die A3-Höhe bei 1:${masstab} zu hoch — `
-    + `das Blatt wurde auf ${hoehe} mm Höhe verlängert.`] : [];
+  const warnungen = [];
+  if (zuHochWand) warnungen.push(`${name}: die Wand ist für die A3-Höhe bei 1:${masstab} zu hoch — `
+    + `das Blatt wurde auf ${hoehe} mm Höhe verlängert.`);
+  if (slPlatz.mehr_mm) warnungen.push(`${name}: die Stückliste passt nicht auf die A3-Höhe — `
+    + `das Blatt wurde auf ${hoehe} mm Höhe verlängert.`);
 
   const fx = B.rand_links, fy = B.rand_oben;
   const fw = breite - B.rand_links - B.rand_rechts - B.stueckliste_b - B.luecke;
@@ -885,7 +972,7 @@ export function wandmontageplanSeite(w, p = {}) {
     masstab });
 
   // Stueckliste
-  s += _stueckliste(sx, fy, fh, w, p.stangen_laengen_mm);
+  s += _stueckliste(sx, fy, fh, w, p.stangen_laengen_mm, slPlatz.kompakt);
 
   // Untere Reihe: Legende, Hinweise, Schriftfeld — beide Kaesten mit Ueberschrift im Feld und
   // gleichem Innenabstand oben wie links (K2, Felix 13.12.2026)

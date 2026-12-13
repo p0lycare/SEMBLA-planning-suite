@@ -2,8 +2,14 @@
   "format": "SEMBLA-Katalogvorlagen",
   "version": 1,
   "hinweis": "Herausgegebene Fassungen des mitgelieferten Standardkatalogs. Eine geaenderte Fassung ERSETZT keine bestehende, sondern tritt als eigene Datei daneben — die Vorlagenidentitaet der Browserressource leitet sich allein aus dem PFAD ab (vorlageKatalogId, #102). Alte Fassungen bleiben deshalb dauerhaft im Repo: ein Projekt, das ihnen zugeordnet ist, muss seinen Katalog auch in einem frischen Browser laden koennen. Neueste Fassung zuerst.",
-  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v9.json",
+  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v10.json",
   "fassungen": [
+    {
+      "pfad": "./vorlagen/SEMBLA_Standardkatalog-v10.json",
+      "version": "v10",
+      "datum": "2026-12-13",
+      "notiz": "Wie v9, mit drei Aenderungen (Runde 4, Felix Bauroth 13.12.2026). (1) Das Kopfblech heisst Spannblech oben (Produkt blech-kopfblech-1000, Kennung unveraendert). (2) Abdeckblech: Dicke 0,5 mm statt Platzhalter (vernachlaessigbar, ohne Rechenwirkung), Bezeichnung ohne Dicke offen. (3) Hinweis der Bohrschraube Gipsfaserstreifen nach der neuen Regel (ab 375 mm mindestens zwei je Seite). Keine Kennung und kein Preis geaendert; der Umstieg erzeugt keinen Reparaturbefund."
+    },
     {
       "pfad": "./vorlagen/SEMBLA_Standardkatalog-v9.json",
       "version": "v9",

@@ -101,7 +101,7 @@
   .pruefkopf input{width:6em}
   .pruefkopf .pruefmsg{color:var(--sb-warn)}
   /* Zuschnittlegende (Issue #63): eigener Bereich AUSSERHALB des Plan-SVG. Im Bild lag sie im
-     46-px-Kopfraum und verdeckte dort Reststueck-Ueberstand ([Z-6]), Kopfblech/Spannplatten,
+     46-px-Kopfraum und verdeckte dort Reststueck-Ueberstand ([Z-6]), Spannblech oben/Spannplatten,
      Achsgriffe und Bemassung. Farben/Texte bleiben die geteilten Werte aus sembla-montage.js. */
   .zlegende{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:8px;
             font-size:11.5px;color:var(--sb-muted)}
@@ -308,8 +308,8 @@
     </div>
     <div class="grp"><h3>Vorspann-Hardware</h3>
       <div class="lockhint" id="rodQuelle" role="status"></div>
-      <label><span>Kopfblech-Modullänge</span><input type="number" id="blechCm" value="100" step="10" min="20"><small>cm</small></label>
-      <label><span>Oberer Anschluss</span><select id="topConn"><option value="blech">Kopfblech</option><option value="spannplatte" selected>Spannplatte (Standard)</option></select></label>
+      <label><span>Modullänge Spannblech oben</span><input type="number" id="blechCm" value="100" step="10" min="20"><small>cm</small></label>
+      <label><span>Oberer Anschluss</span><select id="topConn"><option value="blech">Spannblech oben</option><option value="spannplatte" selected>Spannplatte (Standard)</option></select></label>
       <label><span>Überstand über Spannmutter</span><input type="number" id="rodUeber" value="10" step="1" min="0"><small>mm</small></label>
       <div class="lockhint" id="rodRestQuelle" role="status"></div>
       <div class="lockhint" id="einbauQuelle" role="status"></div>
@@ -428,7 +428,7 @@ let bodenblechAussparungen, AUSSPARUNG;
 // [A-32]/R03: das Blech der Partnerwand unter einer Verzahnung am Wandende und die Teile der
 // Aussparungen ohne jedes Blech — gelesen aus dem Rechenkern, nicht nachgerechnet.
 let bodenblechLeereLuecken, bodenblechVerzahnung, PARTNERBLECH;
-// Kennfarbe des Boden-/Kopfblechs. Sie gehoert nicht zu den Spannkomponenten und ist in
+// Kennfarbe des Bodenblechs / Spannblechs oben. Sie gehoert nicht zu den Spannkomponenten und ist in
 // sembla-montage.js nicht ausgefuehrt; sie steht deshalb lokal, und
 // ihre Gleichheit mit `FARBE.stahl` von Modul 7 ist im Test gesichert ([P-6]/[D-4]).
 // Seit #97 braucht sie neben der Wandansicht auch das Legendenfeld der Stossmarke.
@@ -746,9 +746,9 @@ function vorgaben(){
   // ganz fehlt. Die fehlende Auswahl meldet der Rollenstatus an der Rolle „Bodenblech".
   const blechL=blechLaengenMm();
   if(blechL.length) hw.blech_lengths_mm=blechL;
-  // Reine KOPFBLECH-Modullänge ([A-10]: das Bodenblech hängt nicht mehr daran).
+  // Reine SPANNBLECH OBEN-Modullänge ([A-10]: das Bodenblech hängt nicht mehr daran).
   const blech_mm=Math.max(200, Math.round((+$('blechCm').value||100)*10));
-  // [A-2]/#92: Standard ist die SPANNPLATTE — Kopfblech nur, wenn es ausdruecklich gewaehlt ist.
+  // [A-2]/#92: Standard ist die SPANNPLATTE — Spannblech oben nur, wenn es ausdruecklich gewaehlt ist.
   const top_connection=($('topConn').value==='blech')?'blech':'spannplatte';
   // #104: Die Startachse ist ersatzlos zurueckgebaut. [V-5] ist durch [V-3]/[V-11] abgeloest —
   // die Randlage der Spannachsen folgt allein dem Verband der obersten Lage ([V-12]). Modul 1 leitet
@@ -1193,7 +1193,7 @@ function draw(w){
   // Steinrechtecke tragen ihre eigenen Ränder und zeichnen den Umriss damit ohnehin. Es tritt
   // KEINE Ersatzlinie an ihre Stelle — auch keine dünnere und keine andere Farbe. Dasselbe gilt
   // im Blatt von Modul 7 ([D-4]).
-  // `topH()` bleibt: es trägt weiterhin Kopfblech, Anker, Segmentenden und Bemaßung.
+  // `topH()` bleibt: es trägt weiterhin Spannblech oben, Anker, Segmentenden und Bemaßung.
   // Verzahnungsbereiche kennzeichnen ([G-10]/[G-11]/[G-12]): gestrichelte Umrandung + Diagonalschraffur
   const VZN='#8b5cf6';   // Violett, damit Verzahnung nicht mit Öffnungen (orange) verwechselt wird
   for(const il of (w.interlocks||[])){
@@ -1202,7 +1202,7 @@ function draw(w){
     s+=`<text x="${ix0+iw/2}" y="${Y(H)+12}" font-size="10" fill="${VZN}" text-anchor="middle">Verzahnung</text>`;
   }
 
-  // ---- Anschlüsse: Bodenblech (immer), Kopfblech oder Spannplatten ----
+  // ---- Anschlüsse: Bodenblech (immer), Spannblech oben oder Spannplatten ----
   const topConn=(w.prestress&&w.prestress.top_connection)||'blech';
   // [D-4]/#97 Plattendicke: das reale Katalogmaß der Spannplatte steht seit #92 als
   // `rod_kopf_zuschlag_mm` im Wandelement (aus `kopfZuschlagMm()`). Es wird hier NUR GELESEN
@@ -1293,7 +1293,7 @@ function draw(w){
   // `docs/shared/sembla-zeichnung.js` (Modul 7); die Gleichheit beider Ansichten sichert der Test.
   const HAAR_B=STANGE_SW, HAAR_SW=0.8, HAAR_FARBE='#fff';
   // Kennfarben der Spannkomponenten kommen aus SPANN_FARBE (sembla-montage.js, [D-4]/#110) —
-  // dieselbe Quelle wie Modul 7, keine lokalen Hex-Werte mehr. STEEL ist das Boden-/Kopfblech
+  // dieselbe Quelle wie Modul 7, keine lokalen Hex-Werte mehr. STEEL ist das Bodenblech / Spannblech oben
   // und gehoert nicht zu den Spannkomponenten; es steht seit #97 auf Dateiebene, weil auch das
   // Legendenfeld der Stossmarke es braucht — ein zweiter Hex-Wert waere Drift.
   // Blechdicke aus dem Wandelement (Katalogmaß). Ohne Maß bleibt ein reines ZEICHENMASS
@@ -1325,7 +1325,7 @@ function draw(w){
   // zeichengleich zum Stand davor. Die Griffe des Editors (s. u.) sind davon getrennt: sie sind
   // Bedienhilfe, das hier ist das Bauteil.
   s+=ausgleichspunktSvg(RESULT.wandelement, X, Y, sc, bth, { e: SPANN_EINHEIT.ansicht });
-  // Kopfblech (nur bei top_connection=='blech') entlang der Oberkante
+  // Spannblech oben (nur bei top_connection=='blech') entlang der Oberkante
   if(topConn==='blech'){ for(let k=0;k<N2;k++){ const h=topH(k); if(h<=0) continue; const lx=Math.min(X(k*GRID),X((k+1)*GRID));
       s+=`<rect x="${lx}" y="${Y(h)-bth}" width="${GRID*sc}" height="${bth}" fill="${STEEL}" stroke="#3a4350" stroke-width="0.6"/>`; } }
 
@@ -1404,7 +1404,7 @@ function draw(w){
         {dicke_mm:plD,breite_mm:spB,mutter_h_mm:smH,mutter_sw_mm:smSw}); }
       if(ao==='spannplatte'){ s+=spannplatteSvg(x,Y(g.z1_mm),SYM,sc,
         {dicke_mm:plD,breite_mm:spB,mutter_h_mm:smH,mutter_sw_mm:smSw}); }
-      // Spannmutter unter einem Kopfblech: dieselben zwei Maße, hier unmittelbar an `mutterSvg`.
+      // Spannmutter unter einem Spannblech oben: dieselben zwei Maße, hier unmittelbar an `mutterSvg`.
       else { s+=mutterSvg(x,Y(g.z1_mm),SYM,{auf:true,hoehe_mm:smH,sw_mm:smSw,sc}); }
     } }
 
@@ -1430,7 +1430,7 @@ function draw(w){
   //
   // `plD`/`sc` sind dieselben Zahlen, die auch die Spannplatte bekommt (#97): der untere Schenkel
   // liegt unmittelbar über deren Oberkante. Ohne Plattenmaß — und ebenso an einer Achse mit
-  // Kopfblech, die gar keine Platte hat — bleibt es beim festen Symbolmaß der geteilten Funktion;
+  // Spannblech oben, die gar keine Platte hat — bleibt es beim festen Symbolmaß der geteilten Funktion;
   // hier wird nichts nachgerechnet und kein Sonderfall gebaut.
   { const dcK=new Set((w.deckenanschlusspunkte||[]).map(p=>p.k));
     for(const col of w.tension_columns){ if(!dcK.has(col.k)) continue;
@@ -1468,7 +1468,7 @@ function draw(w){
   s+=vorn;
 
   // Vordergrund der GEWINDESTANGEN (#112): eigene Gruppe ZULETZT von allen Wandbauteilen —
-  // Steine, Kontur, Boden-/Kopfblech, Deckenanschluss-Symbole, Einlegebleche UND die
+  // Steine, Kontur, Bodenblech / Spannblech oben, Deckenanschluss-Symbole, Einlegebleche UND die
   // Kopplungsmuttern liegen dahinter. Die Gewindestange darf von keinem Bauteil verdeckt
   // werden, auch nicht von der Mutter an ihrem eigenen Stoß; die weißen Haarlinien der Stöße
   // sind in der Gruppe enthalten und liegen damit ebenfalls frei. Danach folgen nur noch
@@ -2082,7 +2082,7 @@ function applyWand(w){
 // ---------- Produkte für diese Wand (Bauteilkatalog · [P-13]/[P-14]) ----------
 // Gewählt wird DIREKT aus dem vollständigen aktiven Katalog — es gibt keinen zentralen
 // Freigabepool in Modul 0 mehr. Modul 1 besitzt die Rollen für Steine, Vorspannung,
-// Anschluss (Boden-/Kopfblech getrennt, [A-1]) und Fugen und schreibt AUSSCHLIESSLICH
+// Anschluss (Bodenblech / Spannblech oben getrennt, [A-1]) und Fugen und schreibt AUSSCHLIESSLICH
 // eingaben.planung.produkte — nur Produkt-IDs, nie Preise/Maße, nie ins Wandelement.
 const escP=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 // #144 Kurzhelfer für die per innerHTML gerenderten Zeilen: Name plus eigene Beschreibung
@@ -2107,7 +2107,7 @@ function rodRestMm(){ const s=prodSpez(); return (s&&s.rod.rest_mm!=null)?s.rod.
 // den tatsächlich gewählten Katalogprodukten dieser Wand — es gibt kein Eingabefeld dafür und
 // keinen Default. Fehlt oder widerspricht ein Maß, bleibt der Wert `null`: der Core rechnet dann
 // bit-genau wie zuvor, und `einbauMeldungen()` benennt die Lücke. Es wird NIE ein Maß erfunden
-// und keines aus dem Kopfblech oder einem anderen Produkt geborgt.
+// und keines aus dem Spannblech oben oder einem anderen Produkt geborgt.
 //
 // Gelesen wird — wie bei `blechLaengenMm()` — HIER im Modul über `KAT.produkteZuRolle`, nicht
 // über eine neue Funktion in `sembla-katalog.js`: die Rollen `kupplung`/`spannplatte` führen
@@ -2134,7 +2134,7 @@ function fussOffsetMm(){
   return (h>0)?h/2:null;
 }
 // Kopfzuschlag = Spannplattendicke. Nur bei tatsächlich gewählter Spannplatte am oberen
-// Anschluss — bei Kopfblech gibt es keine Platte, und es wird keine ersatzweise angenommen.
+// Anschluss — bei Spannblech oben gibt es keine Platte, und es wird keine ersatzweise angenommen.
 function kopfZuschlagMm(){
   if($('topConn').value==='blech') return null;
   return einbauMass('spannplatte','dicke_mm').wert;
@@ -2183,7 +2183,7 @@ function spannmutterSwMm(){ return einbauMass('spannmutter','sw_mm').wert; }
 // ⚠ Bewusst OHNE `topConn`-Bedingung — anders als `kopfZuschlagMm()` und `kopfblechDickeMm()`:
 // die DICKE ist ein Rechenwert am OBEREN Anker (der Core wendet `rod_kopf_zuschlag_mm` nur bei
 // `ankerOben === "spannplatte"` an), die Breite ist ein reines Bauteilmaß. Spannplatten treten
-// nach `ankerUnten`/`ankerOben` auch an Brüstung und Sturz auf — eine Wand mit Kopfblech UND
+// nach `ankerUnten`/`ankerOben` auch an Brüstung und Sturz auf — eine Wand mit Spannblech oben UND
 // Öffnung hat also reale Platten, und ein Vorbehalt hier nähme ihnen genau dort das Maß.
 // Für die Spannmutter ist dieselbe Entscheidung in `geschossplan.html` schon begründet.
 //
@@ -2230,7 +2230,7 @@ function einlegeblechBreiteMm(){ return einbauMass('einlegeblech','breite_mm').w
 // gleich dick — mehrere gewählte Größen sind der Regelfall ([A-10]) und ergeben genau EINEN
 // Dickenwert. Tragen sie verschiedene, bleibt die Dicke offen; es wird keine bevorzugt.
 function blechDickeMm(){ return einbauMass('blech_boden','dicke_mm').wert; }
-// [A-1] Kopfblechdicke: nur wo ein Kopfblech wirklich eingebaut wird. Bei Spannplatte gibt es
+// [A-1] Dicke Spannblech oben: nur wo ein Spannblech oben wirklich eingebaut wird. Bei Spannplatte gibt es
 // keines, und die Bodenblechdicke wird dafür ausdrücklich NICHT geborgt.
 function kopfblechDickeMm(){
   if($('topConn').value!=='blech') return null;
@@ -2253,14 +2253,14 @@ function einbauMeldungen(){
         +'“ trägt kein Maß; in Modul 0 nachpflegen.');
   };
   pruef('kupplung','hoehe_mm','Kopplungsmutter','Kopplungsmutterhöhe');
-  // Nur wo eine Spannplatte wirklich eingebaut wird: bei Kopfblech gibt es keine.
+  // Nur wo eine Spannplatte wirklich eingebaut wird: bei Spannblech oben gibt es keine.
   if($('topConn').value!=='blech')
     pruef('spannplatte','dicke_mm','Spannplatte','Spannplattendicke');
   // [A-1] Die Blechdicken sind reine Ausweisungsmaße — fehlen sie, bleibt die Rechnung
   // unverändert und die Stückliste weist die Dicke als offen aus, statt eine Zahl zu zeigen.
   pruef('blech_boden','dicke_mm','Bodenblech','Bodenblechdicke');
   if($('topConn').value==='blech')
-    pruef('blech_kopf','dicke_mm','Kopfblech','Kopfblechdicke');
+    pruef('blech_kopf','dicke_mm','Spannblech oben','Dicke Spannblech oben');
   // #97 Die beiden Maße der Spannmutter sind ebenfalls reine Ausweisungsmaße — fehlen sie,
   // bleibt die Rechnung unverändert, und die Ausgaben können die Mutter später nicht in ihrer
   // realen Größe zeichnen. Genau das steht hier, im Stil der übrigen Einbaumaße; ersetzt wird
@@ -2347,7 +2347,7 @@ function vorbelegeProdukte(){
   // `kupplung`/`spannplatte` gehören seit #92 dazu: aus ihren Maßen entstehen Fußoffset und
   // Kopfzuschlag, also ein anderer Stangenbedarf. Seit #130 stehen ALLE Rollen aus
   // `ROLLE_RECHNUNG` (sembla-wandanlage.js) in der Liste — auch die reinen Ausweisungsmaße (#97: Spannmutter,
-  // Einlegeblech-Mutter, Sechskantschraube, Kopfblechdicke): ihre vorbelegte Auswahl stand
+  // Einlegeblech-Mutter, Sechskantschraube, Dicke Spannblech oben): ihre vorbelegte Auswahl stand
   // sonst zwar in `eingaben`, ihre Maße aber nicht im GESPEICHERTEN Wandelement — und
   // Wanddatei/Projektarchiv transportieren genau diesen Stand ([L-13]). Die Liste wird
   // GELESEN, nicht wiederholt ([P-6]).
@@ -2976,18 +2976,18 @@ const AX_TEXTE = {
     'Abstand der Vorspannstränge. Wirksam nur bei fester Auslegung.'],
   'force': ['Vorspannkraft N in Kilonewton je Strang',
     'Kraft je Vorspannstrang. Wirksam nur bei fester Auslegung.'],
-  'blechCm': ['Kopfblech-Modullänge in Zentimetern',
-    'Modullänge des Kopfblechs an der Wandoberkante. Das Bodenblech hängt nicht daran — es '
+  'blechCm': ['Modullänge Spannblech oben in Zentimetern',
+    'Modullänge des Spannblechs oben an der Wandoberkante. Das Bodenblech hängt nicht daran — es '
     + 'wird aus den im Katalog gewählten Standardlängen zusammengesetzt.'],
   'topConn': ['Oberer Anschluss',
     'Am Fuß liegt immer ein Bodenblech. Oben wahlweise Spannplatten auf der Steinkante oder '
-    + 'Kopfblech-Module.'],
+    + 'Module Spannblech oben.'],
   'rodUeber': ['Überstand über Spannmutter in Millimetern',
     'Überstand des Spannstücks über die Oberkante der Spannmutter — freies '
     + 'Gewinde für das Spannwerkzeug. Plattendicke und Mutterhöhe kommen aus dem '
     + 'Bauteilkatalog und werden zusätzlich bestückt. Ist eine Standardlänge nur wenige '
     + 'Millimeter länger als nötig, wird sie ungeschnitten verbaut; der Überstand ist dann '
-    + 'entsprechend größer. Bei Kopfblech zählt der Überstand ab Wandoberkante.'],
+    + 'entsprechend größer. Bei Spannblech oben zählt der Überstand ab Wandoberkante.'],
   'fcd': ['fcd in Newton je Quadratmillimeter',
     'Bemessungswert der Druckfestigkeit. Materialannahme, vom Statiker zu bestätigen.'],
   'cfd': ['Cf,d, Reibbeiwert der Lagerfuge',

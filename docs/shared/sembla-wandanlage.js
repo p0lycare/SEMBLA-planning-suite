@@ -75,7 +75,7 @@ export function produktrollenPatch(katalog) {
  * @param {any} eingaben `eingaben` der Wand (Quelle von `planung.produkte`, [P-13])
  * @param {any} katalog aktiver Bauteilkatalog oder null/undefined ([L-12])
  * @param {number} [ueberstandMm] Ueberstand des Reststuecks ([Z-6]): ueber einer Spannplatte
- *        ab Oberkante Spannmutter ([Z-8]), unter einem Kopfblech ab Wandoberkante
+ *        ab Oberkante Spannmutter ([Z-8]), unter einem Spannblech oben ab Wandoberkante
  * @returns {{rod_lengths_mm:number[],rod_rest_mm:number,rod_overhang_mm:number,
  *            quelle:"katalog"|"keine_auswahl"|"kein_katalog"}}
  */
@@ -237,7 +237,7 @@ export const ROLLE_RECHNUNG = {
     return { ...(l.length ? { blech_lengths_mm: l } : {}), ...(d != null ? { blech_dicke_mm: d } : {}) };
   },
   blech_kopf: (eing, kat, topConn) => {
-    if (topConn !== "blech") return {};                 // ohne Kopfblech gibt es keine Dicke
+    if (topConn !== "blech") return {};                 // ohne Spannblech oben gibt es keine Dicke
     const d = rollenMass(eing, kat, "blech_kopf", "dicke_mm");
     return d != null ? { kopfblech_dicke_mm: d } : {};
   },
@@ -252,11 +252,11 @@ export const ROLLE_RECHNUNG = {
   // #97 Die beiden Masse der Spannplatte tragen VERSCHIEDENE Vorbehalte, deshalb steht der
   // Ausstieg an der DICKE und nicht an der Rolle: die Dicke ist ein Rechenwert am OBEREN
   // Anker (der Core wendet `rod_kopf_zuschlag_mm` nur bei `ankerOben === "spannplatte"` an)
-  // und entfaellt bei Kopfblech; die Breite ist ein reines Bauteilmass und entsteht auch
+  // und entfaellt bei Spannblech oben; die Breite ist ein reines Bauteilmass und entsteht auch
   // dann — Spannplatten treten nach `ankerUnten`/`ankerOben` auch an Bruestung und Sturz
   // auf, und Modul 1 prueft fuer die Breite ebenfalls keinen oberen Anschluss.
   spannplatte: (eing, kat, topConn) => {
-    const d = topConn === "blech"                       // bei Kopfblech gibt es keine Platte
+    const d = topConn === "blech"                       // bei Spannblech oben gibt es keine Platte
       ? null : rollenMass(eing, kat, "spannplatte", "dicke_mm");
     const b = rollenMass(eing, kat, "spannplatte", "breite_mm");
     return { ...(d != null ? { rod_kopf_zuschlag_mm: d } : {}),
@@ -267,7 +267,7 @@ export const ROLLE_RECHNUNG = {
   // ist ein reines Ausweisungsmass; die HOEHE rechnet seit 07.12.2026 mit ([Z-8]): der Core
   // schlaegt sie ueber einer Spannplatte dem Stangenbedarf zu (Gate `ankerOben`, wie bei
   // `rod_kopf_zuschlag_mm`). Bewusst OHNE `topConn`-Bedingung: Modul 1 prueft hier den oberen
-  // Anschluss nicht, die Mutter wird auch unter einem Kopfblech gezeichnet, und das Gate
+  // Anschluss nicht, die Mutter wird auch unter einem Spannblech oben gezeichnet, und das Gate
   // sitzt im Core.
   spannmutter: (eing, kat) => {
     const h = rollenMass(eing, kat, "spannmutter", "hoehe_mm");

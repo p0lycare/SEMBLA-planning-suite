@@ -1113,12 +1113,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // Fassung von selbst eine eigene, unveraenderliche Identitaet und tritt neben die
   // anderen statt sie zu ersetzen.
   ok("#118 der Vorlagenpfad zeigt auf eine VERSIONIERTE Repo-Datei",
-    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v9.json");
+    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v10.json");
   const id = KAT.vorlageKatalogId(PFAD);
   ok("#102 die Kennung ist deterministisch und pfadabgeleitet",
-    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v9"
+    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v10"
     && KAT.vorlageKatalogId(PFAD) === id
-    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v9.json") === id);
+    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v10.json") === id);
   ok("#118 jede Fassung ergibt eine EIGENE Kennung — keine ersetzt eine andere",
     KAT.vorlageKatalogId("./vorlagen/SEMBLA_Standardkatalog-v1.json") !== id);
   ok("#102 ein anderer Pfad ergibt eine andere Kennung",
@@ -1236,12 +1236,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // zweites Produkt der Stossfugen-Abdichtung, [A-6]) folgt; v7 (T10: Stossfugendichtung je
   // Wand als Variante, Winkel/Schraube Seitenanschluss) ist die aktuell empfohlene Fassung;
   // v1…v6 bleiben unveraendert erhalten (Freeze-Test). v8 (T10: Spannstueck, Halterung
-  // Seitenverkleidung) folgt; v9 (Runde 3: Baugruppe Abdeckblech) ist seit 13.12.2026 die
-  // aktuelle Fassung.
-  ok("#97/#130/#103/T10 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v9",
-    man.fassungen.length === 9
-    && man.fassungen.map((f) => f.version).join() === "v9,v8,v7,v6,v5,v4,v3,v2,v1"
-    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v9.json"
+  // Seitenverkleidung) folgt; v9 (Runde 3: Baugruppe Abdeckblech) folgt; v10 (Runde 4: Spannblech
+  // oben, Abdeckblech 0,5 mm) ist seit 13.12.2026 die aktuelle Fassung.
+  ok("#97/#130/#103/T10/Runde 4 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v10",
+    man.fassungen.length === 10
+    && man.fassungen.map((f) => f.version).join() === "v10,v9,v8,v7,v6,v5,v4,v3,v2,v1"
+    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v10.json"
     && man.aktuell === KAT.VORLAGE_KATALOG_PFAD);
   ok("#130 v3 ist inhaltsgleich mit v2 (gleiche Produkte, Baugruppen und Kennungen)",
     (() => {

@@ -96,13 +96,26 @@ const SLZ = PL.stuecklistenZeilen(W1);
 // Teile (Bestandteil einer Stange) stehen nicht noch einmal, nur ihr loser Rest.
 const BZ = bomZeilen(W1), BI = semblaBomItems(W1).filter((it) => it.menge > 0);
 const ohneBestandteil = BZ.filter((r, i) => !BI[i].bestandteil);
+// Runde 4: ohne die Dicht-Gesamtlaenge, Gipsfaserstreifen in der Zeile ihres Abdeckblechs.
+const GIPS = new Set(["gipsfaser_abdeckblech", "gipsfaser_abdeckblech_sonder"]);
+const erwartet = BZ.map((r, i) => ({ r, it: BI[i] }))
+  .filter(({ it }) => !it.bestandteil && it.key !== "dicht" && !GIPS.has(it.key));
 ok("Stueckliste: jede Zeile aus bomZeilen mit ihrer Menge, ohne vormontierte Teile",
   BZ.length === BI.length
-  && SLZ.length === ohneBestandteil.length + BI.filter((it) => it.bestandteil && it.lose > 0).length
-  && ohneBestandteil.every((r, i) => SLZ[i] && r.menge === SLZ[i].menge)
-  && SLZ.every((r) => t1.includes(r.label.replace(/^Deckenanschluss\s*–\s*/, ""))
-    || t1.some((z) => r.label.replace(/^Deckenanschluss\s*–\s*/, "").startsWith(z) && z.length > 8))
+  && SLZ.length === erwartet.length + BI.filter((it) => it.bestandteil && it.lose > 0).length
+  && erwartet.every(({ r }, i) => SLZ[i] && r.menge === SLZ[i].menge)
   && SLZ.every((r) => t1.includes(String(r.menge).replace("×", "x"))));
+// Runde 4 (Felix 13.12.2026): die Stueckliste schneidet nie ab — jede Zeile steht auf dem Blatt.
+ok("Runde 4 Stueckliste: keine Zeile abgeschnitten, kein Verweis auf weitere Positionen",
+  SLZ.every((r) => { const l = r.label.replace(/^Deckenanschluss\s*–\s*/, "");
+    return t1.includes(l) || t1.some((z) => l.startsWith(z) && z.length > 8); })
+  && !t1.some((z) => /weitere Positionen/.test(z)));
+ok("Runde 4 Stueckliste: keine Dicht-Gesamtlaenge, Abdeckblech + 2 Gipsfaserstreifen in einer Zeile",
+  !SLZ.some((r) => /Gesamtlänge/.test(r.label)) && !SLZ.some((r) => /^Gipsfaserstreifen/.test(r.label))
+  && SLZ.some((r) => /^Abdeckblech 1\.250 mm \+ 2 Gipsfaserstreifen$/.test(r.label)));
+ok("Runde 4 Stueckliste: passt normal auf A3, wird eng erst kompakt, sonst waechst das Blatt",
+  (() => { const a = PL.stuecklistePlatz(W1, 221.8), b = PL.stuecklistePlatz(W1, 120);
+    return !a.kompakt && a.mehr_mm === 0 && b.kompakt && b.mehr_mm > 0; })());
 const SL = SLZ.map((r) => r.label);
 ok("Stueckliste Runde 3: je Stange eine Zeile mit den vormontierten Teilen (Unten/Mitte/Oben)",
   SL.includes("Gewindestange Unten 105 cm mit Kopplungsmutter (vormontiert)")

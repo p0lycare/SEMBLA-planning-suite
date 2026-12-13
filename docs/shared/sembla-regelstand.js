@@ -12,7 +12,7 @@
  * Diese Datei ist die EINE Prüfung „Wand weicht vom aktuellen Regelstand ab":
  *   - `vergleicheRegelstand(alt, neu)` vergleicht das GANZE Wandelement (Steinverband,
  *     Spannachsen samt Segmenten und Stangenstückelung, Zwischenspannpunkte, Bodenblech,
- *     Kopfblech, Ausgleichs- und Deckenanschlusspunkte, Mengen, Prüfbefunde, Vorspann-Eingänge)
+ *     Spannblech oben, Ausgleichs- und Deckenanschlusspunkte, Mengen, Prüfbefunde, Vorspann-Eingänge)
  *     und benennt kurz, was sich ändert — dazu GETRENNT, was mit den manuellen Eingriffen
  *     geschieht ([V-9], [A-17], [A-24], [A-27], [A-28], [P-20], [P-25]).
  *   - `pruefeRegelstand(store, engine, opts)` läuft diese Prüfung für ein Projekt.
@@ -133,12 +133,12 @@ function _aenderungen(alt, neu) {
   for (const [t, n] of zpWechsel) out.push(`Zwischenspannpunkt (Einlegeblech): ${t} (${n} Achse${n === 1 ? "" : "n"})`);
   if (stangen) out.push(`Gewindestangen-Stückelung an ${stangen} Achse${stangen === 1 ? "" : "n"} geändert (z. B. ${beispiel})`);
   if (aufbau) out.push(`Achsaufbau (Segmente/Anker) an ${aufbau} Achse${aufbau === 1 ? "" : "n"} geändert`);
-  // Bodenblech / Kopfblech
+  // Bodenblech / Spannblech oben
   if (!gleich(alt.base_plate, neu.base_plate)) {
     const ta = _blechText(alt.base_plate), tn = _blechText(neu.base_plate);
     out.push(ta !== tn ? `Bodenblech: ${ta} → ${tn}` : "Bodenblech geändert (Lage/Maße der Bleche)");
   }
-  if (!gleich(alt.top_plate, neu.top_plate)) out.push("Kopfblech geändert");
+  if (!gleich(alt.top_plate, neu.top_plate)) out.push("Spannblech oben geändert");
   // Ausgleichs- und Deckenanschlusspunkte
   const px = (a) => (a || []).map((p) => mm(p.x_mm));
   if (!gleich(alt.ausgleichspunkte, neu.ausgleichspunkte)) {

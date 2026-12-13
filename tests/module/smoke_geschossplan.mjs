@@ -3354,7 +3354,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
                        'topconn', 'blech', 'ueber'];
   const BESCHRIFTUNG111 = ['Wandh', 'Windsituation', 'Brandschutzklasse', 'fugen-Abdichtung',
                            'Funktion der Vorderseite', 'Funktion der R', 'Oberer Anschluss',
-                           'Kopfblech-Modull', 'berstand Spann'];
+                           'Modullänge Spannblech oben', 'berstand Spann'];
   const blattHtml111 = (html.split('id="gp-sammelblatt"')[1] || '').split('id="gp-msg"')[0];
   ok('#111 (Akzeptanz 1) das Popup enthaelt alle NEUN Merkmale — je Haekchen, Feld und Ist-Anzeige',
     MERKMALE111.length === 9
@@ -3445,8 +3445,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     $('gp-sammel-blech').value = '205';                  // kein Vielfaches von 10 mm
     $('gp-sammel-go').dispatch('click');
     await warte();
-    ok('#111 (Akzeptanz 4) eine unzulaessige Kopfblech-Modullaenge wird BENANNT abgewiesen',
-      /Kopfblech-Modull/.test($('gp-msg').textContent)
+    ok('#111 (Akzeptanz 4) eine unzulaessige Modullaenge Spannblech oben wird BENANNT abgewiesen',
+      /Modullänge Spannblech oben/.test($('gp-msg').textContent)
       && /205/.test($('gp-msg').textContent)
       && /nichts ge/.test($('gp-msg').textContent));
     ok('#111 (Akzeptanz 4) danach ist KEIN Wandelement veraendert und nichts gebucht',
@@ -7306,7 +7306,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     ['wandtyp', 'Windsituation', null], ['brand', 'Brandschutzklasse', null],
     ['abdicht', 'Stoßfugen-Abdichtung', null], ['vorne', 'Funktion der Vorderseite', null],
     ['hinten', 'Funktion der Rückseite', null], ['topconn', 'Oberer Anschluss', null],
-    ['blech', 'Kopfblech-Modullänge', 'mm'], ['ueber', 'Überstand Spannstück', 'mm']];
+    ['blech', 'Modullänge Spannblech oben', 'mm'], ['ueber', 'Überstand Spannstück', 'mm']];
   ok('#145 alle zehn Wertfelder des Sammel-Editors haben einen eigenen Namen — mit Einheit, '
     + 'wo es eine gibt (vorher: zehn namenlose Felder)',
     S145.every(([id, name, einheit]) => {

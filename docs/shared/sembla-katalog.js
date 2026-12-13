@@ -70,7 +70,7 @@ export const KATALOG_FORMAT = "SEMBLA-Bauteilkatalog";
  * Diese Konstante bleibt der EINE Vorgabewert (Autoload beim Anlegen einer Wand,
  * [P-18]); WELCHE Fassungen es gibt, steht im Manifest (VORLAGEN_MANIFEST_PFAD).
  */
-export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v9.json";
+export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v10.json";
 
 /** Pfad des Vorlagenverzeichnisses (relativ zu `docs/`). */
 export const VORLAGEN_MANIFEST_PFAD = "./vorlagen/kataloge.json";
@@ -250,7 +250,7 @@ const _MASKEN = {
   ],
   blech_platte: [
     { feld: "breite_mm", label: "Blechbreite (Modullänge)", typ: "mm",
-      hinweis: "maßgebend für die Preiszuordnung der Boden-/Kopfbleche" },
+      hinweis: "maßgebend für die Preiszuordnung der Bodenbleche / Spannbleche oben" },
     { feld: "hoehe_mm", label: "Blechhöhe", typ: "mm" },
     { feld: "dicke_mm", label: "Blechdicke", typ: "mm" },
   ],
@@ -1067,19 +1067,23 @@ export const ROLLEN = [
       + "Blech mit 20 mm in Wandrichtung, 100 mm quer zur Wand und 8 mm Dicke. Die Menge in der "
       + "Stückliste ist die Zahl der gerechneten Ausgleichspunkte der Wand — genau ein Blech je "
       + "Punkt ([A-18]); ohne Punkte (Altbestand) bleibt sie 0." },
-  { id: "blech_kopf", label: "Kopfblech", kategorie: "blech_platte", modul: 1,
+  { id: "blech_kopf", label: "Spannblech oben", kategorie: "blech_platte", modul: 1,
     gruppe: "Anschluss", einheit: "Stk", mass: { felder: ["breite_mm", "hoehe_mm", "laenge_mm"], kontext: "blech_mm" },
     bepreist: true },
   // Runde 3 (Felix Bauroth 13.12.2026) Baugruppe ABDECKBLECH: auf der Steinoberkante, unter den
-  // Spannplatten, an JEDER Wand (nicht das Kopfblech). Längen und Verteilung wie das Bodenblech,
-  // ohne Verzahnungskürzung (`abdeckblechTeile`, sembla-bom.js); je Blech zwei Gipsfaserstreifen
-  // gleicher Länge und Bohrschrauben alle 37,5 cm je Seite. Nur Stückliste, nicht gezeichnet.
+  // Spannplatten. Runde 4: entfällt an einer Wand mit Spannblech oben (schließen sich aus), läuft
+  // über die ganze Wandlänge (auch über von Hand ausgesparte Felder des Spannblechs unten). Längen
+  // und Verteilung wie das Bodenblech, ohne Verzahnungskürzung (`abdeckblechTeile`,
+  // sembla-bom.js); je Blech zwei Gipsfaserstreifen gleicher Länge und Bohrschrauben
+  // (`schraubenJeAbdeckblech`). Dicke 0,5 mm, ohne Rechenwirkung. Nur Stückliste, nicht gezeichnet.
   { id: "abdeckblech", label: "Abdeckblech", kategorie: "blech_platte", modul: 1,
     gruppe: "Anschluss", einheit: "Stk", mass: { felder: ["breite_mm", "hoehe_mm", "laenge_mm"], kontext: "blech_mm" },
     bepreist: true, kombinierbar: true,
-    hinweis: "Liegt auf der Steinoberkante, darüber die Spannplatten. Längen und Verteilung wie "
-      + "beim Bodenblech (ohne Kürzung unter der Verzahnung); jede Länge steht als eigene "
-      + "Stücklistenposition. Die Dicke ist noch offen. Nur Stückliste, wird nicht gezeichnet." },
+    hinweis: "Liegt auf der Steinoberkante, darüber die Spannplatten; entfällt an einer Wand mit "
+      + "Spannblech oben. Läuft über die ganze Wandlänge; Längen und Verteilung wie beim "
+      + "Bodenblech (ohne Kürzung unter der Verzahnung, ohne von Hand ausgesparte Felder); jede "
+      + "Länge steht als eigene Stücklistenposition. Dicke 0,5 mm, ohne Rechenwirkung. Nur "
+      + "Stückliste, wird nicht gezeichnet." },
   { id: "abdeckblech_sonder", label: "Abdeckblech – Sonderzuschnitt", kategorie: "blech_platte",
     modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: false,
     waehlbar: false, status_frei: "beschaffung",
@@ -1095,8 +1099,9 @@ export const ROLLEN = [
     hinweis: "Gipsfaserstreifen zu einem Abdeckblech-Sonderzuschnitt, gleiche Länge, zugeschnitten." },
   { id: "bohrschraube_gipsfaser", label: "Bohrschraube Gipsfaserstreifen", kategorie: "verbrauch",
     modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
-    hinweis: "Befestigt die Gipsfaserstreifen am Abdeckblech: alle 37,5 cm je Seite eine, also je "
-      + "Abdeckblech 2 × ⌈Länge / 375 mm⌉ (1250 → 8, 625 → 4, 375 → 2, 250 → 2)." },
+    hinweis: "Befestigt die Gipsfaserstreifen am Abdeckblech: je Seite eine je angefangene 37,5 cm, "
+      + "ab 375 mm Blechlänge mindestens zwei je Seite (1250 → 8, 1125/1000/875 → 6, "
+      + "750/625/500 → 4, 375 → 4, 250 → 2)." },
   // [A-6] WAS in die inneren Stossfugen kommt, ist allein die Produktwahl dieser Rolle — je
   // Wand ein Produkt (z. B. Dichtstreifen ODER Gipsfaserstreifen), keine eigene Zeile je
   // Material. Die Stueckliste benennt die Position nach dem gewaehlten Produkt
@@ -1572,7 +1577,7 @@ export function loesePreis(item, rollenIdsMap, katalog, kontext = {}) {
   }
   if (!r) { res.bepreisbar = false; return fertig("ohne_position"); }
 
-  // 2) Menge 0 braucht kein Produkt (z. B. Kopfblech bei oberem Anschluss „Spannplatte")
+  // 2) Menge 0 braucht kein Produkt (z. B. Spannblech oben bei oberem Anschluss „Spannplatte")
   if (!(+item.menge > 0)) { res.bepreisbar = false; return fertig("nicht_erforderlich"); }
 
   const ids = (rollenIdsMap && rollenIdsMap[rk]) || [];

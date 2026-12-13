@@ -1302,7 +1302,7 @@ ok("Strangzeilen je Spannachse", Z.strangZeilen(W).length === W.tension_columns.
 }
 ok("Legende erklaert den Darstellungsschluessel",
   /Gewindestange \d+ mm/.test(blatt.html) && /Sonderlänge/.test(blatt.html)
-  && /Boden-\/Kopfblech/.test(blatt.html));
+  && /Bodenblech \/ Spannblech oben/.test(blatt.html));
 
 // [D-4]/[Z-6] Das Reststueck am oberen Wandabschluss ist ein EIGENES Bauteil und muss auf dem
 // Blatt als solches erkennbar sein: eigene Farbe, eigener Legendeneintrag, eigene Kennzahl.
@@ -2402,9 +2402,12 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // Mengentabelle (Montagereihenfolge, Namen mit den vormontierten Teilen statt „ohne …“,
     // Baugruppe Abdeckblech) und die Grossschreibung „(Unten, Mitte)“ der Legende — gegen den
     // Stand davor Zeile fuer Zeile verglichen; das SVG ist unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "1fc40164c4ea93a7"
+    // 2026-12-13 (Runde 4, Felix) die zwei Blatt-HTML-Hashes neu eingefroren: „Kopfblech“ heisst
+    // „Spannblech oben“ (Mengentabelle, Kennzahl, Legende), und weil die Wand ein Spannblech oben
+    // hat, entfaellt die Baugruppe Abdeckblech — gegen den Stand davor verglichen; SVG unveraendert.
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "b3f096cb234c7100"
     && kurz(Z.zeichnungSvg(W136r, {}).svg) === "f896c2d6c1f70eb9"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "a5d4993849aa893e");
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "49ce3c695f3cdcfb");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 

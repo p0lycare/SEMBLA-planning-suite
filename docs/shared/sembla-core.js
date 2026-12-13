@@ -13,7 +13,7 @@ export const GRID = 125;
 export const COURSE = 200;
 export const THICK = 125;
 export const ROD = 1100;
-export const BLECH = 1000;              // Standard-Modullänge des Kopfblechs (Modulzählung)
+export const BLECH = 1000;              // Standard-Modullänge des Spannblechs oben (Modulzählung)
 // Bodenblech-Zerlegung ([A-10]/[A-11]/[A-12]): das Bodenblech ist KEINE durchgehende Platte,
 // sondern eine Folge realer Bleche aus dem Vorratssatz der Standardlängen.
 export const BLECH_MIN_MM = 250;        // kleinste Bodenblech-Standardlänge (2 Raster)
@@ -328,7 +328,7 @@ export function kombiniereStangenschema(untenMm, laengenMm, minMm = MIN_FERTIGMA
 // ueber der Steinoberkante die Plattendicke, die Hoehe der Spannmutter und darueber der
 // Ueberstand `ueberstandMm` fuer das Spannwerkzeug (Felix Bauroth, 07.12.2026) — zu bestuecken
 // ist also `h + Platte + Mutter + Ueberstand`. Platte und Mutter zaehlen nur mit ihrem
-// KATALOGMASS; fehlt eines, entfaellt genau dieser Summand ([P-9]). Unter einem KOPFBLECH
+// KATALOGMASS; fehlt eines, entfaellt genau dieser Summand ([P-9]). Unter einem SPANNBLECH OBEN
 // bleibt es bei `h + ueberstand` (der Ueberstand deckt dort Blech und Mutter selbst ab).
 // Dasselbe gilt seit 07.12.2026 fuer ein Segment, das UNTER EINEM DURCHBRUCH an einer
 // Spannplatte endet (`buildWall`). Bruestung/Sturz an Tuer und Fenster bleiben ausgenommen.
@@ -386,8 +386,8 @@ export function kombiniereSegment(hMm, laengenMm, obenAnOk, restMm, ueberstandMm
   }
   // #92 Der Ueberstand beginnt an der OBERKANTE SPANNPLATTE, nicht an der Steinoberkante:
   // zu bestuecken ist zusaetzlich die Plattendicke. Sie haengt am SELBEN Gate wie der
-  // Ueberstand — es gibt genau eine Bedarfsdefinition. Ohne Spannplatte (Kopfblech) ist der
-  // Zuschlag 0; ein Kopfblechmass wird dafuer NIE ersatzweise herangezogen.
+  // Ueberstand — es gibt genau eine Bedarfsdefinition. Ohne Spannplatte (Spannblech oben) ist der
+  // Zuschlag 0; ein Maß Spannblech oben wird dafuer NIE ersatzweise herangezogen.
   const KZ = (+kopfZuschlagMm > 0) ? _mm(+kopfZuschlagMm) : 0;
   // Felix Bauroth, 07.12.2026: der Ueberstand misst sich ab OBERKANTE SPANNMUTTER — die Mutter
   // sitzt auf der Platte, und erst darueber braucht das Spannwerkzeug freies Gewinde. Ihre
@@ -1770,7 +1770,7 @@ function normPrestress(p) {
   // Bodenblech-Standardlaengen ([A-10]): der VORRATSSATZ ist Core-Parameter. Fehlt das Feld,
   // gilt der deterministische Fallback mit der vollen Standardreihe 250…1250 mm — es wird
   // also nie eine Laenge geraten und nie aus `blech_mm` abgeleitet (das bleibt allein die
-  // Modullaenge des Kopfblechs). Ist das Feld AUSDRUECKLICH gesetzt und leer, hat der Aufrufer
+  // Modullaenge des Spannblechs oben). Ist das Feld AUSDRUECKLICH gesetzt und leer, hat der Aufrufer
   // die Auswahl bereits ausgewertet: dann wird keine Standardlaenge erfunden, die Zerlegung
   // meldet `keine_standardlaenge` und weist das Bodenblech als Sonderzuschnitt aus.
   // [A-10] (08.12.2026) Enthaelt eine gespeicherte Auswahl eine NICHT zulaessige Laenge
@@ -1781,7 +1781,7 @@ function normPrestress(p) {
   let blechL = blechExplizit ? normBlechLaengen(p.blech_lengths_mm) : BLECH_LAENGEN.slice();
   if (blechExplizit && blechAuswahlVeraltet(p.blech_lengths_mm)) blechL = BLECH_LAENGEN.slice();
   // Oberer Anschluss ([A-2], #92): DEFAULT ist die SPANNPLATTE. Fehlt das Feld oder traegt es
-  // einen unbekannten Wert, gilt der beschlossene Standard — Kopfblech bleibt waehlbar, muss
+  // einen unbekannten Wert, gilt der beschlossene Standard — Spannblech oben bleibt waehlbar, muss
   // dafuer aber AUSGESPROCHEN werden. Ein gespeichertes "blech" wird hier nie umgeschrieben.
   const top = (p && (p.top_connection === "spannplatte" || p.top_connection === "blech")) ? p.top_connection : "spannplatte";
   // manuelle Spannachsen (Rasterindizes) – wenn gesetzt, exakt diese statt Auto-Verteilung
@@ -1793,7 +1793,7 @@ function normPrestress(p) {
   // gewaehlte Katalogprodukt (genau eins); fehlt es, bleibt die Zerlegung wie bisher und der
   // Konflikt wird je Segment sichtbar gemeldet. `rod_overhang_mm` ist der Ueberstand fuer das
   // Spannwerkzeug: ueber einer Spannplatte ab Oberkante SPANNMUTTER (Plattendicke und
-  // Mutterhoehe kommen als Katalogmasse dazu), unter einem Kopfblech ab Wandoberkante.
+  // Mutterhoehe kommen als Katalogmasse dazu), unter einem Spannblech oben ab Wandoberkante.
   // Blechdicken ([A-1]): BAUTEILMASSE und damit ausschliesslich Katalogsache. Es gibt dafuer
   // KEINE Core-Konstante mehr (die frueheren 15 bzw. 10 mm in `BLECH_THICK` waren ein
   // hartkodiertes Produktmass an der falschen Stelle) und KEINEN Default. Beide Werte gehen in
@@ -1886,7 +1886,7 @@ function normPrestress(p) {
   // echter Rechenwert (er geht unten in den Bedarf ein, s. `kopfZuschlag`). Die Breite tut das
   // ausdruecklich nicht — deshalb haengt sie auch NICHT am oberen Anschluss: Spannplatten treten
   // nach `ankerUnten`/`ankerOben` auch an Bruestung und Sturz auf, also unabhaengig davon, ob
-  // oben eine Platte oder ein Kopfblech sitzt.
+  // oben eine Platte oder ein Spannblech oben sitzt.
   //
   // OPTIONAL: fehlt das Mass oder ist es ungueltig, entsteht der Schluessel gar nicht erst und
   // das Ergebnis ist bit-genau das bisherige. Eine Breite wird NIE erfunden ([P-9]).
@@ -2249,7 +2249,7 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   const PS = normPrestress(prestress);
   const maxSpan = PS.max_span_grid;
   const ROD_ = PS.rod_mm;
-  const TOP = PS.top_connection;   // 'blech' (Kopfblech) | 'spannplatte'
+  const TOP = PS.top_connection;   // 'blech' (Spannblech oben) | 'spannplatte'
   // #136 Nur ein AUSDRUECKLICHES `true` aktiviert die Ausgleichslage. Alles andere (fehlend,
   // null, "false") ist der Altstand und wird nie als Aktivierung gedeutet.
   const AUSGLEICH = ausgleichslageAktiv === true;
@@ -2851,7 +2851,7 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       const z0 = KANTEN[r].unterkante_mm, z1 = KANTEN[r2].oberkante_mm, h = z1 - z0;
       // Anschluss-Ausbildung je Segmentende:
       //   Fuß der Wand (z0==0)      -> Bodenblech: Senkkopfschraube + Kopplungsmutter
-      //   Wandoberkante (z1==Top)   -> Kopfblech (Spannmutter) ODER Spannplatte (Platte + Spannmutter)
+      //   Wandoberkante (z1==Top)   -> Spannblech oben (Spannmutter) ODER Spannplatte (Platte + Spannmutter)
       //   Zwischenende (an Öffnung) -> Spannplatte auf der Steinkante (Platte + Spannmutter)
       const bottomBase = z0 === 0;
       const topReach = z1 === localTop;
@@ -2871,12 +2871,12 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       const ankerOben = topReach ? (TOP === "blech" ? "kopfblech" : "spannplatte") : "spannplatte";
       // #92 Einbaulagen: der Fussoffset gilt NUR am Bodenblech (ein Segment ueber einer
       // Oeffnung sitzt auf einer Spannplatte und beginnt unveraendert am Segmentfuss), der
-      // Kopfzuschlag NUR unter einer wirklich gewaehlten Spannplatte — bei Kopfblech gibt es
-      // keine Platte, und ein Kopfblechmass wird dafuer nicht ersatzweise genommen.
+      // Kopfzuschlag NUR unter einer wirklich gewaehlten Spannplatte — bei Spannblech oben gibt es
+      // keine Platte, und ein Maß Spannblech oben wird dafuer nicht ersatzweise genommen.
       const fussOffset = bottomBase ? (PS.rod_fuss_offset_mm || 0) : 0;
       const kopfZuschlag = (ankerOben === "spannplatte") ? (PS.rod_kopf_zuschlag_mm || 0) : 0;
       // Die Spannmutterhoehe haengt am SELBEN Gate wie die Plattendicke: gerechnet wird sie nur
-      // ueber einer Spannplatte. Unter einem Kopfblech bleibt der Bedarf bit-genau der bisherige.
+      // ueber einer Spannplatte. Unter einem Spannblech oben bleibt der Bedarf bit-genau der bisherige.
       const mutterZuschlag = (ankerOben === "spannplatte") ? (PS.spannmutter_h_mm || 0) : 0;
       // Endet das Segment unter einem DURCHBRUCH? Die Zelle direkt ueber dem Segment ist dann
       // frei, weil genau diese Oeffnung sie ausspart (Tuer/Fenster zaehlen nicht).
@@ -2963,7 +2963,7 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   const stossfugen = courses.reduce((a, c) => a + c.joints_grid.length, 0);
 
   // Stahlbleche: das Bodenblech liegt über die volle Wandlänge, besteht dort aber aus REALEN
-  // Teilen ([A-10]/[A-11]/[A-12]) statt aus einer Modulzählung; Kopfblech unverändert nur bei
+  // Teilen ([A-10]/[A-11]/[A-12]) statt aus einer Modulzählung; Spannblech oben unverändert nur bei
   // top_connection=='blech' und weiterhin in Modulen der Blechlänge (Slicing folgt getrennt).
   const occCols = topLage.filter(t => t > 0).length;
   const topEdgeLen = occCols * GRID;
@@ -3274,7 +3274,7 @@ export const REFERENCE_WALLS = {
   ref2_wand_tuer: ["ref2_wand_tuer", 2000, 2600, [new Opening(5, 11, 0, 10, "tuer")]],
   ref3_wand_fenster: ["ref3_wand_fenster", 2000, 2600, [new Opening(6, 10, 4, 10, "fenster")]],
 };
-// Die Referenzwaende sind ausdrueckliche KOPFBLECH-Faelle: ihre goldenen Fixtures tragen
+// Die Referenzwaende sind ausdrueckliche SPANNBLECH OBEN-Faelle: ihre goldenen Fixtures tragen
 // `top_connection: "blech"`. Der Wert wird hier AUSGESPROCHEN statt dem Default ueberlassen —
 // sonst verschoebe ein spaeterer Wechsel des allgemeinen Defaults die Goldwerte still.
 // Der Default in `normPrestress` bleibt davon unberuehrt.

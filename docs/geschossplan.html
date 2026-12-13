@@ -661,14 +661,14 @@
             <input type="checkbox" id="gp-sammel-topconn-an"><span>Oberer Anschluss<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-topconn" disabled>
             <option value="" disabled hidden>– gemischt –</option>
-            <option value="blech">Kopfblech</option>
+            <option value="blech">Spannblech oben</option>
             <option value="spannplatte">Spannplatte (Standard)</option>
           </select>
           <span class="sist" id="gp-sammel-topconn-ist">–</span>
         </div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-blech-lab" for="gp-sammel-blech-an">
-            <input type="checkbox" id="gp-sammel-blech-an"><span>Kopfblech-Modullänge<span class="ax-sr"> ändern</span></span></label>
+            <input type="checkbox" id="gp-sammel-blech-an"><span>Modullänge Spannblech oben<span class="ax-sr"> ändern</span></span></label>
           <input id="gp-sammel-blech" type="number" step="10" min="200" disabled>
           <span class="sist" id="gp-sammel-blech-ist">–</span>
         </div>
@@ -3169,7 +3169,7 @@ function wandtypText(t){ return t === 'ohne_wind' ? 'ohne Wind' : 'mit Wind'; }
 //
 // Der Unterschied, der zählt, ist `core`:
 //   core: true  — der Wert ist EINGANG des Rechenkerns (Höhe, Ausgleichslage,
-//                 Seitenfunktionen, oberer Anschluss, Kopfblech-Modullänge,
+//                 Seitenfunktionen, oberer Anschluss, Modullänge Spannblech oben,
 //                 Überstand). Er wird VOR
 //                 dem Engine-Aufruf in die Vorgabe gesetzt, und das Wandelement
 //                 wird über denselben einen Auslegungspfad neu gerechnet.
@@ -3185,7 +3185,7 @@ const SEITE_STANDARD = { vorne: 'fassade', hinten: 'innenausbau' };
 // T10: Klartexte der Stossfugendichtung (keine / Einschiebling 8 mm / Vlies / Altwert) — aus storage.js.
 // (`store` wird erst beim Start gesetzt — darum zur Laufzeit gelesen.)
 const abdichtText = v => (((store && store.ABDICHTUNG_TEXT) || {})[v]) || v;
-const TOPCONN_TEXT = { blech: 'Kopfblech', spannplatte: 'Spannplatte' };
+const TOPCONN_TEXT = { blech: 'Spannblech oben', spannplatte: 'Spannplatte' };
 
 /** Wirksame Funktion einer Wandseite — dieselben Standards wie in Modul 1. */
 function seiteFunktion(we, seite){
@@ -3502,17 +3502,17 @@ const SAMMEL_FELDER = [
     // #145 Einheit und Hinweis benennen das WERTFELD; das Häkchen daneben heißt
     // „<Merkmal> ändern“ — beide bekommen ihren eigenen Namen (`axSammelBenennen`).
     einheit: null,
-    hinweis: 'Oberer Anschluss der Wand. Die Spannplatte ist der Standard, das Kopfblech muss ausgesprochen werden.',
+    hinweis: 'Oberer Anschluss der Wand. Die Spannplatte ist der Standard, das Spannblech oben muss ausgesprochen werden.',
     lies: we => ((we.prestress || {}).top_connection === 'blech') ? 'blech' : 'spannplatte',
     text: v => TOPCONN_TEXT[v] || v,
     pruefe: wahlPruefung(['blech', 'spannplatte'], 'einen oberen Anschluss'),
     setze: (vorg, v) => { vorg.prestress.top_connection = v; } },
 
-  { id: 'blech', name: 'Kopfblech-Modullänge', core: true, wahl: false,
+  { id: 'blech', name: 'Modullänge Spannblech oben', core: true, wahl: false,
     // #145 Einheit und Hinweis benennen das WERTFELD; das Häkchen daneben heißt
     // „<Merkmal> ändern“ — beide bekommen ihren eigenen Namen (`axSammelBenennen`).
     einheit: 'mm',
-    hinweis: 'Modullänge des Kopfblechs: ganze Zahl, Vielfaches von 10 mm, mindestens 200 mm. Ein unzulässiger Wert wird benannt abgewiesen, nie geklemmt.',
+    hinweis: 'Modullänge des Spannblechs oben: ganze Zahl, Vielfaches von 10 mm, mindestens 200 mm. Ein unzulässiger Wert wird benannt abgewiesen, nie geklemmt.',
     lies: we => {
       const v = (we.prestress || {}).blech_mm;
       return (v != null && +v > 0) ? +v : BLECH_STD;
@@ -3521,7 +3521,7 @@ const SAMMEL_FELDER = [
     pruefe: (roh) => {
       const v = ganzeZahl(roh);
       return (!roh || v === null || v < 200 || v % 10 !== 0)
-        ? { fehler: 'die Kopfblech-Modullänge muss eine ganze Zahl in mm sein, ein Vielfaches von '
+        ? { fehler: 'die Modullänge Spannblech oben muss eine ganze Zahl in mm sein, ein Vielfaches von '
             + `10 mm und mindestens 200 mm — „${roh || '(leer)'}“ passt nicht. Es wird nichts `
             + 'geklemmt und nichts gerundet.' }
         : { wert: v };
@@ -3533,7 +3533,7 @@ const SAMMEL_FELDER = [
     // #145 Einheit und Hinweis benennen das WERTFELD; das Häkchen daneben heißt
     // „<Merkmal> ändern“ — beide bekommen ihren eigenen Namen (`axSammelBenennen`).
     einheit: 'mm',
-    hinweis: 'Überstand des Spannstücks über die Oberkante der Spannmutter, bei Kopfblech über die Wandoberkante: ganze Zahl ab 0. Ein unzulässiger Wert wird benannt abgewiesen, nie gerundet.',
+    hinweis: 'Überstand des Spannstücks über die Oberkante der Spannmutter, bei Spannblech oben über die Wandoberkante: ganze Zahl ab 0. Ein unzulässiger Wert wird benannt abgewiesen, nie gerundet.',
     lies: we => {
       const v = (we.prestress || {}).rod_overhang_mm;
       return (v != null && +v >= 0) ? +v : UEBERSTAND_STD;
@@ -4194,7 +4194,7 @@ function sammelSync(){
  *     Zielwerten; ein Abbruch ändert weder Wandspeicher noch Undo/Redo-Stapel.
  *  3. RECHNEN: erst ALLE neuen Wandelemente vollständig. Ist mindestens ein
  *     core-relevantes Merkmal angekreuzt (Höhe, Seitenfunktionen, oberer
- *     Anschluss, Kopfblech-Modullänge, Überstand) oder eine Verwendungsstelle,
+ *     Anschluss, Modullänge Spannblech oben, Überstand) oder eine Verwendungsstelle,
  *     läuft jede Wand über `rechneWandelement` — denselben Engine-Pfad wie
  *     #56/#75 — und bekommt dabei ihre abgeleiteten Vorspann-Eingänge
  *     VOLLSTÄNDIG aus der dann geltenden Produktauswahl (#117,
@@ -5457,7 +5457,7 @@ function hoehenHindernisse(we, hoeheMm, ausgleichAktiv){
  * genau EIN Engine-Pfad, kein zweiter Rechenkern.
  * Seit #111 gilt dasselbe für die übrigen core-relevanten Sammelmerkmale: `patch`
  * ersetzt AUSSCHLIESSLICH Eingänge derselben `vorg`-Struktur (Seitenfunktionen,
- * oberer Anschluss, Kopfblech-Modullänge, Überstand des Reststücks), bevor die
+ * oberer Anschluss, Modullänge Spannblech oben, Überstand des Reststücks), bevor die
  * Engine läuft. Nicht genannte Merkmale bleiben unberührt, und es entsteht keine
  * zweite Rechenlogik — die Modul-1-Rechnung wird nicht kopiert, sondern benutzt.
  * @param {any} el Speichereintrag (`store.holeElement`)

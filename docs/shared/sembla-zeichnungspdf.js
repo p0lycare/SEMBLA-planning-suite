@@ -723,7 +723,7 @@ export function legendeWand(w, opts = {}) {
     { form: "zyl", marke_farbe: FARBE_Z.mutter, text: "Verankerung (Mutter)" },
     { form: "zyl", marke_farbe: FARBE_Z.schraube, text: "Sechskantschraube Fuß" },
     { form: "plate", marke_farbe: FARBE_Z.platte, text: "Spannplatte" },
-    { form: "plate", marke_farbe: FARBE_Z.stahl, text: "Boden-/Kopfblech" },
+    { form: "plate", marke_farbe: FARBE_Z.stahl, text: "Bodenblech / Spannblech oben" },
     ...(bodenblechStoesse(el).length
       ? [{ form: "stoss", marke_farbe: FARBE_Z.stahl, strich_farbe: BLECHSTOSS.farbe,
         text: `${BLECHSTOSS.label} (Bodenblech)` }] : []),
