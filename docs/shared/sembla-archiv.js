@@ -1235,7 +1235,7 @@ export function geteilteSpannachsenDatei(we, wandName) {
   return info.map((g) => {
     const partner = g.partner_name || g.partner_id || null;
     if (g.fuehrt === "selbst") return { x_mm: g.x_mm, partner, gezaehlt_bei: String(wandName),
-      in_dieser_wand_gezaehlt: true, hinweis: "geteilte Spannachse — in dieser Wand gezählt (sie stellt das Bodenblech)" };
+      in_dieser_wand_gezaehlt: true, hinweis: "geteilte Spannachse — in dieser Wand gezählt (sie stellt das Spannblech unten)" };
     if (g.fuehrt === "partner") return { x_mm: g.x_mm, partner, gezaehlt_bei: partner,
       in_dieser_wand_gezaehlt: false, hinweis: `geteilte Spannachse — gezählt bei „${partner}“, hier nicht in den Stücklisten` };
     return { x_mm: g.x_mm, partner, gezaehlt_bei: null, in_dieser_wand_gezaehlt: null,

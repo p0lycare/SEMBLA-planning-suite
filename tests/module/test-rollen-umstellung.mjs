@@ -85,7 +85,7 @@ store.setzeMappe(MAPPE.setzeWand(store.holeMappe(), geschoss.id, { id: wandId, n
 // =====================================================================
 {
   const plan = WA.rollenUmstellung(store.holeEingaben(wandId), kat6, store.listeKataloge());
-  ok("Plan: genau eine Rolle betroffen (rod_std), Bodenblech-Teilauswahl bleibt",
+  ok("Plan: genau eine Rolle betroffen (rod_std), Teilauswahl Spannblech unten bleibt",
     plan.aenderungen.length === 1 && plan.aenderungen[0].rolle === "rod_std");
   ok("Plan: 1000/850 haben in v6 keine gleiche Länge -> Standardauswahl 1050/820",
     plan.aenderungen[0].art === "standard"
@@ -127,7 +127,7 @@ store.setzeMappe(MAPPE.setzeWand(store.holeMappe(), geschoss.id, { id: wandId, n
     && /1050/.test(z.neu) && /820/.test(z.neu) && z.rolle === KAT.rollenLabel("rod_std"));
   ok("Gespeicherte Auswahl ist umgestellt",
     KAT.rollenIds(store.holeProdukte(1, wandId), "rod_std").join() === "gewindestange-m10-1050,gewindestange-m10-820");
-  ok("Bodenblech-Teilauswahl unverändert",
+  ok("Teilauswahl Spannblech unten unverändert",
     KAT.rollenIds(store.holeProdukte(1, wandId), "blech_boden").length === 4);
   const we = store.holeElement(wandId).wandelement;
   ok("Wandelement neu gerechnet: rod_lengths 1050/820, kein 1100 mehr",

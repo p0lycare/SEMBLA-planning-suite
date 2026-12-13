@@ -77,7 +77,7 @@ export const PLANSTIL = Object.freeze({
     decken_kette_abstand: 12,          // Kette der Deckenanschlussachsen ueber der Wand
     fuge_text_abstand: 23,             // Fugen-/Verzahnungsbeschriftung ueber der Wand
     ausgleich_kette_abstand: 6.4,      // K2: Kette der Ausgleichsbleche (Unterlegplatten)
-    blech_kette_abstand: 11,           // Bodenblechkette unter der Wand
+    blech_kette_abstand: 11,           // Kette Spannblech unten unter der Wand
     gesamt_kette_abstand: 16.8,        // Gesamtlaenge unter der Wand
     achsleiste_abstand: 21,            // Achsleiste (Symbole) unter der Wand
     achsnr_abstand: 26,                // Achsnummern unter der Wand

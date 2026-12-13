@@ -70,7 +70,7 @@ export const KATALOG_FORMAT = "SEMBLA-Bauteilkatalog";
  * Diese Konstante bleibt der EINE Vorgabewert (Autoload beim Anlegen einer Wand,
  * [P-18]); WELCHE Fassungen es gibt, steht im Manifest (VORLAGEN_MANIFEST_PFAD).
  */
-export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v10.json";
+export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v11.json";
 
 /** Pfad des Vorlagenverzeichnisses (relativ zu `docs/`). */
 export const VORLAGEN_MANIFEST_PFAD = "./vorlagen/kataloge.json";
@@ -250,7 +250,7 @@ const _MASKEN = {
   ],
   blech_platte: [
     { feld: "breite_mm", label: "Blechbreite (Modullänge)", typ: "mm",
-      hinweis: "maßgebend für die Preiszuordnung der Bodenbleche / Spannbleche oben" },
+      hinweis: "maßgebend für die Preiszuordnung der Spannbleche unten / oben" },
     { feld: "hoehe_mm", label: "Blechhöhe", typ: "mm" },
     { feld: "dicke_mm", label: "Blechdicke", typ: "mm" },
   ],
@@ -907,11 +907,11 @@ export const ROLLEN = [
       + "Auswahl wird der obere Abschluss sichtbar als offen gemeldet, es wird keine Länge geraten." },
   { id: "kupplung", label: "Kopplungsmutter", kategorie: "verbrauch", modul: 1,
     gruppe: "Vorspannung", einheit: "Stk", mass: null, bepreist: true,
-    hinweis: "Kopplungsmuttern sind bauteilgleich: Stangenstoß und Fußanschluss verwenden DASSELBE "
+    hinweis: "Kopplungsmuttern sind bauteilgleich: Stangenstoß und Spannblech unten verwenden DASSELBE "
       + "Produkt, gewählt wird es hier genau einmal. In der Stückliste stehen die beiden "
       + "Einbaustellen aber als zwei Positionen: die Muttern am Stangenstoß werden "
       + "vorkonfektioniert (an die Gewindestange geklebt), auf der Baustelle wird nur die unterste "
-      + "Mutter am Bodenblech gesetzt ([P-18])." },
+      + "Mutter am Spannblech unten gesetzt ([P-18])." },
   { id: "spannmutter", label: "Spannmutter M10,8 ISO 4033", kategorie: "verbrauch", modul: 1,
     gruppe: "Vorspannung", einheit: "Stk", mass: null, bepreist: true },
   // #93/#109 Zwischenspannpunkt: Zwischen den Ankern eines Vorspannsegments sitzt ein
@@ -944,7 +944,7 @@ export const ROLLEN = [
       + "Produkten. Die Menge ist die Zahl der wirksamen Zwischenspannpunkte — genau eine Mutter "
       + "je Punkt ([A-25]); ohne Punkte bleibt sie 0. Es wird GENAU EIN Produkt gewählt (kein "
       + "Maß-Diskriminator, s. Einlegeblech)." },
-  { id: "senkkopf", label: "Sechskantschraube M10×25 Fuß", kategorie: "verbrauch", modul: 1,
+  { id: "senkkopf", label: "Sechskantschraube M10×25 (Spannblech unten)", kategorie: "verbrauch", modul: 1,
     gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true },
   { id: "spannplatte", label: "Spannplatte", kategorie: "blech_platte", modul: 1,
     gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true },
@@ -982,7 +982,7 @@ export const ROLLEN = [
     modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
     hinweis: "Verbindet die beiden Winkel der Deckenanschluss-Baugruppe; Vorgabe M8×50 "
       + "DIN 933, 8.8, galvanisch verzinkt. ZWEI je Anschlusspunkt. Sie ist ausdrücklich NICHT die "
-      + "Sechskantschraube am Fuß (Rolle `senkkopf`) — zwei Einbaustellen, zwei Positionen. Es "
+      + "Sechskantschraube am Spannblech unten (Rolle `senkkopf`) — zwei Einbaustellen, zwei Positionen. Es "
       + "wird GENAU EIN Produkt gewählt (kein Maß-Diskriminator)." },
   { id: "dc_scheibe", label: "Deckenanschluss – Unterlegscheibe 8,4", kategorie: "verbrauch",
     modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
@@ -1036,14 +1036,14 @@ export const ROLLEN = [
   // DECKENANSCHLUSS kommen mit dessen Baugruppe ([P-21]) und tragen ihre eigenen Rollen
   // (`dc_scheibe`, `dc_scheibe_bohr`) — eine gemeinsame Rolle „unterlegscheibe" fuer beide
   // Ausfuehrungen gibt es bewusst nicht.
-  { id: "blech_boden", label: "Bodenblech", kategorie: "blech_platte", modul: 1,
+  { id: "blech_boden", label: "Spannblech unten", kategorie: "blech_platte", modul: 1,
     gruppe: "Anschluss", einheit: "Stk", mass: { felder: ["breite_mm", "hoehe_mm", "laenge_mm"], kontext: "blech_mm" },
     bepreist: true, kombinierbar: true,
-    hinweis: "Das Bodenblech besteht aus REALEN Blechen: mehrere Standardlängen (250…1250 mm im "
+    hinweis: "Das Spannblech unten besteht aus REALEN Blechen: mehrere Standardlängen (250…1250 mm im "
       + "125-mm-Raster) werden kombiniert ([A-10]). Mehrere gewählte Größen sind deshalb der "
       + "Regelfall und keine Mehrdeutigkeit — jede Länge steht als eigene Stücklistenposition "
       + "mit ihrem eigenen maßgebenden Maß." },
-  { id: "blech_boden_sonder", label: "Bodenblech – Sonderzuschnitt", kategorie: "blech_platte",
+  { id: "blech_boden_sonder", label: "Spannblech unten – Sonderzuschnitt", kategorie: "blech_platte",
     modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: false,
     waehlbar: false, status_frei: "beschaffung",
     hinweis: "Deckt keine Kombination der Standardlängen die Wandlänge, bleibt ein Reststück: es "
@@ -1062,7 +1062,7 @@ export const ROLLEN = [
   // gewaehltes Produkt ([P-14]).
   { id: "ausgleichsblech", label: "Ausgleichsblech", kategorie: "blech_platte", modul: 1,
     gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
-    hinweis: "Ausgleichsbleche liegen UNTER dem Bodenblech und richten den Bodenanschluss aus "
+    hinweis: "Ausgleichsbleche liegen UNTER dem Spannblech unten und richten den Bodenanschluss aus "
       + "(Laser-Nivellement). Bauteil und Maße kommen allein aus dem Katalog; vorläufig gilt ein "
       + "Blech mit 20 mm in Wandrichtung, 100 mm quer zur Wand und 8 mm Dicke. Die Menge in der "
       + "Stückliste ist die Zahl der gerechneten Ausgleichspunkte der Wand — genau ein Blech je "
@@ -1081,13 +1081,13 @@ export const ROLLEN = [
     bepreist: true, kombinierbar: true,
     hinweis: "Liegt auf der Steinoberkante, darüber die Spannplatten; entfällt an einer Wand mit "
       + "Spannblech oben. Läuft über die ganze Wandlänge; Längen und Verteilung wie beim "
-      + "Bodenblech (ohne Kürzung unter der Verzahnung, ohne von Hand ausgesparte Felder); jede "
+      + "Spannblech unten (ohne Kürzung unter der Verzahnung, ohne von Hand ausgesparte Felder); jede "
       + "Länge steht als eigene Stücklistenposition. Dicke 0,5 mm, ohne Rechenwirkung. Nur "
       + "Stückliste, wird nicht gezeichnet." },
   { id: "abdeckblech_sonder", label: "Abdeckblech – Sonderzuschnitt", kategorie: "blech_platte",
     modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: false,
     waehlbar: false, status_frei: "beschaffung",
-    hinweis: "Wie beim Bodenblech: ein Reststück, das keine Standardlänge deckt, steht mit seinem "
+    hinweis: "Wie beim Spannblech unten: ein Reststück, das keine Standardlänge deckt, steht mit seinem "
       + "Fertigmaß als Bedarf der Baustelle in der Stückliste; das Ausgangsblech wählt der Einkauf." },
   { id: "gipsfaser_abdeckblech", label: "Gipsfaserstreifen Abdeckblech", kategorie: "verbrauch",
     modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: { felder: ["laenge_mm"], kontext: "blech_mm" },

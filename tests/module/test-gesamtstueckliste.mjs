@@ -50,7 +50,7 @@ const KATALOG = { format: "SEMBLA-Bauteilkatalog", version: 1, name: "Testkatalo
   { id: "senkkopf", kategorie: "verbrauch", bezeichnung: "Senkkopfschraube", einheit: "Stk", preis: 0.45 },
   { id: "spannmutter", kategorie: "verbrauch", bezeichnung: "Spannmutter", einheit: "Stk", preis: 0.9 },
   { id: "dicht-stk", kategorie: "verbrauch", bezeichnung: "Dichtstreifen 20 cm", einheit: "Stk", preis: 0.3 },
-  { id: "blech-boden", kategorie: "blech_platte", bezeichnung: "Bodenblech 1000", einheit: "Stk", preis: 18, breite_mm: 1000, hoehe_mm: 125, dicke_mm: 15 },
+  { id: "blech-boden", kategorie: "blech_platte", bezeichnung: "Spannblech unten 1000", einheit: "Stk", preis: 18, breite_mm: 1000, hoehe_mm: 125, dicke_mm: 15 },
   { id: "blech-kopf", kategorie: "blech_platte", bezeichnung: "Kopfblech 1000", einheit: "Stk", preis: 21, breite_mm: 1000, hoehe_mm: 125, dicke_mm: 15 },
   { id: "spannplatte", kategorie: "blech_platte", bezeichnung: "Spannplatte 120", einheit: "Stk", preis: 2.4, breite_mm: 120, hoehe_mm: 120, dicke_mm: 15 },
 ]};
@@ -253,7 +253,7 @@ const Z = { wandId: "w-a", geschossId: EG, gebaeudeId: GEB1 };
       && st[0].produktId === "kuppl" && fu[0].produktId === "kuppl"
       && st[0].ep != null && st[0].ep === fu[0].ep && st[0].gp != null && fu[0].gp != null
       && st[0].label === "Kopplungsmutter Stangenstoß (vormontiert an der Gewindestange)"
-      && fu[0].label === "Kopplungsmutter Fuß (Bodenblech)";
+      && fu[0].label === "Kopplungsmutter (Spannblech unten)";
   })());
   ok("Herkunftstext nennt Wand und Teilmenge", /Wand_EG-01: \d+ · Wand_EG-02: \d+/.test(herkunftText(rodStd[0])));
 }

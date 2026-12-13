@@ -123,7 +123,7 @@
   /* Winkel Seitenanschluss (T10): einfaches L — senkrechter Schenkel am Bauteil, waagrechter in der Lagerfuge. */
   .zlegende i.sas{width:10px;height:9px;border-top:0;border-left:2px solid currentColor;border-bottom:2px solid currentColor}
   /* Ausgleichspunkt (#97): gefülltes Dreieck mit der Spitze nach OBEN — dieselbe Form wie die
-     Marke unter dem Bodenblech. Aus Rändern gebaut, weil ein Dreieck kein Rechteck ist. */
+     Marke unter dem Spannblech unten. Aus Rändern gebaut, weil ein Dreieck kein Rechteck ist. */
   .zlegende i.agp{width:0;height:0;border-top:0;
                   border-left:5px solid transparent;border-right:5px solid transparent;
                   border-bottom:8px solid currentColor}
@@ -255,19 +255,19 @@
       <label><span>Vorderseite</span><select id="sideVorne"><option value="fassade">Fassade</option><option value="innenausbau">Innenausbau</option><option value="sicht">Sichtfläche / roh</option><option value="installation">Installationsebene</option></select></label>
       <label><span>Rückseite</span><select id="sideHinten"><option value="fassade">Fassade</option><option value="innenausbau" selected>Innenausbau</option><option value="sicht">Sichtfläche / roh</option><option value="installation">Installationsebene</option></select></label>
     </div>
-    <div class="grp"><h3>Bodenblech-Aussparungen (125-mm-Raster)</h3>
+    <div class="grp"><h3>Aussparungen Spannblech unten (125-mm-Raster)</h3>
       <!-- [A-28]…[A-30]/#138: Bereiche der Wand OHNE Bodenblech. Gewählt wird ausschließlich
            von Hand — je Klick genau EIN vollständiges 125-mm-Rasterfeld, einzeln, mehrfach oder
            benachbart; der Rechenkern wählt nichts aus, füllt nichts auf und verschiebt nichts.
            Aus der Wahl rechnet er die belegten Bereiche und zerlegt jeden UNABHÄNGIG ([A-29]);
            ein zu kurzer Rest wird benannt statt überbrückt. „Alle zurücksetzen“ nimmt die Wahl
            vollständig zurück — danach trägt das Wandelement wieder kein Feld. -->
-      <div class="btnrow"><button class="mini" id="asTool" aria-pressed="false">Bodenblech aussparen</button><button class="mini" id="asClear">Alle zurücksetzen</button></div>
+      <div class="btnrow"><button class="mini" id="asTool" aria-pressed="false">Spannblech unten aussparen</button><button class="mini" id="asClear">Alle zurücksetzen</button></div>
       <div id="asHinweis" style="color:var(--sb-muted);font-size:12.5px;margin-top:6px"></div>
     </div>
-    <div class="grp"><h3>Ausgleichspunkte (unter dem Bodenblech)</h3>
+    <div class="grp"><h3>Ausgleichspunkte (unter dem Spannblech unten)</h3>
       <!-- [A-20]…[A-24]/#96: Punkte längs der Wand am Fuß. Ohne eigene Auswahl verteilt der
-           Rechenkern sie deterministisch aus Wandlänge, Bodenblech-Stößen und Spannachsen
+           Rechenkern sie deterministisch aus Wandlänge, Stößen Spannblech unten und Spannachsen
            ([A-20]…[A-23]); dieses Ergebnis wird NICHT gespeichert. Erst eine hier getroffene
            Wahl ist ein gespeicherter Override — sie SPERRT die Verteilung vollständig (nichts
            wird aufgefüllt, kein Pflichtpunkt nachgeschoben), bis „Zurück zu Auto“ sie
@@ -1017,22 +1017,22 @@ function run(){
   // Bodenblechlänge ist NICHT baubar. Benannt statt kaschiert: die Ansicht überbrückt ihn
   // ausdrücklich nicht — dort steht kein Blech, und es wird auch keines dargestellt.
   const bku=(vv.blech_konflikte||[]).filter(k=>k.grund==='bereich_unbaubar');
-  if(bku.length) fehler('⚠ Bodenblech [A-29]: '+bku.length+' Bereich(e) zwischen den '
-    +'Aussparungen zu kurz für ein Bodenblech (z. B. '+fmt(bku[0].laenge_mm/10,1)+' cm ab '
+  if(bku.length) fehler('⚠ Spannblech unten [A-29]: '+bku.length+' Bereich(e) zwischen den '
+    +'Aussparungen zu kurz für ein Spannblech unten (z. B. '+fmt(bku[0].laenge_mm/10,1)+' cm ab '
     +fmt(bku[0].x0_mm/10,1)+' cm) — kein Blech überbrückt die Lücke; Aussparung ändern oder '
     +'kürzere Standardlänge wählen.');
   // [A-10] (Felix Bauroth 08.12.2026) Jeder Bodenblech-Sonderzuschnitt ist ein quittierbarer
   // Prüfhinweis: der Bereich geht mit den zulässigen Standardlängen nicht exakt auf. Er bleibt in
   // der Stückliste und ist im Bild und auf den Plänen rot markiert (`bodenblechSvg()`).
   const bbs=vv.bodenblech_sonderzuschnitte||[];
-  if(bbs.length) hinweis('a10_bodenblech_sonder','⚠ Bodenblech [A-10]: '+bbs.length+' Sonderzuschnitt(e) — '
+  if(bbs.length) hinweis('a10_bodenblech_sonder','⚠ Spannblech unten [A-10]: '+bbs.length+' Sonderzuschnitt(e) — '
     +bbs.map(b=>'◆ '+b.bauteil_mm+' mm bei '+fmt(b.x0_mm/10,1)+'–'+fmt(b.x1_mm/10,1)+' cm').join('; ')
     +'. Der Bereich geht mit den gewählten Standardlängen ('
     +(((w&&w.prestress&&w.prestress.blech_lengths_mm)||[]).join(' / ')||'keine')
     +' mm) nicht exakt auf; rot markiert, bitte prüfen.');
   // [A-30] Abgewiesene Aussparungsfelder: benannt, verworfen, nie auf ein anderes Feld geschoben.
   const asf=vv.aussparung_fehler||[];
-  if(asf.length) hinweis('a30_aussparung','⚠ Bodenblech-Aussparungen [A-30]: '+asf.length+' Feld(er) abgewiesen ('
+  if(asf.length) hinweis('a30_aussparung','⚠ Aussparungen Spannblech unten [A-30]: '+asf.length+' Feld(er) abgewiesen ('
     +AS_GRUND[asf[0].grund]+', z. B. Rasterfeld '+asf[0].wert+') — nicht angewandt, nichts verschoben.');
   // [G-17]/[G-18] Sonderzuschnitte der Ausgleichslage: der Katalog führt für diese Resthöhe kein
   // Produkt mit exakt passender Steinhöhe. KEIN Baubarkeitsausschluss — ein sichtbarer
@@ -1103,7 +1103,7 @@ function renderLeer(){
   renderZpHinweis();      // … und keine stehengebliebene Aussage zu Zwischenspannpunkten
   renderAgHinweis();      // … dasselbe für die Ausgleichspunkte
   renderDcHinweis();      // … und für den Deckenanschluss
-  renderAsHinweis();      // … und zu den Bodenblech-Aussparungen
+  renderAsHinweis();      // … und zu den Aussparungen Spannblech unten
   if(KAT) renderProdukte();
 }
 function renderIter(its){ const tb=$('itTable').querySelector('tbody'); tb.innerHTML='';
@@ -1314,7 +1314,7 @@ function draw(w){
   // `rand: 0.8` hält die bisherige Strichstärke; `FARBE.stahl`/`stahl_rand` der geteilten
   // Funktion sind wertgleich mit dem lokalen STEEL bzw. #3a4350.
   s+=bodenblechSvg(RESULT.wandelement, X, Y, sc, bth, { rand: 0.8 });
-  s+=`<text x="${xL+3}" y="${Y(0)+bth-2}" font-size="8" fill="#eef2f6">Bodenblech ${bdMm?bdMm+" mm":"– Dicke offen"}</text>`;
+  s+=`<text x="${xL+3}" y="${Y(0)+bth-2}" font-size="8" fill="#eef2f6">Spannblech unten ${bdMm?bdMm+" mm":"– Dicke offen"}</text>`;
   // Ausgleichspunkte als Marken UNTER dem Bodenblech ([A-20]…[A-24], #96/#97) — DAUERHAFT und
   // unabhängig davon, ob der Ausgleichspunkt-Editor geöffnet ist. Gezeichnet wird über
   // `ausgleichspunktSvg()` aus sembla-montage.js, also DERSELBE Zeichenweg und derselbe
@@ -1620,7 +1620,7 @@ function renderZLegende(w){
   // Punkt führt, mit dem Klartext aus sembla-montage.js. Das Legendenfeld trägt die Dreiecksform
   // der Marke (ihr nicht farbliches Merkmal) und nennt die Lage in Worten ([D-4]/#15).
   const agEintrag = (w && (w.ausgleichspunkte||[]).length)
-    ? `<span><i class="agp" style="color:${AUSGLEICHSPUNKT.farbe}"></i>${AUSGLEICHSPUNKT.label} — unter dem Bodenblech</span>` : '';
+    ? `<span><i class="agp" style="color:${AUSGLEICHSPUNKT.farbe}"></i>${AUSGLEICHSPUNKT.label} — unter dem Spannblech unten</span>` : '';
   // Bodenblech (#91/#97): Stossmarke und Sonderzuschnitt zeichnet `bodenblechSvg()` in die
   // Wandansicht — die Legende nennt sie GENAU DANN, wenn sie dort auch stehen ([D-4]), mit
   // demselben Wortlaut wie legendeHtml() in Modul 7. Ein Alt-Wandelement ohne
@@ -1629,7 +1629,7 @@ function renderZLegende(w){
   // Linie IN einem stahlfarbenen Blechfeld.
   const bstEintrag = (w && bodenblechStoesse(w).length)
     ? `<span><i class="bpl bst" style="color:${STEEL};--bst-marke:${BLECHSTOSS.farbe}"></i>`
-      + `${BLECHSTOSS.label} (Bodenblech)</span>` : '';
+      + `${BLECHSTOSS.label} (Spannblech unten)</span>` : '';
   // [A-10] Der Bodenblech-Sonderzuschnitt ist seit 08.12.2026 ROT (Felix Bauroth) — dieselbe
   // Kennfarbe und derselbe Klartext wie Modul 5/7 (`BLECH_SONDER`), keine Schraffur.
   const bsoEintrag = (w && bodenblechTeile(w).some(t=>t.art==='sonder'))
@@ -1643,7 +1643,7 @@ function renderZLegende(w){
   // liegt das Blech der Partnerwand und hat einen eigenen Eintrag (wie Modul 7).
   const basEintrag = (w && bodenblechLeereLuecken(w).length)
     ? `<span><i class="bas" style="color:${AUSSPARUNG.farbe}"></i>`
-      + `${AUSSPARUNG.label} (kein Bodenblech)</span>` : '';
+      + `${AUSSPARUNG.label} (kein Spannblech unten)</span>` : '';
   const bppEintrag = (w && bodenblechVerzahnung(w).length)
     ? `<span><i class="bpp" style="color:${PARTNERBLECH.farbe}"></i>${PARTNERBLECH.label}</span>` : '';
   // [A-33] Angedeutete Spannachse der Partnerwand — nur, wenn sie im Bild steht.
@@ -1672,7 +1672,7 @@ function renderZLegende(w){
     // Kopplungsmutter und Fußschraube mit ihren eigenen Kennfarben (2026-10-07) — dieselben
     // Einträge und Farben wie in legendeHtml() von Modul 7 ([D-4]).
     + `<span><i class="kop" style="color:${SPANN_FARBE.kupplung}"></i>Kopplungsmutter</span>`
-    + `<span><i class="kop" style="color:${SPANN_FARBE.schraube}"></i>Sechskantschraube Fuß</span>`
+    + `<span><i class="kop" style="color:${SPANN_FARBE.schraube}"></i>Sechskantschraube (Spannblech unten)</span>`
     // Reihenfolge wie in legendeHtml() (Modul 7): erst die Bleche, dann die Punkte.
     + blechEintraege + zpEintrag + dcEintrag + agEintrag;
 }
@@ -1807,23 +1807,23 @@ function vzBlechText(h){
   const nr=(h.g0!=null)?interlockNr(h):null, vz=nr?'Verzahnung '+nr:'Verzahnung';
   if(h.grund==='durchlaufend_lage1_belegt')
     return '⚠ '+vz+' (Raster '+h.g0+'–'+h.g1+') liegt mitten in der Wand und belegt die unterste '
-      +'Lage: die durchlaufende Wand behält ihr Bodenblech, darunter überlagern sich die Bleche '
+      +'Lage: die durchlaufende Wand behält ihr Spannblech unten, darunter überlagern sich die Bleche '
       +'bzw. bleibt die Fuge unüberbrückt — manuell prüfen. Empfehlung: bei der durchlaufenden '
       +'Wand „unterste Lage ausgespart" wählen. [A-32]';
   if(h.grund==='fuge_an_kuerzung')
-    return '⚠ '+vz+': genau an der Bodenblech-Kürzung (Raster '+h.grid+') liegt in Lage 1 eine '
+    return '⚠ '+vz+': genau an der Kürzung Spannblech unten (Raster '+h.grid+') liegt in Lage 1 eine '
       +'Steinfuge — die Blechfuge zur Partnerwand ist nicht überbrückt; manuell prüfen. [A-32]/[A-11]';
   if(h.grund==='sonderzuschnitt')
-    return '⚠ Bodenblech neben der Verzahnungs-Kürzung ('+fmt(h.x0_mm/10,1)+'–'+fmt(h.x1_mm/10,1)
+    return '⚠ Spannblech unten neben der Verzahnungs-Kürzung ('+fmt(h.x0_mm/10,1)+'–'+fmt(h.x1_mm/10,1)
       +' cm) lässt sich nicht aus den gewählten Standardlängen zerlegen — Sonderzuschnitt ◆ '
       +h.fertigmass_mm+' mm; manuell prüfen oder Standardlänge ergänzen. [A-32]/[A-10]';
   if(h.grund==='kein_bodenblech')
-    return '⚠ Die Verzahnung kürzt das Bodenblech vollständig — die Wand hat kein eigenes '
-      +'Bodenblech; manuell prüfen. [A-32]';
+    return '⚠ Die Verzahnung kürzt das Spannblech unten vollständig — die Wand hat kein eigenes '
+      +'Spannblech unten; manuell prüfen. [A-32]';
   if(h.grund==='achse_auf_partnerblech')
     return 'ℹ Spannachse '+fmt(h.x_mm/10,2)+' cm (Raster '+h.k+') steht im gekürzten Feld — ihre '
-      +'Fußschraube sitzt auf dem Bodenblech der Partnerwand. [A-32]';
-  return '⚠ Bodenblech im Verband: '+h.grund+' [A-32]';
+      +'Sechskantschraube (Spannblech unten) sitzt auf dem Spannblech unten der Partnerwand. [A-32]';
+  return '⚠ Spannblech unten im Verband: '+h.grund+' [A-32]';
 }
 function renderInterlockWarns(vv){
   const box=$('interlockWarns'); if(!box) return;
@@ -1849,8 +1849,8 @@ function renderInterlockWarns(vv){
   const bp=(RESULT&&RESULT.wandelement&&RESULT.wandelement.base_plate)||{};
   for(const k of (bp.verzahnung_kuerzungen||[])){
     const nr=interlockNr(k);
-    warns.push({info:true, text:'ℹ Bodenblech unter '+(nr?'Verzahnung '+nr:'der Verzahnung')+' (Raster '+k.g0+'–'+k.g1
-      +') entfällt — dort liegt das Bodenblech der Partnerwand; der Stein der untersten Lage '
+    warns.push({info:true, text:'ℹ Spannblech unten unter '+(nr?'Verzahnung '+nr:'der Verzahnung')+' (Raster '+k.g0+'–'+k.g1
+      +') entfällt — dort liegt das Spannblech unten der Partnerwand; der Stein der untersten Lage '
       +'überbrückt die Blechfuge. Abgeleitet, nicht gespeichert.'});
   }
   // [A-33] Eine Achse im gekürzten Feld ist ein geteilter Spannpunkt — sie steht unten mit
@@ -2258,7 +2258,7 @@ function einbauMeldungen(){
     pruef('spannplatte','dicke_mm','Spannplatte','Spannplattendicke');
   // [A-1] Die Blechdicken sind reine Ausweisungsmaße — fehlen sie, bleibt die Rechnung
   // unverändert und die Stückliste weist die Dicke als offen aus, statt eine Zahl zu zeigen.
-  pruef('blech_boden','dicke_mm','Bodenblech','Bodenblechdicke');
+  pruef('blech_boden','dicke_mm','Spannblech unten','Dicke Spannblech unten');
   if($('topConn').value==='blech')
     pruef('blech_kopf','dicke_mm','Spannblech oben','Dicke Spannblech oben');
   // #97 Die beiden Maße der Spannmutter sind ebenfalls reine Ausweisungsmaße — fehlen sie,
@@ -2734,7 +2734,7 @@ function renderAgHinweis(){
     ? 'Eigene Auswahl: '+n+' Punkt(e) — gespeichert am Wandelement; die automatische Verteilung '
       +'ist gesperrt, es wird nichts aufgefüllt.'
     : 'Automatisch verteilt: '+n+' Punkt(e) — je real belegtem '
-      +'Bodenblechbereich aus dessen Länge, den Bereichsenden, den Bodenblech-Stößen darin und '
+      +'Bereich Spannblech unten aus dessen Länge, den Bereichsenden, den Stößen Spannblech unten darin und '
       +'den Spannachsen; nicht gespeichert.';
 }
 
@@ -2849,10 +2849,10 @@ function renderAsHinweis(){
       +'nicht gespeichert.' : '';
   el.textContent = (felder.length
     ? 'Eigene Auswahl: '+felder.length+' Rasterfeld(er) in '+luecken.length+' Lücke(n) — '
-      +'gespeichert am Wandelement; das Bodenblech wird je verbleibendem Bereich unabhängig '
+      +'gespeichert am Wandelement; das Spannblech unten wird je verbleibendem Bereich unabhängig '
       +'zerlegt, ausgesparte Länge erzeugt keine Teile.'
     : 'Keine eigenen Aussparungen — gewählt wird ausschließlich von Hand.'
-      +(vk.length ? '' : ' Das Bodenblech läuft über die volle Wandlänge.'))+vkText;
+      +(vk.length ? '' : ' Das Spannblech unten läuft über die volle Wandlänge.'))+vkText;
 }
 
 // ---------- Zugänglichkeit: Namen, Beschreibungen, Zustände (#144/#145) ----------
@@ -2911,11 +2911,11 @@ const AX_TEXTE = {
     'Entfernt den zuletzt angefassten Punkt. Ohne angefassten Punkt passiert nichts.'],
   'agAuto': ['Ausgleichspunkte zurück zu Auto',
     'Verwirft die eigenen Punkte; verteilt wird danach wieder automatisch.'],
-  'asTool': ['Bodenblech aussparen',
+  'asTool': ['Spannblech unten aussparen',
     'Rasterfelder am Wandfuß anklicken: ein Klick spart das Feld aus, ein zweiter nimmt es '
     + 'zurück. Benachbarte Felder werden zu einer Lücke zusammengefasst.'],
   'asClear': ['Alle Aussparungen zurücksetzen',
-    'Nimmt jede gewählte Aussparung zurück; das Bodenblech läuft danach wieder über die '
+    'Nimmt jede gewählte Aussparung zurück; das Spannblech unten läuft danach wieder über die '
     + 'volle Wandlänge.'],
   'dcTool': ['Deckenanschluss bearbeiten',
     'Punkte auf den Spannachsen setzen, ziehen und mit Doppelklick löschen. Eigene Punkte '
@@ -2977,10 +2977,10 @@ const AX_TEXTE = {
   'force': ['Vorspannkraft N in Kilonewton je Strang',
     'Kraft je Vorspannstrang. Wirksam nur bei fester Auslegung.'],
   'blechCm': ['Modullänge Spannblech oben in Zentimetern',
-    'Modullänge des Spannblechs oben an der Wandoberkante. Das Bodenblech hängt nicht daran — es '
+    'Modullänge des Spannblechs oben an der Wandoberkante. Das Spannblech unten hängt nicht daran — es '
     + 'wird aus den im Katalog gewählten Standardlängen zusammengesetzt.'],
   'topConn': ['Oberer Anschluss',
-    'Am Fuß liegt immer ein Bodenblech. Oben wahlweise Spannplatten auf der Steinkante oder '
+    'Unten liegt immer ein Spannblech unten. Oben wahlweise Spannplatten auf der Steinkante oder '
     + 'Module Spannblech oben.'],
   'rodUeber': ['Überstand über Spannmutter in Millimetern',
     'Überstand des Spannstücks über die Oberkante der Spannmutter — freies '

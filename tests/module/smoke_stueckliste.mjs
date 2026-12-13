@@ -86,9 +86,9 @@ const KATALOG={ format:'SEMBLA-Bauteilkatalog', version:1, name:'Testkatalog M4'
   { id:'dicht-rolle', kategorie:'verbrauch', bezeichnung:'Dichtstreifen Rollenware', einheit:'m', preis:1.5 },
   // [A-10]: Das Bodenblech wird aus REALEN Standardlaengen kombiniert — der Testkatalog
   // fuehrt deshalb die von der Testwand (2000 mm) benutzten Laengen 1250 und 750 mm.
-  { id:'blech-boden-1250', kategorie:'blech_platte', bezeichnung:'Bodenblech 1250', einheit:'Stk', preis:18, breite_mm:1250, hoehe_mm:125, dicke_mm:15 },
+  { id:'blech-boden-1250', kategorie:'blech_platte', bezeichnung:'Spannblech unten 1250', einheit:'Stk', preis:18, breite_mm:1250, hoehe_mm:125, dicke_mm:15 },
   // [A-10] (08.12.2026) 375 statt 750 mm: 750 ist vorerst keine zulaessige Bodenblechlaenge.
-  { id:'blech-boden-375', kategorie:'blech_platte', bezeichnung:'Bodenblech 375', einheit:'Stk', preis:6, breite_mm:375, hoehe_mm:125, dicke_mm:15 },
+  { id:'blech-boden-375', kategorie:'blech_platte', bezeichnung:'Spannblech unten 375', einheit:'Stk', preis:6, breite_mm:375, hoehe_mm:125, dicke_mm:15 },
   { id:'blech-kopf', kategorie:'blech_platte', bezeichnung:'Spannblech oben 1000', einheit:'Stk', preis:21, breite_mm:1000, hoehe_mm:125, dicke_mm:15 },
   // #96 Ausgleichsblech unter dem Bodenblech: 20 mm in Wandrichtung, 100 mm quer, 8 mm dick.
   // Ohne Maß-Diskriminator an der Rolle — eindeutig ist die Auswahl allein durch GENAU EIN
@@ -364,7 +364,7 @@ ok('die Zahl der Spannmuttern ist unberuehrt (eine je Spannplatte plus Kopfblech
 // #92 Die Fussschraube heisst SECHSKANTSCHRAUBE — die Positionskennung `senkkopf` und die
 // Menge aus dem Rechenkern bleiben dabei unveraendert (keine Migration, kein Formatbump).
 ok('Fussschraube: Bezeichnung Sechskantschraube bei unveraenderter Kennung (#92)',
-  byKey('senkkopf').label==='Sechskantschraube M10×25 (Fuß)' && !/Senkkopf/.test(byKey('senkkopf').label));
+  byKey('senkkopf').label==='Sechskantschraube M10×25 (Spannblech unten)' && !/Senkkopf/.test(byKey('senkkopf').label));
 ok('Fussschrauben = bom (Menge unveraendert)', byKey('senkkopf').menge===W.bom.senkkopfschrauben);
 const dicht=byKey('dicht');
 ok('Dichtstreifen in m = bom/1000', dicht.unit==='m' && Math.abs(dicht.menge - W.bom.dichtstreifen_mm/1000)<0.01);
@@ -375,16 +375,16 @@ ok('keine aggregierte Blech-Position mehr', !byKey('blech'));
 // [A-10]/[A-12]: je Standardlaenge des Bodenblechs eine eigene Zeile mit Rastermass als
 // maßgebendem Maß und Bauteilmass (-2 mm) als Fertigmass — keine Modulzaehlung mehr.
 const bodenZeilen=()=>rs.filter(r=>r.key==='blech_boden'||r.key==='blech_boden_sonder');
-ok('Bodenblech: je Kern-Teilgruppe eine Position', (()=>{
+ok('Spannblech unten: je Kern-Teilgruppe eine Position', (()=>{
   const gr=new Map();
   for(const t of W.base_plate.teile){ const k=t.raster_mm; gr.set(k,(gr.get(k)||0)+1); }
   const z=bodenZeilen();
   return z.length===gr.size && z.every(r=>gr.get(r.fertigmass_mm+2)===r.menge); })());
-ok('Bodenblech: keine Modulzaehlung mehr', !rs.some(r=>/Bodenblech-Modul/.test(r.label)));
-ok('Bodenblech: Summe der Rastermasse = Wandlaenge',
+ok('Spannblech unten: keine Modulzaehlung mehr', !rs.some(r=>/Spannblech-unten-Modul/.test(r.label)));
+ok('Spannblech unten: Summe der Rastermasse = Wandlaenge',
   W.base_plate.teile.reduce((a,t)=>a+t.raster_mm,0)===W.length_mm);
 ok('Kopfblech-Position = top_plate.module', byKey('blech_kopf').menge===(W.top_plate?W.top_plate.module:0));
-ok('Aggregat = Bodenblechteile + Kopfblechmodule',
+ok('Aggregat = Teile Spannblech unten + Kopfblechmodule',
   bodenZeilen().reduce((a,r)=>a+r.menge,0)+byKey('blech_kopf').menge===W.bom.stahlblech_module);
 ok('Bleche getrennt bepreist (eigene EP je Standardlaenge)',
   bodenZeilen().every(r=>r.bepreisbar && r.ep!==null) && byKey('blech_kopf').ep===21);
@@ -424,7 +424,7 @@ const nAbdeck=rs.filter(r=>/^(abdeckblech|gipsfaser_abdeckblech)(_sonder)?$|^boh
 // [P-24]/#95: dazu die SIEBEN Verwendungsstellen des Deckenanschlusses — die Testwand fuehrt
 // Anschlusspunkte, also stehen sie in der Liste.
 // T10/v8: + Halterung Seitenverkleidung -> acht Deckenanschluss-Positionen.
-ok('Positionen = 13 Wand + 8 Deckenanschluss + Stangen- und Bodenblechgruppen (ohne Aufbau)',
+ok('Positionen = 13 Wand + 8 Deckenanschluss + Stangen- und Gruppen Spannblech unten (ohne Aufbau)',
   rs.length===13+8+nRod+nSonder+nRest+nBoden+nAbdeck && rs.length>=15 && nAbdeck===0
   && W.deckenanschlusspunkte.length>0);
 ok('[Z-4] jede Stangengruppe traegt ihr maßgebendes Maß',
@@ -445,7 +445,7 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
   ok('#96 3,25-m-Wand: GENAU EINE Position Ausgleichsblech mit Menge 10', (()=>
     ag.length===1 && ag[0].unit==='Stk' && ag[0].menge===10
     && ag[0].menge===W325.ausgleichspunkte.length
-    && ag[0].label==='Ausgleichsblech (unter dem Bodenblech)')());
+    && ag[0].label==='Ausgleichsblech (unter dem Spannblech unten)')());
   ok('#96 die Menge ist die Punktanzahl — fuer mehrere Laengen', (()=>
     [1000,2000,3250,4500].every(L=>{
       const w=buildWall('L'+L, L, 2600, []);
@@ -477,7 +477,7 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
       && r.status==='nicht_erforderlich'; })());
   // M6/N2: Die Position ist rein ADDITIV — Stelle benannt, alle uebrigen Werte gleich.
   // Runde 3 (Montagereihenfolge): Bodenanschluss — Bodenblech, Ausgleichsblech, Fussschraube.
-  ok('#96 Stelle: hinter der Bodenblechgruppe, vor der Fussschraube', (()=>{
+  ok('#96 Stelle: hinter der Gruppe Spannblech unten, vor der Fussschraube', (()=>{
     const ks=p325.map(r=>r.key), i=ks.indexOf('ausgleichsblech');
     return i>0 && ks[i+1]==='senkkopf'
       && (ks[i-1]==='blech_boden' || ks[i-1]==='blech_boden_sonder'); })());
@@ -580,7 +580,7 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
     const ks=pz.map(r=>r.key), i=ks.indexOf('einlegeblech');
     return i>0 && ks[i-1]==='kupplung' && ks[i+1]==='zp_mutter'
       && ks.slice(0,i).some(k=>/^gs_/.test(k)); })());
-  ok('#93 Nachbarschaft Bodenblech -> Ausgleichsblech bleibt unberührt ([A-18])', (()=>{
+  ok('#93 Nachbarschaft Spannblech unten -> Ausgleichsblech bleibt unberührt ([A-18])', (()=>{
     const ks=pz.map(r=>r.key), i=ks.indexOf('ausgleichsblech');
     return i>0 && (ks[i-1]==='blech_boden' || ks[i-1]==='blech_boden_sonder'); })());
   ok('#93 alle uebrigen Positionen wertgleich in Menge und Einzelpreis', (()=>{
@@ -849,8 +849,8 @@ const keineWarnliste = () => !document.getElementById('tbody').innerHTML.include
   ok('CSV: Produkt- und Zuordnungsspalte vorhanden', /Produkt \(Katalog\);Preisbasis;Zuordnung/.test(csv));
   ok('CSV: Einbauteil-Spalten vorhanden',
     /Einbauteil;Art;Fertigmaß \(mm\);Wand;Einheit;Menge;Einbauteil-IDs;/.test(csv));
-  ok('CSV: Bodenblech je Standardlaenge und Spannblech oben getrennt',
-    /Bodenblech 1\.250 mm \(Bauteilmaß 1\.248 mm/.test(csv) && /Bodenblech 375 mm \(Bauteilmaß 373 mm/.test(csv)
+  ok('CSV: Spannblech unten je Standardlaenge und Spannblech oben getrennt',
+    /Spannblech unten 1\.250 mm \(Bauteilmaß 1\.248 mm/.test(csv) && /Spannblech unten 375 mm \(Bauteilmaß 373 mm/.test(csv)
     && /Spannblech oben – Modul/.test(csv) && !/Kopfblech/.test(csv));
   ok('CSV: nachrichtliche Dicht-Gesamtlänge ohne Preis', /Gesamtlänge;;;Testwand;m;[\d.,]+;;;;;;nachrichtliche Menge/.test(csv));
   ok('CSV: vollständige Summe wird als solche benannt', /alle Positionen bepreist/.test(csv));

@@ -422,7 +422,7 @@
           <span><i style="background:#7fb6e6"></i>frei</span>
           <span><i style="background:#1a1a1a"></i>bestimmt</span>
           <span><i style="background:#1f9d4d"></i>aktiv</span>
-          <span title="Rot: Widerspruch der Bemaßung, Kollision — oder die Wand hat einen Fehler: nicht baubar (z. B. T-Anschluss [G-21], Steg zwischen Durchbrüchen [G-22]) oder ein Prüfhinweis aus Modul 1 ist noch nicht als geprüft markiert (z. B. Durchbruch [G-20], Bodenblech-Sonderzuschnitt [A-10]). Der Grund steht in der Wandliste. Als geprüft markierte Hinweise und reine Infos machen die Wand nicht rot."><i style="background:#d92b2b"></i>Fehler (Grund in der Wandliste)</span>
+          <span title="Rot: Widerspruch der Bemaßung, Kollision — oder die Wand hat einen Fehler: nicht baubar (z. B. T-Anschluss [G-21], Steg zwischen Durchbrüchen [G-22]) oder ein Prüfhinweis aus Modul 1 ist noch nicht als geprüft markiert (z. B. Durchbruch [G-20], Spannblech unten – Sonderzuschnitt [A-10]). Der Grund steht in der Wandliste. Als geprüft markierte Hinweise und reine Infos machen die Wand nicht rot."><i style="background:#d92b2b"></i>Fehler (Grund in der Wandliste)</span>
           <!-- Brandschutzklassifikation (#79): reine Planungskennzeichnung. Beide
                Klassen werden mit ihrem Darstellungsmerkmal in WORTEN benannt —
                die Unterscheidung darf nicht an der Farbe hängen. Gewählt wird sie
@@ -732,7 +732,7 @@
         <div id="gp-sammel-rollen"></div>
         <div class="hint" style="margin-top:2px">Je Verwendungsstelle sind <b>mehrere Produkte</b>
           mit Häkchen wählbar — dasselbe Steuerelement wie in <b>Modul 1</b> ([P-17], #108).
-          Damit lassen sich auch mehrere Gewindestangenlängen ([Z-2]) oder Bodenblechlängen
+          Damit lassen sich auch mehrere Gewindestangenlängen ([Z-2]) oder Längen Spannblech unten
           ([A-10]) gemeinsam setzen. Übernommen wird je angekreuzter Verwendungsstelle
           <b>genau die hier angehakte Menge</b>; sie ersetzt die bisherige Auswahl der Wand.
           Gewählt wird ausschließlich aus dem Bauteilkatalog des aktiven Projekts ([L-12]).</div>
@@ -4616,8 +4616,8 @@ function statusSync(erg, koll, verz, els){
       + esc(koll.map(k => `${namen(k.a)} ↔ ${namen(k.b)} (${k.ueberlappung_mm.x} × `
         + `${k.ueberlappung_mm.y} mm`
         // [A-32] Gleiche Startlage an einer Verzahnung: was das für die Bodenbleche heißt.
-        + (k.bodenbleche === 'ueberlagern' ? ', Bodenbleche überlagern sich'
-          : k.bodenbleche === 'fehlen' ? ', kein Bodenblech unter der Verzahnung' : '')
+        + (k.bodenbleche === 'ueberlagern' ? ', Spannbleche unten überlagern sich'
+          : k.bodenbleche === 'fehlen' ? ', kein Spannblech unten unter der Verzahnung' : '')
         + ')'
         // R03: Verzahnung geplant, aber die Überlagerung trifft sie nicht — Grund benannt.
         + (k.verzahnung_passt_nicht ? ' — keine Verzahnung: '
@@ -4660,7 +4660,7 @@ function statusSync(erg, koll, verz, els){
     teile.push(`<span class="gp-geteilt">ℹ ${gsp.length} geteilte(r) Spannpunkt(e): `
       + esc(gsp.map(g => `${namenRoh(g.a)} ↔ ${namenRoh(g.b)} (Rasterfeld ${g.raster.a} bzw. `
         + `${g.raster.b}: ${g.fuehrt ? 'Achse führt ' + namenRoh(g.fuehrt) + ', die andere angedeutet'
-          : 'Zuordnung offen, Bodenbleche überlagern sich'})`).join(', '))
+          : 'Zuordnung offen, Spannbleche unten überlagern sich'})`).join(', '))
       + ' ([A-33])</span>');
   }
   if (erg.widersprueche.length) {

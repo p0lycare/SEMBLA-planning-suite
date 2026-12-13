@@ -385,14 +385,13 @@ function _abdeckLaenge(it) {
 }
 
 /**
- * Wortlaut im Plan (Korrekturrunde 2, Felix 13.12.2026): „Spannblech“ statt „Fuß“ —
- * „Kopplungsmutter Fuß (Bodenblech)“ → „Kopplungsmutter (Spannblech)“, „Sechskantschraube
- * M10×25 (Fuß)“ → „… (Spannblech)“. Nur der Plan; Tool und Modul 4 bleiben.
+ * Wortlaut im Plan. Korrekturrunde 2 (Felix 13.12.2026) ersetzte hier nur im Plan „Fuß“ durch
+ * „Spannblech“. Seit Runde 4 (Felix 13.12.2026, 20:53) heisst das untere Blech UEBERALL
+ * „Spannblech unten“ (Tool, Modul 4, Katalog, Export) — die Positionen bringen den Wortlaut
+ * schon mit („Kopplungsmutter (Spannblech unten)“, „Sechskantschraube M10×25 (Spannblech
+ * unten)“), der Plan ersetzt nichts mehr. Die Liste bleibt als Haken fuer kuenftige Kurzformen.
  */
-export const PLAN_WORTLAUT = Object.freeze([
-  [/\s*Fuß\s*\(Bodenblech\)/, " (Spannblech)"],
-  [/\(Fuß\)/, "(Spannblech)"],
-]);
+export const PLAN_WORTLAUT = Object.freeze([]);
 function _planWortlaut(label) {
   let t = String(label);
   for (const [re, neu] of PLAN_WORTLAUT) t = t.replace(re, neu);
@@ -445,7 +444,7 @@ function _slSymbol(label, x, y, w, folge, it) {
   if (/^Sechskantschraube/.test(label)) return SYMBOL.schraube(x, y + 1.3);
   if (/^Spannplatte/.test(label)) return sq(F.spannplatte);
   if (/^Einlegeblech/.test(label)) return SYMBOL.einlegeblech(x, y);
-  if (/^Bodenblech/.test(label)) return _rect(x - q / 2, y - 0.8, q, 1.6, { fill: F.bodenblech, stroke: F.bodenblech_rand, sw: LW(ST.linie.fein) });
+  if (/^Spannblech unten/.test(label)) return _rect(x - q / 2, y - 0.8, q, 1.6, { fill: F.bodenblech, stroke: F.bodenblech_rand, sw: LW(ST.linie.fein) });
   if (/^Ausgleich/.test(label)) return SYMBOL.ausgleich(x, y - 1);
   if (/^Winkel Seitenanschluss/.test(label)) return SYMBOL.seitenanschluss(x - 0.6, y + 1, 1);
   return "";
@@ -507,7 +506,7 @@ function _slGruppe(r) {
   if (k && _SL_STANGE.has(k)) return "stange";
   return /^(?:\S\s+)?Stein/.test(l) || /^Stoßfug/.test(l) ? "stein" : _IST_STANGE.test(l) ? "stange"
     : /^(Spannmutter|Spannplatte|Spannblech oben)/.test(l) ? "spann" : /^Deckenanschluss/.test(l) ? "decke"
-    : /^Bodenblech/.test(l) ? "boden" : /Seitenanschluss/.test(l) ? "seite" : "rest";
+    : /^Spannblech unten/.test(l) ? "boden" : /Seitenanschluss/.test(l) ? "seite" : "rest";
 }
 const _SL_BODEN = new Set(["blech_boden", "blech_boden_sonder", "ausgleichsblech", "senkkopf", "kupplung_fuss"]);
 const _SL_STANGE = new Set(["kupplung", "einlegeblech", "zp_mutter"]);
@@ -654,6 +653,9 @@ export const ANSICHT_RAND = Object.freeze({ links: 22.8, rechts: 12.1, oben: 27.
  * @param {{verzahnung_partner?:Map<number,string>, stangen_laengen_mm?:number[], masstab?:number}} [o]
  *   `masstab`: nur fuer „Auf A3 einpassen“; sonst fest 1:20.
  */
+/** Bis zu diesem Massstab (1:n) steht die Kette der Ausgleichsbleche im Plan (Runde 4). */
+export const AUSGLEICH_KETTE_BIS_MASSTAB = 20;
+
 export function wandAnsichtSvg(w, x0, yb, o = {}) {
   const sc = 1 / (o.masstab || A.masstab), G = w.grid_mm || 125, L = w.length_mm, H = w.height_mm;
   const X = (v) => x0 + v * sc, Y = (v) => yb - v * sc;
@@ -796,7 +798,10 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
   //  unten: Ausgleichsbleche (Unterlegplatten, K2 Felix 13.12.2026), Bodenblechkette, Gesamtlaenge
   const ausgl = [...new Set([0, L, ...(w.ausgleichspunkte || [])
     .map((p) => Math.min(Math.max(+p.x_mm, 0), L)).filter(Number.isFinite)])].sort((a, b) => a - b);
-  if ((w.ausgleichspunkte || []).length && ausgl.length > 1) {
+  // Runde 4 (Felix 13.12.2026): die Kette der Ausgleichsbleche nur bei 1:20 — bei kleineren
+  // Massstaeben (ab 1:30, z. B. „Auf A3 einpassen“ 1:40) wird sie zu eng und entfaellt.
+  const mitAusglKette = (o.masstab || A.masstab) <= AUSGLEICH_KETTE_BIS_MASSTAB;
+  if (mitAusglKette && (w.ausgleichspunkte || []).length && ausgl.length > 1) {
     s += `<g class="pl-ausgleich-kette">${_ketteH(ausgl.map(X), yb + A.ausgleich_kette_abstand,
       ausgl.slice(1).map((v, i) => v - ausgl[i]), F.mass, F.mass_text)}</g>`;
   }

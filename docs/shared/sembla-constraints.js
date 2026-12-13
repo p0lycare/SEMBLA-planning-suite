@@ -976,9 +976,9 @@ function _passendeVerzahnung(A, B, ux, uy, tabelle) {
     const durch = [[A.id, sa], [B.id, sb]]
       .filter(([, st]) => st.bereich.start_parity === 1).map(([id]) => id);
     v.bodenblech_durchlaufend = durch;
-    v.bodenblech_hinweis = `Bodenbleche überlagern sich an der Verzahnung „${A.id}“ ↔ „${B.id}“ `
+    v.bodenblech_hinweis = `Spannbleche unten überlagern sich an der Verzahnung „${A.id}“ ↔ „${B.id}“ `
       + `(Rasterfeld ${sa.g} bzw. ${sb.g}): die durchlaufende Wand ${durch.map((id) => `„${id}“`).join(" und ")} `
-      + "belegt dort die unterste Lage und behält ihr Bodenblech — manuell prüfen. Empfehlung: "
+      + "belegt dort die unterste Lage und behält ihr Spannblech unten — manuell prüfen. Empfehlung: "
       + "bei der durchlaufenden Wand „unterste Lage ausgespart“ wählen ([A-32]).";
   }
   return v;
@@ -1021,7 +1021,7 @@ export function bodenblechFehler(erg) {
 export function bodenblechFehlerText(f, namen) {
   const n = typeof namen === "function" ? namen : (id) => String(id);
   const ort = `${n(f.a)} / ${n(f.b)}` + (f.raster ? `, Rasterfeld ${f.raster.a} bzw. ${f.raster.b}` : "");
-  return `Bodenbleche überlagern sich (${ort}) – Startlage prüfen: `
+  return `Spannbleche unten überlagern sich (${ort}) – Startlage prüfen: `
     + (f.fall === "durchlaufend"
       ? `die durchlaufende Wand ${f.durchlaufend.map(n).join(" und ")} belegt die unterste Lage; `
         + "dort „unterste Lage ausgespart“ wählen ([A-32])."
@@ -1212,8 +1212,8 @@ function _paare(waende, positionen, verzahnungen) {
             // `bodenblechFehler()` (Lageplan und Geschossplan mit demselben Wortlaut).
             k.raster = { a: o.sa.g, b: o.sb.g };
             k.meldung += bb === "ueberlagern"
-              ? " Gleiche Startlage beider Verzahnungsbereiche — Bodenbleche überlagern sich ([A-32])."
-              : " Gleiche Startlage beider Verzahnungsbereiche — unter der Verzahnung liegt kein Bodenblech ([A-32]).";
+              ? " Gleiche Startlage beider Verzahnungsbereiche — Spannbleche unten überlagern sich ([A-32])."
+              : " Gleiche Startlage beider Verzahnungsbereiche — unter der Verzahnung liegt kein Spannblech unten ([A-32]).";
           }
         }
         out.push(k);

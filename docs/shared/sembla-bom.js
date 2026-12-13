@@ -929,14 +929,14 @@ function _flachePositionen(w, b) {
     ...(b.blech_boden_teile
       ? b.blech_boden_teile.map(t => t.art === "sonder"
         ? { key: "blech_boden_sonder",
-            label: "Bodenblech Sonderzuschnitt " + _semNum(t.bauteil_mm) + " mm (Raster "
+            label: "Spannblech unten Sonderzuschnitt " + _semNum(t.bauteil_mm) + " mm (Raster "
               + _semNum(t.raster_mm) + " mm, " + bdTxt + ")",
             unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm }
         : { key: "blech_boden",
-            label: "Bodenblech " + _semNum(t.raster_mm) + " mm (Bauteilmaß "
+            label: "Spannblech unten " + _semNum(t.raster_mm) + " mm (Bauteilmaß "
               + _semNum(t.bauteil_mm) + " mm, " + bdTxt + ")",
             unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm })
-      : [{ key: "blech_boden", label: "Bodenblech-Modul (" + bdTxt + ")", unit: "Stk",
+      : [{ key: "blech_boden", label: "Spannblech-unten-Modul (" + bdTxt + ")", unit: "Stk",
            menge: b.stahlblech_module_boden }]),
     // [A-18] Ausgleichsblech: EINE Position, Menge = Zahl der Ausgleichspunkte ([A-20]…[A-23]).
     // Die Stelle ist bewusst gewaehlt und nicht beliebig: das Blech liegt UNTER dem Bodenblech,
@@ -948,13 +948,13 @@ function _flachePositionen(w, b) {
     // ↔ Modullaenge oder Stange ↔ Stangenlaenge) — ein Maß hier waere ein erfundener Bezug.
     // Auch NICHT `nachrichtlich`: das ist eine echte Einbauposition und keine zweite
     // Ausdrucksform einer schon gezaehlten Ware ([A-6]) — sie wird regulaer bepreist ([P-14]).
-    { key: "ausgleichsblech", label: "Ausgleichsblech (unter dem Bodenblech)", unit: "Stk",
+    { key: "ausgleichsblech", label: "Ausgleichsblech (unter dem Spannblech unten)", unit: "Stk",
       menge: b.ausgleichspunkte },
-    { key: "senkkopf",    label: "Sechskantschraube M10×25 (Fuß)",     unit: "Stk", menge: b.senkkopfschrauben },
+    { key: "senkkopf",    label: "Sechskantschraube M10×25 (Spannblech unten)",     unit: "Stk", menge: b.senkkopfschrauben },
     // Runde 3: die Kopplungsmutter am Fuß ist ein LOSES Teil des Bodenanschlusses (keiner
     // Gewindestangen-Baugruppe zugehoerig) und steht deshalb in dessen Gruppe.
     ...(b.kopplungsmuttern_basis > 0 ? [
-      { key: "kupplung_fuss", rolle: "kupplung", label: "Kopplungsmutter Fuß (Bodenblech)",
+      { key: "kupplung_fuss", rolle: "kupplung", label: "Kopplungsmutter (Spannblech unten)",
         unit: "Stk", menge: b.kopplungsmuttern_basis },
     ] : []),
     // 2) Steine und Stossfugendichtung

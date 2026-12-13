@@ -261,7 +261,7 @@ function build(w){
     const matSteelPl=new THREE.MeshStandardMaterial({color:0x5b6673,roughness:0.5,metalness:0.5});
     const topConn=(w.prestress&&w.prestress.top_connection)||'blech';
     const blTh=blechDicke(w);
-    for(const s of bodenblechSegmente(w)){ const b=s.x1_mm-s.x0_mm;                              // Bodenblech
+    for(const s of bodenblechSegmente(w)){ const b=s.x1_mm-s.x0_mm;                              // Spannblech unten
       group.add(box(b*MM,T*MM,blTh*MM,(s.x0_mm+b/2)*MM,(T/2)*MM,-(blTh/2)*MM,matSteelPl)); }
     for(const s of kopfblechSegmente(w)){ const b=s.x1_mm-s.x0_mm;                               // Spannblech oben je Oberkante
       group.add(box(b*MM,T*MM,blTh*MM,(s.x0_mm+b/2)*MM,(T/2)*MM,(s.hoehe_mm+blTh/2)*MM,matSteelPl)); }

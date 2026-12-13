@@ -3861,7 +3861,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
       for (const id of ids111) store.setzeProduktrolle('blech_boden', [ALT114], id);
       await warte();
       ok('#114 Pruefaufbau: alle ausgewaehlten Waende tragen dieselbe katalogfremde '
-        + 'Bodenblech-ID',
+        + 'ID Spannblech unten',
         ids111.every(id => rollenIds111(id, 'blech_boden').join() === ALT114)
         && !KATT.produkt(store.holeKatalog(), ALT114)
         && !!KATT.produkt(store.holeKatalog(), NEU114));
@@ -3904,10 +3904,10 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
       $('gp-sammel-go').dispatch('click');
       await warte();
       ok('#114 (Akzeptanz 2 / Muss 3) die Sammelaenderung laeuft durch — jede Wand traegt '
-        + 'genau das gewaehlte Bodenblech',
+        + 'genau das gewaehlte Spannblech unten',
         ids111.every(id => JSON.stringify(rollenIds111(id, 'blech_boden'))
           === JSON.stringify([NEU114]))
-        && /Bodenblech →/.test(confirmText111 || '')
+        && /Spannblech unten →/.test(confirmText111 || '')
         && !/675/.test(confirmText111 || '')
         && GP.undoStand.undo === undoVor114 + 1);
       // (Akzeptanz 3 / Muss 4) Die Abweisung bleibt fuer eine WIRKLICH angekreuzte ID,
@@ -4475,10 +4475,10 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   ok('#83 (Muss 1) und die Statuszeile fuehrt keine Kollision mehr auf',
     !/Kollision\(en\)/.test($('gp-status').innerHTML)
     && ($('gp-status').innerHTML.match(/class="err"/g) || []).length
-      === ($('gp-status').innerHTML.match(/class="err">✖ \d+ Fehler: Bodenbleche überlagern sich/g) || []).length);
+      === ($('gp-status').innerHTML.match(/class="err">✖ \d+ Fehler: Spannbleche unten überlagern sich/g) || []).length);
   // R03 Teil 4: derselbe Fehler-Wortlaut wie im Lageplan (`bodenblechFehlerText`), mit beiden Wänden.
   ok('[A-32]/[N-7] die mittige Kreuzung mit belegter unterster Lage steht als Fehler mit beiden Wänden und Empfehlung',
-    /✖ 1 Fehler: Bodenbleche überlagern sich \(Wand_[A-Z0-9]+-\d+ \/ Wand_[A-Z0-9]+-\d+, Rasterfeld \d+ bzw\. \d+\) – Startlage prüfen: die durchlaufende Wand Wand_[A-Z0-9]+-\d+ belegt die unterste Lage/
+    /✖ 1 Fehler: Spannbleche unten überlagern sich \(Wand_[A-Z0-9]+-\d+ \/ Wand_[A-Z0-9]+-\d+, Rasterfeld \d+ bzw\. \d+\) – Startlage prüfen: die durchlaufende Wand Wand_[A-Z0-9]+-\d+ belegt die unterste Lage/
       .test($('gp-status').innerHTML)
     && /unterste Lage ausgespart/.test($('gp-status').innerHTML));
   ok('#83 keine der beiden Waende ist rot ([K-8])',
@@ -7838,7 +7838,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     const tx = texteD(idX), ty = texteD(idY);
     ok('Durchbruch: Beschriftung „B × H / UK …“ in mm — UK = 18 + l0·200 (l0 = 3 → 618, l0 = 13 → 2618)',
       tx.length === 2 && tx[0].text === '375 × 400 / UK 618' && tx[1].text === '250 × 200 / UK 2618');
-    ok('Durchbruch: Bodenblechdicke aus dem Katalog der Wand geht statt des Rueckfalls ein (8 + 15 + 0)',
+    ok('Durchbruch: Dicke Spannblech unten aus dem Katalog der Wand geht statt des Rueckfalls ein (8 + 15 + 0)',
       ty.length === 1 && ty[0].text === '250 × 400 / UK 23'
       && /Spannblech 15 mm laut Katalog/.test(rechtD(idY)[0].titel));
     ok('Durchbruch: Beschriftung mittig am Durchbruch auf einer Wandseite, ausserhalb der Wand',
@@ -8229,11 +8229,11 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   const zeile = id => ((liste().split('<div class="gp-eintrag">').find(z => z.includes(`data-wand="${id}"`))) || '');
   const gruppe = id => (GP.svg.split('<g class="wand').find(x => x.includes(`data-wand="${id}"`)) || '');
   const rot = CON.FARBEN.fehler;
-  ok('Rot: Bodenblech-Sonderzuschnitt ungeprüft ⇒ Punkt, Rahmen und Zeichnung rot',
+  ok('Rot: Spannblech unten – Sonderzuschnitt ungeprüft ⇒ Punkt, Rahmen und Zeichnung rot',
     zeile(idS).includes(`<span class="pkt" style="background:${rot}">`)
     && /class="gp-zeile[^"]* wand-fehler/.test(zeile(idS)) && gruppe(idS).startsWith(' z-fehler"'));
   ok('Rot: der Grund steht kurz in der Zeile',
-    /<span class="det fehler" data-wand-fehler="1">[^<]*Bodenblech-Sonderzuschnitt \[A-10\]/.test(zeile(idS)));
+    /<span class="det fehler" data-wand-fehler="1">[^<]*Spannblech unten – Sonderzuschnitt \[A-10\]/.test(zeile(idS)));
   ok('Rot: Wand ohne Befund ist nicht rot und ohne Grund',
     !zeile(idO).includes(`background:${rot}`) && !/data-wand-fehler/.test(zeile(idO))
     && !gruppe(idO).startsWith(' z-fehler"'));

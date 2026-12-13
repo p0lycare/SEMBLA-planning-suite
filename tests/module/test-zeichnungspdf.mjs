@@ -399,7 +399,7 @@ ok("die bedingten Legendeneintraege haengen an denselben Abfragen ([D-4])",
 }
 // [A-20]…[A-24]/#97: der Wortlaut des Ausgleichspunkt-Eintrags — er steht in BEIDEN Legenden
 // unmittelbar NACH dem Deckenanschluss und vor „i3".
-const AG_TEXT = `${MONT.AUSGLEICHSPUNKT.label} — unter dem Bodenblech`;
+const AG_TEXT = `${MONT.AUSGLEICHSPUNKT.label} — unter dem Spannblech unten`;
 
 // [P-24]/[D-10]/#95: derselbe Nachweis fuer den Deckenanschluss — der Eintrag haengt an der vom
 // Rechenkern gerechneten Punktliste, in beiden Legenden an derselben Abfrage. Eine Wand ohne
@@ -441,7 +441,7 @@ const AG_TEXT = `${MONT.AUSGLEICHSPUNKT.label} — unter dem Bodenblech`;
     const z = Z.zeichnungSvg(wk, { format });
     const g = /<g class="bbkette">.*?<\/g>/.exec(z.svg);
     const inhalt = PDF.wandBlattInhalt(wk, EINGABEN, { format }).inhalt;
-    ok(`[Masskette] Zeichnungs-PDF (${format}) traegt dieselbe Bodenblech-Masskette wie die Zeichnung`,
+    ok(`[Masskette] Zeichnungs-PDF (${format}) traegt dieselbe Masskette Spannblech unten wie die Zeichnung`,
       !!g && g[0].includes("◆ 748") && g[0].includes(">1250<") && inhalt.includes(g[0])
       && (() => { const m = /<svg x="[-\d.]+" y="[-\d.]+" width="([-\d.]+)" height="([-\d.]+)" viewBox="0 0 ([-\d.]+) ([-\d.]+)"/.exec(inhalt);
         // unverkleinert eingebettet: Feldgroesse == viewBox == Papier-mm des Blatt-SVG ([D-2])

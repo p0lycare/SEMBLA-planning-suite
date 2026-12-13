@@ -77,17 +77,17 @@ ok('Stückliste: i3-Menge = semblaBom (Konsistenz)', bomHtml.includes('<td>'+i3I
 
 // --- MUSS 1: erste Darstellung ist Schnitt 0 (nur Bodenblech + erste Stangen) ---
 ok('Vorschau startet auf Schnitt 0', M.cur===0 && M.abschnitte[0].art==='schnitt0');
-ok('Schnitt 0: Titel nennt Bodenblech und erste Gewindestangen',
+ok('Schnitt 0: Titel nennt Spannblech unten und erste Gewindestangen',
   /^Schnitt 0 · /.test($('absTitel').textContent)
-  && /Bodenblech/.test($('absTitel').textContent) && /Gewindestange/.test($('absTitel').textContent));
-ok('Schnitt 0: Untertitel weist die Fuß-Baugruppe ohne Steinreihen aus',
+  && /Spannblech unten/.test($('absTitel').textContent) && /Gewindestange/.test($('absTitel').textContent));
+ok('Schnitt 0: Untertitel weist die Baugruppe Spannblech unten ohne Steinreihen aus',
   /ohne Steinreihen/.test($('absSub').textContent) && !/Reihen 1/.test($('absSub').textContent));
 ok('Schnitt 0: Ereignistext mit Sechskantschraube + Kopplungsmutter',
   /Sechskantschraube/.test($('ereignisse').innerHTML) && /Kopplungsmutter/.test($('ereignisse').innerHTML));
 ok('Schnitt 0: Navigations-Label', /^Schnitt 0 · Bild 1 von /.test($('absLab').textContent));
 const svg0=$('absSvg').innerHTML;
-ok('Schnitt-0-Bild: Bodenblech + Gewindestangen', /#5b6673/.test(svg0) && /#1f6feb/.test(svg0)
-  && /Schnitt 0 · Bodenblech und erste Gewindestangen/.test(svg0));
+ok('Schnitt-0-Bild: Spannblech unten + Gewindestangen', /#5b6673/.test(svg0) && /#1f6feb/.test(svg0)
+  && /Schnitt 0 · Spannblech unten und erste Gewindestangen/.test(svg0));
 ok('Schnitt-0-Bild: KEINE Steine, Reihennummern, Kontur oder Öffnungen',
   !/stroke="#7d848c"/.test(svg0) && !/fill="#e9ebee"/.test(svg0)
   && !/font-weight="600"/.test(svg0) && !/<polyline/.test(svg0) && !/stroke-dasharray="5 4"/.test(svg0));
@@ -96,14 +96,14 @@ ok('Schnitt 0: Wandüberblick ohne Hervorhebung', $('mapSvg').innerHTML.length>4
 
 // Abschnitt 1 folgt unverändert: Bodenblech + erste Gewindestangen + mehrere erste Steinreihen
 $('next').dispatch('click');
-ok('Abschnitt 1 nennt Bodenblech und erste Gewindestangen',
-  /Bodenblech/.test($('absTitel').textContent) && /Gewindestange/.test($('absTitel').textContent));
+ok('Abschnitt 1 nennt Spannblech unten und erste Gewindestangen',
+  /Spannblech unten/.test($('absTitel').textContent) && /Gewindestange/.test($('absTitel').textContent));
 ok('Abschnitt 1: Ereignistext mit Sechskantschraube + Kopplungsmutter (additiv, nicht verschoben)',
   /Sechskantschraube/.test($('ereignisse').innerHTML) && /Kopplungsmutter/.test($('ereignisse').innerHTML));
 ok('Abschnitt 1: mehrere erste Steinreihen', /Reihen 1–5/.test($('absSub').textContent));
 ok('Ereignisliste hat Art-Label + Höhe', /class="art">Erste Stange · 0 cm/.test($('ereignisse').innerHTML));
 ok('Baugruppenbild gezeichnet', $('absSvg').innerHTML.length>600);
-ok('Baugruppenbild: Bodenblech + Stange + Reihennummern',
+ok('Baugruppenbild: Spannblech unten + Stange + Reihennummern',
   /#5b6673/.test($('absSvg').innerHTML) && /#1f6feb/.test($('absSvg').innerHTML)
   && /Abschnitt 1 · Reihen 1–5/.test($('absSvg').innerHTML));
 ok('Baugruppenbild nennt Orientierung', /Blick von vorne, x ab links/.test($('absSvg').innerHTML));
@@ -134,7 +134,7 @@ ok('Druckdoc: A4-Stylesheet aus sembla-montage.js', /@page\{size:A4 portrait/.te
 ok('Druckdoc: Projekt-/Wandbezug je Seite',
   (pd.match(/Rettungswache · Wand Testwand/g)||[]).length===alleW.length+1);
 ok('Druckdoc: Schnitt 0 ist die erste Abschnittsseite',
-  pd.indexOf('Schnitt 0 · Bodenblech')>0 && pd.indexOf('Schnitt 0 · Bodenblech')<pd.indexOf('Abschnitt 1 · '));
+  pd.indexOf('Schnitt 0 · Spannblech unten')>0 && pd.indexOf('Schnitt 0 · Spannblech unten')<pd.indexOf('Abschnitt 1 · '));
 
 // --- MUSS 7: Vorschau (dieses Modul) und zentraler Export sind deckungsgleich ---
 const mdoc = s => s.slice(s.indexOf('<div class="mdoc">'), s.lastIndexOf('</div>')+6);

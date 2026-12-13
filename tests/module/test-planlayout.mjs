@@ -116,6 +116,12 @@ ok("Runde 4 Stueckliste: keine Dicht-Gesamtlaenge, Abdeckblech + 2 Gipsfaserstre
 ok("Runde 4 Stueckliste: passt normal auf A3, wird eng erst kompakt, sonst waechst das Blatt",
   (() => { const a = PL.stuecklistePlatz(W1, 221.8), b = PL.stuecklistePlatz(W1, 120);
     return !a.kompakt && a.mehr_mm === 0 && b.kompakt && b.mehr_mm > 0; })());
+// Runde 4 (Felix 13.12.2026): Kette der Ausgleichsbleche nur bei 1:20, ab 1:25/1:30 nicht mehr.
+ok("Runde 4: Ausgleichsblech-Kette bei 1:20 ja, bei 1:25/1:30/1:40 (Auf A3 einpassen) nein",
+  W1.ausgleichspunkte.length > 0
+  && PL.wandAnsichtSvg(W1, 0, 0, { masstab: 20 }).includes("pl-ausgleich-kette")
+  && [25, 30, 40].every((m) => !PL.wandAnsichtSvg(W1, 0, 0, { masstab: m }).includes("pl-ausgleich-kette"))
+  && !sEin.inhalt.includes("pl-ausgleich-kette") && sEin.masstab > 20);
 const SL = SLZ.map((r) => r.label);
 ok("Stueckliste Runde 3: je Stange eine Zeile mit den vormontierten Teilen (Unten/Mitte/Oben)",
   SL.includes("Gewindestange Unten 105 cm mit Kopplungsmutter (vormontiert)")
@@ -126,10 +132,12 @@ ok("Stueckliste Runde 3: je Stange eine Zeile mit den vormontierten Teilen (Unte
   && !SL.some((l) => /ohne/.test(l)));
 ok("Stueckliste Runde 3: vormontierte Teile nicht doppelt, lose Teile (Kopplungsmutter am Spannblech) eigene Zeile",
   !SL.some((l) => /^Kopplungsmutter Stangenstoß|^Einlegeblech|^Mutter Einlegeblech/.test(l))
-  && SL.includes("Kopplungsmutter (Spannblech)"));
-ok("K2 Stueckliste: „Spannblech“ statt „Fuß“ (nur im Plan)",
-  SL.includes("Sechskantschraube M10×25 (Spannblech)") && !SL.some((l) => /Fuß/.test(l))
-  && bomZeilen(W1).some((r) => /Fuß/.test(r.label)));
+  && SL.includes("Kopplungsmutter (Spannblech unten)"));
+// Runde 4 (Felix 13.12.2026, 20:53): „Spannblech unten“ statt „Fuß“ ueberall — Plan und Tool gleich.
+ok("Runde 4 Stueckliste: „Spannblech unten“ statt „Fuß“ in Plan und Tool",
+  SL.includes("Sechskantschraube M10×25 (Spannblech unten)") && !SL.some((l) => /Fuß|Bodenblech/.test(l))
+  && !bomZeilen(W1).some((r) => /Fuß|Bodenblech/.test(r.label))
+  && bomZeilen(W1).some((r) => r.label === "Kopplungsmutter (Spannblech unten)"));
 const achsNr = [...w1.inhalt.matchAll(/<g class="pl-achsleiste">([\s\S]*?)<\/g>/g)][0][1];
 ok("Achsleiste: eine Nummer je Rasterachse (1 … N)",
   text(achsNr).length === W1.N_grid && text(achsNr)[0] === "1" && text(achsNr)[W1.N_grid - 1] === String(W1.N_grid));
@@ -174,7 +182,7 @@ ok("K2 Wandart: immer „Stoßfugenabdichtung: Keine|Einschiebling 8 mm|Vlies“
   const aus = bodenblechAussparungen(W2);
   let mitBlech = 0;
   for (let k = 0; k < W2.N_grid; k++) if (!aus.some((a) => k >= a.g0 && k < a.g1)) { mitBlech++; if (!spann.has(k)) erwartet++; }
-  ok("K2 Achsleiste: je Loch des Spannblechs eine Nummer 1…N, ○ nur auf Bodenblech",
+  ok("K2 Achsleiste: je Loch des Spannblechs eine Nummer 1…N, ○ nur auf Spannblech unten",
     kreise === erwartet && text(leiste).join(",") === Array.from({ length: mitBlech }, (_, i) => i + 1).join(","));
   const L2 = PL.achsleisteLoecher(W2);
   ok("K2 Achsleiste: erstes Loch 61,5 mm ab Kante des Spannblechs, dann alle 125 mm",

@@ -136,7 +136,7 @@ function frischerStand(we){
   return geteilt(erg.wandelement);
 }
 /* [A-33] Geteilter Spannpunkt an einer Verzahnung: die Achse wird GENAU EINMAL geführt — von
-   der Wand, die dort das Bodenblech stellt; die Partnerwand zeigt sie nur angedeutet. Lesende
+   der Wand, die dort das Spannblech unten stellt; die Partnerwand zeigt sie nur angedeutet. Lesende
    Sicht aus Geschoss, Verzahnung und Partnerwand (sembla-wandanlage.js), nichts gespeichert. */
 function geteilt(we){
   if(!we || !geteiltAusSpeicher || !store || !store.aktivId) return we;
@@ -186,7 +186,7 @@ function showAbschnitt(i){
   $('slider').value=CUR+1;
   $('absTitel').textContent=ab.titel;
   $('absSub').textContent=s0
-    ? 'Vorbereitende Fuß-Baugruppe · ohne Steinreihen · '+ab.straenge.length+' Stränge'
+    ? 'Vorbereitende Baugruppe Spannblech unten · ohne Steinreihen · '+ab.straenge.length+' Stränge'
     : ab.reihen_text+' · Höhe '+posCm(ab.z_von_mm)+' bis '+posCm(ab.z_bis_mm)
       +' · '+ab.straenge.length+' Stränge in diesem Abschnitt';
   $('ereignisse').innerHTML=ab.ereignisse.map(e=>

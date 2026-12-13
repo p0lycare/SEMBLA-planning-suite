@@ -292,7 +292,7 @@ ok('Store-Sync: neues aktives Element geladen', A.wall && A.wall.length_mm===500
   // 3D-Aufbau laeuft mit Staffelwand und zaehlt die Bleche wie erwartet
   let bOk=true; try{ A.build(W4); }catch(e){ bOk=false; globalThis.__b4=e.message; }
   ok('Build der Staffelwand laeuft fehlerfrei', bOk);
-  ok('Bodenblech bleibt wandlang und unveraendert (ein Segment)',
+  ok('Spannblech unten bleibt wandlang und unveraendert (ein Segment)',
     A.bodenblechSegmente(W4).length===1
     && A.bodenblechSegmente(W4)[0].x1_mm===W4.base_plate.laenge_mm);
   A.build(W);

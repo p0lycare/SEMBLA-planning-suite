@@ -66,7 +66,7 @@ const A = wand("Wand_A"), B = wand("Wand_B");
 }
 
 // =====================================================================
-console.log("2) Alter Regelstand: Stangenstückelung, Deckenanschluss, Bodenblech");
+console.log("2) Alter Regelstand: Stangenstückelung, Deckenanschluss, Spannblech unten");
 // =====================================================================
 {
   const alt = klon(store.holeElement(A).wandelement);
@@ -90,13 +90,13 @@ console.log("2) Alter Regelstand: Stangenstückelung, Deckenanschluss, Bodenblec
   ok("benennt die Stangenstückelung", /Gewindestangen-Stückelung an 1 Achse geändert \(z\. B\. 1100\+1100\+900 → 1050\+1050\+820\+100/.test(t), t);
   const dc = (w && w.aenderungen.find((x) => x.startsWith("Deckenanschluss"))) || "";
   ok("benennt den Deckenanschluss", /^Deckenanschluss: .*687,5 mm.* → /.test(dc) && !dc.split(" → ")[1].includes("687,5"), dc);
-  ok("benennt das Bodenblech", t.includes("Bodenblech: 1125+1000+1125 → 1250+375+375+1250"), t);
+  ok("benennt das Spannblech unten", t.includes("Spannblech unten: 1125+1000+1125 → 1250+375+375+1250"), t);
   ok("benennt die Mengen", /Mengen: gewindestangen 35 → 36/.test(t), t);
   ok("ohne manuelle Eingriffe: nichts Manuelles zu melden", w.manuell.geaendert.length === 0 && w.manuell.erhalten.length === 0);
 
   // Export ohne Neuberechnung: Hinweistext benennt die Wand
   const txt = RS.regelstandHinweisText(b);
-  ok("Hinweistext für den Export benennt die Wand und ihre Änderungen", txt.includes("- " + store.holeElement(A).name) && txt.includes("Bodenblech: 1125"));
+  ok("Hinweistext für den Export benennt die Wand und ihre Änderungen", txt.includes("- " + store.holeElement(A).name) && txt.includes("Spannblech unten: 1125"));
 
   // Neu berechnen und speichern
   const a = RS.regelstandAnwenden(store, b);
@@ -191,7 +191,7 @@ console.log("6) Prüfvermerke [P-25]: was ist nach der Neuberechnung neu zu prü
   const u = p.ungueltig.join(" | ");
   ok("Vermerk mit passendem Fingerabdruck bleibt gültig", p.gueltig.length === 1 && /ungeprüfte|ungehaltene Steine/.test(p.gueltig[0]) && /geprüft von A am 10\.12\.2026/.test(p.gueltig[0]), p.gueltig);
   ok("geänderter Befund: Vermerk ungültig, wieder zu prüfen", /Stangenfolge \[Z-9\] — geprüft von A am 10\.12\.2026: Befund geändert, Vermerk ungültig/.test(u), u);
-  ok("entfallener Befund: Vermerk gegenstandslos", /Bodenblech-Sonderzuschnitt \[A-10\].*Hinweis entfällt, Vermerk gegenstandslos/.test(u), u);
+  ok("entfallener Befund: Vermerk gegenstandslos", /Spannblech unten – Sonderzuschnitt \[A-10\].*Hinweis entfällt, Vermerk gegenstandslos/.test(u), u);
   ok("neuer Prüfhinweis wird benannt", p.neuHinweise.length === 1 && /Deckenanschluss Randfeld \[A-26\]/.test(p.neuHinweise[0]), p.neuHinweise);
   ok("neuer nicht-baubarer Befund wird benannt", p.neuFehler.length === 1 && p.neuFehler[0] === "Versatz-Verletzung", p.neuFehler);
   const b = { projektName: "P", waende: [{ wandName: "W", aenderungen: ["x"], manuell: { geaendert: [], erhalten: [] }, pruefung: p }] };

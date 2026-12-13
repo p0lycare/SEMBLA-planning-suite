@@ -1844,7 +1844,7 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
       && (gleicheStartlage
         ? d.stand === "fehlerhaft" && d.fehler.length === 1
           && d.fehler[0].text.includes(NX) && d.fehler[0].text.includes(NY)
-          && LP.verbundHtml(d).includes("Bodenbleche überlagern sich")
+          && LP.verbundHtml(d).includes("Spannbleche unten überlagern sich")
           && ohneKz(LP.blattHtml(d).html.replace(LP.verbundHtml(d), ""))
             === LP.blattHtml(dOhne).html.replace(">nicht vollständig<", ">fehlerhaft<")
         : d.stand === "nicht_vollstaendig"

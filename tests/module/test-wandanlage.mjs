@@ -455,7 +455,7 @@ const roh = () => localStorage.getItem('sembla:elemente');
                                          store.holeKatalog(), ENG);
   ok('#130: ein veraltetes Ausweisungsmass wird aus der aktuellen Auswahl neu gebildet',
     erg.wandelement.prestress.spannplatte_b_mm === 120);
-  ok('#130: der Vorratssatz der Bodenblechlaengen kommt aus der Auswahl ([A-10])',
+  ok('#130: der Vorratssatz der Laengen Spannblech unten kommt aus der Auswahl ([A-10])',
     JSON.stringify(erg.wandelement.prestress.blech_lengths_mm) !== '[500]'
     && (erg.wandelement.prestress.blech_lengths_mm || []).includes(1250));
 }

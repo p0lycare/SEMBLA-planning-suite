@@ -278,7 +278,7 @@ export const BLECHSTOSS = { farbe: "#fff", label: "Blechstoß" };
  * senkrechte Linie IM Streifen, die Aussparung ein UMRISS ueber die ganze Luecke mit Kreuz
  * darin; die Unterscheidung traegt damit auch im Schwarz-Weiss-Ausdruck.
  */
-export const AUSSPARUNG = { farbe: "#8a6a00", label: "Bodenblech-Aussparung" };
+export const AUSSPARUNG = { farbe: "#8a6a00", label: "Aussparung Spannblech unten" };
 
 /**
  * Darstellungsschluessel des BODENBLECH-SONDERZUSCHNITTS ([D-4], [A-10], Felix Bauroth
@@ -289,7 +289,7 @@ export const AUSSPARUNG = { farbe: "#8a6a00", label: "Bodenblech-Aussparung" };
  * (`STUECK_FARBE.sonder`). Ohne Farbe kennzeichnet ihn die Bodenblech-Masskette (Modul 7) mit
  * ◆ und Fertigmass — dasselbe Symbol wie in der Stueckliste.
  */
-export const BLECH_SONDER = { farbe: "#e60000", label: "Bodenblech Sonderzuschnitt – prüfen" };
+export const BLECH_SONDER = { farbe: "#e60000", label: "Spannblech unten Sonderzuschnitt – prüfen" };
 
 /**
  * Darstellungsschluessel des PARTNERBLECHS ([D-4], [A-32], Miro R03) — Kennfarbe und Klartext
@@ -302,7 +302,7 @@ export const BLECH_SONDER = { farbe: "#e60000", label: "Bodenblech Sonderzuschni
  * Unterscheidung zur Aussparung (Kreuz) und zum eigenen Blech (voll, durchgezogen) traegt damit
  * auch im Schwarz-Weiss-Ausdruck.
  */
-export const PARTNERBLECH = { farbe: "#4a6a8a", label: "Bodenblech der Partnerwand (Verzahnung)" };
+export const PARTNERBLECH = { farbe: "#4a6a8a", label: "Spannblech unten der Partnerwand (Verzahnung)" };
 
 /**
  * Darstellungsschluessel der ANGEDEUTETEN SPANNACHSE ([D-4], [A-33], Fachentscheid Felix Bauroth
@@ -334,16 +334,16 @@ export function spannpunktHinweis(p) {
       + "der verorteten Partnerwand im Geschossplan. [A-33]";
   const mit = `Geteilter Spannpunkt mit ${wandBezeichnung(p.partner_name)} (${achse})`;
   if (p.fuehrt === "selbst")
-    return `${mit}: diese Wand stellt dort das Bodenblech und führt die Spannachse in Stückliste `
+    return `${mit}: diese Wand stellt dort das Spannblech unten und führt die Spannachse in Stückliste `
       + "und Einbauteilen (Sechskantschraube von unten und Kopplungsmutter von oben vor dem "
       + "Platzieren vorbereiten)"
       + (p.uebernommen ? " — die Achse stammt aus der Partnerwand und ist hier übernommen" : "")
       + (p.doppelt ? " — die Achse der Partnerwand an derselben Stelle ist dort nur angedeutet" : "")
       + ". [A-33]";
   if (p.fuehrt === "partner")
-    return `${mit}: geführt von der Partnerwand, die dort das Bodenblech stellt — hier nur `
+    return `${mit}: geführt von der Partnerwand, die dort das Spannblech unten stellt — hier nur `
       + "angedeutet, ohne Stücklisteneintrag. [A-33]";
-  return `${mit}: Zuordnung offen — die Bodenbleche überlagern sich an der Verzahnung ([A-32]), `
+  return `${mit}: Zuordnung offen — die Spannbleche unten überlagern sich an der Verzahnung ([A-32]), `
     + "die Achse bleibt in jeder Wand, die sie rechnet; manuell prüfen. [A-33]";
 }
 
@@ -1602,8 +1602,8 @@ function _ereignisTexte(e) {
   const straenge = n === 1 ? "1 Strang" : n + " Stränge";
   if (e.art === "fuss") {
     return {
-      titel: "Bodenblech und erste Gewindestangen",
-      text: `<b>Bodenblech</b> (10 mm, in Modulen) auf Höhe ${h} verlegen und ausrichten. An `
+      titel: "Spannblech unten und erste Gewindestangen",
+      text: `<b>Spannblech unten</b> (10 mm, in Modulen) auf Höhe ${h} verlegen und ausrichten. An `
         + `${straenge} je eine <b>Sechskantschraube von unten</b> und eine <b>Kopplungsmutter oben</b> `
         + `setzen, dann die erste <b>Gewindestange</b> einschrauben. Strangpositionen x = ${xs}.`,
     };
@@ -1726,7 +1726,7 @@ function _schnittNull(w, evs) {
     stange_oberkante_mm: Math.max(0, ...straenge.map(s => s.zeichen_oben_mm)),
     stange_weiter_mm: null,
     reihen_text: "ohne Steinreihen",
-    titel: "Schnitt 0 · Bodenblech und erste Gewindestangen",
+    titel: "Schnitt 0 · Spannblech unten und erste Gewindestangen",
   };
 }
 
@@ -2216,7 +2216,7 @@ export function abschnittSvg(w, ab, vbW = 900, vbH = 430, opts = {}) {
   // Kopfzeile
   if (ab.art === "schnitt0") {
     s += `<text x="${padL - 6}" y="14" font-size="11" fill="${FARBE.text}">`
-      + `Schnitt 0 · Bodenblech und erste Gewindestangen · ohne Steinreihen · `
+      + `Schnitt 0 · Spannblech unten und erste Gewindestangen · ohne Steinreihen · `
       + `${ab.straenge.length} Vorspannstränge · Blick von vorne, x ab links · Raster 12,5 cm</text>`;
     s += `<text x="${padL - 6}" y="26" font-size="9" fill="${FARBE.text}">`
       + `Zahl im Chip = Strangposition ab links (cm) · offenes Stangenende = Kopplung folgt · Maßstab wie in allen Abschnitten</text>`;
@@ -2322,7 +2322,7 @@ function _zuschnittLegende(w, ab, x0, y, folge, xMax = Infinity) {
 /** Kurzlabel eines Ereignisses fuer die Zeichnung. */
 function _kurzEreignis(e) {
   const h = posCm(e.z_mm);
-  if (e.art === "fuss") return "Bodenblech + 1. Stange " + h;
+  if (e.art === "fuss") return "Spannblech unten + 1. Stange " + h;
   if (e.art === "neustart") return "neue Stange " + h;
   if (e.art === "kopplung") return "Kopplung " + h;
   return "Abschluss " + h;
@@ -2521,15 +2521,15 @@ export function montageSeiten(w, eingaben = {}, opts = {}) {
     let b = kopf(i + 2);
     b += `<h1>${_esc(ab.titel)}</h1>`;
     b += s0
-      ? `<p><b>Vorbereitende Fuß-Baugruppe</b> · ${ab.straenge.length} Stränge · noch <b>keine Steinreihen</b>. `
-        + `Diese Darstellung zeigt ausschließlich Bodenblech/Grundplatte und die ersten Gewindestangen; `
+      ? `<p><b>Vorbereitende Baugruppe Spannblech unten</b> · ${ab.straenge.length} Stränge · noch <b>keine Steinreihen</b>. `
+        + `Diese Darstellung zeigt ausschließlich Spannblech unten/Grundplatte und die ersten Gewindestangen; `
         + `die Steinreihen folgen ab Abschnitt 1.</p>`
       : `<p><b>${ab.reihen_text}</b> · Höhe ${posCm(ab.z_von_mm)} bis ${posCm(ab.z_bis_mm)} · `
         + `${ab.straenge.length} Stränge in diesem Abschnitt.</p>`;
     b += `<h3>Ereignisse in ${s0 ? "Schnitt 0" : "diesem Abschnitt"}</h3><ol class="mev">`
       + ab.ereignisse.map(e => `<li><span class="art">${ART_LABEL[e.art]} · ${posCm(e.z_mm)}</span>${e.text}</li>`).join("")
       + "</ol>";
-    b += s0 ? "<h3>Fuß-Baugruppe ohne Steinreihen</h3>" : `<h3>Danach montieren: ${ab.reihen_text}</h3>`;
+    b += s0 ? "<h3>Baugruppe Spannblech unten ohne Steinreihen</h3>" : `<h3>Danach montieren: ${ab.reihen_text}</h3>`;
     b += `<div class="mbild"><svg viewBox="0 0 900 430" preserveAspectRatio="xMidYMid meet">${abschnittSvg(w, ab, 900, 430, opts)}</svg></div>`;
     if (!s0) b += `<div class="mbild"><svg viewBox="0 0 900 210" preserveAspectRatio="xMidYMid meet">${konturSvg(w, ab, 900, 210)}</svg></div>`;
     b += `<h3>Bauteilpositionen ${s0 ? "in Schnitt 0" : "dieses Abschnitts"}</h3><table class="mtab">`

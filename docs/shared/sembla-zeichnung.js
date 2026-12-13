@@ -1642,9 +1642,9 @@ export function legendeHtml(w, opts = {}) {
     // Einlegeblechs. Dieselben Farben wie in der Zuschnittlegende von Modul 1 ([D-4]).
     + `<span>${i(FARBE.kupplung, "zyl")}Kopplungsmutter</span>`
     + `<span>${i(FARBE.mutter, "zyl")}Verankerung (Mutter)</span>`
-    + `<span>${i(FARBE.schraube, "zyl")}Sechskantschraube Fuß</span>`
+    + `<span>${i(FARBE.schraube, "zyl")}Sechskantschraube (Spannblech unten)</span>`
     + `<span>${i(FARBE.platte, "plate")}Spannplatte</span>`
-    + `<span>${i(FARBE.stahl, "plate")}Bodenblech / Spannblech oben</span>`
+    + `<span>${i(FARBE.stahl, "plate")}Spannblech unten / oben</span>`
     // Reale Bodenblechteile ([A-10]/[A-11]/[A-12]): Stoss und Sonderzuschnitt stehen
     // NUR dann in der Legende, wenn sie im Blatt auch gezeichnet wurden — ein
     // Alt-Wandelement ohne `base_plate.teile` zeigt eine durchgehende Platte und
@@ -1656,7 +1656,7 @@ export function legendeHtml(w, opts = {}) {
     // Blattgrund unsichtbar, ein dunkles zeigte eine Farbe, die es im Blatt nicht gibt.
     + (bodenblechStoesse(w).length
         ? `<span>${i(`linear-gradient(90deg,${FARBE.stahl} 0 40%,${BLECHSTOSS.farbe} 40% 60%,`
-            + `${FARBE.stahl} 60% 100%)`, "plate")}${BLECHSTOSS.label} (Bodenblech)</span>` : "")
+            + `${FARBE.stahl} 60% 100%)`, "plate")}${BLECHSTOSS.label} (Spannblech unten)</span>` : "")
     + (bodenblechTeile(w).some(t => t.art === "sonder")
         ? `<span>${i(BLECH_SONDER.farbe, "plate")}${BLECH_SONDER.label}</span>` : "")
     // Bodenblech-Aussparung ([A-28]/#138): genannt GENAU DANN, wenn die Wand wirklich eine
@@ -1667,7 +1667,7 @@ export function legendeHtml(w, opts = {}) {
     // liegt das Blech der Partnerwand und hat einen eigenen Eintrag.
     + ((w && bodenblechLeereLuecken(w).length)
         ? `<span><i class="bas" style="color:${AUSSPARUNG.farbe}"></i>`
-          + `${AUSSPARUNG.label} (kein Bodenblech)</span>` : "")
+          + `${AUSSPARUNG.label} (kein Spannblech unten)</span>` : "")
     + ((w && bodenblechVerzahnung(w).length)
         ? `<span><i class="bpp" style="color:${PARTNERBLECH.farbe}"></i>`
           + `${PARTNERBLECH.label}</span>` : "")
@@ -1695,7 +1695,7 @@ export function legendeHtml(w, opts = {}) {
     // Worten, damit sie im Schwarz-Weiss-Ausdruck aufloesbar bleibt.
     + ((w && (w.ausgleichspunkte || []).length)
         ? `<span><i class="agp" style="border-bottom-color:${AUSGLEICHSPUNKT.farbe}"></i>`
-          + `${AUSGLEICHSPUNKT.label} — unter dem Bodenblech</span>` : "")
+          + `${AUSGLEICHSPUNKT.label} — unter dem Spannblech unten</span>` : "")
     + `<span>${i(FARBE.i3, "plate")}i3 (37,5 cm)</span>`
     + `<span>${i(FARBE.i2, "plate")}i2 (25 cm)</span>`
     // Brandschutzklassifikation (#79): BEIDE Klassen stehen hier, jede mit ihrer

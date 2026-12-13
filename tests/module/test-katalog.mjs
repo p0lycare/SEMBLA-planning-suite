@@ -145,7 +145,7 @@ const R_KAT = { format: KAT.KATALOG_FORMAT, version: 1, name: "Rollenkatalog", p
   { id: "rod-1000", kategorie: "gewindestange", bezeichnung: "Stange 1000", einheit: "Stk", preis: 3.5, gewinde: "M10", laenge_mm: 1000 },
   { id: "rod-m", kategorie: "gewindestange", bezeichnung: "Stange Meterware", einheit: "m", preis: 2.9, gewinde: "M10", laenge_mm: 1100 },
   { id: "mutter", kategorie: "verbrauch", bezeichnung: "Kopplungsmutter", einheit: "Stk", preis: 0.65 },
-  { id: "boden-1000", kategorie: "blech_platte", bezeichnung: "Bodenblech 1000", einheit: "Stk", preis: 18, breite_mm: 1000, hoehe_mm: 125, dicke_mm: 15 },
+  { id: "boden-1000", kategorie: "blech_platte", bezeichnung: "Spannblech unten 1000", einheit: "Stk", preis: 18, breite_mm: 1000, hoehe_mm: 125, dicke_mm: 15 },
   { id: "kopf-1000", kategorie: "blech_platte", bezeichnung: "Kopfblech 1000", einheit: "Stk", preis: 21, breite_mm: 1000, hoehe_mm: 125, dicke_mm: 15 },
 ]};
 const KTX = { rod_mm: 1100, blech_mm: 1000, stange_mm: 1500, stein_i3_mm: 375, stein_i2_mm: 250 };
@@ -163,9 +163,9 @@ ok("Rollen: Modul 1 besitzt Wand/Vorspannung/Anschluss/Fugen", (() => {
 })());
 // #92 Die Fussschraube ist eine Sechskantschraube. Die Rollen-KENNUNG bleibt `senkkopf`,
 // damit bestehende Kataloge und Projekte gueltig bleiben; nur die Bezeichnung wechselt.
-ok("Rolle senkkopf heisst Sechskantschraube Fuß bei unveraenderter Kennung (#92)", (() => {
+ok("Rolle senkkopf heisst Sechskantschraube (Spannblech unten) bei unveraenderter Kennung (#92)", (() => {
   const r = KAT.ROLLEN.find((x) => x.id === "senkkopf");
-  return !!r && r.label === "Sechskantschraube M10×25 Fuß" && !/Senkkopf/.test(r.label);
+  return !!r && r.label === "Sechskantschraube M10×25 (Spannblech unten)" && !/Senkkopf/.test(r.label);
 })());
 // Die Unterlegscheibe am Wandabschluss ist ENTFALLEN (Fachauskunft 2026-09-08, hebt #92 auf):
 // am normalen oberen Wandabschluss gibt es sie am Spannglied nicht, die Spannmutter sitzt
@@ -1056,18 +1056,18 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   const bbIds = bbProd.map((pr) => String(pr.id));
   const ZULAESSIG = [1250, 625, 375, 250];
 
-  ok("[A-10] Standardkatalog fuehrt je Rastermaß 250…1250 mm ein Bodenblech",
+  ok("[A-10] Standardkatalog fuehrt je Rastermaß 250…1250 mm ein Spannblech unten",
     bbProd.map(massVon).sort((a, b) => b - a).join() === RASTER.join());
-  ok("[A-10] jedes Bodenblech ist ein gueltiges Produkt seiner Kategorie",
+  ok("[A-10] jedes Spannblech unten ist ein gueltiges Produkt seiner Kategorie",
     bbProd.length === 9 && bbProd.every((pr) => pr.kategorie === "blech_platte"
       && pr.einheit === "Stk" && KAT.validiereProdukt(pr).length === 0));
   // Kein kollidierendes Maß: `hoehe_mm` (Wanddicke) darf nie ein Rastermaß sein, sonst traefe
   // loesePreis ueber `some()` das falsche Feld, und `laenge_mm` wuerde die Gruppierung in
   // rollenStatus verschieben (dort entscheidet das ERSTE belegte Feld).
-  ok("[A-10] kein kollidierendes Maßfeld an den Bodenblechen",
+  ok("[A-10] kein kollidierendes Maßfeld an den Spannblechen unten",
     bbProd.every((pr) => pr.laenge_mm == null && pr.hoehe_mm === 125
       && !RASTER.includes(pr.hoehe_mm) && pr.dicke_mm === 10));
-  ok("[A-10] Bodenbleche sind als vorlaeufig gekennzeichnet und nennen das Bauteilmaß ([A-12])",
+  ok("[A-10] Spannbleche unten sind als vorlaeufig gekennzeichnet und nennen das Bauteilmaß ([A-12])",
     bbProd.every((pr) => /vorläufig/.test(pr.hinweis || "")
       && new RegExp("\\b" + (massVon(pr) - 2) + " mm").test(pr.hinweis || "")));
 
@@ -1077,10 +1077,10 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   ok("[P-18]/[A-10] Vorbelegung fuellt blech_boden genau mit dem zulaessigen Satz",
     vorbelegt.sort((a, b) => b - a).join() === ZULAESSIG.join()
       && !KAT.rollenOhneVorschlag(std).includes("blech_boden"));
-  ok("[A-10] Modul 1/Sammel-Editor bieten nur die zulaessigen Bodenblechlaengen an",
+  ok("[A-10] Modul 1/Sammel-Editor bieten nur die zulaessigen Laengen Spannblech unten an",
     KAT.rollenOptionen(std, "blech_boden", bbIds)
       .map((o) => massVon(KAT.produkt(std, o.id))).sort((a, b) => b - a).join() === ZULAESSIG.join());
-  ok("[A-10] gesperrt sind genau 1125/1000/875/750/500 — und nur beim Bodenblech",
+  ok("[A-10] gesperrt sind genau 1125/1000/875/750/500 — und nur beim Spannblech unten",
     bbProd.filter((pr) => KAT.produktGesperrt("blech_boden", pr)).map(massVon)
       .sort((a, b) => b - a).join() === "1125,1000,875,750,500"
       && !bbProd.some((pr) => KAT.produktGesperrt("blech_kopf", pr)));
@@ -1113,12 +1113,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // Fassung von selbst eine eigene, unveraenderliche Identitaet und tritt neben die
   // anderen statt sie zu ersetzen.
   ok("#118 der Vorlagenpfad zeigt auf eine VERSIONIERTE Repo-Datei",
-    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v10.json");
+    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v11.json");
   const id = KAT.vorlageKatalogId(PFAD);
   ok("#102 die Kennung ist deterministisch und pfadabgeleitet",
-    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v10"
+    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v11"
     && KAT.vorlageKatalogId(PFAD) === id
-    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v10.json") === id);
+    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v11.json") === id);
   ok("#118 jede Fassung ergibt eine EIGENE Kennung — keine ersetzt eine andere",
     KAT.vorlageKatalogId("./vorlagen/SEMBLA_Standardkatalog-v1.json") !== id);
   ok("#102 ein anderer Pfad ergibt eine andere Kennung",
@@ -1237,11 +1237,11 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // Wand als Variante, Winkel/Schraube Seitenanschluss) ist die aktuell empfohlene Fassung;
   // v1…v6 bleiben unveraendert erhalten (Freeze-Test). v8 (T10: Spannstueck, Halterung
   // Seitenverkleidung) folgt; v9 (Runde 3: Baugruppe Abdeckblech) folgt; v10 (Runde 4: Spannblech
-  // oben, Abdeckblech 0,5 mm) ist seit 13.12.2026 die aktuelle Fassung.
-  ok("#97/#130/#103/T10/Runde 4 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v10",
-    man.fassungen.length === 10
-    && man.fassungen.map((f) => f.version).join() === "v10,v9,v8,v7,v6,v5,v4,v3,v2,v1"
-    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v10.json"
+  // oben, Abdeckblech 0,5 mm) folgt; v11 (Runde 4: Spannblech unten) ist seit 13.12.2026 aktuell.
+  ok("#97/#130/#103/T10/Runde 4 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v11",
+    man.fassungen.length === 11
+    && man.fassungen.map((f) => f.version).join() === "v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1"
+    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v11.json"
     && man.aktuell === KAT.VORLAGE_KATALOG_PFAD);
   ok("#130 v3 ist inhaltsgleich mit v2 (gleiche Produkte, Baugruppen und Kennungen)",
     (() => {

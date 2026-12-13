@@ -264,8 +264,8 @@ const KURZ = {
   a24_ausgleichspunkt: "Ausgleichspunkt", a27_deckenanschluss_fehler: "Deckenanschluss",
   a26_deckenanschluss_rand: "Deckenanschluss Randfeld", a26_deckenanschluss_kurzwand: "Deckenanschluss kurze Wand",
   a26_deckenanschluss_luecken: "Deckenanschluss Abstand", a26_deckenanschluss_abstand: "Deckenanschluss Abstand",
-  a34_deckenanschluss_durchbruch: "Deckenanschluss am Durchbruch", a30_aussparung: "Bodenblech-Aussparung",
-  a10_bodenblech_sonder: "Bodenblech-Sonderzuschnitt", g17_ausgleichslage: "Ausgleichslage",
+  a34_deckenanschluss_durchbruch: "Deckenanschluss am Durchbruch", a30_aussparung: "Aussparung Spannblech unten",
+  a10_bodenblech_sonder: "Spannblech unten – Sonderzuschnitt", g17_ausgleichslage: "Ausgleichslage",
   v9_ungehaltene_steine: "ungehaltene Steine", g12_verzahnung: "Verzahnung",
   v15_achsen_nebeneinander: "Achsen nebeneinander",
   g21_wechselseitig: "T-Anschluss wechselseitig",
@@ -273,7 +273,7 @@ const KURZ = {
 /** Kurzname eines Prüfhinweises samt Regel, z. B. „Bodenblech-Sonderzuschnitt [A-10]“. */
 export function hinweisKurz(h) {
   const a = String(h && h.art || "");
-  const k = KURZ[a] || (a.startsWith("a32_") ? "Bodenblech im Verband"
+  const k = KURZ[a] || (a.startsWith("a32_") ? "Spannblech unten im Verband"
     : a.startsWith("g20_") || a.startsWith("g22_") ? "Durchbruch" : a);
   return `${k} [${h.regel}]`;
 }
@@ -300,7 +300,7 @@ export function wandBefund(w) {
   else if (v.buildable === false && !dbFeh.length) fehler.push("nicht baubar");
   if (v.versatz_ok === false && (v.versatz_violations || []).length) fehler.push("Versatz-Verletzung");
   if ((v.interlock_invalid_segments || []).length) fehler.push("Restbreite an der Verzahnung");
-  if (bku.length) fehler.push("Bodenblechbereich nicht baubar [A-29]");
+  if (bku.length) fehler.push("Bereich Spannblech unten nicht baubar [A-29]");
   if (tFeh.length) fehler.push("T-Anschluss [G-21]");
   if (dbFeh.length) fehler.push("Steg zwischen Durchbrüchen [G-22]");
   const offen = pruefhinweise(w).filter(h => !h.vermerk);

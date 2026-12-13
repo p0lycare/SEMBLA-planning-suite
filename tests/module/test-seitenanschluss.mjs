@@ -149,9 +149,9 @@ ok("storage: Klartexte je Wert", store.ABDICHTUNG_TEXT.einschiebling_8 === "Eins
     KAT.validiereKatalog(v7).length === 0 && v7.produkte.every((p) => KAT.validiereProdukt(p).length === 0));
   // Seit T10/v8 (Spannstueck, Halterung Seitenverkleidung) und Runde 3/v9 (Abdeckblech) ist v9
   // aktuell; v8…v1 bleiben im Manifest.
-  ok("v10 ist aktuell (Runde 4), v9…v1 bleiben im Manifest",
-    man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v10.json" && KAT.VORLAGE_KATALOG_PFAD === man.aktuell
-    && man.fassungen.map((f) => f.version).join() === "v10,v9,v8,v7,v6,v5,v4,v3,v2,v1");
+  ok("v11 ist aktuell (Runde 4), v10…v1 bleiben im Manifest",
+    man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v11.json" && KAT.VORLAGE_KATALOG_PFAD === man.aktuell
+    && man.fassungen.map((f) => f.version).join() === "v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1");
   const ids7 = new Set(v7.produkte.map((p) => p.id));
   ok("v7 ersetzt Dichtstreifen 20 cm, Rollenware und Gipsfaserstreifen",
     !ids7.has("verbrauch-dichtstreifen-200") && !ids7.has("verbrauch-dichtstreifen-rolle")

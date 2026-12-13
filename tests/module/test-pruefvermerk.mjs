@@ -233,8 +233,8 @@ console.log("[G-21] T-Anschluss:");
   const ST = { rod_lengths_mm: [1000, 625, 375], rod_rest_mm: 375, rod_overhang_mm: 10 };
   const w = buildWall("BB", 3000, 2600, [], null, { ...ST, blech_lengths_mm: [625] });
   const b = PH.wandBefund(w);
-  ok("wandBefund: Bodenblech-Sonderzuschnitt ungeprüft ⇒ rot, Grund benannt",
-    b.rot && b.fehler.length === 0 && b.gruende.some(g => /Bodenblech-Sonderzuschnitt \[A-10\]/.test(g)));
+  ok("wandBefund: Spannblech unten – Sonderzuschnitt ungeprüft ⇒ rot, Grund benannt",
+    b.rot && b.fehler.length === 0 && b.gruende.some(g => /Spannblech unten – Sonderzuschnitt \[A-10\]/.test(g)));
   // Als geprüft markiert ⇒ nicht mehr rot.
   const fp = PH.abdruckFuerArt(w, "a10_bodenblech_sonder");
   const r = PH.setzeVermerk([], { art: "a10_bodenblech_sonder", fingerabdruck: fp, kuerzel: "FB", datum: "2026-12-08" });

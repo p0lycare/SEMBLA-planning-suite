@@ -104,7 +104,7 @@ t("[A-10] Kopfblech-Modulzaehlung haengt weiter allein an blech_mm", ()=>{
   const b=autoAuslegung({...base, length_mm:4000,
     prestress:{blech_mm:500,  blech_lengths_mm:[1250,1000], top_connection:"blech"}, load:{qk_area:0.5,gammaQ:1.5}});
   A(JSON.stringify(rasterMasse(a.wandelement))===JSON.stringify(rasterMasse(b.wandelement)),
-    "Bodenblechteile unveraendert");
+    "Teile Spannblech unten unveraendert");
   A(b.wandelement.top_plate.module > a.wandelement.top_plate.module,
     "Kopfblech-Module aendern sich: "+a.wandelement.top_plate.module+" -> "+b.wandelement.top_plate.module);
 });

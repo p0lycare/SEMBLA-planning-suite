@@ -260,7 +260,7 @@ ok("[#123] Steinrechtecke, Oeffnungen und Bleche sind unveraendert vorhanden",
   && new RegExp(`stroke="${Z.FARBE.stein_rand}"`).test(svg)
   && new RegExp(`stroke="${Z.FARBE.oeffnung}"`).test(svg)
   && (svg.match(new RegExp(Z.FARBE.stahl, "g")) || []).length >= 2);
-ok("Bodenblech und Kopfblech gezeichnet", (svg.match(new RegExp(Z.FARBE.stahl, "g")) || []).length >= 2);
+ok("Spannblech unten und Kopfblech gezeichnet", (svg.match(new RegExp(Z.FARBE.stahl, "g")) || []).length >= 2);
 ok("Steinreihen sind nummeriert (1 … lagen)",
   svg.includes(">" + W.lagen + "</text>") && svg.includes(">1</text>"));
 
@@ -531,7 +531,7 @@ ok("[#110] keine Kreis- oder Sechseckdarstellung der Spannkomponenten im Blatt",
     const h = kopGruppe(zKo.svg);
     return h.length > 0 && h.every(v => Math.abs(v - rnd(SPANN_MM.kupplung_h * E)) < 1e-3)
       && h[0] !== kopGruppe(zK30.svg)[0]; })());
-  ok("[#97] die Fussmutter LIEGT weiterhin auf dem Bodenblech, der Stoss bleibt zentriert",
+  ok("[#97] die Fussmutter LIEGT weiterhin auf dem Spannblech unten, der Stoss bleibt zentriert",
     (() => {
       const fuss = WKU30.tension_columns.flatMap(c => c.segments)
         .filter(g => (g.anker_unten || (g.z0_mm === 0 ? "bodenblech" : "spannplatte"))
@@ -585,7 +585,7 @@ ok("[#110] keine Kreis- oder Sechseckdarstellung der Spannkomponenten im Blatt",
         // inneren Stoesse wandern mit.
         && (j === a.length - 1 || Math.abs(s.z1_mm - (b[j].z1_mm + fo)) < 1e-9));
     }); })());
-  ok("[#128] die gezeichnete Stange beginnt eine halbe Mutternhoehe ueber dem Bodenblech",
+  ok("[#128] die gezeichnete Stange beginnt eine halbe Mutternhoehe ueber dem Spannblech unten",
     WKU30.tension_columns.flatMap(c => c.segments)
       .filter(g => (g.anker_unten || (g.z0_mm === 0 ? "bodenblech" : "spannplatte"))
         === "bodenblech")
@@ -1302,7 +1302,7 @@ ok("Strangzeilen je Spannachse", Z.strangZeilen(W).length === W.tension_columns.
 }
 ok("Legende erklaert den Darstellungsschluessel",
   /Gewindestange \d+ mm/.test(blatt.html) && /Sonderlänge/.test(blatt.html)
-  && /Bodenblech \/ Spannblech oben/.test(blatt.html));
+  && /Spannblech unten \/ oben/.test(blatt.html));
 
 // [D-4]/[Z-6] Das Reststueck am oberen Wandabschluss ist ein EIGENES Bauteil und muss auf dem
 // Blatt als solches erkennbar sein: eigene Farbe, eigener Legendeneintrag, eigene Kennzahl.
@@ -1839,11 +1839,11 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   const WBM = buildWall("Blech-mehr", 4625, 2600, [], null,
     { blech_lengths_mm: [1250, 625, 375, 250], top_connection: "blech" });
   const tM = bodenblechTeile(WBM);
-  ok("[A-10] Testwand hat mehrere Bodenblechteile ungleicher Laenge (Voraussetzung)",
+  ok("[A-10] Testwand hat mehrere Teile Spannblech unten ungleicher Laenge (Voraussetzung)",
     tM.length > 2 && new Set(tM.map(t => t.raster_mm)).size > 1);
   const svgM = Z.zeichnungSvg(WBM, { format: "a3" }).svg;
   const rM = rects(svgM), scM = rM.length ? rM[0].w / tM[0].raster_mm : 0;
-  ok("Modul 7 zeichnet je Bodenblechteil genau ein Rechteck, in Reihenfolge",
+  ok("Modul 7 zeichnet je Teil Spannblech unten genau ein Rechteck, in Reihenfolge",
     rM.length === tM.length
     && rM.every((r, i) => Math.abs(r.x - (rM[0].x + tM[i].x0_mm * scM)) < 5e-3));
   ok("[#91] Σ gezeichnete Teilbreiten == Wandlaenge (Rastermass, nicht Bauteilmass)",
@@ -1895,8 +1895,8 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   ok("[A-10] Sonderzuschnitt ist rot gefuellt und rot umrandet, ohne Schraffur",
     schraffur(svgS, rS[1]).length === 0 && schraffur(svgS, rS[0]).length === 0
     && /<rect class="bbsonder" [^>]*fill="#e60000" stroke="#e60000"/.test(svgS));
-  ok("[D-4] die Legende benennt Blechstoss und Bodenblech-Sonderzuschnitt in Worten",
-    /Blechstoß \(Bodenblech\)/.test(Z.legendeHtml(WBS))
+  ok("[D-4] die Legende benennt Blechstoss und Spannblech unten – Sonderzuschnitt in Worten",
+    /Blechstoß \(Spannblech unten\)/.test(Z.legendeHtml(WBS))
     && Z.legendeHtml(WBS).includes(`${BLECH_SONDER.label}</span>`)
     && Z.legendeHtml(WBS).includes(BLECH_SONDER.farbe)
     && !Z.legendeHtml(WBS).includes("schraffiert"));
@@ -1945,8 +1945,8 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     ok("[A-21]/[#138] eine Aussparungskante wird NICHT als Blechstoss gezeichnet",
       bodenblechStoesse(WBL).every(x => !luecken.some(l => l.x0_mm === x || l.x1_mm === x)));
     ok("[D-4] die Legende benennt die Aussparung in Worten, getrennt vom Blechstoss",
-      Z.legendeHtml(WBL).includes(`${AUSSPARUNG.label} (kein Bodenblech)`)
-      && /Blechstoß \(Bodenblech\)/.test(Z.legendeHtml(WBL)));
+      Z.legendeHtml(WBL).includes(`${AUSSPARUNG.label} (kein Spannblech unten)`)
+      && /Blechstoß \(Spannblech unten\)/.test(Z.legendeHtml(WBL)));
     // [D-4] Modul 5 und Modul 7 zeigen DIESELBEN Luecken — gleiche Anzahl, gleiche relative Lage.
     const ab5 = montageAbschnitte(WBL);
     const s5 = abschnittSvg(WBL, ab5[ab5.length - 1], 900, 430);
@@ -1979,7 +1979,7 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     };
     // (i) dieselbe Teilfolge wie die Blechzeichnung, Teilstriche auf den gezeichneten Grenzen
     const kM = kette(svgM), dM = Z.bodenblechKette(WBM);
-    ok("[Masskette] je Bodenblechteil genau ein Glied, aus bodenblechTeile() gelesen",
+    ok("[Masskette] je Teil Spannblech unten genau ein Glied, aus bodenblechTeile() gelesen",
       kM && kM.glieder.length === tM.length && dM.length === tM.length
       && dM.every((g, i) => g.x0_mm === tM[i].x0_mm && g.x1_mm === tM[i].x0_mm + tM[i].raster_mm));
     ok("[Masskette] die Glieder liegen genau auf den gezeichneten Blechrechtecken",
@@ -1989,11 +1989,11 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
       dM[0].x0_mm === 0 && dM[dM.length - 1].x1_mm === WBM.length_mm
       && dM.every((g, i) => i === 0 || g.x0_mm === dM[i - 1].x1_mm)
       && dM.reduce((a, g) => a + (g.x1_mm - g.x0_mm), 0) === WBM.length_mm);
-    ok("[Masskette] Standardblech traegt sein Rastermass = Stuecklistenmass („Bodenblech 1125 mm\")",
+    ok("[Masskette] Standardblech traegt sein Rastermass = Stuecklistenmass („Spannblech unten 1125 mm\")",
       dM.every((g, i) => g.art === "standard" && g.mass_mm === tM[i].raster_mm && g.text === String(tM[i].raster_mm))
       && dM.every(g => (() => { const p = semblaBomItems(WBM)
         .find(q => q.key === "blech_boden" && q.mass_mm === g.mass_mm);
-        return !!p && p.label.startsWith("Bodenblech ") && !p.label.includes("Sonderzuschnitt"); })())
+        return !!p && p.label.startsWith("Spannblech unten ") && !p.label.includes("Sonderzuschnitt"); })())
       && kM.texte.map(t => t.t).join("|") === dM.map(g => g.text).join("|"));
     // (ii) Sonderzuschnitt: Fertigmass aus dem Rechenkern, mit ◆ — wie in der Stueckliste
     const svgSk = Z.zeichnungSvg(WBS, { format: "a3" }).svg, kS = kette(svgSk), dS = Z.bodenblechKette(WBS);
@@ -2001,7 +2001,7 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     ok("[Masskette] Sonderzuschnitt traegt sein Fertigmass (= Stueckliste) mit Symbol ◆",
       dS.length === 2 && dS[1].art === "sonder" && dS[1].mass_mm === WBS.base_plate.teile[1].bauteil_mm
       && dS[1].mass_mm === 748 && dS[1].text === "◆ 748"
-      && !!posS && posS.fertigmass_mm === 748 && posS.label.startsWith("Bodenblech Sonderzuschnitt 748 mm")
+      && !!posS && posS.fertigmass_mm === 748 && posS.label.startsWith("Spannblech unten Sonderzuschnitt 748 mm")
       && kS.glieder[1].art === "sonder" && kS.glieder[1].mass === "748");
     ok("[A-10] Masskette: die Zahl des Sonderzuschnitts steht rot, die der Standardbleche nicht",
       new RegExp('fill="' + BLECH_SONDER.farbe + '" text-anchor="middle">◆ 748<').test(svgSk)
@@ -2074,15 +2074,15 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   const WBA = JSON.parse(JSON.stringify(WBM));
   delete WBA.base_plate.teile;
   const svgA = Z.zeichnungSvg(WBA, { format: "a3" }).svg, rA = rects(svgA);
-  ok("Alt-Fall: Blatt zeigt EIN durchgehendes Bodenblech ohne Stosslinie",
+  ok("Alt-Fall: Blatt zeigt EIN durchgehendes Spannblech unten ohne Stosslinie",
     rA.length === 1 && !rA[0].sonder && stossX(svgA).length === 0
     && Math.abs(rA[0].w - WBA.length_mm * scM) < 5e-3);
   ok("[Masskette] Alt-Fall: keine Kette (keine reale Teilung, kein Stuecklistenmass je Teil)",
     Z.bodenblechKette(WBA).length === 0 && !svgA.includes("bbkette"));
   ok("Alt-Fall: keine erfundene Blech-Legende (weder Stoss noch Sonderzuschnitt)",
-    !/Blechstoß/.test(Z.legendeHtml(WBA)) && !/Bodenblech Sonderzuschnitt/.test(Z.legendeHtml(WBA)));
+    !/Blechstoß/.test(Z.legendeHtml(WBA)) && !/Spannblech unten Sonderzuschnitt/.test(Z.legendeHtml(WBA)));
   ok("Alt-Fall: die Legende ohne Argument bleibt zeichengleich zum bisherigen Stand",
-    !/Blechstoß/.test(Z.legendeHtml()) && !/Bodenblech Sonderzuschnitt/.test(Z.legendeHtml()));
+    !/Blechstoß/.test(Z.legendeHtml()) && !/Spannblech unten Sonderzuschnitt/.test(Z.legendeHtml()));
 
   // (f) Nicht-Ziele: Masstab und Kopfblech bleiben unberuehrt
   ok("[#91] Nicht-Ziel: der Blattmasstab bleibt unveraendert",
@@ -2121,7 +2121,7 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
         && !new RegExp(AUSGLEICHSPUNKT.farbe, "i").test(q); })());
   // Die Marke haengt unter der Blechunterkante — geprueft am Blatt selbst: ihre Spitze liegt
   // unterhalb JEDER Steinreihe und unterhalb der Blechoberkante.
-  ok("[#97] die Marken liegen unter dem Bodenblech, nicht in der Wandflaeche",
+  ok("[#97] die Marken liegen unter dem Spannblech unten, nicht in der Wandflaeche",
     (() => {
       const bl = [...svg97.matchAll(new RegExp(
         `<rect x="[-\\d.]+" y="([-\\d.]+)" width="[-\\d.]+" height="([-\\d.]+)" `
@@ -2143,7 +2143,7 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   const legAg = Z.legendeHtml(W97);
   ok("[#97] die Legende nennt den Ausgleichspunkt mit Klartext, Form und Kennfarbe",
     legAg.includes(AUSGLEICHSPUNKT.label) && legAg.includes('class="agp"')
-    && legAg.includes(AUSGLEICHSPUNKT.farbe) && /unter dem Bodenblech/.test(legAg)
+    && legAg.includes(AUSGLEICHSPUNKT.farbe) && /unter dem Spannblech unten/.test(legAg)
     && /\.zlegende i\.agp\{/.test(Z.ZEICHNUNG_CSS)
     && Z.blattHtml(W97, eingaben, { format: "a3" }).html.includes(AUSGLEICHSPUNKT.label));
   // Ohne Punkte: keine Marke, kein Legendeneintrag, keine leere Gruppe — und die Ausgabe ist
@@ -2405,9 +2405,11 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // 2026-12-13 (Runde 4, Felix) die zwei Blatt-HTML-Hashes neu eingefroren: „Kopfblech“ heisst
     // „Spannblech oben“ (Mengentabelle, Kennzahl, Legende), und weil die Wand ein Spannblech oben
     // hat, entfaellt die Baugruppe Abdeckblech — gegen den Stand davor verglichen; SVG unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "b3f096cb234c7100"
+    // 2026-12-13 (Runde 4, „Spannblech unten“) die zwei Blatt-HTML-Hashes neu eingefroren: allein
+    // der Wortlaut „Bodenblech“ -> „Spannblech unten“ (Mengentabelle, Legende) — verglichen.
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "d45adda25d464da5"
     && kurz(Z.zeichnungSvg(W136r, {}).svg) === "f896c2d6c1f70eb9"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "49ce3c695f3cdcfb");
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "a3d1cd8b86474082");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 

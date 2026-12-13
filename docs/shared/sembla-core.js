@@ -16,8 +16,8 @@ export const ROD = 1100;
 export const BLECH = 1000;              // Standard-Modullänge des Spannblechs oben (Modulzählung)
 // Bodenblech-Zerlegung ([A-10]/[A-11]/[A-12]): das Bodenblech ist KEINE durchgehende Platte,
 // sondern eine Folge realer Bleche aus dem Vorratssatz der Standardlängen.
-export const BLECH_MIN_MM = 250;        // kleinste Bodenblech-Standardlänge (2 Raster)
-export const BLECH_MAX_MM = 1250;       // groesste Bodenblech-Standardlänge (10 Raster)
+export const BLECH_MIN_MM = 250;        // kleinste Standardlänge Spannblech unten (2 Raster)
+export const BLECH_MAX_MM = 1250;       // groesste Standardlänge Spannblech unten (10 Raster)
 export const BLECH_SPIEL = 2;           // Bauteilmass = Rastermass - 2 mm ([A-12])
 /** Volle Katalogreihe 250…1250 mm im 125-mm-Raster. Steht so im Katalog, ist aber NICHT
  *  insgesamt waehlbar — siehe `BLECH_LAENGEN_ZULAESSIG`. */
@@ -2991,7 +2991,7 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   const bodenZerlegung = zerlegeBodenblech(lengthMm, PS.blech_lengths_mm,
     blechStoesse, aussparBereiche);
   const bodenTeile = bodenZerlegung.teile;
-  const bodenModule = bodenTeile.length;      // Anzahl REALER Bodenblechteile
+  const bodenModule = bodenTeile.length;      // Anzahl REALER Teile Spannblech unten
   const kopfModule = (TOP === "blech") ? Math.ceil(topEdgeLen / PS.blech_mm) : 0;
   // [A-29] Die ausgesparte Laenge erzeugt kein Teil und keine Menge: das Bodenblech ist genau so
   // lang wie die Summe seiner belegten Bereiche. Ohne Aussparungen ist das die volle Wandlaenge.

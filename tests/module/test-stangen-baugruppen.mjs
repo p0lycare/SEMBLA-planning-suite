@@ -162,7 +162,7 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   const its = semblaBomItems(w, V9), ks = its.map((i) => i.key);
   const ab = its.filter((i) => i.key === "abdeckblech"), gf = its.filter((i) => i.key === "gipsfaser_abdeckblech");
   const bs = its.find((i) => i.key === "bohrschraube_gipsfaser");
-  ok("Abdeckblech: Laengen und Verteilung wie das Bodenblech (ohne Verzahnung identisch)",
+  ok("Abdeckblech: Laengen und Verteilung wie das Spannblech unten (ohne Verzahnung identisch)",
     JSON.stringify(abdeckblechTeile(w)) === JSON.stringify(w.base_plate.teile.map((t) =>
       ({ x0_mm: t.x0_mm, raster_mm: t.raster_mm, bauteil_mm: t.bauteil_mm, art: t.art })))
     && ab.reduce((a, i) => a + i.menge, 0) === w.base_plate.teile.length);
@@ -195,7 +195,7 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   ok("Plan-Stueckliste: je Stange eine Zeile, vormontierte Teile nicht noch einmal",
     pl.some((l) => /Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter \(vormontiert\)$/.test(l))
     && !pl.some((l) => /^Kopplungsmutter Stangenstoß|^Einlegeblech|^Mutter Einlegeblech/.test(l))
-    && pl.includes("Kopplungsmutter (Spannblech)")  // K2: „Spannblech“ statt „Fuß“ im Plan
+    && pl.includes("Kopplungsmutter (Spannblech unten)")  // Runde 4: „Spannblech unten“ statt „Fuß“
     && pl.some((l) => /^Spannstück 10 cm$/.test(l.replace(/^\S\s+/, "")))
     && pl.some((l) => /^Abdeckblech 1\.250 mm/.test(l)));
 }
@@ -218,7 +218,7 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
     { ...PSs, base_plate_aussparungen_grid: [10, 11, 12, 13] }, [], null, false, null);
   const wv = buildWall("R4-OA", 5250, 3000, [], null, PSs, [], null, false, null);
   const summe = (t) => t.reduce((a, x) => a + x.raster_mm, 0);
-  ok("Runde 4: Aussparung im Spannblech unten verkuerzt das Bodenblech (Vorbedingung)",
+  ok("Runde 4: Aussparung im Spannblech unten verkuerzt das Spannblech unten (Vorbedingung)",
     summe(ws.base_plate.teile) < 5250);
   ok("Runde 4: das Abdeckblech laeuft ueber die ganze Wandlaenge, auch ueber ausgesparte Felder",
     summe(abdeckblechTeile(ws)) === 5250

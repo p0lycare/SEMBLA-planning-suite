@@ -2,8 +2,14 @@
   "format": "SEMBLA-Katalogvorlagen",
   "version": 1,
   "hinweis": "Herausgegebene Fassungen des mitgelieferten Standardkatalogs. Eine geaenderte Fassung ERSETZT keine bestehende, sondern tritt als eigene Datei daneben — die Vorlagenidentitaet der Browserressource leitet sich allein aus dem PFAD ab (vorlageKatalogId, #102). Alte Fassungen bleiben deshalb dauerhaft im Repo: ein Projekt, das ihnen zugeordnet ist, muss seinen Katalog auch in einem frischen Browser laden koennen. Neueste Fassung zuerst.",
-  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v10.json",
+  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v11.json",
   "fassungen": [
+    {
+      "pfad": "./vorlagen/SEMBLA_Standardkatalog-v11.json",
+      "version": "v11",
+      "datum": "2026-12-13",
+      "notiz": "Wie v10, aber das untere Blech heisst wie das obere Spannblech: Bodenblech -> Spannblech unten (Produkte blech-bodenblech-*, Kennungen unveraendert), Sechskantschraube M10x25 (Spannblech unten) statt (Fuss), Hinweise entsprechend (Runde 4, Felix Bauroth 13.12.2026). Keine Kennung, kein Mass und kein Preis geaendert; der Umstieg erzeugt keinen Reparaturbefund."
+    },
     {
       "pfad": "./vorlagen/SEMBLA_Standardkatalog-v10.json",
       "version": "v10",

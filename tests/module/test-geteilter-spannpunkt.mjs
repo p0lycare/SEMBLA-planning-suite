@@ -105,7 +105,7 @@ console.log("\nL-STOSS: beide Waende haben eine Achse im Eckfeld (heute doppelt 
     && spannpunktHinweis(sA.geteilte_spannpunkte[0]).startsWith(`Geteilter Spannpunkt mit ${nB}`)
     && spannpunktHinweis(sB.geteilte_spannpunkte[0]).startsWith(`Geteilter Spannpunkt mit ${nA}`)
     && /geführt von der Partnerwand/.test(spannpunktHinweis(sA.geteilte_spannpunkte[0]))
-    && /stellt dort das Bodenblech und führt/.test(spannpunktHinweis(sB.geteilte_spannpunkte[0])));
+    && /stellt dort das Spannblech unten und führt/.test(spannpunktHinweis(sB.geteilte_spannpunkte[0])));
   // Darstellung: Modul 7 (Blatt) und Modul 5 zeichnen die angedeutete Achse in A, nicht in B.
   const svg7A = Z.zeichnungSvg(sA, { format: "a3" }).svg, svg7B = Z.zeichnungSvg(sB, { format: "a3" }).svg;
   const ab = montageAbschnitte(sA).filter((x) => x.art !== "schnitt0");
@@ -217,7 +217,7 @@ console.log("\nT-STOSS unsauber und Lageplan-Warnungen [A-32]/[A-33]:");
   const d = lageplanDaten({ mappe: G.mappe, geschossId: G.geschossId, elemente: [...G.el.values()] });
   // R03 Teil 4 (Fachentscheid Felix Bauroth 09.11.2026): ueberlagerte Bleche sind ein FEHLER.
   const nA = G.namen.get("A"), nB = G.namen.get("B");
-  const erwartet = `Bodenbleche überlagern sich (${nA} / ${nB}, Rasterfeld 13 bzw. 15) – Startlage prüfen: `
+  const erwartet = `Spannbleche unten überlagern sich (${nA} / ${nB}, Rasterfeld 13 bzw. 15) – Startlage prüfen: `
     + `die durchlaufende Wand ${nA} belegt die unterste Lage; dort „unterste Lage ausgespart“ wählen ([A-32]).`;
   ok("[N-7]/[A-32] Lageplan: T-Fall mit Ueberlagerung ist „fehlerhaft“ — Grund und beide Wandnummern",
     nA === "Wand_EG-01" && nB === "Wand_EG-02"
@@ -235,7 +235,7 @@ console.log("\nT-STOSS unsauber und Lageplan-Warnungen [A-32]/[A-33]:");
     && /Geteilter Spannpunkt/.test(html));
   ok("[N-7] Fusszeile der SVG-Datei: Stand fehlerhaft und der Fehler mit beiden Wandnummern",
     svgDatei.includes("Stand: fehlerhaft")
-    && svgDatei.includes(`Fehler: Bodenbleche überlagern sich (${nA} / ${nB},`)
+    && svgDatei.includes(`Fehler: Spannbleche unten überlagern sich (${nA} / ${nB},`)
     && !/Punkt\(e\) offen/.test(svgDatei));
   // Das Geschossplan-Wort ist dasselbe: dieselbe Funktion aus dem Kern.
   ok("[A-32] Geschossplan und Lageplan benutzen denselben Wortlaut",
@@ -251,11 +251,11 @@ console.log("\nT-STOSS unsauber und Lageplan-Warnungen [A-32]/[A-33]:");
   ok("[N-7]/[A-32] Lageplan: gleiche Startlage ist „fehlerhaft“ — Grund und beide Wandnummern",
     d2.stand === "fehlerhaft" && d2.vollstaendig === false
     && d2.fehler.length === 1 && d2.fehler[0].fall === "gleiche_startlage"
-    && d2.fehler[0].text === `Bodenbleche überlagern sich (${G2.namen.get("A")} / ${G2.namen.get("B")}, `
+    && d2.fehler[0].text === `Spannbleche unten überlagern sich (${G2.namen.get("A")} / ${G2.namen.get("B")}, `
       + "Rasterfeld 13 bzw. 15) – Startlage prüfen: beide Verzahnungsbereiche beginnen in derselben "
       + "Lage; bei einer der beiden Wände die Startlage wechseln ([A-32]/[K-13])."
     && d2.kollisionen.length === 1 && !d2.meldungen.some((x) => x.art === "kollision")
-    && /Bodenbleche überlagern sich/.test(lageplanBlatt(d2, {}).html));
+    && /Spannbleche unten überlagern sich/.test(lageplanBlatt(d2, {}).html));
   // „fehlerhaft“ hat Vorrang vor „nicht vollstaendig“: dazu eine unverortete Wand.
   const G3 = geschoss([{ id: "A", we: A0, lage: lage(0, 62.5, "x", 32) },
                        { id: "B", we: B0, lage: lage(1687.5, -1875, "y", 16) },
@@ -335,8 +335,8 @@ console.log("\nR03: L-Stoss A/B in beiden Orientierungen von B ([K-13.1]/[A-32]/
     // Gleiche Startlage bleibt Kollision und nennt die Bodenblech-Ueberlagerung.
     const B0 = buildWall("B", 1250, HR, [], null, ps, [], V(feldB, feldB + 1, 0));
     const k0 = K.pruefeGeschoss(waende, [], null, { A: A.interlocks, B: B0.interlocks }).kollisionen;
-    ok(`[A-32] R03 ${was}: gleiche Startlage bleibt Kollision mit „Bodenbleche überlagern sich"`,
-      k0.length === 1 && k0[0].bodenbleche === "ueberlagern" && /Bodenbleche überlagern sich/.test(k0[0].meldung));
+    ok(`[A-32] R03 ${was}: gleiche Startlage bleibt Kollision mit „Spannbleche unten überlagern sich"`,
+      k0.length === 1 && k0[0].bodenbleche === "ueberlagern" && /Spannbleche unten überlagern sich/.test(k0[0].meldung));
   }
   // Benannte Gruende, wenn die Verzahnung die Ueberlagerung nicht trifft — die Bewertung bleibt
   // exakt (keine Toleranz), nur die Meldung sagt jetzt WARUM.

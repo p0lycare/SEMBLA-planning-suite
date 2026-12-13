@@ -42,7 +42,7 @@ for(const [name,l,h,ops] of cases){
   // ENTFALLEN) + je Gewindestangengruppe eine + je Bodenblech-Teilgruppe eine
   // ([A-10]: je Standardlänge bzw. je Sonder-Fertigmaß) + die SIEBEN Verwendungsstellen des
   // Deckenanschlusses ([P-24]/#95), die es nur bei wirklich vorhandenem Anschlusspunkt gibt.
-  t(name+" · Positionen = 12 + Deckenanschluss + Stangen- und Bodenblechgruppen",
+  t(name+" · Positionen = 12 + Deckenanschluss + Stangen- und Gruppen Spannblech unten",
     semblaBomItems(w).length === 11 + (b.verbindungsmuttern > 0 ? 1 : 0)
       + (b.kopplungsmuttern_basis > 0 ? 1 : 0) + (b.deckenanschlusspunkte > 0 ? DC_KEYS.length : 0)
       // T10: je Gewindestangen-Baugruppe (Typ + Ausstattung + Fertigmass) eine Position statt je
@@ -109,7 +109,7 @@ for(const [name,l,h,ops] of cases){
   t(name+" · semblaBom fuehrt die Punktzahl selbst", b.ausgleichspunkte===w.ausgleichspunkte.length);
   // M6: benannte Stelle — hinter der Bodenblechgruppe; Runde 3 (Montagereihenfolge): danach die
   // Fussschraube und die Kopplungsmutter Fuss (Bodenanschluss), das Kopfblech am oberen Abschluss.
-  t(name+" · Ausgleichsblech steht hinter dem Bodenblech, vor der Fussschraube", (()=>{
+  t(name+" · Ausgleichsblech steht hinter dem Spannblech unten, vor der Fussschraube", (()=>{
     const ks=semblaBomItems(w).map(it=>it.key), i=ks.indexOf('ausgleichsblech');
     return i>0 && ks[i+1]==='senkkopf'
       && (ks[i-1]==='blech_boden' || ks[i-1]==='blech_boden_sonder'); })());
@@ -140,7 +140,7 @@ for(const [name,l,h,ops] of cases){
       && st[0].menge>0 && fu[0].menge>0
       && st[0].menge+fu[0].menge===w.bom.verbindungsmuttern+w.bom.kopplungsmuttern_basis
       && st[0].label==='Kopplungsmutter Stangenstoß (vormontiert an der Gewindestange)'
-      && fu[0].label==='Kopplungsmutter Fuß (Bodenblech)'
+      && fu[0].label==='Kopplungsmutter (Spannblech unten)'
       && st[0].rolle==='kupplung' && fu[0].rolle==='kupplung'
       && positionsRolle(fu[0])==='kupplung' && positionsRolle({key:'i3'})==='i3'
       // Runde 3: der Fuss gehoert zum Bodenanschluss (hinter der Fussschraube), der Stangenstoss
@@ -166,26 +166,26 @@ for(const [name,l,h,ops] of cases){
   const boAlle=items.filter(it=>it.key==='blech_boden'||it.key==='blech_boden_sonder');
   const ko=items.find(it=>it.key==='blech_kopf');
   t(name+" · Blech getrennt (boden+kopf)", boAlle.length>0 && !!ko && !items.find(it=>it.key==='blech'));
-  t(name+" · keine Bodenblech-Modulzählung mehr", !items.some(it=>/Bodenblech-Modul/.test(it.label)));
-  t(name+" · Bodenblech: Position je Teilgruppe des Kerns", (()=>{
+  t(name+" · keine Spannblech-unten-Modulzählung mehr", !items.some(it=>/Spannblech-unten-Modul/.test(it.label)));
+  t(name+" · Spannblech unten: Position je Teilgruppe des Kerns", (()=>{
     const gr=new Map();
     for(const tl of w.base_plate.teile){
       const k=(tl.art==='sonder'?'blech_boden_sonder':'blech_boden')+'@'+tl.raster_mm;
       gr.set(k,(gr.get(k)||0)+1); }
     return boAlle.length===gr.size
       && boAlle.every(it=>gr.get(it.key+'@'+it.mass_mm)===it.menge); })());
-  t(name+" · Bodenblech: Rastermaß als mass_mm, Bauteilmaß (−2 mm) als fertigmass_mm",
+  t(name+" · Spannblech unten: Rastermaß als mass_mm, Bauteilmaß (−2 mm) als fertigmass_mm",
     boAlle.every(it=>it.mass_mm>0 && it.fertigmass_mm===it.mass_mm-2));
-  t(name+" · Bodenblech: Summe der Rastermaße = Wandlänge",
+  t(name+" · Spannblech unten: Summe der Rastermaße = Wandlänge",
     w.base_plate.teile.reduce((a,tl)=>a+tl.raster_mm,0)===w.length_mm
       && boAlle.reduce((a,it)=>a+it.menge*it.mass_mm,0)===w.length_mm);
-  t(name+" · Bodenblech: kein Stoß auf einem Steinstoß der untersten Lage ([A-11])", (()=>{
+  t(name+" · Spannblech unten: kein Stoß auf einem Steinstoß der untersten Lage ([A-11])", (()=>{
     const fugen=new Set(w.courses[0].joints_grid); let x=0;
     return w.base_plate.teile.every(tl=>{ x+=tl.raster_mm;
       return x>=w.length_mm || !fugen.has(x/125); })
       && w.validation.blech_konflikte.length===0; })());
   t(name+" · Kopfblech = top_plate.module",  ko.menge===(w.top_plate?w.top_plate.module:0));
-  t(name+" · Aggregat = Bodenblechteile + Kopfblechmodule",
+  t(name+" · Aggregat = Teile Spannblech unten + Kopfblechmodule",
     boAlle.reduce((a,it)=>a+it.menge,0)+ko.menge===w.bom.stahlblech_module);
   t(name+" · Blech-Split auch in semblaBom",
     b.stahlblech_module_boden===boAlle.reduce((a,it)=>a+it.menge,0) && b.stahlblech_module_kopf===ko.menge);
@@ -202,7 +202,7 @@ for(const [name,l,h,ops] of cases){
   const bo=items.find(it=>it.key==='blech_boden'), ko=items.find(it=>it.key==='blech_kopf');
   t("spannplatte_top · top_plate ist null", w.top_plate===null);
   t("spannplatte_top · Kopfblech-Position = 0", ko.menge===0);
-  t("spannplatte_top · Bodenblech > 0", bo.menge>0);
+  t("spannplatte_top · Spannblech unten > 0", bo.menge>0);
   t("spannplatte_top · Summe = Core-Gesamtzahl",
     items.filter(it=>it.key==='blech_boden'||it.key==='blech_boden_sonder')
       .reduce((a,it)=>a+it.menge,0)+ko.menge===w.bom.stahlblech_module);
@@ -216,7 +216,7 @@ for(const [name,l,h,ops] of cases){
   const items=semblaBomItems(alt);
   const bo=items.find(it=>it.key==='blech_boden'), ko=items.find(it=>it.key==='blech_kopf');
   t("alt_bundle · Summe = gespeicherte Gesamtzahl", bo.menge+ko.menge===w.bom.stahlblech_module);
-  t("alt_bundle · Bodenblech = ceil(L/Modul)", bo.menge===Math.ceil(alt.length_mm/alt.prestress.blech_mm));
+  t("alt_bundle · Spannblech unten = ceil(L/Modul)", bo.menge===Math.ceil(alt.length_mm/alt.prestress.blech_mm));
   // [P-19] Auch das Alt-Bundle bekommt Einbauteile: die IDs werden abgeleitet, nicht gespeichert.
   t("alt_bundle · Einbauteile = Stangenzahl der Positionen", (()=>{
     const rod=items.filter(it=>/^(rod_|gs_)/.test(it.key));   // T10: Baugruppen `gs_*`

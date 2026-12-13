@@ -807,8 +807,8 @@ ok('Stueckliste-CSV traegt Produktzuordnung und Grund statt Nullpreisen',
              // [A-10]: Das Bodenblech steht je Standardlaenge mit Raster- UND Bauteilmass
              // in der Datei (keine Modulzaehlung mehr); das Spannblech oben (bis Runde 4
              // „Kopfblech“) unveraendert als Modulzaehlung.
-             && /Bodenblech \d[\d.]* mm \(Bauteilmaß \d[\d.]* mm/.test(csv)
-             && !/Bodenblech-Modul/.test(csv) && /Spannblech oben – Modul/.test(csv)
+             && /Spannblech unten \d[\d.]* mm \(Bauteilmaß \d[\d.]* mm/.test(csv)
+             && !/Spannblech-unten-Modul/.test(csv) && /Spannblech oben – Modul/.test(csv)
              && !/Kopfblech/.test(csv); })());
 
 // --- 6) Projekt-/Wandimport mit Bestaetigung (Issue #28) -------------------
@@ -1216,7 +1216,7 @@ ok('#136 Lagenkanten kommen nur hinzu (Vorlage ohne, heutiger Kern mit)',
   wv.courses.every(lg => !('oberkante_mm' in lg))
   && neuGebaut.courses.every((lg, n) => lg.unterkante_mm === n * wv.course_mm
     && lg.oberkante_mm === (n + 1) * wv.course_mm && lg.hoehe_mm === wv.course_mm));
-ok('#91 und #104 sind die einzigen Abweichungen zur Vorlage (Bodenblech-Teile, Startachse)',
+ok('#91 und #104 sind die einzigen Abweichungen zur Vorlage (Teile Spannblech unten, Startachse)',
   !('blech_lengths_mm' in wv.prestress) && !('teile' in wv.base_plate)
   && !('blech_konflikte' in wv.validation)
   && Array.isArray(neuGebaut.base_plate.teile)
@@ -1333,7 +1333,7 @@ ok('Laden schreibt NICHT ins Wandelement und nicht in die Projektauswahl',
                 'verbrauch-senkkopfschraube-fuss'];
   ok('#97 die vorbelegte Fassung ist die aus VORLAGE_KATALOG_PFAD',
     kat().id === KAT.vorlageKatalogId(KAT.VORLAGE_KATALOG_PFAD)
-    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v10/.test(kat().name));
+    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v11/.test(kat().name));
   // Seit Fassung v5 fuehrt das Einlegeblech sein Mass in Wandrichtung als `breite_mm` (30 mm)
   // und das Mass quer zur Wand als `hoehe_mm` (110 mm) — in v4 waren beide vertauscht.
   ok('v5/v6 die vorbelegte Fassung fuehrt das Einlegeblech mit 30 mm in Wandrichtung',
@@ -1347,7 +1347,7 @@ ok('Laden schreibt NICHT ins Wandelement und nicht in die Projektauswahl',
     && KAT.produktrollenVorschlag(kat()).dicht_vlies.join() === 'verbrauch-stossfugendichtung-vlies'
     && !KAT.produktrollenVorschlag(kat()).dicht_stk
     && !KAT.produkt(kat(), 'verbrauch-gipsfaserstreifen-200') && !KAT.produkt(kat(), 'verbrauch-dichtstreifen-200'));
-  ok('#97 Spannmutter, Mutter Einlegeblech und Sechskantschraube Fuß fuehren SW 17 mm',
+  ok('#97 Spannmutter, Mutter Einlegeblech und Sechskantschraube (Spannblech unten) fuehren SW 17 mm',
     SW97.every(id => KAT.produkt(kat(), id).sw_mm === 17));
   ok('#97 die Herleitung aus dem Gewinde M10 steht am Produkt, nicht im Testtext',
     SW97.every(id => {
@@ -1537,7 +1537,7 @@ ok('erneuter Klick auf „Importieren" speichert nicht doppelt',
   ok('jeder vorläufige Katalogwert ist an seiner Position als vorläufig erkennbar ([P-12])',
     vorlaeufig.length > 0 && vorlaeufig.every(r => r.hinweis === r.produkt.hinweis
       && /vorläufig/.test(r.hinweis)));
-  ok('[A-10] der vorläufige Wert der Musterwand ist das Bodenblech — nicht Latte oder Beplankung',
+  ok('[A-10] der vorläufige Wert der Musterwand ist das Spannblech unten — nicht Latte oder Beplankung',
     vorlaeufig.every(r => r.key === 'blech_boden')
     && !rsMw.some(r => ['latte', 'beplankung'].includes(r.key)));
   ok('Vorlage bleibt im oeffentlichen Projektformat v2 (kein Bruch)',
@@ -2275,7 +2275,7 @@ globalThis.fetch = echtesFetch;
       { ...(we.prestress || {}), base_plate_aussparungen_grid: [8, 9] });
     neu.wandtyp = we.wandtyp;
     store.speichere(el.name, neu, wEg);
-    ok('[#138] Ausgangsstand traegt die gewaehlten Bodenblech-Aussparungen',
+    ok('[#138] Ausgangsstand traegt die gewaehlten Aussparungen Spannblech unten',
       JSON.stringify(store.holeElement(wEg).wandelement.prestress.base_plate_aussparungen_grid)
         === '[8,9]'
       && store.holeElement(wEg).wandelement.base_plate.aussparungen.length === 1);
@@ -2391,7 +2391,7 @@ globalThis.fetch = echtesFetch;
     $('arc-overlay').hidden === true && store.aktivesProjektId() === prjA.projekt.id);
   ok('[L-13] fachlich identischer Stand (Struktur, Lage, Bemassungen, Kopfdaten, Eingaben)',
     vergleich() === standVorher);
-  ok('[#138] die Bodenblech-Aussparungen sind nach dem Import unveraendert da',
+  ok('[#138] die Aussparungen Spannblech unten sind nach dem Import unveraendert da',
     (() => { const w = store.holeElement(wEg).wandelement;
       return JSON.stringify(w.prestress.base_plate_aussparungen_grid) === '[8,9]'
         && w.base_plate.aussparungen.length === 1

@@ -825,9 +825,9 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
       + "verschoben ([K-13])."
       // [A-32] Gleiche Startlage an einer Verzahnung: was das fuer die Bodenbleche heisst.
       + (k.bodenbleche === "ueberlagern"
-        ? " Gleiche Startlage beider Verzahnungsbereiche — Bodenbleche überlagern sich ([A-32])."
+        ? " Gleiche Startlage beider Verzahnungsbereiche — Spannbleche unten überlagern sich ([A-32])."
         : k.bodenbleche === "fehlen"
-          ? " Gleiche Startlage beider Verzahnungsbereiche — unter der Verzahnung liegt kein Bodenblech ([A-32])."
+          ? " Gleiche Startlage beider Verzahnungsbereiche — unter der Verzahnung liegt kein Spannblech unten ([A-32])."
           : "")
       // R03: Verzahnung geplant, aber nicht getroffen — der Grund steht mit auf dem Blatt.
       + (k.verzahnung_passt_nicht ? " Keine Verzahnung: " + passtNichtText(k.verzahnung_passt_nicht, name) : "") });
@@ -884,7 +884,7 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
     if (k.bodenbleche !== "fehlen") continue;
     verbund.push({ art: "kollision", warnung: true, text:
       `„${name(k.a)}“ ↔ „${name(k.b)}“: gleiche Startlage beider Verzahnungsbereiche — `
-      + "kein Bodenblech unter der Verzahnung (Kollision, [K-13]/[A-32])." });
+      + "kein Spannblech unten unter der Verzahnung (Kollision, [K-13]/[A-32])." });
   }
   // [A-33] Geteilter Spannpunkt je Wandpaar: eine Spannachse im Verzahnungsfeld ist EINE Achse
   // durch beide Waende; gefuehrt wird sie von der Wand, die dort das Bodenblech stellt. Gelesen
@@ -900,9 +900,9 @@ export function lageplanDaten({ mappe, geschossId, elemente, hintergrund }) {
     const h = { art: "geteilter_spannpunkt", text:
       `Geteilter Spannpunkt: „${na}“ ↔ „${nb}“ (Rasterfeld ${g.raster.a} bzw. ${g.raster.b}) — `
       + (g.fuehrt
-        ? `die Spannachse führt „${name(g.fuehrt)}“ (stellt dort das Bodenblech), `
+        ? `die Spannachse führt „${name(g.fuehrt)}“ (stellt dort das Spannblech unten), `
           + `„${name(g.fuehrt === g.a ? g.b : g.a)}“ zeigt sie nur angedeutet ([A-33]).`
-        : "Zuordnung offen, die Bodenbleche überlagern sich — manuell prüfen ([A-33]).") };
+        : "Zuordnung offen, die Spannbleche unten überlagern sich — manuell prüfen ([A-33]).") };
     hinweise.push(h);
     verbund.push({ ...h, warnung: !g.fuehrt });
   }
@@ -2229,7 +2229,7 @@ export function hintergrundHtml(daten, opts) {
 export function verbundHtml(daten) {
   const liste = (daten && daten.verbund) || [];
   if (!liste.length) return "";
-  return `<div class="lpbox lpverbund"><h4>Verzahnung – Bodenblech und Spannpunkt</h4>`
+  return `<div class="lpbox lpverbund"><h4>Verzahnung – Spannblech unten und Spannpunkt</h4>`
     + `<ul class="lpverz-liste">`
     + liste.map((e) => e.fehler
       // R03 Teil 4: ein Fehler steht als solcher da — Wort statt nur Farbe (Schwarz-Weiss-Druck).

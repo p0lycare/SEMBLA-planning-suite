@@ -70,7 +70,7 @@ console.log("\nL-STOSS (Ecke) [A-32]:");
     !("verzahnung_kuerzungen" in B.base_plate) && B.base_plate.teile[0].x0_mm === 0
     && B.base_plate.laenge_mm === 2000);
   const alle = [...bleche(A, lA), ...bleche(B, lB)];
-  ok("[A-32] an der Verzahnung (Eckfeld) liegt genau EIN Bodenblech",
+  ok("[A-32] an der Verzahnung (Eckfeld) liegt genau EIN Spannblech unten",
     deckung(alle, 62.5, 62.5) === 1 && deckung(alle, 10, 10) === 1 && deckung(alle, 120, 120) === 1);
   ok("[A-32]/[A-11] die Blechfuge an der Kuerzung liegt unter einem Stein der untersten Lage von A",
     unterStein(A, 1) && !(A.validation.verzahnung_bodenblech || []).some((h) => h.grund === "fuge_an_kuerzung"));
@@ -87,7 +87,7 @@ console.log("\nL-STOSS (Ecke) [A-32]:");
   // Geschossplan: zulaessige Verzahnung, kein Bodenblech-Befund.
   const erg = K.pruefeGeschoss([{ id: "A", lage: lA }, { id: "B", lage: lB }], [], null,
     { A: A.interlocks, B: B.interlocks });
-  ok("[A-32] Geschossplan: zulaessige Verzahnung ohne Bodenblech-Hinweis",
+  ok("[A-32] Geschossplan: zulaessige Verzahnung ohne Hinweis Spannblech unten",
     erg.kollisionen.length === 0 && erg.verzahnungen.length === 1
     && !("bodenblech_hinweis" in erg.verzahnungen[0]));
   // Darstellung: Modul 7 und Modul 5 zeigen das Partnerblech, nicht die leere Aussparung.
@@ -121,7 +121,7 @@ console.log("\nT-STOSS [A-32]:");
       JSON.stringify(B.base_plate.verzahnung_kuerzungen.map((k) => [k.g0, k.g1, k.ende])) === '[[15,16,"ende"]]'
       && B.base_plate.laenge_mm === 1875);
     const alle = [...bleche(A, lA), ...bleche(B, lB)];
-    ok("[A-32] T sauber: an der T-Stelle liegt genau EIN Bodenblech",
+    ok("[A-32] T sauber: an der T-Stelle liegt genau EIN Spannblech unten",
       deckung(alle, T.x, T.y) === 1 && deckung(alle, T.x - 60, T.y + 60) === 1);
     ok("[A-32]/[A-11] T sauber: die Blechfuge der anstossenden Wand liegt unter einem Stein der untersten Lage",
       unterStein(B, 15));
@@ -136,7 +136,7 @@ console.log("\nT-STOSS [A-32]:");
     bomUndKette(B, "T/B gekuerzt");
     const erg = K.pruefeGeschoss([{ id: "A", lage: lA }, { id: "B", lage: lB }], [], null,
       { A: A.interlocks, B: B.interlocks });
-    ok("[A-32] Geschossplan T sauber: zulaessig, kein Bodenblech-Hinweis",
+    ok("[A-32] Geschossplan T sauber: zulaessig, kein Hinweis Spannblech unten",
       erg.kollisionen.length === 0 && erg.verzahnungen.length === 1
       && !("bodenblech_hinweis" in erg.verzahnungen[0]));
   }
@@ -158,20 +158,20 @@ console.log("\nT-STOSS [A-32]:");
     const v = erg.verzahnungen[0];
     ok("[A-32] Geschossplan T unsauber: an der Verzahnungsstelle benannt, mit Empfehlung",
       erg.kollisionen.length === 0 && !!v && JSON.stringify(v.bodenblech_durchlaufend) === '["A"]'
-      && /Bodenbleche überlagern sich/.test(v.bodenblech_hinweis)
+      && /Spannbleche unten überlagern sich/.test(v.bodenblech_hinweis)
       && /unterste Lage ausgespart/.test(v.bodenblech_hinweis));
   }
   // (c) gleiche Startlage: bleibt eine Kollision ([K-13]) und nennt zusaetzlich die Bleche.
   {
     const erg = K.pruefeGeschoss([{ id: "A", lage: lA }, { id: "B", lage: lB }], [], null,
       { A: V(12, 13, 0), B: V(15, 16, 0) });
-    ok("[A-32]/[K-13] gleiche Startlage: Kollision mit „Bodenbleche überlagern sich“",
+    ok("[A-32]/[K-13] gleiche Startlage: Kollision mit „Spannbleche unten überlagern sich“",
       erg.kollisionen.length === 1 && erg.kollisionen[0].bodenbleche === "ueberlagern"
-      && /Bodenbleche überlagern sich/.test(erg.kollisionen[0].meldung));
+      && /Spannbleche unten überlagern sich/.test(erg.kollisionen[0].meldung));
     const ohne = K.pruefeGeschoss([{ id: "A", lage: lA }, { id: "B", lage: lB }], [], null, {});
     ok("[A-32] eine Kollision ohne Verzahnungsdaten bleibt bit-genau die alte",
       ohne.kollisionen.length === 1 && !("bodenbleche" in ohne.kollisionen[0])
-      && !/Bodenblech/.test(ohne.kollisionen[0].meldung));
+      && !/Spannblech unten/.test(ohne.kollisionen[0].meldung));
   }
 }
 

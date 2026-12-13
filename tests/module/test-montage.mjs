@@ -96,14 +96,14 @@ const absU5 = echte(montageAbschnitte(WU5)), absFB = echte(montageAbschnitte(WFB
 for (const [name, w, abs] of [["Rechteck", WR, absR], ["AWG", WAWG, absA]]) {
   const a1 = abs[0], ev = a1.ereignisse[0];
   const fussK = new Set(w.tension_columns.filter(c => (c.segments || []).some(s => s.z0_mm === 0)).map(c => c.k));
-  ok(`${name}: Abschnitt 1 beginnt mit dem Fuss-Ereignis (Bodenblech, erste Stangen)`,
-    ev.art === "fuss" && ev.z_mm === 0 && /Bodenblech/.test(ev.text) && /Sechskantschraube/.test(ev.text));
+  ok(`${name}: Abschnitt 1 beginnt mit dem Fuss-Ereignis (Spannblech unten, erste Stangen)`,
+    ev.art === "fuss" && ev.z_mm === 0 && /Spannblech unten/.test(ev.text) && /Sechskantschraube/.test(ev.text));
   ok(`${name}: Abschnitt 1 nennt ALLE Fussstraenge`,
     ev.straenge.length === fussK.size && ev.straenge.every(s => fussK.has(s.k)));
   ok(`${name}: Abschnitt 1 zeigt mehrere erste Steinreihen`,
     a1.reihen.von === 1 && a1.reihen.bis >= 2);
   const svg = abschnittSvg(w, a1, 900, 430);
-  ok(`${name}: Abschnitt-1-Bild zeigt Bodenblech, Stangen und Reihennummern`,
+  ok(`${name}: Abschnitt-1-Bild zeigt Spannblech unten, Stangen und Reihennummern`,
     svg.includes("#5b6673") && svg.includes("#1f6feb")
     && new RegExp(`>${a1.reihen.von}</text>`).test(svg) && new RegExp(`>${a1.reihen.bis}</text>`).test(svg));
 }
@@ -331,7 +331,7 @@ for (const [name, w, alle, abs] of [["Rechteck", WR, alleR, absR], ["AWG", WAWG,
     s0.reihen.bis < s0.reihen.von && s0.z_von_mm === 0 && s0.z_bis_mm === 0 && s0.reihen_text === "ohne Steinreihen");
   // Nur die Fuss-Segmente, nur die ERSTE Stange je Strang
   const fussSeg = w.tension_columns.flatMap(c => c.segments.filter(sg => sg.z0_mm === 0).map(sg => ({ c, sg })));
-  ok(`${name}: Schnitt 0 zeigt genau die Straenge auf dem Bodenblech`,
+  ok(`${name}: Schnitt 0 zeigt genau die Straenge auf dem Spannblech unten`,
     s0.straenge.length === fussSeg.length
     && s0.straenge.every(st => st.z_unten_mm === 0 && st.anker_unten === "bodenblech"));
   ok(`${name}: Schnitt 0 zeigt je Strang nur die erste Gewindestange`,
@@ -344,9 +344,9 @@ for (const [name, w, alle, abs] of [["Rechteck", WR, alleR, absR], ["AWG", WAWG,
     s0.ereignisse.length >= 1 && s0.ereignisse.every(e => e.art === "fuss" && e.z_mm === 0));
   // Bild: Bodenblech + Stangen, aber KEINE Steine, KEINE Reihennummern, KEINE Kontur/Oeffnung
   const svg0 = abschnittSvg(w, s0, 900, 430);
-  ok(`${name}: Schnitt-0-Bild zeigt Bodenblech und Gewindestangen`,
+  ok(`${name}: Schnitt-0-Bild zeigt Spannblech unten und Gewindestangen`,
     svg0.includes(`fill="#5b6673"`) && svg0.includes(`stroke="#1f6feb" stroke-width="${stangeSw(w)}"`)
-    && /Bodenblech und erste Gewindestangen/.test(svg0));
+    && /Spannblech unten und erste Gewindestangen/.test(svg0));
   ok(`${name}: Schnitt-0-Bild zeigt KEINE Steine, Reihennummern, Kontur oder Oeffnungen`,
     !/stroke="#7d848c"/.test(svg0)              // Steinreihen dieses Abschnitts
     && !/fill="#e9ebee"/.test(svg0)             // bereits montierte Reihen
@@ -401,7 +401,7 @@ for (const [name, w, alle] of [["Rechteck", WR, alleR], ["AWG", WAWG, alleA], ["
   const yB = bilder.map(yBoden), bB = bilder.map(bodenBreite);
   ok(`${name}: Wandfuss liegt in ALLEN Bildern auf derselben y-Position`,
     yB.every(v => isFinite(v)) && new Set(yB.map(v => v.toFixed(4))).size === 1);
-  ok(`${name}: Massstab (Bodenblechbreite = Wandlaenge) ist in ALLEN Bildern identisch`,
+  ok(`${name}: Massstab (Breite Spannblech unten = Wandlaenge) ist in ALLEN Bildern identisch`,
     bB.every(v => isFinite(v)) && new Set(bB.map(v => v.toFixed(4))).size === 1);
   const yOben = alle.map(a => a.z_top_mm);
   ok(`${name}: alle Abschnitte tragen denselben globalen Viewport-Oberrand`,
@@ -753,12 +753,12 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
   // (a) Mehrteilig, ungleiche Teile -> genau die kanonischen Stoesse, KEINE Modulfugen
   const WM = buildWall("Blech-mehr", 4625, 2600, [], null, { blech_lengths_mm: [1250, 625, 375, 250] });
   const teileM = bodenblechTeile(WM);
-  ok("[A-10] Testwand hat mehrere Bodenblechteile ungleicher Laenge (Voraussetzung)",
+  ok("[A-10] Testwand hat mehrere Teile Spannblech unten ungleicher Laenge (Voraussetzung)",
     teileM.length > 2 && new Set(teileM.map(t => t.raster_mm)).size > 1
     && teileM.every(t => t.art === "standard"));
   const abM = montageAbschnitte(WM), bildM = abschnittSvg(WM, abM[abM.length - 1], 900, 430);
   const rM = rects(bildM);
-  ok("Modul 5 zeichnet je Bodenblechteil genau ein Rechteck, in Reihenfolge",
+  ok("Modul 5 zeichnet je Teil Spannblech unten genau ein Rechteck, in Reihenfolge",
     rM.length === teileM.length
     && rM.every((r, i) => Math.abs(r.x - rM[0].x - teileM[i].x0_mm * (rM[0].w / teileM[0].raster_mm)) < 1e-6));
   const scM = rM[0].w / teileM[0].raster_mm;
@@ -818,7 +818,7 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
     schraffur(bildS, rS[1]).length === 0 && schraffur(bildS, rS[0]).length === 0
     && /<rect class="bbsonder" [^>]*fill="#e60000" stroke="#e60000"/.test(bildS)
     && !/fill="#e8702a"[^>]*\/>/.test(bildS.slice(0, bildS.indexOf('class="bbsonder"') + 200)));
-  ok("[D-4] die Legende benennt Blechstoss und Bodenblech-Sonderzuschnitt in Worten",
+  ok("[D-4] die Legende benennt Blechstoss und Spannblech unten – Sonderzuschnitt in Worten",
     /Blechstoß/.test(bildS) && bildS.includes(BLECH_SONDER.label + "<")
     && !/schraffiert/.test(bildS));
 
@@ -888,14 +888,14 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
         && t[0].art === "standard" && bodenblechStoesse(WA).length === 0; })());
   const abA = montageAbschnitte(WA), bildA = abschnittSvg(WA, abA[abA.length - 1], 900, 430);
   const rA = rects(bildA);
-  ok("Alt-Fall: Baugruppenbild zeigt EIN durchgehendes Bodenblech ohne Stosslinie",
+  ok("Alt-Fall: Baugruppenbild zeigt EIN durchgehendes Spannblech unten ohne Stosslinie",
     rA.length === 1 && Math.abs(rA[0].w - WA.length_mm * scM) < 1e-9
     && stossX(bildA).length === 0 && !rA[0].sonder);
-  ok("Alt-Fall: Wandueberblick zeigt ebenfalls EIN durchgehendes Bodenblech",
+  ok("Alt-Fall: Wandueberblick zeigt ebenfalls EIN durchgehendes Spannblech unten",
     (() => { const k = konturSvg(WA, null, 900, 250);
       return rects(k).length === 1 && stossX(k).length === 0; })());
   ok("Alt-Fall: keine erfundene Blech-Legende (weder Stoss noch Sonderzuschnitt)",
-    !/Blechstoß/.test(bildA) && !/Bodenblech Sonderzuschnitt/.test(bildA));
+    !/Blechstoß/.test(bildA) && !/Spannblech unten Sonderzuschnitt/.test(bildA));
 
   // (d) Vorschau == Export: das Blech steckt im GETEILTEN SVG, nicht im Modul
   ok("[D-6] die Teilfolge steckt im geteilten Baugruppen-SVG (Vorschau == Export)",
@@ -996,7 +996,7 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
     ok("[#97] ohne Schluesselweite ist der Kopf dicker als der Schaft (Symbolzweig)",
       bs[1] > bs[0] && Math.abs(bs[0] - SPANN_MM.schaft_d * E1) < 1e-9
       && Math.abs(bs[1] - SPANN_MM.kopf_d * E1) < 1e-9);
-    ok("[#97] der Kopf ragt UNTER dem Bodenblech heraus (vollstaendig unter der Blechunterkante)",
+    ok("[#97] der Kopf ragt UNTER dem Spannblech unten heraus (vollstaendig unter der Blechunterkante)",
       Math.abs(ys[1] - (yb + blech)) < 1e-9 && ys[1] + hs[1] > yb + blech);
     ok("[#97] der Schaft steckt zur HAELFTE in der aufsitzenden Kopplungsmutter ([A-19])",
       Math.abs(ys[0] - (yb - SPANN_MM.kupplung_h * E1 / 2)) < 1e-9
@@ -1256,7 +1256,7 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
         const d8 = num(schraubeSvg(0, 0, E1, 0, { sw_mm: 17, d_mm: 8, sc: scM1 }), "width");
         return Math.abs(b13[1] - 13 * scM1) < 1e-9 && Math.abs(b13[0] - bs[0]) < 1e-9
           && Math.abs(d8[0] - 8 * scM1) < 1e-9 && Math.abs(d8[1] - bs[1]) < 1e-9; })());
-    ok("[#97] der Kopf ragt weiterhin UNTER dem Bodenblech heraus, beide bleiben zentriert",
+    ok("[#97] der Kopf ragt weiterhin UNTER dem Spannblech unten heraus, beide bleiben zentriert",
       Math.abs(ys[1] - (yb + blech)) < 1e-9 && ys[1] + hs[1] > yb + blech
       && Math.abs((num(sr, "x")[0] + bs[0] / 2) - 100) < 1e-9
       && Math.abs((num(sr, "x")[1] + bs[1] / 2) - 100) < 1e-9);
@@ -1595,7 +1595,7 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
   // Zeichenabbildung, wie ein Aufrufer sie stellt: mm -> Zeichenkoordinaten, y von unten.
   const scAG = 0.1, bthAG = 1.5, eAG = SPANN_EINHEIT.blatt;
   const XAG = v => 10 + v * scAG, YAG = v => 300 - v * scAG;
-  const UK = YAG(0) + bthAG;   // Unterkante des Bodenblechs — die Bezugskante der Marke
+  const UK = YAG(0) + bthAG;   // Unterkante des Spannblechs unten — die Bezugskante der Marke
   /** Dreiecke einer Zeichenkette als {spitze_x, spitze_y, unten_y, breite, farbe}. */
   const dreiecke = t => [...String(t).matchAll(
     /<polygon(?: class="([^"]*)")? points="([-\d.]+),([-\d.]+) ([-\d.]+),([-\d.]+) ([-\d.]+),([-\d.]+)" fill="([^"]+)"\/>/g)]
@@ -1690,7 +1690,10 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
       // der Bilder nennt je Laenge den Typ („(unten)“ …); Kontur unveraendert.
       // 2026-12-13 (Runde 3, Schreibweise „Unten / Mitte / Oben“) neu eingefroren: allein die
       // Grossschreibung im Legendentext — gegen den Stand davor Zeile fuer Zeile verglichen.
-      kurz(kontur) === "f164b959961f894a" && kurz(bilder) === "868db71590bc2547");
+      // 2026-12-13 (Runde 4, „Spannblech unten“ statt „Bodenblech“/„Fuß“) neu eingefroren: allein
+      // dieser Wortlaut und die Breite des weissen Textschilds dahinter (folgt der Textlaenge) —
+      // gegen den Stand davor Zeile fuer Zeile verglichen.
+      kurz(kontur) === "f164b959961f894a" && kurz(bilder) === "9d0028912931622c");
   }
   // Die Marke ist DARSTELLUNG: aus ihr wird nichts abgeleitet, und die Punktliste bleibt die
   // eine Quelle der Menge ([A-18]).
@@ -1824,7 +1827,10 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
     // rueckt entsprechend; Geometrie und Bauteile gegen den Stand davor Element fuer Element gleich.
     // 2026-12-13 (Runde 3) neu eingefroren: allein die Grossschreibung „(Unten, Mitte)“/„(Oben)“
     // im Legendentext — gegen den Stand davor Zeile fuer Zeile verglichen.
-    && kurz(bilder200) === "f197a39d2df4d0ca"
+    // 2026-12-13 (Runde 4, „Spannblech unten“ statt „Bodenblech“/„Fuß“) neu eingefroren: allein
+    // dieser Wortlaut und die Breite des weissen Textschilds dahinter (folgt der Textlaenge) —
+    // gegen den Stand davor Zeile fuer Zeile verglichen.
+    && kurz(bilder200) === "588426a7d516192e"
     // 2026-10-29 ([V-3]/[V-11]/[V-12], Miro R01) neu eingefroren: allein die Achslage hat sich
     // geaendert — der alte Kern mit den neuen Achsen als manuelle Achsen ([V-9]) liefert
     // Kontur, Baugruppenbilder und Zeichnung zeichengleich.
@@ -1835,7 +1841,10 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
     // 2026-12-13 (Runde 4) neu eingefroren: „Kopfblech“ heisst „Spannblech oben“, und weil die
     // Referenzwand ein Spannblech oben hat, entfaellt die Baugruppe Abdeckblech — gegen den Stand
     // davor verglichen (alter Text mit diesen Ersetzungen und ohne die fuenf Zeilen = neuer Text).
-    && kurz(JSON.stringify(montageSeiten(W200))) === "b0d12d1637d66538");
+    // 2026-12-13 (Runde 4, „Spannblech unten“ statt „Bodenblech“/„Fuß“) neu eingefroren: allein
+    // dieser Wortlaut und die Breite des weissen Textschilds dahinter (folgt der Textlaenge) —
+    // gegen den Stand davor Zeile fuer Zeile verglichen.
+    && kurz(JSON.stringify(montageSeiten(W200))) === "1ec56f817a088700");
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand nennt keine Ausgleichslage",
     !/Ausgleichslage/.test(montageSeiten(W200).map(s => s.html).join("")));
 }

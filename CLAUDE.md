@@ -667,7 +667,14 @@ als „(lose)“), Abdeckblech-Gruppe in Kurzform, **Abdeckblech und Gipsfaserst
 einer Zeile** („Abdeckblech 1.250 mm + 2 Gipsfaserstreifen“, Menge = Abdeckbleche), **ohne** die Zeile
 „Stoßfugen-Abdichtung – Gesamtlänge“ (die bleibt im Tool). Die Plan-Stückliste **schneidet nie ab**
 (`stuecklistePlatz`): passt sie nicht, rückt sie zusammen (`SL_KOMPAKT`), reicht das nicht, wächst
-das Blatt nach unten (Warnung).
+das Blatt nach unten (Warnung). **Runde 4, Zusatz (Felix 13.12.2026, 20:53):** das untere Blech heißt überall
+**„Spannblech unten“** (Tool, Modul 4, Katalog ab **v11**, Export, Montage, Legenden), „Fuß“ entfällt in
+Bauteilnamen („Kopplungsmutter (Spannblech unten)“, „Sechskantschraube M10×25 (Spannblech unten)“).
+Nur Anzeigenamen — Rollen-IDs (`blech_boden`, `kupplung_fuss`, `senkkopf`) und Positionskennungen
+(`key@Fertigmaß`, Mengen-Überschreibungen) bleiben; `PLAN_WORTLAUT` ist leer. Im Code/in dieser Datei
+steht „Bodenblech“ weiter als Fachbegriff in Kommentaren und Bezeichnern. Die **Kette der
+Ausgleichsbleche** im Wandmontageplan steht nur bei **1:20** (`AUSGLEICH_KETTE_BIS_MASSTAB`), bei
+kleineren Maßstäben („Auf A3 einpassen“) entfällt sie.
 
 **Feste Stangenfolge (Regel [Z-9], Miro R01 / Felix Bauroth, 28.10.2026).** Unter dem Reststück
 (dem **Spannstück**) liegt je Segment mit Oberkantenbezug eine **feste** Folge: die **größte gewählte

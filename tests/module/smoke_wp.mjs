@@ -321,9 +321,9 @@ ok('[#63] Legende nennt genau die vorhandenen Stueckarten plus Kopplung', legend
       n++;
     }
     return n>0; })());
-  ok('[#97] sie LIEGT AUF dem Bodenblech, statt halb darin zu stecken', (()=>{
+  ok('[#97] sie LIEGT AUF dem Spannblech unten, statt halb darin zu stecken', (()=>{
     const wd=w(), sc=WP.ansichtSc(), hPx=wd.height_mm*sc;
-    const y0=46+hPx;   // Y(0) = Oberkante Bodenblech = Steinunterkante
+    const y0=46+hPx;   // Y(0) = Oberkante Spannblech unten = Steinunterkante
     // Alle Kopplungsmarken am Fuss muessen vollstaendig OBERHALB von Y(0) liegen (kleineres y).
     const fuss=[...svg().matchAll(/<rect class="kop" x="[-\d.]+" y="([-\d.]+)" width="[-\d.]+" height="([-\d.]+)"/g)]
       .map(m=>({y:+m[1],h:+m[2]})).filter(r=>Math.abs(r.y+r.h-y0)<1e-6);
@@ -333,7 +333,7 @@ ok('[#63] Legende nennt genau die vorhandenen Stueckarten plus Kopplung', legend
     const schaft=r.filter(q=>Math.abs(q.b-MM.schaft_d*E)<1e-6);
     const kopf=r.filter(q=>Math.abs(q.b-MM.kopf_d*E)<1e-6);
     return schaft.length>0 && kopf.length===schaft.length && MM.kopf_d>MM.schaft_d; })());
-  ok('[#97] der Schraubenkopf ragt UNTER dem Bodenblech heraus', (()=>{
+  ok('[#97] der Schraubenkopf ragt UNTER dem Spannblech unten heraus', (()=>{
     const wd=w(), sc=WP.ansichtSc(), hPx=wd.height_mm*sc;
     const y0=46+hPx, bth=Math.max(4,10*sc);
     const kopf=schrRects().filter(q=>Math.abs(q.b-MM.kopf_d*E)<1e-6);
@@ -375,7 +375,7 @@ ok('[#63] Legende nennt genau die vorhandenen Stueckarten plus Kopplung', legend
   // 2026-10-07: Kopplungsmutter (Pink) und Fußschraube mit eigenen Einträgen und Farben.
   ok('[#110] die Legende bezieht die Kopplungsfarbe aus der geteilten Quelle',
     zleg().includes(MONT.SPANN_FARBE.kupplung) && zleg().includes(MONT.SPANN_FARBE.schraube)
-    && /Kopplungsmutter/.test(zleg()) && /Sechskantschraube Fuß/.test(zleg()));
+    && /Kopplungsmutter/.test(zleg()) && /Sechskantschraube \(Spannblech unten\)/.test(zleg()));
 }
 // ---- Issue #112: Gewindestangen im Vordergrund + weisse Haarlinie am Stoss -----------
 // Gemeldet war: andere Bauteile legten sich ueber die Stangenlinie, und die Stueckelung war
@@ -893,7 +893,7 @@ ok('base_plate im Wandelement, Dicke ohne Katalogauswahl offen',
   !!wfr.base_plate && wfr.base_plate.dicke_mm===null && wfr.bom.stahlblech_dicke_mm===null);
 ok('bom Stahlblech + Senkkopf vorhanden', wfr.bom.stahlblech_module>0 && wfr.bom.senkkopfschrauben>0);
 const planHtml=document.getElementById('plan').innerHTML;
-ok('Bodenblech gezeichnet', /Bodenblech/.test(planHtml));
+ok('Spannblech unten gezeichnet', /Spannblech unten/.test(planHtml));
 ok('Reihennummern gezeichnet', (()=>{ for(let r=1;r<=wfr.lagen;r++) if(!planHtml.includes('>'+r+'</text>')) return false; return true; })());
 document.getElementById('topConn').value='spannplatte'; document.getElementById('topConn').dispatch('change');
 ok('Umschaltung Spannplatte wirkt', WP.RESULT.wandelement.prestress.top_connection==='spannplatte' && WP.RESULT.wandelement.top_plate===null);
@@ -1576,7 +1576,7 @@ WP.setZpEdit(false); WP.setAxisEdit(false); WP.setAgEdit(false); WP.setDcEdit(fa
   ok('[#138] Ausgangslage: eine Wand ohne Aussparungen traegt kein Feld',
     !('base_plate_aussparungen_grid' in ps()) && WP.manualAs===null
     && luecken().length===0 && !/class="asz/.test(svg()));
-  ok('[#138] ohne Aussparungen laeuft das Bodenblech ueber die volle Wandlaenge',
+  ok('[#138] ohne Aussparungen laeuft das Spannblech unten ueber die volle Wandlaenge',
     bp().laenge_mm===we().length_mm
     && teile().reduce((a,t)=>a+t.raster_mm,0)===we().length_mm);
 
@@ -1631,17 +1631,17 @@ WP.setZpEdit(false); WP.setAxisEdit(false); WP.setAgEdit(false); WP.setDcEdit(fa
 
   // [A-29] Kein Teil ueberbrueckt eine Luecke, und die ausgesparte Laenge erzeugt keine Menge.
   const inLuecke=(t)=>luecken().some(l=>t.x0_mm<l.x1_mm && (t.x0_mm+t.raster_mm)>l.x0_mm);
-  ok('[#138] kein Bodenblechteil reicht in eine Aussparung hinein ([A-29])',
+  ok('[#138] kein Teil Spannblech unten reicht in eine Aussparung hinein ([A-29])',
     teile().length>0 && !teile().some(inLuecke));
   const ausgespart=luecken().reduce((a,l)=>a+l.laenge_mm,0);
-  ok('[#138] das Bodenblech ist genau so lang wie die belegten Bereiche',
+  ok('[#138] das Spannblech unten ist genau so lang wie die belegten Bereiche',
     bp().laenge_mm===we().length_mm-ausgespart
     && teile().reduce((a,t)=>a+t.raster_mm,0)===bp().laenge_mm);
 
   // Modul 4: die Stueckliste zaehlt NUR gerechnete Teile — kein Posten je ausgespartem Feld.
   {
     const b=BOM.semblaBom(we());
-    ok('[#138] Modul 4 zaehlt genau die real gerechneten Bodenblechteile',
+    ok('[#138] Modul 4 zaehlt genau die real gerechneten Teile Spannblech unten',
       b.blech_boden_teile.reduce((a,t)=>a+t.anzahl,0)===teile().length
       && b.stahlblech_module_boden===teile().length);
     ok('[#138] die Stueckliste fuehrt keine Menge fuer ausgesparte Rasterfelder',
@@ -1725,7 +1725,7 @@ WP.setZpEdit(false); WP.setAxisEdit(false); WP.setAgEdit(false); WP.setDcEdit(fa
     (vv().blech_konflikte||[]).some(k=>k.grund==='bereich_unbaubar'
       && k.x0_mm===0 && k.x1_mm===125 && k.laenge_mm===125));
   ok('[#138] Modul 1 zeigt den benannten Konflikt an',
-    /Bodenblech \[A-29\]/.test(warns()));
+    /Spannblech unten \[A-29\]/.test(warns()));
   ok('[#138] und stellt KEIN ueberbrueckendes Blech dar',
     !teile().some(t=>t.x0_mm<250 && (t.x0_mm+t.raster_mm)>125)
     && MONT.bodenblechTeile(we()).every(t=>!(t.x0_mm<250 && (t.x0_mm+t.raster_mm)>125)));
@@ -1738,7 +1738,7 @@ WP.setZpEdit(false); WP.setAxisEdit(false); WP.setAgEdit(false); WP.setDcEdit(fa
     && JSON.stringify(felder())==='[2]'
     && luecken().length===1 && luecken()[0].g0===2);
   ok('[#138] Modul 1 zeigt auch diesen Konflikt benannt an',
-    /Bodenblech-Aussparungen \[A-30\]/.test(warns()));
+    /Aussparungen Spannblech unten \[A-30\]/.test(warns()));
 
   // Alles zuruecksetzen: das Feld verschwindet vollstaendig, die Wand ist wieder die alte.
   // Das Laden des gespeicherten Elements oben hat das Vorgehen auf „Feste Auslegung" gestellt
@@ -1784,10 +1784,10 @@ WP.asClear(); WP.interlocks.length=0; WP.renderInterlocks(); WP.run();
     && we().base_plate.teile[0].x0_mm===125
     && !('base_plate_aussparungen_grid' in we().prestress) && WP.manualAs===null);
   ok('[A-32] Modul 1 benennt die Kuerzung an der Verzahnung',
-    /Bodenblech unter Verzahnung 1 \(Raster 0–1\) entfällt/.test(ilw()));
+    /Spannblech unten unter Verzahnung 1 \(Raster 0–1\) entfällt/.test(ilw()));
   ok('[A-32] die Wandansicht zeigt dort das Blech der Partnerwand statt einer leeren Aussparung',
     /<rect class="bbpartner"/.test(svg()) && !/<rect class="bbaus"/.test(svg())
-    && /Bodenblech der Partnerwand \(Verzahnung\)/.test(document.getElementById('zLegende').innerHTML));
+    && /Spannblech unten der Partnerwand \(Verzahnung\)/.test(document.getElementById('zLegende').innerHTML));
   // Im Aussparungsmodus ist das abgeleitete Feld keine Planerwahl: kein Trefferfeld, und ein
   // Klick darauf schreibt nichts.
   WP.setAsEdit(true);
@@ -1832,9 +1832,9 @@ WP.asClear(); WP.interlocks.length=0; WP.renderInterlocks(); WP.run();
   const tP=we().base_plate.teile;
   ok('[A-32] Partnerwand (unterste Lage ausgespart) behaelt ihr Blech bis zum Wandende',
     !('verzahnung_kuerzungen' in we().base_plate) && !('aussparungen' in we().base_plate)
-    && tP[tP.length-1].x0_mm+tP[tP.length-1].raster_mm===2500 && !/Bodenblech|A-32/.test(ilw()));
+    && tP[tP.length-1].x0_mm+tP[tP.length-1].raster_mm===2500 && !/Spannblech unten|A-32/.test(ilw()));
   WP.interlocks.length=0; WP.renderInterlocks(); WP.run();
-  ok('[A-32] ohne Verzahnung ist das Bodenblech wieder bit-genau das alte',
+  ok('[A-32] ohne Verzahnung ist das Spannblech unten wieder bit-genau das alte',
     JSON.stringify(we().base_plate)===ohne);
 }
 
@@ -1881,7 +1881,7 @@ WP.asClear(); WP.run();
     !xs().some(x=>x>2375 && x<2625));
   ok('[A-31] kein verwaister Punkt am ueberholten frueheren Stoss (2500 mm)',
     !xs().includes(2500));
-  ok('[A-31] jeder Stosspunkt ist ein REALER Stoss zweier Bodenbleche',
+  ok('[A-31] jeder Stosspunkt ist ein REALER Stoss zweier Spannbleche unten',
     (()=>{ const t=we().base_plate.teile;
       const enden=new Set(t.map(tl=>tl.x0_mm+tl.raster_mm)), start=new Set(t.map(tl=>tl.x0_mm));
       return punkte().filter(p=>p.art==='blechstoss')
@@ -2352,7 +2352,7 @@ ok('[#69] keine statischen Anleitungsbloecke mehr in der linken Spalte', (()=>{
     'Alles Übrige auf dieser',            // Laengenfuehrung
     'Maximalhöhe',                        // Staffelung
     'Achsen an Öffnungs- und Stufenkanten',  // Spannachsenverteilung
-    'Fuß immer Bodenblech (10 mm). Kopf wahlweise',   // Vorspann-Hardware (statischer Absatz)
+    'Fuß immer Spannblech unten (10 mm). Kopf wahlweise',   // Vorspann-Hardware (statischer Absatz)
     'Die Wände werden im Innenraum montiert',         // Reststueck-Erklaerung
     'alleinige Quelle',                   // Produktauswahl
     'Vorbelegt aus dem Katalog',          // Produktauswahl
@@ -2386,8 +2386,8 @@ ok('Panel 06.12.: Gruppen in Bereich 1 in der abgestimmten Reihenfolge', (()=>{
   const w=LINKS.slice(0,LINKS.indexOf('>2 · Auslegung<'));
   const soll=['Öffnungen','Deckenanschluss (obere Spannachse)','Anschlussfugen (Wandenden)',
     'Verzahnung (Mauerwerksanschluss)','Stoßfugen (Abdichtung)','Brandschutz',
-    'Ausgleichslage (oberste Lage)','Seiten (Funktion)','Bodenblech-Aussparungen (125-mm-Raster)',
-    'Ausgleichspunkte (unter dem Bodenblech)','Zwischenspannpunkte (Einlegeblech)',
+    'Ausgleichslage (oberste Lage)','Seiten (Funktion)','Aussparungen Spannblech unten (125-mm-Raster)',
+    'Ausgleichspunkte (unter dem Spannblech unten)','Zwischenspannpunkte (Einlegeblech)',
     'Staffelung (getreppter Aufbau)'];
   const h3=[...w.matchAll(/<h3>([^<]*)<\/h3>/g)].map(m=>m[1]);
   // Grunddaten (Länge/Höhe) stehen vor der ersten Überschrift.
@@ -2454,12 +2454,12 @@ const KATALOG={ format:'SEMBLA-Bauteilkatalog', version:1, name:'Testkatalog M1'
     hinweis:'Nur als Beispieltext für Produkt-Hinweisprosa' },
   { id:'rod-1000', kategorie:'gewindestange', bezeichnung:'Stange 1000', einheit:'Stk', preis:3.5, gewinde:'M10', laenge_mm:1000 },
   { id:'rod-1100b', kategorie:'gewindestange', bezeichnung:'Stange 1100 Zweitquelle', einheit:'Stk', preis:4.1, gewinde:'M10', laenge_mm:1100 },
-  { id:'blech-boden', kategorie:'blech_platte', bezeichnung:'Bodenblech 625', einheit:'Stk', preis:18, breite_mm:625, hoehe_mm:125, dicke_mm:15 },
+  { id:'blech-boden', kategorie:'blech_platte', bezeichnung:'Spannblech unten 625', einheit:'Stk', preis:18, breite_mm:625, hoehe_mm:125, dicke_mm:15 },
   // [A-10] (08.12.2026) 1000 ist vorerst keine zulaessige Bodenblechlaenge — dieses Produkt ist darum
   // 625 mm (eine gespeicherte 1000er-Auswahl wuerde ganz auf den Satz zurueckgesetzt). Der Pfad unten waehlt 1250 + 250.
-  { id:'blech-boden-250', kategorie:'blech_platte', bezeichnung:'Bodenblech 250', einheit:'Stk', preis:18, breite_mm:250, hoehe_mm:125, dicke_mm:15 },
+  { id:'blech-boden-250', kategorie:'blech_platte', bezeichnung:'Spannblech unten 250', einheit:'Stk', preis:18, breite_mm:250, hoehe_mm:125, dicke_mm:15 },
   // Zweite Standardlaenge fuer den Vorratssatz nach [A-10] (Rastermaß in `breite_mm`).
-  { id:'blech-boden-1250', kategorie:'blech_platte', bezeichnung:'Bodenblech 1250', einheit:'Stk', preis:22.5, breite_mm:1250, hoehe_mm:125, dicke_mm:15 },
+  { id:'blech-boden-1250', kategorie:'blech_platte', bezeichnung:'Spannblech unten 1250', einheit:'Stk', preis:22.5, breite_mm:1250, hoehe_mm:125, dicke_mm:15 },
   { id:'blech-kopf', kategorie:'blech_platte', bezeichnung:'Kopfblech 1000', einheit:'Stk', preis:19, breite_mm:1000, hoehe_mm:125, dicke_mm:15 },
   { id:'dicht-stk', kategorie:'verbrauch', bezeichnung:'Dichtstreifen 20 cm', einheit:'Stk', preis:0.3 },
   // #92 Einbaulagen: die Kopplungsmutter traegt ihre EINBAUHOEHE, die Spannplatte ihre DICKE.
@@ -2593,7 +2593,7 @@ ok('[P-17] geschlossen: Zusammenfassung der Auswahl', /1 Produkt: Stange 1100/.t
 ok('[P-17] Zusammenfassung „keine Auswahl“ bei leerer Rolle',
   /data-prol="spannplatte"[\s\S]*?keine Auswahl/.test(prodHtml()));
 ok('[P-17] Rollenbeschriftung ist der Verwendungszweck, nicht der Produktname',
-  KAT.rollenLabel('i3')==='i3-Stein' && KAT.rollenLabel('blech_boden')==='Bodenblech');
+  KAT.rollenLabel('i3')==='i3-Stein' && KAT.rollenLabel('blech_boden')==='Spannblech unten');
 ok('[P-17] Option zeigt Produktname PLUS unterscheidende Merkmale', (()=>{
   const o=KAT.rollenOptionen(KATALOG,'rod_std',[]).find(x=>x.id==='rod-1100');
   return o.name==='Stange 1100' && /M10/.test(o.merkmale) && /rod-1100/.test(o.merkmale)
@@ -2710,7 +2710,7 @@ ok('zurück auf 100 cm -> Blech wieder zugeordnet', WP.prodStatus('blech_kopf').
     !posAlle.some(x=>x.key==='blech_boden_sonder'));
   const rollenIds=KAT.produktRollen(store.aktiveEingaben());
   const ktx=KAT.preisKontext(store.aktivesWandelement(), store.aktiveEingaben(), store.holeKatalog());
-  ok('[P-14] jede Bodenblechposition trifft ueber mass_mm genau ihr maßgleiches Produkt',
+  ok('[P-14] jede Position Spannblech unten trifft ueber mass_mm genau ihr maßgleiches Produkt',
     pos.every(x=>{
       const r=KAT.loesePreis(x, rollenIds, store.holeKatalog(), ktx);
       return r.status==='ok' && r.produkt && +r.produkt.breite_mm===x.mass_mm
@@ -2790,10 +2790,10 @@ store.setzeKatalog(KATALOG);
   // Die Bodenblechdicke geht in DIESE Rechnung nicht ein (z = 0 ist die Blechoberkante), der
   // Stangenbedarf bleibt von ihr unberuehrt. Seit [A-1] sie aus dem Katalog kommt, wird sie
   // aber als AUSWEISUNGSMASS gemeldet, wenn sie fehlt — die beiden Aussagen sind getrennt.
-  ok('#92 [A-19] die Bodenblechdicke geht nicht in den Stangenbedarf ein',
+  ok('#92 [A-19] die Dicke Spannblech unten geht nicht in den Stangenbedarf ein',
     ohne===2000+10 && WP.fussOffset===null);
-  ok('[A-1] die fehlende Bodenblechdicke wird als eigenes Ausweisungsmass benannt',
-    /Rolle „Bodenblech“/.test(meld()) && /Bodenblechdicke/.test(meld()));
+  ok('[A-1] die fehlende Dicke Spannblech unten wird als eigenes Ausweisungsmass benannt',
+    /Rolle „Spannblech unten“/.test(meld()) && /Dicke Spannblech unten/.test(meld()));
 
   // Vollstaendige Auswahl: Kopplungsmutter 50 mm -> Fussoffset 25 mm; Spannplatte 12 mm.
   // Seit #97 gehoert die SPANNMUTTER mit ihren beiden Massen dazu: "vollstaendig" heisst,
@@ -2936,7 +2936,7 @@ store.setzeKatalog(KATALOG);
         n++;
       }
       return n>0; })());
-  ok('[#97] die Fussmutter LIEGT auf dem Bodenblech, der Stoss bleibt zentriert', (()=>{
+  ok('[#97] die Fussmutter LIEGT auf dem Spannblech unten, der Stoss bleibt zentriert', (()=>{
     const hPx=w30.height_mm*sc, y0=46+hPx;
     const fuss=kop30.filter(r=>Math.abs(r.y+r.h-y0)<1e-9);
     const stoss=kop30.filter(r=>Math.abs(r.y+r.h-y0)>=1e-9);
@@ -4602,11 +4602,11 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   WP.applyWand(Object.assign(buildWall('Blech3',3000,2600,[],null,null),{wandtyp:'ohne_wind'}));
   const W91=WP.RESULT.wandelement;
   const T91=MONT.bodenblechTeile(W91), S91=MONT.bodenblechStoesse(W91);
-  ok('[A-10] die geplante Wand hat drei Bodenblechteile, das letzte ein Sonderzuschnitt',
+  ok('[A-10] die geplante Wand hat drei Teile Spannblech unten, das letzte ein Sonderzuschnitt',
     T91.length===3 && S91.length===2 && T91[2].art==='sonder'
     && T91.slice(0,2).every(t=>t.art==='standard'));
   const r91=rects(svg());
-  ok('[#91] Modul 1 zeichnet je Bodenblechteil genau ein Rechteck, in Reihenfolge', (()=>{
+  ok('[#91] Modul 1 zeichnet je Teil Spannblech unten genau ein Rechteck, in Reihenfolge', (()=>{
     if(r91.length!==T91.length) return false;
     const sc=r91[0].w/T91[0].raster_mm;
     return r91.every((r,i)=>Math.abs(r.x-(r91[0].x+T91[i].x0_mm*sc))<1e-9
@@ -4651,7 +4651,7 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     return Math.abs((rechts-links)-W91.length_mm*sc)<1e-9
       && T91.every((t,i)=>rb.some(r=>Math.abs(r.w-t.raster_mm*sc)<1e-9))
       && mb.every(m=>m.x>links-1e-9 && m.x<rechts+1e-9); })());
-  ok('[#91] die Dickenbeschriftung bleibt erhalten', /Bodenblech .*(mm|Dicke offen)/.test(svg()));
+  ok('[#91] die Dickenbeschriftung bleibt erhalten', /Spannblech unten .*(mm|Dicke offen)/.test(svg()));
   ok('[#91] Modul 1 fuehrt keine eigene Blechzerlegung mehr',
     /bodenblechSvg\(RESULT\.wandelement/.test(html) && /bodenblechSvg=S\.bodenblechSvg/.test(html)
     && !/\.base_plate\.teile/.test(html));
@@ -4674,11 +4674,11 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   // Gemeldet war: Modul 1 ZEICHNET Stossmarke und Sonderzuschnitt seit #91, BENENNT sie aber nicht;
   // das Blatt von Modul 7 tut es in `legendeHtml()`. Geprueft wird der echte Pfad: dieselbe
   // ueber die Produktauswahl gerechnete Wand W91 und ihre Legende im eigenen DOM-Bereich.
-  const TXT_STOSS=`${MONT.BLECHSTOSS.label} (Bodenblech)`;
+  const TXT_STOSS=`${MONT.BLECHSTOSS.label} (Spannblech unten)`;
   const TXT_SONDER=`${MONT.BLECH_SONDER.label}</span>`;
   ok('[#97] Legende nennt die Stossmarke mit dem Klartext aus sembla-montage.js',
     zleg().includes(TXT_STOSS));
-  ok('[#97] Legende nennt den Bodenblech-Sonderzuschnitt in Worten (ohne „schraffiert")',
+  ok('[#97] Legende nennt den Spannblech unten – Sonderzuschnitt in Worten (ohne „schraffiert")',
     zleg().includes(TXT_SONDER) && !zleg().includes('schraffiert'));
   ok('[#97] Wortlaut satzgleich zum Blatt von Modul 7 (legendeHtml)', (()=>{
     const l7=ZEICH.legendeHtml(W91);
@@ -4699,7 +4699,7 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   // Gegenprobe am echten Pfad: einteiliges Blech ohne Sonderzuschnitt -> KEIN Eintrag,
   // die Legende bleibt zeichengleich zum Stand vor der Aenderung.
   WP.applyWand(Object.assign(buildWall('Blech1',1250,2600,[],null,null),{wandtyp:'ohne_wind'}));
-  ok('[#97] einteiliges Bodenblech ohne Sonderzuschnitt: beide Eintraege fehlen', (()=>{
+  ok('[#97] einteiliges Spannblech unten ohne Sonderzuschnitt: beide Eintraege fehlen', (()=>{
     const w1=WP.RESULT.wandelement;
     return MONT.bodenblechStoesse(w1).length===0
       && !MONT.bodenblechTeile(w1).some(t=>t.art==='sonder')
@@ -5032,7 +5032,9 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
       // zwei Einlegeblech-Symbole ueber der Oeffnung sind entfallen (gegen 200c9ae45d230eec).
       // Erneut am 2026-12-11 (Felix, [V-15] keine Nachbarachsen): allein die Achslage —
       // 0,2,3,5,7,10,12,14,15,17,19,22 -> 1,3,5,7,10,12,14,16,19,22 (gegen 3338355c6cf31dd1).
-      hash140(svg140())==='3335ee8367233c0a');
+      // 2026-12-13 (Runde 4) neu eingefroren: allein die Dickenbeschriftung „Bodenblech – Dicke offen“
+      // -> „Spannblech unten – Dicke offen“ (gegen den Stand davor verglichen).
+      hash140(svg140())==='ecd50db1273f2e0a');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.
@@ -5335,7 +5337,7 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     && !geprueft(ART) && WP.RESULT.wandelement.validation.ungehaltene_steine.length>0);
   ok('[P-25] Fehler (nicht baubar) haben keinen Knopf — Versatz/Maß/Baubarkeit/[A-29]',
     /fehler\('⚠ Ungültiges Maß/.test(html) && /fehler\('⚠ Versatz-Verletzung/.test(html)
-    && /fehler\('⚠ Wand strukturell nicht baubar/.test(html) && /fehler\('⚠ Bodenblech \[A-29\]/.test(html));
+    && /fehler\('⚠ Wand strukturell nicht baubar/.test(html) && /fehler\('⚠ Spannblech unten \[A-29\]/.test(html));
   const fp0=fpAusHtml(ART);
   ok('[P-25] Fingerabdruck im Knopf = Fingerabdruck des Bausteins aus dem Wandelement',
     !!fp0 && fp0===PH.abdruckFuerArt(WP.RESULT.wandelement, ART));
@@ -5773,7 +5775,7 @@ ok('ohne aktives Element: keine Produktauswahl möglich', (()=>{
   const kasten=t=>[...t.matchAll(/<rect x="[-\d.]+" y="([-\d.]+)" width="[-\d.]+" height="11" rx="1.5"/g)]
     .map(m=>+m[1]).filter(y=>y>bot0-12);
   const t=svg(), M=marken(t), mU=Math.max(...M.map(p=>p[3]));
-  ok('[D-3] untere Ketten: Prüfwand hat Ausgleichspunktmarken unter dem Bodenblech', M.length>=3);
+  ok('[D-3] untere Ketten: Prüfwand hat Ausgleichspunktmarken unter dem Spannblech unten', M.length>=3);
   ok('[D-3] untere Ketten: fest bei +36 (Wandkante → Öffnung) und +52 px (Gesamtbreite)',
     JSON.stringify([...new Set(waag(t))].sort((a,b)=>a-b))===JSON.stringify([bot0+36,bot0+52]));
   ok('[D-3] untere Ketten: keine Maßlinie und keine Maßzahl in der Zone der Marken',

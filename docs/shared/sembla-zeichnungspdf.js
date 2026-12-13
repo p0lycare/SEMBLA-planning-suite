@@ -721,12 +721,12 @@ export function legendeWand(w, opts = {}) {
     // Eintraege wie im HTML-Spiegel (`legendeHtml`).
     { form: "zyl", marke_farbe: FARBE_Z.kupplung, text: "Kopplungsmutter" },
     { form: "zyl", marke_farbe: FARBE_Z.mutter, text: "Verankerung (Mutter)" },
-    { form: "zyl", marke_farbe: FARBE_Z.schraube, text: "Sechskantschraube Fuß" },
+    { form: "zyl", marke_farbe: FARBE_Z.schraube, text: "Sechskantschraube (Spannblech unten)" },
     { form: "plate", marke_farbe: FARBE_Z.platte, text: "Spannplatte" },
-    { form: "plate", marke_farbe: FARBE_Z.stahl, text: "Bodenblech / Spannblech oben" },
+    { form: "plate", marke_farbe: FARBE_Z.stahl, text: "Spannblech unten / oben" },
     ...(bodenblechStoesse(el).length
       ? [{ form: "stoss", marke_farbe: FARBE_Z.stahl, strich_farbe: BLECHSTOSS.farbe,
-        text: `${BLECHSTOSS.label} (Bodenblech)` }] : []),
+        text: `${BLECHSTOSS.label} (Spannblech unten)` }] : []),
     ...(bodenblechTeile(el).some((t) => t.art === "sonder")
       ? [{ form: "plate", marke_farbe: BLECH_SONDER.farbe,
         text: BLECH_SONDER.label }] : []),
@@ -748,7 +748,7 @@ export function legendeWand(w, opts = {}) {
     // und derselben Kennfarbe. Eine Wand ohne Punkt bekommt ihn in KEINER der beiden.
     ...((el.ausgleichspunkte || []).length
       ? [{ form: "dreieck", marke_farbe: AUSGLEICHSPUNKT.farbe,
-        text: `${AUSGLEICHSPUNKT.label} — unter dem Bodenblech` }] : []),
+        text: `${AUSGLEICHSPUNKT.label} — unter dem Spannblech unten` }] : []),
     { form: "plate", marke_farbe: FARBE_Z.i3, text: "i3 (37,5 cm)" },
     { form: "plate", marke_farbe: FARBE_Z.i2, text: "i2 (25 cm)" },
     { form: "kuerzel", kuerzel: BRAND_Z.F0.kuerzel, marke_farbe: BRAND_Z.F0.farbe,

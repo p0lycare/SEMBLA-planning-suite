@@ -86,7 +86,7 @@ function _stueckText(col) {
 /** Bodenblechfolge als Text („1250+375+375+1250"). */
 function _blechText(bp) {
   const t = bp && Array.isArray(bp.teile) ? bp.teile : [];
-  return t.length ? t.map((x) => zahl(x.raster_mm)).join("+") : "kein Bodenblech";
+  return t.length ? t.map((x) => zahl(x.raster_mm)).join("+") : "kein Spannblech unten";
 }
 
 /** Gekürzte Liste für den Hinweis. */
@@ -136,7 +136,7 @@ function _aenderungen(alt, neu) {
   // Bodenblech / Spannblech oben
   if (!gleich(alt.base_plate, neu.base_plate)) {
     const ta = _blechText(alt.base_plate), tn = _blechText(neu.base_plate);
-    out.push(ta !== tn ? `Bodenblech: ${ta} → ${tn}` : "Bodenblech geändert (Lage/Maße der Bleche)");
+    out.push(ta !== tn ? `Spannblech unten: ${ta} → ${tn}` : "Spannblech unten geändert (Lage/Maße der Bleche)");
   }
   if (!gleich(alt.top_plate, neu.top_plate)) out.push("Spannblech oben geändert");
   // Ausgleichs- und Deckenanschlusspunkte

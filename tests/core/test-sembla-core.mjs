@@ -457,7 +457,7 @@ t("[A-10] ausdruecklich leerer Vorratssatz: gemeldet, keine Laenge erfunden", ()
 t("[A-11] `blech_mm` bleibt allein die Kopfblech-Modullaenge", () => {
   const a = buildWall("bbk", 3000, 2600, [], null, { top_connection: "blech" });
   const b = buildWall("bbk", 3000, 2600, [], null, { blech_mm: 500, top_connection: "blech" });
-  assert(blechKurz(a) === blechKurz(b), "Bodenblech unabhaengig von blech_mm");
+  assert(blechKurz(a) === blechKurz(b), "Spannblech unten unabhaengig von blech_mm");
   assert(b.top_plate.module === 6 && a.top_plate.module === 3, "Kopfblech folgt blech_mm");
 });
 // [A-2]/#92: DEFAULT ist die Spannplatte. Geprueft werden alle Faelle nebeneinander —
@@ -1167,7 +1167,7 @@ t("#92 [A-19] Der Fussoffset zieht die Zwischenpunkt-Sperren mit ([Z-7] unveraen
   assert(gesperrt.tension_columns[0].segments[0].stuecke.length > 0);
 });
 
-t("#92 [A-19]/[Z-8] Fussoffset nur am Bodenblech, Kopfzuschlag nur unter der Spannplatte", () => {
+t("#92 [A-19]/[Z-8] Fussoffset nur am Spannblech unten, Kopfzuschlag nur unter der Spannplatte", () => {
   // Wand mit Fenster: die Spalten unter/ueber der Oeffnung liefern die drei Faelle, die die
   // beiden Regeln unterscheiden — Bruestung (Fuss am Bodenblech, oben KEIN Oberkantenbezug),
   // Sturz (Fuss auf einer Spannplatte, oben Wandoberkante) und die volle Spalte daneben.
@@ -2794,9 +2794,9 @@ t("#138 Bestandswaende ohne Aussparung bleiben struktur- und mengenidentisch", (
   for (const ps of [null, {}, { top_connection: "blech" }, { blech_lengths_mm: [1250] }]) {
     const w = buildWall("ohne", 5000, 2600, [], null, ps);
     assert(!("base_plate_aussparungen_grid" in w.prestress), "Feld im Vorspannblock entstanden");
-    assert(!("aussparungen" in w.base_plate), "Feld am Bodenblech entstanden");
+    assert(!("aussparungen" in w.base_plate), "Feld am Spannblech unten entstanden");
     assert(!("aussparung_fehler" in w.validation), "Feld in der Validierung entstanden");
-    assert(w.base_plate.laenge_mm === 5000, "Bodenblechlaenge: " + w.base_plate.laenge_mm);
+    assert(w.base_plate.laenge_mm === 5000, "Laenge Spannblech unten: " + w.base_plate.laenge_mm);
   }
 });
 
