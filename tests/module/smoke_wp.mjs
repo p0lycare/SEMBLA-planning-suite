@@ -133,6 +133,9 @@ globalThis.window.SEMBLA={ buildWall, Opening, GRID, COURSE, autoAuslegung, nach
   // [P-24]/[D-10]/#95: ebenso Symbol, Kennfarbe und Klartext des Deckenanschlusses; die
   // Anschlusspunkte selbst kommen aus dem Rechenkern.
   DECKENANSCHLUSS: MONT.DECKENANSCHLUSS, deckenanschlussSvg: MONT.deckenanschlussSvg,
+  // T10 [A-35]/[D-12]: Ableitung, Kennfarbe und Symbol des Winkels Seitenanschluss.
+  SEITENANSCHLUSS: MONT.SEITENANSCHLUSS, seitenanschlussSvg: MONT.seitenanschlussSvg,
+  seitenanschlussWinkel: MONT.seitenanschlussWinkel,
   // [A-20]…[A-24]/#97: ebenso Marke, Kennfarbe und Klartext des Ausgleichspunkts; die Punkte
   // selbst kommen aus dem Rechenkern, Modul 1 zeichnet sie DAUERHAFT ueber diese eine Funktion.
   AUSGLEICHSPUNKT: MONT.AUSGLEICHSPUNKT, ausgleichspunktSvg: MONT.ausgleichspunktSvg,
@@ -4043,6 +4046,42 @@ store.setzeKatalog(KATALOG);
   store.setzeAktiv(idA); globalThis.window.__wpInit();
 }
 
+// ---- T10 (Felix 13.12.2026): Stossfugendichtung je Wand als Variante, Winkel Seitenanschluss --
+{
+  const idT=store.speichere('T10', buildWall('T10',2000,2600,[]));
+  store.setzeAktiv(idT); globalThis.window.__wpInit();
+  const feld=document.getElementById('abdichtung');
+  feld.value='vlies'; feld.dispatch('change');
+  ok('[A-6]/T10 Variante „Schallschutzstreifen Vlies“ steht am Wandelement und ueberlebt den Neuaufbau',
+    (()=>{ WP.run(); return store.aktivesWandelement().abdichtung==='vlies' && WP.RESULT.wandelement.abdichtung==='vlies'; })());
+  ok('[A-6]/T10 Hinweis nennt die Zeile der gewaehlten Variante',
+    /Schallschutzstreifen Vlies/.test(document.getElementById('abdichtHinweis').textContent));
+  feld.value='einschiebling_8'; feld.dispatch('change');
+  ok('[A-6]/T10 Variante „Einschiebling 8 mm“ steht am Wandelement',
+    store.aktivesWandelement().abdichtung==='einschiebling_8');
+  // Altwert „abgedichtet“ (ohne Variante): wird gelesen, nicht umgeschrieben, und benannt.
+  { const el=store.holeElement(idT); el.wandelement.abdichtung='abgedichtet';
+    store.speichere('T10', el.wandelement, idT); }
+  globalThis.window.__wpInit();
+  ok('[A-6]/T10 Altwert „abgedichtet“: Auswahlfeld zeigt ihn, Hinweis bittet um die Variante, nichts umgeschrieben',
+    document.getElementById('abdichtung').value==='abgedichtet'
+    && /Variante/.test(document.getElementById('abdichtHinweis').textContent)
+    && store.aktivesWandelement().abdichtung==='abgedichtet');
+  feld.value='nicht_abgedichtet'; feld.dispatch('change');
+  // Winkel Seitenanschluss: Brandschutzfuge links ⇒ zwei L-Symbole in der Wandansicht + Hinweis
+  const fl=document.getElementById('fugeLinks'); fl.value='brandschutz'; fl.dispatch('change');
+  const plan=document.getElementById('plan').innerHTML;
+  ok('[A-35]/[D-12] Brandschutzfuge links: zwei Winkel Seitenanschluss in der Wandansicht',
+    (plan.match(/<polyline class="sa" data-seite="links"/g)||[]).length===2);
+  ok('[A-35] Fugenhinweis nennt die Winkel', /Winkel Seitenanschluss: 2 Stück/.test(document.getElementById('fugeHinweis').textContent));
+  fl.value='keine'; fl.dispatch('change');
+  ok('[A-35] ohne Brandschutzfuge kein Winkel', !/class="sa"/.test(document.getElementById('plan').innerHTML));
+  // Jeder __wpInit bindet im Test-DOM die Klick-Handler erneut: gerade Anzahl halten, sonst
+  // kippen spaetere Umschalter (Ansicht, Durchbruch-Modus) — wie im [D-11]-Block.
+  globalThis.window.__wpInit();
+  store.setzeAktiv(idA); globalThis.window.__wpInit();
+}
+
 // ---- #79 Brandschutzklassifikation F0/F30: echte Oberflaeche, echter Speicherpfad --------
 // Reine PLANUNGSKENNZEICHNUNG — aus ihr wird nichts abgeleitet. Gewaehlt wird ueber das reale
 // Auswahlfeld (change wie im Browser), geschrieben ueber den regulaeren Auto-Speicher-Pfad.
@@ -4241,7 +4280,8 @@ store.setzeKatalog(KATALOG);
   setze('fugeRechts','brandschutz'); setze('bauteilRechts','rohbau');
   ok('[D-11] nur rechts Hinweis: Ansicht links unverändert (Rand, Höhenmaß, viewBox)',
     WP.LASTDRAW.padL===46 && hoehe()===h0 && WP.LASTDRAW.vbW===vb0
-    && svg().replace(/<g class="wandenden">.*?<\/g>/,'')===svg0);
+    // T10 [A-35]: das rechte Ende mit Brandschutzfuge zeigt zusaetzlich die Winkel Seitenanschluss.
+    && svg().replace(/<g class="wandenden">.*?<\/g>/,'').replace(/<g class="sas">.*?<\/g>/,'')===svg0);
   ok('[D-11] Fugenmarke gestrichelt',
     /<line class="fuge" data-fuge="brandschutz"[^>]*stroke-dasharray="6 4"\/>/.test(svg()));
   // Links Brandschutzfuge + Bauteil (Felix' Screenshot): Höhenmaß nach außen, linker Rand breiter.

@@ -52,7 +52,7 @@ export const PLANSTIL = Object.freeze({
     stange_sonder: "#ff9d23", stange_rest: "#e64980", stange_stoss: "#ffffff",
     kupplung: "#000000", einlegeblech: "#000000", schraube: "#5c3d1e", schraube_rand: "#ffffff",
     spannplatte: "#14559c", bodenblech: "#5b6673", bodenblech_rand: "#3a4350",
-    blechstoss: "#ffffff", ausgleich: "#000000", deckenanschluss: "#000000",
+    blechstoss: "#ffffff", ausgleich: "#000000", deckenanschluss: "#000000", seitenanschluss: "#000000",
     // Bemassung
     mass: "#46505e", mass_text: "#000000", oeffnung: "#0e9aa7", lagennummer: "#8f96a0",
     achse: "#46505e",
@@ -108,6 +108,9 @@ export const PLANSTIL = Object.freeze({
     // Positionsplan: Nummernblase, Pfeil, Verzahnungsmarke
     blase_r: 2.35, blase_fs: 6.4, pfeil_l: 3.2, pfeil_spitze: 1.0, blase_abstand: 0.6,
     verzahnung_lw: 3.0, verzahnung_schenkel: 2.6,
+    // T10 Winkel Seitenanschluss: L-Schenkel in der Lagerfuge / am Bauteil; der senkrechte
+    // Schenkel steht mittig im Fugenstreifen (`ansicht.fuge_breite` / 2).
+    sa_schenkel: 3.0, sa_h: 3.0, sa_versatz: 1.2,
   }),
 
   // --- Blattraster (Papier-mm), ausgemessen aus den Leer-Vorlagen --------------------
@@ -180,6 +183,17 @@ export const SYMBOL = Object.freeze({
       + `height="${_n(S.decken_kasten_h)}" fill="#ffffff" stroke="${F}" stroke-width="${_n(pt(L.mittel))}"/>`
       + `<line x1="${_n(x - S.decken_linie_b / 2)}" y1="${_n(yo)}" x2="${_n(x + S.decken_linie_b / 2)}" `
       + `y2="${_n(yo)}" stroke="${F}" stroke-width="${_n(pt(L.symbol))}"/>`;
+  },
+  /**
+   * Winkel Seitenanschluss (T10, Felix Bauroth 13.12.2026): einfaches L. Waagrechter Schenkel
+   * in der Lagerfuge (y) in die Wand, senkrechter im Fugenstreifen nach oben.
+   * @param {number} x Stirnseite der Wand @param {number} y Lagerfuge @param {1|-1} aussen Richtung zum Bauteil
+   */
+  seitenanschluss(x, y, aussen) {
+    const S = PLANSTIL.symbol, xv = x + aussen * S.sa_versatz;
+    return `<polyline points="${_n(xv)},${_n(y - S.sa_h)} ${_n(xv)},${_n(y)} ${_n(x - aussen * S.sa_schenkel)},${_n(y)}" `
+      + `fill="none" stroke="${PLANSTIL.farbe.seitenanschluss}" stroke-width="${_n(pt(PLANSTIL.linie.symbol))}" `
+      + `stroke-linejoin="miter"/>`;
   },
   /** Ausgleichsplatte: Dreieck (Umriss), Spitze oben an y. */
   ausgleich(x, y) {

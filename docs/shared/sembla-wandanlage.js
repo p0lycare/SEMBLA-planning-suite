@@ -450,14 +450,23 @@ export const STAND_GRUND = {
  * Aufgeloest wird ausschliesslich ueber `produkteZuRolle` — dieselbe eine Stelle, an der
  * eine Kennung zu einem Produkt wird; eine zweite Aufloesungslogik entsteht nicht.
  *
+ * T10 (Felix Bauroth 13.12.2026): Mit `wandelement` zaehlen die Rollen der Stossfugendichtung
+ * nur, wenn sie zu DIESER Wand gehoeren (Rollenfeld `abdichtung` == `wandelement.abdichtung`).
+ * Eine alte Auswahl fuer `dicht_stk` an einer Wand ohne Dichtung (Vorbelegung aus v1…v6) haelt
+ * nach dem Umstieg auf v7 sonst den Frischpfad an, obwohl die Wand das Produkt gar nicht
+ * verbaut. Die Referenz selbst bleibt stehen und wird weiter von `referenzPruefung` benannt.
+ *
  * @param {any} eingaben `eingaben` der Wand
  * @param {any} katalog zugeordneter Bauteilkatalog
+ * @param {any} [wandelement] Wand, deren Stossfugendichtung die Dichtungsrollen eingrenzt
  * @returns {Array<{rolle:string, ids:string[]}>} leer = alles aufloesbar
  */
-export function fehlendeProdukte(eingaben, katalog) {
+export function fehlendeProdukte(eingaben, katalog, wandelement) {
   if (!katalog) return [];
   const out = [];
+  const abd = wandelement ? wandelement.abdichtung : undefined;
   for (const r of rollenVonModul(1)) {
+    if (wandelement && r.abdichtung && r.abdichtung !== abd) continue;
     const auf = produkteZuRolle(eingaben || {}, katalog, r.id);
     if (auf.fehlend.length) out.push({ rolle: r.id, ids: auf.fehlend.slice() });
   }
@@ -502,7 +511,7 @@ export function wandelementAktualisiert(wandelement, eingaben, katalog, engine) 
   // Ohne Katalog wird nichts abgeleitet: der gespeicherte Stand gilt, und der Grund steht
   // benannt daneben — es wird keine Laenge und kein Mass erfunden ([Z-1]/[P-9]).
   if (!katalog) return unveraendert("kein_katalog");
-  const fehlend = fehlendeProdukte(eingaben, katalog);
+  const fehlend = fehlendeProdukte(eingaben, katalog, we);
   if (fehlend.length) {
     // Gezeigt wird der GESPEICHERTE Stand (#120) — aber mit den Ausweisungsmassen der
     // aufloesbaren Produkte (2026-10-07). Modul 1 zeichnet dieselbe Wand in genau dieser Lage

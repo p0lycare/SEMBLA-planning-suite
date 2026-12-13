@@ -223,7 +223,8 @@ function _normalisiereWandtyp(eintrag) {
 // mit. Vererbt wird sie NICHT — weder vom Geschoss noch vom Projekt.
 //
 // Wirkung hat sie an genau EINER Stelle: `semblaBomItems()` (sembla-bom.js) laesst die
-// Dichtstreifenpositionen `dicht_stk`/`dicht` fuer eine nicht abgedichtete Wand weg ([A-6]).
+// Dichtstreifenpositionen fuer eine nicht abgedichtete Wand weg ([A-6]); seit T10 waehlt sie
+// ausserdem, WELCHE Zeile (Variante) erscheint — s. unten.
 // Auf Tiling, Vorspannung und die Core-Mengen (`bom.stossfugen`/`bom.dichtstreifen_mm`)
 // hat sie keinen Einfluss und ist darum — wie der Wandtyp — bewusst NICHT Teil des Cores.
 //
@@ -233,15 +234,48 @@ function _normalisiereWandtyp(eintrag) {
 // wird nie stillschweigend umgeschrieben. Der Standard ist der sichere Fall: ohne
 // ausdrueckliche Wahl gilt die Wand als NICHT abgedichtet, nie umgekehrt.
 
-/** @type {ReadonlyArray<'nicht_abgedichtet'|'abgedichtet'>} */
-export const ABDICHTUNGEN = ["nicht_abgedichtet", "abgedichtet"];
+// Stossfugendichtung je Wand waehlbar (T10, Felix Bauroth 13.12.2026): statt nur „abgedichtet
+// ja/nein“ waehlt die Wand die VARIANTE — „keine“ (gespeichert weiter als
+// `nicht_abgedichtet`, damit Altbestand bit-gleich bleibt), „Einschiebling 8 mm“
+// (`einschiebling_8`) oder „Schallschutzstreifen Vlies“ (`vlies`). Jede Variante hat eine
+// eigene Stuecklistenzeile mit eigener Rolle (sembla-bom.js, sembla-katalog.js).
+//
+// ALTBESTAND: `abgedichtet` (ohne Variante) bleibt ein GUELTIGER, erkannter Wert — er heisst
+// „abgedichtet, Variante offen“. Er wird beim Lesen NICHT auf eine Variante abgebildet, weil es
+// dafuer keine Grundlage gibt (das Material stand bisher in der Produktwahl der Rolle
+// `dicht_stk`, und deren alte Produkte decken sich mit keiner der beiden Varianten), und nie
+// still umgeschrieben. Die Stueckliste fuehrt fuer ihn unveraendert die bisherige Position
+// (`dicht_stk`, benannt nach dem gewaehlten Produkt); Modul 1 bittet sichtbar um die Wahl der
+// Variante. Neu gewaehlt werden kann er nicht mehr (`ABDICHTUNG_WAEHLBAR`).
+
+/** @type {ReadonlyArray<'nicht_abgedichtet'|'einschiebling_8'|'vlies'|'abgedichtet'>} */
+export const ABDICHTUNGEN = ["nicht_abgedichtet", "einschiebling_8", "vlies", "abgedichtet"];
+
+/** Neu waehlbare Werte (Modul 1, Sammel-Editor) — ohne den Altwert `abgedichtet`. */
+export const ABDICHTUNG_WAEHLBAR = Object.freeze(["nicht_abgedichtet", "einschiebling_8", "vlies"]);
+
+/** Altwert „abgedichtet ohne Variante“ (nur lesen, nie neu setzen). */
+export const ABDICHTUNG_ALT = "abgedichtet";
+
+/** Klartext je Wert (Auswahl, Hinweise, Sammel-Editor). */
+export const ABDICHTUNG_TEXT = Object.freeze({
+  nicht_abgedichtet: "keine",
+  einschiebling_8: "Einschiebling 8 mm",
+  vlies: "Schallschutzstreifen Vlies",
+  abgedichtet: "abgedichtet (Altbestand, Variante offen)",
+});
 
 /** Standard fuer neue Waende und jeden Altbestand ohne Feld. */
 export const ABDICHTUNG_DEFAULT = "nicht_abgedichtet";
 
-/** Normalisiert die Abdichtung; unbekannt/fehlend -> „nicht abgedichtet“. */
+/** Normalisiert die Abdichtung; unbekannt/fehlend -> „nicht abgedichtet“ (= keine). */
 export function normAbdichtung(a) {
   return ABDICHTUNGEN.includes(a) ? a : ABDICHTUNG_DEFAULT;
+}
+
+/** Traegt die Wand irgendeine Stossfugendichtung (Variante oder Altwert)? */
+export function istAbgedichtet(a) {
+  return normAbdichtung(a) !== ABDICHTUNG_DEFAULT;
 }
 
 // --- Brandschutzklassifikation (Planungskennzeichnung, Issue #79) ---------

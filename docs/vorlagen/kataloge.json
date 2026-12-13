@@ -2,8 +2,14 @@
   "format": "SEMBLA-Katalogvorlagen",
   "version": 1,
   "hinweis": "Herausgegebene Fassungen des mitgelieferten Standardkatalogs. Eine geaenderte Fassung ERSETZT keine bestehende, sondern tritt als eigene Datei daneben — die Vorlagenidentitaet der Browserressource leitet sich allein aus dem PFAD ab (vorlageKatalogId, #102). Alte Fassungen bleiben deshalb dauerhaft im Repo: ein Projekt, das ihnen zugeordnet ist, muss seinen Katalog auch in einem frischen Browser laden koennen. Neueste Fassung zuerst.",
-  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v6.json",
+  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v7.json",
   "fassungen": [
+    {
+      "pfad": "./vorlagen/SEMBLA_Standardkatalog-v7.json",
+      "version": "v7",
+      "datum": "2026-12-13",
+      "notiz": "Wie v6, mit zwei Aenderungen (T10, Felix Bauroth 13.12.2026). (1) Stossfugendichtung je Wand waehlbar: die Produkte Stossfugendichtung - Einschiebling 8 mm (Rolle dicht_einschiebling) und Stossfugendichtung - Schallschutzstreifen Vlies (Rolle dicht_vlies) ERSETZEN Dichtstreifen 20 cm, Dichtstreifen Rollenware und Gipsfaserstreifen 200 x 20 x 10 mm. Waende mit dem Altwert abgedichtet (ohne Variante) bekommen beim Umstieg einen Reparaturbefund fuer dicht_stk (#118) statt einer stillen Umstellung. (2) Neu: Winkel Seitenanschluss (sa_winkel, Masse vorlaeufig) und Schraube Seitenanschluss (sa_schraube, Betonschraube 6x30) fuer Wandenden mit Brandschutzfuge. Alle neuen Preise sind Platzhalter 0 (im Hinweis benannt)."
+    },
     {
       "pfad": "./vorlagen/SEMBLA_Standardkatalog-v6.json",
       "version": "v6",

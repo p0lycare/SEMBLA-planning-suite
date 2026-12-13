@@ -2535,7 +2535,9 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
       anschlussfugen: { links: "keine", rechts: "brandschutz" }, anschlussbauteile: { rechts: "rohbau" } });
     const zr = Z.zeichnungSvg(wr);
     ok("[D-11] Nur rechts beschriftet: Blatt ohne Wandenden-Gruppe bit-gleich (Bemassung unveraendert)",
-      zr.svg.replace(/<g class="wandenden">.*?<\/g>/, "") === roh && zr.breite_mm === Z.zeichnungSvg(w0).breite_mm);
+      // T10 [A-35]/[D-12]: das rechte Ende mit Brandschutzfuge traegt zusaetzlich die Winkel Seitenanschluss.
+      zr.svg.replace(/<g class="wandenden">.*?<\/g>/, "").replace(/<g class="sas">.*?<\/g>/, "") === roh
+      && zr.breite_mm === Z.zeichnungSvg(w0).breite_mm);
     const zm = Z.zeichnungSvg(w1, { masse: false });
     ok("[D-11] Ohne Bemassung kein breiterer Rand", zm.breite_mm === Z.zeichnungSvg(w0, { masse: false }).breite_mm);
   }

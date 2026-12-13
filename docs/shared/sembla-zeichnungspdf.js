@@ -90,7 +90,9 @@ import { bodenblechStoesse, bodenblechTeile, STUECK_LABEL,
          BLECHSTOSS, BLECH_SONDER,
          // #110: Kennfarbe und Klartext des Einlegeblechs — derselbe Schluessel, den das
          // Blatt-SVG benutzt; eine zweite Werteliste hier waere Drift ([D-4]).
-         ZWISCHENPUNKT, DECKENANSCHLUSS, AUSGLEICHSPUNKT } from "./sembla-montage.js";
+         ZWISCHENPUNKT, DECKENANSCHLUSS, AUSGLEICHSPUNKT,
+         // T10: Winkel Seitenanschluss — Ableitung und Klartext wie im Blatt-SVG.
+         SEITENANSCHLUSS, seitenanschlussWinkel } from "./sembla-montage.js";
 // #110: die wirksamen Zwischenspannpunkte kommen aus der EINEN Ableitung des Rechenkerns —
 // dieselbe Abfrage wie in `legendeHtml()`, damit der bedingte Eintrag gekoppelt bleibt.
 import { wirksameZwischenpunkte } from "./sembla-core.js";
@@ -290,6 +292,15 @@ function _marke(x, basis, fs, z) {
     const y0 = basis - h * 1.1, y1 = y0 + h;
     return { svg: `<polyline points="${_n(x)},${_n(y0)} ${_n(x + b)},${_n(y0)}`
       + ` ${_n(x + b)},${_n(y1)} ${_n(x + w)},${_n(y1)}" fill="none"`
+      + ` stroke="${z.marke_farbe}" stroke-width="${_n(lw)}" stroke-linejoin="miter"/>`,
+      breite: w + fs * 0.4 };
+  }
+  // T10: das L des Winkels Seitenanschluss (10 x 9, ohne Fuellung) — woertlich das
+  // `<i class="sas">`-Kaestchen der HTML-Legende.
+  if (z.form === "lform") {
+    const w = _mmPx(10), h = _mmPx(9), lw = _mmPx(2);
+    const y0 = basis - h * 1.1, y1 = y0 + h;
+    return { svg: `<polyline points="${_n(x)},${_n(y0)} ${_n(x)},${_n(y1)} ${_n(x + w)},${_n(y1)}" fill="none"`
       + ` stroke="${z.marke_farbe}" stroke-width="${_n(lw)}" stroke-linejoin="miter"/>`,
       breite: w + fs * 0.4 };
   }
@@ -729,6 +740,9 @@ export function legendeWand(w, opts = {}) {
     // und derselben Kennfarbe. Eine Wand ohne Anschlusspunkt bekommt ihn in keiner der beiden.
     ...((el.deckenanschlusspunkte || []).length
       ? [{ form: "zform", marke_farbe: DECKENANSCHLUSS.farbe, text: DECKENANSCHLUSS.label }] : []),
+    // T10: Winkel Seitenanschluss — dieselbe Abfrage wie im HTML (`legendeHtml`).
+    ...(seitenanschlussWinkel(el).winkel.length
+      ? [{ form: "lform", marke_farbe: SEITENANSCHLUSS.farbe, text: SEITENANSCHLUSS.label }] : []),
     // [A-20]…[A-24]/#97: der Ausgleichspunkt — an GENAU DERSELBEN Abfrage wie im HTML (die vom
     // Rechenkern gerechnete Punktliste), an derselben Stelle der Reihe, mit demselben Wortlaut
     // und derselben Kennfarbe. Eine Wand ohne Punkt bekommt ihn in KEINER der beiden.

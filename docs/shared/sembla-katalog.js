@@ -70,7 +70,7 @@ export const KATALOG_FORMAT = "SEMBLA-Bauteilkatalog";
  * Diese Konstante bleibt der EINE Vorgabewert (Autoload beim Anlegen einer Wand,
  * [P-18]); WELCHE Fassungen es gibt, steht im Manifest (VORLAGEN_MANIFEST_PFAD).
  */
-export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v6.json";
+export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v7.json";
 
 /** Pfad des Vorlagenverzeichnisses (relativ zu `docs/`). */
 export const VORLAGEN_MANIFEST_PFAD = "./vorlagen/kataloge.json";
@@ -1006,6 +1006,19 @@ export const ROLLEN = [
       + "(SHB-DIN9021-140HV-(A2K)-D6,4, Würth 04166, Stahl verzinkt). ZWEI je Anschlusspunkt. "
       + "Getrennt von der Scheibe M10 am Winkelstoß (Rolle `dc_scheibe`). Es wird GENAU EIN "
       + "Produkt gewählt." },
+  // T10 Winkel Seitenanschluss (Felix Bauroth 13.12.2026): an jedem Wandende mit
+  // Brandschutzfuge 15 mm (F30) zwei Winkel, je zwei Schrauben ins angrenzende Bauteil. Die
+  // Menge leitet allein `seitenanschlussWinkel()` (sembla-bom.js) ab; hier steht nur das Bauteil.
+  { id: "sa_winkel", label: "Winkel Seitenanschluss", kategorie: "blech_platte", modul: 1,
+    gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
+    hinweis: "An jedem Wandende mit Brandschutzfuge 15 mm (F30) zwei Winkel: je einer in der "
+      + "Lagerfuge zwischen den beiden obersten und zwischen den beiden untersten Steinreihen. Ein "
+      + "Schenkel liegt in der Lagerfuge, der andere wird mit 2 Schrauben am angrenzenden Bauteil "
+      + "befestigt. Maße vorläufig. Es wird GENAU EIN Produkt gewählt." },
+  { id: "sa_schraube", label: "Schraube Seitenanschluss", kategorie: "verbrauch", modul: 1,
+    gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
+    hinweis: "Betonschraube 6×30 (z. B. MULTI-MONTI-plus P 6×30), ZWEI je Winkel Seitenanschluss. "
+      + "Es wird GENAU EIN Produkt gewählt." },
   // KEINE Rolle „unterlegscheibe": am normalen Wandabschluss gibt es am Spannglied keine
   // Scheibe (Fachauskunft 2026-09-08, hebt #92 auf). Die Rolle war mit einem ausdruecklich
   // als „vorlaeufig, fachlich unbestaetigt" gekennzeichneten Produkt vorbelegt und haette in
@@ -1051,12 +1064,23 @@ export const ROLLEN = [
   // Wand ein Produkt (z. B. Dichtstreifen ODER Gipsfaserstreifen), keine eigene Zeile je
   // Material. Die Stueckliste benennt die Position nach dem gewaehlten Produkt
   // (`positionsLabel`, sembla-export.js); Menge bleibt die Zahl der inneren Stossfugen.
+  //
+  // T10 (Felix Bauroth 13.12.2026): Seit der Wahl der VARIANTE je Wand (`abdichtung` =
+  // `einschiebling_8`/`vlies`) tragen die Varianten eigene Rollen (unten). `dicht_stk`/`dicht`
+  // bleiben fuer den Altwert „abgedichtet“ ohne Variante (`altbestand: true`): Modul 1 zeigt sie
+  // nur an einer solchen Wand, der Sammel-Editor gar nicht.
   { id: "dicht_stk", label: "Stoßfugen-Abdichtung – Einbauposition", kategorie: "verbrauch", modul: 1,
-    gruppe: "Fugen", einheit: "Stk", mass: null, bepreist: true },
+    gruppe: "Fugen", einheit: "Stk", mass: null, bepreist: true, altbestand: true, abdichtung: "abgedichtet" },
   { id: "dicht", label: "Stoßfugen-Abdichtung – Gesamtlänge", kategorie: "verbrauch", modul: 1,
-    gruppe: "Fugen", einheit: "m", mass: null, bepreist: false,
+    gruppe: "Fugen", einheit: "m", mass: null, bepreist: false, altbestand: true, abdichtung: "abgedichtet",
     hinweis: "Nachrichtliche Menge derselben Ware wie die Einbauposition ([A-6]) — bewusst nicht "
       + "bepreist, damit die Stoßfugen-Abdichtung nicht doppelt in der Summe steht." },
+  { id: "dicht_einschiebling", label: "Stoßfugendichtung – Einschiebling 8 mm", kategorie: "verbrauch",
+    modul: 1, gruppe: "Fugen", einheit: "Stk", mass: null, bepreist: true, abdichtung: "einschiebling_8",
+    hinweis: "Nur an Wänden mit der Variante „Einschiebling 8 mm“: je innerer Stoßfuge ein Stück." },
+  { id: "dicht_vlies", label: "Stoßfugendichtung – Schallschutzstreifen Vlies", kategorie: "verbrauch",
+    modul: 1, gruppe: "Fugen", einheit: "Stk", mass: null, bepreist: true, abdichtung: "vlies",
+    hinweis: "Nur an Wänden mit der Variante „Schallschutzstreifen Vlies“: je innerer Stoßfuge ein Stück." },
   // --- Modul 2 ---
   { id: "latte", label: "Lattenstange", kategorie: "latte", modul: 2, gruppe: "Latten", einheit: "Stk",
     mass: { felder: ["laenge_mm"], kontext: "stange_mm" }, bepreist: true, kombinierbar: true },
@@ -1214,6 +1238,17 @@ export function rollenVonModul(modul) {
   return ROLLEN.filter((r) => r.modul === modul && _waehlbar(r));
 }
 
+/**
+ * Ist die Rolle an einer Wand mit dieser Stossfugendichtung relevant (T10)? Rollen mit Feld
+ * `abdichtung` (Varianten `dicht_einschiebling`/`dicht_vlies`, Altbestand `dicht_stk`/`dicht`)
+ * gelten nur fuer GENAU diesen Wert; alle anderen Rollen immer. Reine Anzeigeentscheidung —
+ * gespeicherte Auswahlen bleiben unberuehrt.
+ * @param {{abdichtung?:string}|null} r @param {string} abdichtung kanonischer Wert (`normAbdichtung`)
+ */
+export function rolleFuerAbdichtung(r, abdichtung) {
+  return !!r && (!r.abdichtung || r.abdichtung === abdichtung);
+}
+
 /** Gruppennamen eines Moduls in Anzeigereihenfolge (ohne Doppelte). @param {1|2} modul */
 export function rollenGruppen(modul) {
   const out = [];
@@ -1304,7 +1339,9 @@ export function produktrollenVorschlag(katalog) {
 /** Rollen, die im Katalog gar keine Standardauswahl haben (Modul 0 meldet sie). @param {any} katalog */
 export function rollenOhneVorschlag(katalog) {
   const v = produktrollenVorschlag(katalog);
-  return ROLLEN.filter((r) => _waehlbar(r) && !(v[r.id] || []).length).map((r) => r.id);
+  // T10: Rollen nur fuer Altbestand (`altbestand: true`, z. B. `dicht_stk`) fehlen in neuen
+  // Fassungen absichtlich — sie sind keine Luecke des Katalogs.
+  return ROLLEN.filter((r) => _waehlbar(r) && !r.altbestand && !(v[r.id] || []).length).map((r) => r.id);
 }
 
 // --- Produktspezifikation der Wand ([Z-1]) ---------------------------------

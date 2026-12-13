@@ -33,7 +33,10 @@
  * Einheiten: mm (intern), Ausgabe in cm/m (Labels).
  */
 
-import { semblaBomItems, semblaBomMenge } from "./sembla-bom.js";
+import { semblaBomItems, semblaBomMenge, seitenanschlussWinkel } from "./sembla-bom.js";
+// T10: die EINE Ableitung der Winkel Seitenanschluss — hier weitergereicht, damit Modul 1/7 und
+// das Planlayout sie zusammen mit dem Symbol aus derselben Datei beziehen.
+export { seitenanschlussWinkel };
 // #136 Die Lagenkanten sind KANONISCH und werden hier nur GELESEN: `wandLagenKanten()` liefert
 // je Lage `unterkante_mm`/`oberkante_mm`/`hoehe_mm` aus `courses[]` des Rechenkerns (mit dessen
 // eigenem Rueckfall fuer Altbestand). Eine Lagenhoehe darf in diesem Modul deshalb NIE mehr aus
@@ -93,7 +96,7 @@ export function belegteKennfarben() {
     BLECH_SONDER.farbe,
     AUSGLEICHSPUNKT.farbe, SPANN_FARBE.platte, SPANN_FARBE.mutter, SPANN_FARBE.schraube,
     SPANN_FARBE.kupplung, ZWISCHENPUNKT.farbe,
-    DECKENANSCHLUSS.farbe, ..._FREMDE_KENNFARBEN];
+    DECKENANSCHLUSS.farbe, SEITENANSCHLUSS.farbe, ..._FREMDE_KENNFARBEN];
 }
 
 /** Mindestabstand (CIE76, ΔE) einer erzeugten Stangenfarbe zu allen belegten Farben. */
@@ -467,6 +470,9 @@ export const SPANN_MM = {
   dc_schenkel: 3.6,    // Schenkellaenge je Winkel des Deckenanschlusses ([P-24])
   dc_h: 4.0,           // Hoehe des Z ueber der Wandoberkante (Winkelstoss bis Decke)
   dc_versatz: 1.6,     // Versatz des senkrechten Z-Zuges nach LINKS neben die Spannachse (#97)
+  sa_schenkel: 3.0,    // T10 Winkel Seitenanschluss: Schenkel in der Lagerfuge (in die Wand)
+  sa_h: 3.0,           // T10 Schenkel am angrenzenden Bauteil (von der Lagerfuge nach oben)
+  sa_versatz: 0.75,    // T10 Abstand dieses Schenkels vor der Stirnseite (≈ Fuge 15 mm bei 1:20)
   ag_b: 3.2,           // Basisbreite der Ausgleichspunktmarke ([A-20]/#97)
   ag_h: 2.0,           // Hoehe der Ausgleichspunktmarke unter der Blechunterkante (#97)
   strich: 0.40,        // Strichstaerke offener Profile
@@ -1100,6 +1106,39 @@ export function deckenanschlussSvg(x, y, e, opts = {}) {
   const pts = `${n(xv - b)},${n(yu - h)} ${n(xv)},${n(yu - h)} ${n(xv)},${n(yu)} `
     + `${n(xv + b)},${n(yu)}`;
   return `<polyline${kl} points="${pts}" fill="none" stroke="${farbe}" `
+    + `stroke-width="${n(sw)}" stroke-linejoin="miter"/>`;
+}
+
+/**
+ * Winkel Seitenanschluss (T10, Felix Bauroth 13.12.2026): Kennfarbe und Klartext. Ein Stahlteil
+ * — fast schwarz, nicht rot: Rot traegt schon die Brandschutzfuge daneben und der
+ * Deckenanschluss.
+ */
+export const SEITENANSCHLUSS = { farbe: "#212529", label: "Winkel Seitenanschluss" };
+
+/**
+ * Symbol des Winkels Seitenanschluss ([D-4]-Prinzip: EIN Zeichenweg fuer Modul 1, Modul 7 und
+ * das Planlayout): ein einfaches L. Der waagrechte Schenkel liegt in der Lagerfuge und zeigt
+ * in die Wand, der senkrechte steht kurz vor der Stirnseite (in der Fuge, am angrenzenden
+ * Bauteil) und geht von der Lagerfuge nach OBEN (Skizze Felix 13.12.2026). Feste Symbolmasse
+ * aus `SPANN_MM` — die Katalogmasse des Winkels sind Platzhalter und tragen keine Zeichnung.
+ *
+ * @param {number} xEnde Stirnseite der Wand (Zeichenkoordinate)
+ * @param {number} yFuge Hoehe der Lagerfuge (Zeichenkoordinate)
+ * @param {1|-1} aussen Richtung zum angrenzenden Bauteil im Bild (+1 rechts, −1 links)
+ * @param {number} e Zeichenkoordinaten je Papier-mm (`SPANN_EINHEIT`)
+ * @param {{n?:(v:number)=>any, strich?:number, farbe?:string, klasse?:string, seite?:string}} [opts]
+ */
+export function seitenanschlussSvg(xEnde, yFuge, aussen, e, opts = {}) {
+  const n = opts.n || (v => v);
+  const b = SPANN_MM.sa_schenkel * e, h = SPANN_MM.sa_h * e, v = SPANN_MM.sa_versatz * e;
+  const sw = opts.strich != null ? opts.strich : SPANN_MM.strich * e;
+  const farbe = opts.farbe || SEITENANSCHLUSS.farbe;
+  const kl = opts.klasse ? ` class="${opts.klasse}"` : "";
+  const ds = opts.seite ? ` data-seite="${opts.seite}"` : "";
+  const xv = xEnde + aussen * v;
+  const pts = `${n(xv)},${n(yFuge - h)} ${n(xv)},${n(yFuge)} ${n(xEnde - aussen * b)},${n(yFuge)}`;
+  return `<polyline${kl}${ds} points="${pts}" fill="none" stroke="${farbe}" `
     + `stroke-width="${n(sw)}" stroke-linejoin="miter"/>`;
 }
 

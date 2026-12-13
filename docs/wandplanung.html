@@ -120,6 +120,8 @@
                   border-top:2px solid currentColor}
   .zlegende i.dcs::after{content:"";position:absolute;left:5px;top:0;width:9px;height:8px;
                   border-left:2px solid currentColor;border-bottom:2px solid currentColor}
+  /* Winkel Seitenanschluss (T10): einfaches L — senkrechter Schenkel am Bauteil, waagrechter in der Lagerfuge. */
+  .zlegende i.sas{width:10px;height:9px;border-top:0;border-left:2px solid currentColor;border-bottom:2px solid currentColor}
   /* Ausgleichspunkt (#97): gefülltes Dreieck mit der Spitze nach OBEN — dieselbe Form wie die
      Marke unter dem Bodenblech. Aus Rändern gebaut, weil ein Dreieck kein Rechteck ist. */
   .zlegende i.agp{width:0;height:0;border-top:0;
@@ -232,7 +234,7 @@
       <div class="warns" id="interlockWarns" role="status" style="margin-top:6px"></div>
     </div>
     <div class="grp"><h3>Stoßfugen (Abdichtung)</h3>
-      <label><span>Abdichtung</span><select id="abdichtung"><option value="nicht_abgedichtet" selected>nicht abgedichtet (Standard)</option><option value="abgedichtet">abgedichtet</option></select></label>
+      <label><span>Abdichtung</span><select id="abdichtung"><option value="nicht_abgedichtet" selected>keine (Standard)</option><option value="einschiebling_8">Einschiebling 8 mm</option><option value="vlies">Schallschutzstreifen Vlies</option><option value="abgedichtet" hidden>abgedichtet (Altbestand, Variante offen)</option></select></label>
       <div class="lockhint" id="abdichtHinweis"></div>
     </div>
     <div class="grp"><h3>Brandschutz</h3>
@@ -432,6 +434,8 @@ let bodenblechLeereLuecken, bodenblechVerzahnung, PARTNERBLECH;
 // Seit #97 braucht sie neben der Wandansicht auch das Legendenfeld der Stossmarke.
 const STEEL='#5b6673';
 let DECKENANSCHLUSS, deckenanschlussSvg;
+// T10: Winkel Seitenanschluss — Ableitung, Kennfarbe und Symbol aus sembla-montage.js.
+let SEITENANSCHLUSS, seitenanschlussSvg, seitenanschlussWinkel;
 // Ausgleichspunkte ([A-20]…[A-24], #96/#97): Darstellungsschlüssel und die EINE Zeichenfunktion
 // der Marke unter dem Bodenblech — dieselbe Quelle und dieselbe Form wie im Blatt von Modul 7
 // ([D-4]). Die Punkte selbst kommen aus dem Rechenkern; hier wird nichts nachgerechnet.
@@ -573,6 +577,16 @@ function readSides(){ return { vorne:{funktion:$('sideVorne').value}, hinten:{fu
 // [A-6]/#71: kanonischer Wert der Abdichtung. Normalisiert wird ueber die Speicherschicht —
 // die kanonischen Werte stehen dort an EINER Stelle und werden hier nicht zweitgeschrieben.
 function leseAbdichtung(){ return store&&store.normAbdichtung ? store.normAbdichtung($('abdichtung').value) : 'nicht_abgedichtet'; }
+// T10: Hinweis zur gewaehlten Stossfugendichtung; die Altbestandsoption ist nur sichtbar,
+// solange die Wand den Altwert traegt (neu waehlbar ist er nicht).
+function abdichtHinweisSetzen(){
+  const a=leseAbdichtung(), alt=$('abdichtung').querySelector&&$('abdichtung').querySelector('option[value="abgedichtet"]');
+  if(alt) alt.hidden = a!=='abgedichtet';
+  const T={ einschiebling_8:'Einschiebling 8 mm — die Stückliste führt je innerer Stoßfuge „Stoßfugendichtung – Einschiebling 8 mm“.',
+    vlies:'Schallschutzstreifen Vlies — die Stückliste führt je innerer Stoßfuge „Stoßfugendichtung – Schallschutzstreifen Vlies“.',
+    abgedichtet:'Altbestand: „abgedichtet“ ohne Variante — die Stückliste führt weiter die bisherige Position (Produkt unter „Fugen“). Bitte Einschiebling 8 mm oder Schallschutzstreifen Vlies wählen.' };
+  $('abdichtHinweis').textContent = T[a] || 'Keine Stoßfugendichtung — die Stückliste führt keine.';
+}
 // #79: kanonischer Wert der Brandschutzklassifikation. Normalisiert wird ebenfalls ueber die
 // Speicherschicht — die kanonischen Werte stehen dort an EINER Stelle, nicht zweitgeschrieben.
 function leseBrandklasse(){ return store&&store.normBrandklasse ? store.normBrandklasse($('brandklasse').value) : 'F0'; }
@@ -832,10 +846,12 @@ function run(){
   // entscheidet allein, ob die Stueckliste die Stossfugen-Abdichtung fuehrt (sembla-bom.js);
   // WELCHES Material (Dichtstreifen, Gipsfaserstreifen …), sagt die Produktwahl der Rolle
   // `dicht_stk` in der Gruppe „Fugen“ — die Stueckliste benennt die Zeile danach.
+  // T10 (Felix 13.12.2026): gewaehlt wird die VARIANTE (keine / Einschiebling 8 mm /
+  // Schallschutzstreifen Vlies), je Variante eine eigene Stuecklistenzeile. Der Altwert
+  // „abgedichtet“ ohne Variante bleibt lesbar und rechnet wie bisher (`dicht_stk`), Modul 1
+  // bittet aber sichtbar um die Wahl — umgeschrieben wird er nur durch eine echte Wahl.
   RESULT.wandelement.abdichtung=leseAbdichtung();
-  $('abdichtHinweis').textContent = leseAbdichtung()==='abgedichtet'
-    ? 'Stoßfugen abgedichtet — die Stückliste führt je innerer Stoßfuge das unter „Fugen“ gewählte Produkt (z. B. Dichtstreifen oder Gipsfaserstreifen).'
-    : 'Nicht abgedichtet — die Stückliste führt keine Stoßfugen-Abdichtung.';
+  abdichtHinweisSetzen();
   // #79: Die Brandschutzklassifikation ist eine Planungskennzeichnung DIESER Wand und wird
   // hier gewaehlt. Wie Wandtyp und Abdichtung haengt sie nicht am Core und wird nach dem
   // Neuaufbau durch buildWall() wieder angehaengt. Abgeleitet wird aus ihr NICHTS — kein
@@ -889,6 +905,10 @@ function run(){
     if(leseBrandklasse()==='F30'&&offen.length)
       teile.push('⚠ F30: '+offen.map(s=>s==='links'?'linkes':'rechtes').join(' und ')
         +' Wandende ohne Brandschutzfuge (15 mm) — bitte prüfen.');
+    // T10 Winkel Seitenanschluss: Anzahl und benannte Sonderfälle (nur 1 Lagerfuge, Ausgleichslage …).
+    if(seitenanschlussWinkel){ const sa=seitenanschlussWinkel(RESULT.wandelement);
+      if(sa.winkel.length) teile.push('Winkel Seitenanschluss: '+sa.winkel.length+' Stück an den Enden mit Brandschutzfuge (je 2 Schrauben).');
+      teile.push(...sa.hinweise); }
     $('fugeHinweis').textContent=teile.length?teile.join(' '):'Keine Anschlussfugen und kein anschließendes Bauteil angegeben.'; }
   // Der statische Einzelnachweis ist aus Modul 1 entfernt (#78) — der Nachweis liegt allein in
   // Modul 3. Das Badge meldet nur noch den konstruktiven Zustand und behauptet keine Pruefung.
@@ -1559,6 +1579,14 @@ function draw(w){
       s+=`<text x="${x}" y="${Y(H)-14}" font-size="9" fill="${on?'#c9461c':'#1f6feb'}" text-anchor="middle">${fmt(col.x_mm/10,1)}</text>`; } }
   s+=dimLayer(w,X,Y,pad,wPx,hPx,sc,L,H,OK,padL,weV,OKETTEN);
   s+=wandendenSvg(X,Y,vbW,L,H,topH,N2);
+  // T10 Winkel Seitenanschluss: an jedem Wandende mit Brandschutzfuge in der untersten und
+  // obersten Lagerfuge (Ableitung `seitenanschlussWinkel`, nichts nachgerechnet). In der
+  // Rückansicht folgt das Symbol dem gespiegelten Ende.
+  if(seitenanschlussWinkel){ const sa=seitenanschlussWinkel(w).winkel;
+    if(sa.length){ s+='<g class="sas">';
+      for(const p of sa){ const xe=X(p.seite==='links'?0:L), xo=X(p.seite==='links'?L:0);
+        s+=seitenanschlussSvg(xe,Y(p.z_mm),xe<xo?-1:1,SPANN_EINHEIT.ansicht,{klasse:'sa',seite:p.seite}); }
+      s+='</g>'; } }
   svg.innerHTML=s;
   // Ganz zuletzt: ohne eigene Zoomwahl die Ansicht einpassen, damit die Wand VOLLSTAENDIG zu
   // sehen ist (#106). Erst hier stehen viewBox-Masse und Anzeigebreite fest.
@@ -1583,8 +1611,11 @@ function renderZLegende(w){
   // [P-24] Ebenso der Deckenanschluss — genannt nur, wenn die Wand wirklich einen Anschlusspunkt
   // führt, mit dem Klartext aus sembla-montage.js. Das Legendenfeld trägt die KONTUR statt einer
   // Füllung, weil das Symbol ein offener Zug ist und beide dieselbe Form zeigen müssen ([D-4]).
-  const dcEintrag = (w && (w.deckenanschlusspunkte||[]).length)
-    ? `<span><i class="dcs" style="color:${DECKENANSCHLUSS.farbe}"></i>${DECKENANSCHLUSS.label}</span>` : '';
+  const dcEintrag = ((w && (w.deckenanschlusspunkte||[]).length)
+    ? `<span><i class="dcs" style="color:${DECKENANSCHLUSS.farbe}"></i>${DECKENANSCHLUSS.label}</span>` : '')
+    // T10 Winkel Seitenanschluss — genannt nur, wenn die Ansicht einen zeichnet.
+    + ((w && seitenanschlussWinkel && seitenanschlussWinkel(w).winkel.length)
+      ? `<span><i class="sas" style="color:${SEITENANSCHLUSS.farbe}"></i>${SEITENANSCHLUSS.label}</span>` : '');
   // [A-20]…[A-24] Ebenso der Ausgleichspunkt — genannt GENAU DANN, wenn die Wand wirklich einen
   // Punkt führt, mit dem Klartext aus sembla-montage.js. Das Legendenfeld trägt die Dreiecksform
   // der Marke (ihr nicht farbliches Merkmal) und nennt die Lage in Worten ([D-4]/#15).
@@ -1990,6 +2021,7 @@ function applyWand(w){
   // frisch gezeichnete Wand) gilt beim Lesen als „nicht abgedichtet“ — normalisiert, nicht
   // zurueckgeschrieben. Erst eine Auslegung schreibt den Wert ans Element.
   $('abdichtung').value=(store&&store.normAbdichtung)?store.normAbdichtung(w.abdichtung):'nicht_abgedichtet';
+  abdichtHinweisSetzen();
   // #79: Ebenso die Brandschutzklassifikation — ein Wandelement ohne das Feld (Altbestand,
   // frisch gezeichnete Wand) gilt beim Lesen als F0. Normalisiert, nicht zurueckgeschrieben:
   // bloßes Laden faellt nie in ein Speichern, und F30 wird niemals behauptet.
@@ -2348,7 +2380,10 @@ function renderProdukte(){
   // Eine kompakte Zeile je Verwendungsrolle — KEINE Kategorieblöcke, die nur Bezeichnungen
   // wiederholen ([P-17]). Die Gruppen bleiben im Datenmodell, erscheinen aber nicht als UI-Hierarchie.
   let h='';
-  for(const r of KAT.rollenVonModul(1)) h+=rolleZeile(r, KAT.rollenStatus(r.id, eing, kat, ktx), kat);
+  // T10: die Rollen der Stoßfugendichtung nur zur gewählten Variante (Altbestand nur am Altwert).
+  const abd=leseAbdichtung();
+  for(const r of KAT.rollenVonModul(1)){ if(KAT.rolleFuerAbdichtung && !KAT.rolleFuerAbdichtung(r, abd)) continue;
+    h+=rolleZeile(r, KAT.rollenStatus(r.id, eing, kat, ktx), kat); }
   box.innerHTML=h;
   syncLegacyFelder();
 }
@@ -2900,10 +2935,9 @@ const AX_TEXTE = {
   'sideHinten': ['Funktion der Rückseite',
     'Wofür die Rückseite dieser Wand gebaut wird. Der Wandaufbau in Modul 2 rechnet damit.'],
   'abdichtung': ['Abdichtung der Stoßfugen',
-    'Nur bei „abgedichtet“ führt die Stückliste die Stoßfugen-Abdichtung: je innerer Stoßfuge '
-    + 'ein Stück des unter „Fugen“ gewählten Produkts (z. B. Dichtstreifen oder '
-    + 'Gipsfaserstreifen), die Zeile heißt nach diesem Produkt. Geometrie und Vorspannung '
-    + 'bleiben unverändert.'],
+    'Welche Stoßfugendichtung diese Wand bekommt: keine, Einschiebling 8 mm oder '
+    + 'Schallschutzstreifen Vlies. Die Stückliste führt je innerer Stoßfuge ein Stück, je '
+    + 'Variante in einer eigenen Zeile. Geometrie und Vorspannung bleiben unverändert.'],
   'brandklasse': ['Brandschutzklassifikation',
     'Planungskennzeichnung dieser Wand. Aus ihr wird kein Nachweis, keine Freigabe und '
     + 'keine Materialregel abgeleitet.'],
@@ -3185,6 +3219,7 @@ window.__wpInit=function(){
   angedeuteteAchsen=S.angedeuteteAchsen; angedeuteteAchseSvg=S.angedeuteteAchseSvg;
   spannpunktHinweis=S.spannpunktHinweis;
   DECKENANSCHLUSS=S.DECKENANSCHLUSS; deckenanschlussSvg=S.deckenanschlussSvg;
+  SEITENANSCHLUSS=S.SEITENANSCHLUSS; seitenanschlussSvg=S.seitenanschlussSvg; seitenanschlussWinkel=S.seitenanschlussWinkel;
   AUSGLEICHSPUNKT=S.AUSGLEICHSPUNKT; ausgleichspunktSvg=S.ausgleichspunktSvg;
   wirksameZwischenpunkte=S.wirksameZwischenpunkte;
   // #110: Symbolgeometrie und Kennfarben der Spannkomponenten — eine Quelle für Modul 1 und 7.
@@ -3228,6 +3263,8 @@ window.__wpInit=function(){
            // Modul 5 und Modul 7.
            stangenFarbFolge, stangenLegende,
            ZWISCHENPUNKT, zwischenpunktSvg, DECKENANSCHLUSS, deckenanschlussSvg,
+           // T10: Winkel Seitenanschluss (Ableitung + Symbol, dieselbe Quelle wie Modul 7).
+           SEITENANSCHLUSS, seitenanschlussSvg, seitenanschlussWinkel,
            // [A-20]…[A-24]/#97: Marke, Kennfarbe und Klartext des Ausgleichspunkts — dieselbe
            // Funktion, die das Blatt von Modul 7 benutzt ([D-4]).
            AUSGLEICHSPUNKT, ausgleichspunktSvg,
@@ -3277,6 +3314,7 @@ window.__wpInit=function(){
                     OEFFNUNG_FARBE, oeffnungsKetten,
                     ZWISCHENPUNKT, zwischenpunktSvg, wirksameZwischenpunkte,
                     DECKENANSCHLUSS, deckenanschlussSvg,
+                    SEITENANSCHLUSS, seitenanschlussSvg, seitenanschlussWinkel,
                     AUSGLEICHSPUNKT, ausgleichspunktSvg,
                     SPANN_FARBE, SPANN_EINHEIT, SPANN_MM,
                     mutterSvg, kopplungsmutterSvg,

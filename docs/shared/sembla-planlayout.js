@@ -28,9 +28,10 @@
 import { PLANSTIL, SYMBOL, pt } from "./sembla-planstil.js";
 import { textBreite } from "./sembla-pdfvektor.js";
 import { wandLagenKanten, wirksameZwischenpunkte } from "./sembla-core.js";
-import { normBrandklasse, normAbdichtung } from "./storage.js";
+import { normBrandklasse, istAbgedichtet } from "./storage.js";
 import {
   stangenStuecke, stangenFarbFolge, stueckFarbe, topLagen, bodenblechTeile, lagenOberkanteMm,
+  seitenanschlussWinkel,
 } from "./sembla-montage.js";
 import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
 import { standardOptionen as lpStandard } from "./sembla-lageplan.js";
@@ -176,7 +177,8 @@ export function planNummer(kopf, gk, nr) {
 export function wandart(w) {
   const t = [];
   if (normBrandklasse(w && w.brandklasse) === "F30") t.push("F30");
-  if (normAbdichtung(w && w.abdichtung) === "abgedichtet") t.push("Stoßfugenabdichtung");
+  // T10: jede Variante der Stossfugendichtung (und der Altwert „abgedichtet“) zaehlt.
+  if (istAbgedichtet(w && w.abdichtung)) t.push("Stoßfugenabdichtung");
   return t.length ? t.join("; ") : "ohne besondere Anforderungen";
 }
 
@@ -276,6 +278,7 @@ function _slSymbol(label, x, y, w, folge) {
   if (/^Einlegeblech/.test(label)) return SYMBOL.einlegeblech(x, y);
   if (/^Bodenblech/.test(label)) return _rect(x - q / 2, y - 0.8, q, 1.6, { fill: F.bodenblech, stroke: F.bodenblech_rand, sw: LW(ST.linie.fein) });
   if (/^Ausgleich/.test(label)) return SYMBOL.ausgleich(x, y - 1);
+  if (/^Winkel Seitenanschluss/.test(label)) return SYMBOL.seitenanschluss(x - 0.6, y + 1, 1);
   return "";
 }
 
@@ -304,7 +307,7 @@ function _stueckliste(x, y, h, w, laengen) {
   const gruppe = (l) => /^Stein/.test(l) ? "stein" : /Gewindestange/.test(l) ? "stange"
     : /^Kopplungsmutter/.test(l) ? "kupplung" : /^(Sechskant|Spannmutter|Spannplatte)/.test(l) ? "spann"
     : /^(Einlegeblech|Mutter Einlegeblech)/.test(l) ? "zwischen" : /^Deckenanschluss/.test(l) ? "decke"
-    : /^Bodenblech/.test(l) ? "boden" : "rest";
+    : /^Bodenblech/.test(l) ? "boden" : /Seitenanschluss/.test(l) ? "seite" : "rest";
   for (const r of zeilen) {
     const g = gruppe(r.label);
     if (letzteGruppe && g !== letzteGruppe) {
@@ -581,6 +584,10 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
       s += _text(xt, Y(H / 2), txt, { anker: "middle", dreh: -90 });
     }
   }
+  // T10 Winkel Seitenanschluss an den Enden mit Brandschutzfuge (eine Ableitung, sembla-bom.js)
+  const saW = seitenanschlussWinkel(w).winkel;
+  if (saW.length) s += `<g class="pl-seitenanschluss">${saW.map((p) => SYMBOL.seitenanschluss(
+    p.seite === "links" ? X(0) : X(L), Y(p.z_mm), p.seite === "links" ? -1 : 1)).join("")}</g>`;
   for (const v of vzText) {
     s += _linie(v.x, Y(H) - 1.5, v.x, yTop - 0.6, F.verzahnung, fein)
       + _linie(v.x, yTop - 0.6, v.x + 1.8, yTop - 0.6, F.verzahnung, fein)
@@ -673,8 +680,12 @@ export function wandmontageplanSeite(w, p = {}) {
     { sym: SYMBOL.achseSpann(fx + 3.2, uy + 6.4), t: "Achse mit Spannelement" },
     { sym: SYMBOL.achseDecke(fx + 3.2, uy + 11.8), t: "Achse mit Spannelement und Deckenanschluss" },
   ];
+  // T10: Winkel Seitenanschluss nur, wenn die Wand einen traegt (sonst bleibt die Legende wie bisher)
+  if (seitenanschlussWinkel(w).winkel.length)
+    lzeilen.push({ sym: SYMBOL.seitenanschluss(fx + 4.0, uy + 19.6, 1), t: "Winkel Seitenanschluss" });
   lzeilen.forEach((z, i) => { lg += z.sym + _text(fx + 8.8, uy + 2.9 + i * 5.4, z.t); });
-  lg += _text(fx + 1.8, uy + 22.4, "*") + _text(fx + 8.2, uy + 22.4,
+  const ySt = uy + 22.4 + Math.max(0, lzeilen.length - 3) * 5.4;
+  lg += _text(fx + 1.8, ySt, "*") + _text(fx + 8.2, ySt,
     "Pfeil im Positionsplan kennzeichnet die Blickrichtung und somit die Vorderseite");
   s += lg;
   s += _textkasten(fx - 0.2 + B.legende_b + B.kasten_luecke + 0.5, uy, B.hinweise_b, B.unten_h, hinweiseWand(w));

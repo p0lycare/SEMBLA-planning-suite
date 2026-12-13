@@ -70,6 +70,8 @@ import { stangenStuecke, topLagen, stueckFarbe, STUECK_FARBE, STUECK_LABEL,
          // [A-14]/#93: Symbol, Kennfarbe und Klartext des Einlegeblechs.
          ZWISCHENPUNKT, zwischenpunktSvg,
          DECKENANSCHLUSS, deckenanschlussSvg,
+         // T10: Winkel Seitenanschluss — Ableitung, Klartext und Symbol (dieselbe Quelle wie Modul 1).
+         SEITENANSCHLUSS, seitenanschlussSvg, seitenanschlussWinkel,
          // #136: die EINE erlaubte Umrechnung Reihenzahl -> Hoehe. Sie liegt bei der
          // Konturableitung (`topLagen`), deren Ergebnis sie deutet — eine zweite Umrechnung
          // hier waere genau die Drift, die [D-4] verbietet.
@@ -1271,6 +1273,19 @@ export function zeichnungSvg(w, opts = {}) {
   // Wandenden-Kennzeichnung ([D-11]): Beschriftung im aeusseren Rand, vor der Brandschutzgruppe.
   s += _wandendenSvg(w, X, Y, vbW0, L, N ? OK(tl[0]) : H, N ? OK(tl[N - 1]) : H);
 
+  // T10 Winkel Seitenanschluss: an jedem Wandende mit Brandschutzfuge in der untersten und
+  // obersten Lagerfuge — Ableitung und Symbol aus sembla-montage.js, hier nichts nachgerechnet.
+  {
+    const sa = seitenanschlussWinkel(w).winkel;
+    if (sa.length) {
+      s += `<g class="sas">`;
+      for (const p of sa)
+        s += seitenanschlussSvg(X(p.seite === "links" ? 0 : L), Y(p.z_mm), p.seite === "links" ? -1 : 1, SYM,
+          { n: _n, klasse: "sa", seite: p.seite });
+      s += `</g>`;
+    }
+  }
+
   // Brandschutzklassifikation (#79): eigene Gruppe ZULETZT — sie kann damit von
   // nichts ueberzeichnet werden und verdeckt selbst nichts, weil sie im freien
   // oberen Zeichnungsrand steht (s. BRAND_*). Anders als im Lageplan gibt es keine
@@ -1668,6 +1683,10 @@ export function legendeHtml(w, opts = {}) {
     + ((w && (w.deckenanschlusspunkte || []).length)
         ? `<span><i class="dcs" style="border-color:${DECKENANSCHLUSS.farbe}"></i>`
           + `${DECKENANSCHLUSS.label}</span>` : "")
+    // T10 Winkel Seitenanschluss — genannt nur, wenn das Blatt einen zeichnet; Feld = das L.
+    + ((w && seitenanschlussWinkel(w).winkel.length)
+        ? `<span><i class="sas" style="border-color:${SEITENANSCHLUSS.farbe}"></i>`
+          + `${SEITENANSCHLUSS.label}</span>` : "")
     // Ausgleichspunkte ([A-20]…[A-24]/#97): genannt GENAU DANN, wenn im Blatt auch Marken
     // gezeichnet wurden — dieselbe Abfrage wie dort, kein leeres Legendenfeld. Das Feld traegt
     // die Dreiecksform der Marke (also ihr NICHT FARBLICHES Merkmal) und nennt die Lage in
@@ -1894,6 +1913,9 @@ export const ZEICHNUNG_CSS = `
                   border-top:2px solid;border-color:inherit}
   .zlegende i.dcs::after{content:"";position:absolute;left:5px;top:0;width:8px;height:8px;
                   border-left:2px solid;border-bottom:2px solid;border-color:inherit}
+  /* Winkel Seitenanschluss (T10): einfaches L; Farbe als border-color vom Aufrufer. */
+  .zlegende i.sas{background:none;height:9px;width:10px;border-radius:0;
+                  border-left:2px solid;border-bottom:2px solid}
   /* Ausgleichspunkt (#97): gefuelltes Dreieck mit der Spitze nach OBEN — dieselbe Form wie die
      Marke im Blatt. Gebaut aus Raendern, weil ein Dreieck kein Rechteck ist; die Farbe setzt der
      Aufrufer als border-bottom-color. */

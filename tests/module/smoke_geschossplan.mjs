@@ -3579,7 +3579,9 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
     const rollenHtml111 = $('gp-sammel-rollen').innerHTML;
     const gezeigt111 = [...rollenHtml111.matchAll(/id="gp-sammel-rolle-([a-z0-9_]+)-an"/g)]
       .map(m => m[1]);
-    const erwartet111 = KATT.rollenVonModul(1).map(r => r.id);
+    // T10: Rollen nur fuer den Altwert „abgedichtet“ (`altbestand`: dicht_stk/dicht) bietet
+    // das Popup nicht an.
+    const erwartet111 = KATT.rollenVonModul(1).filter(r => !r.altbestand).map(r => r.id);
     ok('#111 (Muss 1) das Popup fuehrt GENAU die waehlbaren Modul-1-Rollen in der '
       + 'Reihenfolge von Modul 1',
       // 15 statt 16 seit der Fachauskunft 2026-09-08: die Rolle `unterlegscheibe` ist
@@ -3590,7 +3592,9 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
       // Modul-1-Rollen. Das Popup baut seine Liste ausschliesslich aus `rollenVonModul(1)` —
       // sie stehen also von selbst darin, ohne dass hier eine Zeile dafuer gebaut waere; die
       // nicht waehlbaren Sonderzuschnitte bleiben wie `rod_sonder` draussen (s. u.).
-      erwartet111.length === 24
+      // 26 seit T10 (13.12.2026): +4 (Winkel/Schraube Seitenanschluss, Stossfugendichtung
+      // Einschiebling/Vlies), −2 (dicht_stk/dicht nur noch fuer den Altwert, nicht im Popup).
+      erwartet111.length === 26
       && JSON.stringify(gezeigt111) === JSON.stringify(erwartet111));
     const gruppen111 = [...rollenHtml111.matchAll(/class="sgruppe">([^<]+)</g)].map(m => m[1]);
     ok('#111 (Muss 1) gegliedert nach `gruppe` — dieselbe Gruppenreihenfolge wie Modul 1',

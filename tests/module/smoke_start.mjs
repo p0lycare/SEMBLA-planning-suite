@@ -1164,7 +1164,10 @@ ok('jedes vorlaeufige Produkt ist einzeln gekennzeichnet',
   // (hebt #92 auf) -> zwoelf.
   // #103: die zweite Standardgewindestange ist fachlich bestaetigt (820 mm) und traegt die
   // Kennzeichnung in der Fassung v4 zu Recht nicht mehr -> elf.
-  katRoh.produkte.filter(p => /\(vorläufig\)/.test(p.bezeichnung)).length === 11
+  // T10/v7: die „Dichtstreifen Rollenware (vorläufig)“ ist ersetzt -> zehn. Der neue Winkel
+  // Seitenanschluss heisst „(Maße vorläufig)“ und faellt wie die Mutter M10 aus dem Muster; sein
+  // `hinweis` beginnt regulaer mit „vorläufig — fachlich unbestätigt“ (test-seitenanschluss.mjs).
+  katRoh.produkte.filter(p => /\(vorläufig\)/.test(p.bezeichnung)).length === 10
   && katRoh.produkte.filter(p => /\(vorläufig\)/.test(p.bezeichnung))
        .every(p => (p.hinweis || '').startsWith('vorläufig — fachlich unbestätigt')));
 ok('Wandvorlage traegt Projektformat v2 (kein Formatbump)',
@@ -1325,18 +1328,20 @@ ok('Laden schreibt NICHT ins Wandelement und nicht in die Projektauswahl',
                 'verbrauch-senkkopfschraube-fuss'];
   ok('#97 die vorbelegte Fassung ist die aus VORLAGE_KATALOG_PFAD',
     kat().id === KAT.vorlageKatalogId(KAT.VORLAGE_KATALOG_PFAD)
-    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v6/.test(kat().name));
+    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v7/.test(kat().name));
   // Seit Fassung v5 fuehrt das Einlegeblech sein Mass in Wandrichtung als `breite_mm` (30 mm)
   // und das Mass quer zur Wand als `hoehe_mm` (110 mm) — in v4 waren beide vertauscht.
   ok('v5/v6 die vorbelegte Fassung fuehrt das Einlegeblech mit 30 mm in Wandrichtung',
     (() => { const eb = KAT.produkt(kat(), 'blech-einlegeblech-110');
       return eb.breite_mm === 30 && eb.hoehe_mm === 110 && eb.dicke_mm === 2
         && KAT.produktrollenVorschlag(kat()).einlegeblech.join() === 'blech-einlegeblech-110'; })());
-  // v6 ([A-6]): der Gipsfaserstreifen ist als zweites Produkt der Stossfugen-Abdichtung
-  // WAEHLBAR, aber nicht vorbelegt — Standard bleibt der Dichtstreifen (genau ein Vorschlag).
-  ok('v6 Gipsfaserstreifen waehlbar fuer dicht_stk, Vorbelegung bleibt der Dichtstreifen',
-    KAT.rollenOptionen(kat(), 'dicht_stk').some(o => o.id === 'verbrauch-gipsfaserstreifen-200')
-    && KAT.produktrollenVorschlag(kat()).dicht_stk.join() === 'verbrauch-dichtstreifen-200');
+  // v7 (T10, Felix 13.12.2026): die Stossfugendichtung waehlt die Wand als VARIANTE; die
+  // Fassung belegt je Variante genau ihr Produkt vor, die alten Dichtstreifen-Produkte sind ersetzt.
+  ok('v7 Stossfugendichtung: Einschiebling/Vlies vorbelegt, alte Dichtstreifen ersetzt',
+    KAT.produktrollenVorschlag(kat()).dicht_einschiebling.join() === 'verbrauch-stossfugendichtung-einschiebling-8'
+    && KAT.produktrollenVorschlag(kat()).dicht_vlies.join() === 'verbrauch-stossfugendichtung-vlies'
+    && !KAT.produktrollenVorschlag(kat()).dicht_stk
+    && !KAT.produkt(kat(), 'verbrauch-gipsfaserstreifen-200') && !KAT.produkt(kat(), 'verbrauch-dichtstreifen-200'));
   ok('#97 Spannmutter, Mutter Einlegeblech und Sechskantschraube Fuß fuehren SW 17 mm',
     SW97.every(id => KAT.produkt(kat(), id).sw_mm === 17));
   ok('#97 die Herleitung aus dem Gewinde M10 steht am Produkt, nicht im Testtext',

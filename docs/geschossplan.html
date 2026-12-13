@@ -581,8 +581,10 @@
             <input type="checkbox" id="gp-sammel-abdicht-an"><span>Stoßfugen-Abdichtung<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-abdicht" disabled>
             <option value="" disabled hidden>– gemischt –</option>
-            <option value="nicht_abgedichtet">nicht abgedichtet</option>
-            <option value="abgedichtet">abgedichtet</option>
+            <option value="nicht_abgedichtet">keine</option>
+            <option value="einschiebling_8">Einschiebling 8 mm</option>
+            <option value="vlies">Schallschutzstreifen Vlies</option>
+            <option value="abgedichtet" hidden>abgedichtet (Altbestand, Variante offen)</option>
           </select>
           <span class="sist" id="gp-sammel-abdicht-ist">–</span>
         </div>
@@ -3180,7 +3182,9 @@ function wandtypText(t){ return t === 'ohne_wind' ? 'ohne Wind' : 'mit Wind'; }
 const SEITE_TEXT = { fassade: 'Fassade', innenausbau: 'Innenausbau',
                      sicht: 'Sichtfläche / roh', installation: 'Installationsebene' };
 const SEITE_STANDARD = { vorne: 'fassade', hinten: 'innenausbau' };
-const ABDICHT_TEXT = { nicht_abgedichtet: 'nicht abgedichtet', abgedichtet: 'abgedichtet' };
+// T10: Klartexte der Stossfugendichtung (keine / Einschiebling 8 mm / Vlies / Altwert) — aus storage.js.
+// (`store` wird erst beim Start gesetzt — darum zur Laufzeit gelesen.)
+const abdichtText = v => (((store && store.ABDICHTUNG_TEXT) || {})[v]) || v;
 const TOPCONN_TEXT = { blech: 'Kopfblech', spannplatte: 'Spannplatte' };
 
 /** Wirksame Funktion einer Wandseite — dieselben Standards wie in Modul 1. */
@@ -3417,11 +3421,11 @@ const SAMMEL_FELDER = [
     // #145 Einheit und Hinweis benennen das WERTFELD; das Häkchen daneben heißt
     // „<Merkmal> ändern“ — beide bekommen ihren eigenen Namen (`axSammelBenennen`).
     einheit: null,
-    hinweis: 'Abdichtung der Stoßfugen. Bei „abgedichtet“ führt die Stückliste je innerer Stoßfuge ein Stück des '
-      + 'gewählten Produkts der Rolle „Stoßfugen-Abdichtung – Einbauposition“ (z. B. Dichtstreifen oder '
-      + 'Gipsfaserstreifen, wählbar unter „Produktauswahl aus Modul 1“); die Gesamtlänge ist nachrichtlich und wird nie bepreist.',
+    hinweis: 'Stoßfugendichtung: keine, Einschiebling 8 mm oder Schallschutzstreifen Vlies. Die Stückliste führt je '
+      + 'innerer Stoßfuge ein Stück der gewählten Variante, jede Variante in einer eigenen Zeile. Der Altwert '
+      + '„abgedichtet“ (ohne Variante) wird nicht neu angeboten.',
     lies: we => store.normAbdichtung(we.abdichtung),
-    text: v => ABDICHT_TEXT[v] || v,
+    text: v => abdichtText(v),
     pruefe: wahlPruefung([], 'eine Abdichtung'),         // Werte s. `sammelPruefungen()`
     setze: (neu, v) => { neu.abdichtung = v; } },
 
@@ -3592,7 +3596,8 @@ function sammelFeldId(f){ return 'gp-sammel-' + f.id; }
 // Kasten `#gp-sammel-rollen` — derselbe Weg wie `bindProdukte()` in Modul 1.
 
 /** Die gemeinsam setzbaren Verwendungsstellen — genau die wählbaren Rollen von Modul 1. */
-function sammelRollen(){ return KAT ? KAT.rollenVonModul(1) : []; }
+// T10: Rollen nur fuer den Altwert „abgedichtet“ (`altbestand`, z. B. `dicht_stk`) bietet das Popup nicht an.
+function sammelRollen(){ return KAT ? KAT.rollenVonModul(1).filter(r => !r.altbestand) : []; }
 
 /** Kennung der Bedienfelder EINER Verwendungsstelle im Popup. */
 function rollenFeldId(rolleId){ return 'gp-sammel-rolle-' + rolleId; }

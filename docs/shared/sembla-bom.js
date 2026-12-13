@@ -49,7 +49,7 @@
 // das sich hier bloss auszaehlen liesse — die Punkte werden bei jeder Rechnung frisch abgeleitet.
 // Eine Zweitrechnung an dieser Stelle waere genau der Drift, den [P-6] ausschliesst; der Kern
 // importiert selbst nichts, es entsteht also kein Zyklus.
-import { wirksameZwischenpunkte, ausgleichPruefhinweis } from "./sembla-core.js";
+import { wirksameZwischenpunkte, ausgleichPruefhinweis, wandLagenKanten } from "./sembla-core.js";
 
 /** Deutsche Tausendertrennung ohne Nachkommastellen (für Labels). */
 function _semNum(n) { return (isFinite(n) ? n : 0).toLocaleString("de-DE"); }
@@ -377,6 +377,111 @@ export function semblaBom(w) {
 function _abgedichtet(w) { return !!w && w.abdichtung === "abgedichtet"; }
 
 /**
+ * Stossfugendichtung je Wand ([A-6], T10 Felix Bauroth 13.12.2026): die gewaehlte VARIANTE
+ * bestimmt die Zeile. Je Variante eine eigene Position mit eigener Verwendungsrolle — damit
+ * fuehrt die Gesamtstueckliste die Varianten getrennt, und der Preis haengt am Produkt der
+ * Rolle ([P-13]). Wieder STRIKT: nur die kanonischen Werte aus `storage.js`
+ * (`ABDICHTUNGEN`) schalten eine Zeile ein. Der Altwert `abgedichtet` (ohne Variante) laeuft
+ * unveraendert ueber `dicht_stk`/`dicht` (s. `_abgedichtet`).
+ */
+export const DICHT_VARIANTEN = Object.freeze({
+  einschiebling_8: Object.freeze({ key: "dicht_einschiebling", label: "Stoßfugendichtung – Einschiebling 8 mm" }),
+  vlies: Object.freeze({ key: "dicht_vlies", label: "Stoßfugendichtung – Schallschutzstreifen Vlies" }),
+});
+
+/** Variante der Stossfugendichtung dieser Wand oder null (keine / Altwert / unbekannt). */
+function _dichtVariante(w) {
+  const a = w && w.abdichtung;
+  return Object.prototype.hasOwnProperty.call(DICHT_VARIANTEN, a) ? DICHT_VARIANTEN[a] : null;
+}
+
+// ------------------------------------------- Winkel Seitenanschluss (T10, Felix 13.12.2026)
+
+/** Je Winkel befestigt am angrenzenden Bauteil: Zahl der Schrauben (Skizze Felix 13.12.2026). */
+export const SEITENANSCHLUSS_SCHRAUBEN_JE_WINKEL = 2;
+
+/** Klartexte der beiden Positionen — dieselben wie die Rollen im Katalog ([P-13]). */
+export const SEITENANSCHLUSS_TEILE = Object.freeze({
+  winkel: Object.freeze({ key: "sa_winkel", label: "Winkel Seitenanschluss" }),
+  schraube: Object.freeze({ key: "sa_schraube", label: "Schraube Seitenanschluss (Betonschraube 6×30)" }),
+});
+
+/**
+ * Winkel Seitenanschluss einer Wand — die EINE Ableitung fuer Stueckliste und Zeichnung
+ * (Modul 1, Modul 7, Wandmontageplan neu). Rein, nichts gespeichert.
+ *
+ * REGEL (Felix Bauroth 13.12.2026): An jedem Wandende mit Anschlussfuge „brandschutz“
+ * (15 mm, F30) sitzen ZWEI Winkel — einer in der Lagerfuge zwischen den beiden OBERSTEN
+ * Steinreihen, einer in der zwischen den beiden UNTERSTEN. Ein Schenkel liegt in der
+ * Lagerfuge, der andere wird mit 2 Schrauben am angrenzenden Bauteil befestigt.
+ *
+ * - Die Fuge wird STRIKT gelesen (nur der kanonische Wert `brandschutz`, wie `_abgedichtet`);
+ *   an einem VERZAHNTEN Ende gilt keine Fuge (dieselbe Regel wie `verzahnteEnden` in
+ *   `sembla-automass.js`, hier inline, weil diese Datei nur den Rechenkern importiert).
+ * - „Steinreihe am Wandende“ = Lage, in der ein Stein an der Stirnseite sitzt (`courses[].stones`,
+ *   x0 = 0 bzw. x1 = Wandlaenge). Damit folgen die Winkel einer Staffelung (oberste Reihe AM
+ *   ENDE) und einer Oeffnung, die bis ans Wandende reicht. Eine Lagerfuge zaehlt nur zwischen
+ *   ZWEI UNMITTELBAR UEBEREINANDER liegenden Reihen, die beide am Ende einen Stein haben.
+ * - Die Ausgleichslage (#136, immer OBEN) ist eine Steinreihe wie jede andere (wie bei den
+ *   Durchbruechen, Felix 01.12.2026): der obere Winkel sitzt dann in der Fuge UNTER der
+ *   Ausgleichslage. Benannt wird das im Hinweis.
+ * - Sonderfaelle werden BENANNT, nie geraten: nur EINE Lagerfuge am Ende (2 Reihen) ⇒ EIN
+ *   Winkel dort; keine Lagerfuge (1 Reihe) ⇒ kein Winkel.
+ * - Ohne `courses` (Altbundle) gelten alle Lagen aus `wandLagenKanten` als am Ende vorhanden.
+ *
+ * @param {any} w Wandelement
+ * @returns {{winkel:Array<{seite:'links'|'rechts', stelle:'unten'|'oben'|'einzig', z_mm:number,
+ *   lage_unten:number, lage_oben:number}>, hinweise:string[]}}
+ */
+export function seitenanschlussWinkel(w) {
+  const out = { winkel: [], hinweise: [] };
+  if (!w || !w.anschlussfugen || typeof w.anschlussfugen !== "object") return out;
+  const L = Number(w.length_mm) || 0;
+  const G = w.grid_mm > 0 ? w.grid_mm : 125;
+  const N = Math.round(L / G);
+  const il = Array.isArray(w.interlocks) ? w.interlocks : [];
+  const verzahnt = { links: il.some((i) => i && i.g0 === 0), rechts: il.some((i) => i && i.g1 === N) };
+  const kanten = wandLagenKanten(w);
+  const kante = new Map(kanten.map((k) => [k.lage, k]));
+  const ausgleich = new Set((Array.isArray(w.courses) ? w.courses : [])
+    .filter((c) => c && c.ausgleich === true).map((c) => c.lage));
+  for (const k of kanten) if (k && k.ausgleich === true) ausgleich.add(k.lage);
+  const EPS = 0.5;
+  for (const seite of /** @type {const} */ (["links", "rechts"])) {
+    if (w.anschlussfugen[seite] !== "brandschutz" || verzahnt[seite]) continue;
+    const ende = seite === "links" ? "Wandanfang" : "Wandende";
+    /** @type {number[]} */
+    let reihen;
+    if (Array.isArray(w.courses) && w.courses.length) {
+      reihen = w.courses.filter((c) => c && Array.isArray(c.stones) && c.stones.some((st) => st
+        && (seite === "links" ? Math.abs(st.x0) <= EPS : Math.abs(st.x1 - L) <= EPS)))
+        .map((c) => c.lage);
+    } else reihen = kanten.map((k) => k.lage);
+    reihen = [...new Set(reihen)].filter((l) => kante.has(l)).sort((a, b) => a - b);
+    const da = new Set(reihen);
+    const fugen = reihen.filter((l) => da.has(l + 1));        // Lagerfuge ueber Reihe l
+    if (!fugen.length) {
+      out.hinweise.push(`Winkel Seitenanschluss (${ende}): am Wandende liegt keine Lagerfuge `
+        + `zwischen zwei Steinreihen — kein Winkel gesetzt, Befestigung klären.`);
+      continue;
+    }
+    const mk = (l, stelle) => ({ seite, stelle, z_mm: kante.get(l).oberkante_mm, lage_unten: l, lage_oben: l + 1 });
+    const lo = fugen[0], hi = fugen[fugen.length - 1];
+    if (lo === hi) {
+      out.winkel.push(mk(lo, "einzig"));
+      out.hinweise.push(`Winkel Seitenanschluss (${ende}): am Wandende gibt es nur eine `
+        + `Lagerfuge — dort EIN Winkel statt zwei.`);
+    } else {
+      out.winkel.push(mk(lo, "unten"), mk(hi, "oben"));
+    }
+    if (ausgleich.has(hi + 1))
+      out.hinweise.push(`Winkel Seitenanschluss (${ende}): die oberste Steinreihe ist die `
+        + `Ausgleichslage — der obere Winkel sitzt in der Lagerfuge unter der Ausgleichslage.`);
+  }
+  return out;
+}
+
+/**
  * Neutrale Bezeichnung der Einbauposition je Stossfuge ([A-6]) — gilt, solange kein Produkt
  * der Rolle `dicht_stk` eindeutig aufgeloest ist (kein Katalog, keine oder mehrdeutige Wahl).
  */
@@ -596,6 +701,18 @@ function _flachePositionen(w, b) {
     ...(b.deckenanschlusspunkte > 0 ? DECKENANSCHLUSS_TEILE.map(t => ({
       key: t.key, label: t.label, unit: "Stk", menge: t.je_punkt * b.deckenanschlusspunkte
     })) : []),
+    // T10 (Felix Bauroth 13.12.2026) Winkel Seitenanschluss an Wandenden mit Brandschutzfuge:
+    // Menge = Zahl der abgeleiteten Winkel (`seitenanschlussWinkel`, Regelfall 2 je Ende), je
+    // Winkel 2 Schrauben. Ohne Winkel keine Zeile (wie beim Deckenanschluss). Die Stelle hinter
+    // dem Deckenanschluss laesst jede bestehende Position in ihrer relativen Ordnung.
+    ...(() => {
+      const n = seitenanschlussWinkel(w).winkel.length;
+      return n > 0 ? [
+        { key: SEITENANSCHLUSS_TEILE.winkel.key, label: SEITENANSCHLUSS_TEILE.winkel.label, unit: "Stk", menge: n },
+        { key: SEITENANSCHLUSS_TEILE.schraube.key, label: SEITENANSCHLUSS_TEILE.schraube.label, unit: "Stk",
+          menge: n * SEITENANSCHLUSS_SCHRAUBEN_JE_WINKEL },
+      ] : [];
+    })(),
     // [A-10]/[A-12] Bodenblech: je verwendeter Standardlänge und je Sonder-Fertigmaß eine
     // eigene Position — keine Modulzählung mehr. `mass_mm` ist das RASTERMASS (der
     // Preis-Diskriminator gegen das Katalogprodukt nach [P-14]), `fertigmass_mm` das reale
@@ -640,6 +757,11 @@ function _flachePositionen(w, b) {
     { key: "dicht",       label: "Stoßfugen-Abdichtung – Gesamtlänge", unit: "m",   menge: +((b.dichtstreifen_mm / 1000).toFixed(2)),
       nachrichtlich: true },
     ] : []),
+    // T10: gewaehlte Variante — EINE Zeile je Stossfuge (wie `dicht_stk`), eigene Rolle je
+    // Variante. Eine nachrichtliche Gesamtlaenge gibt es dafuer (noch) nicht: die Einheit der
+    // neuen Produkte (Stueck je Fuge oder Rollenware) ist nicht festgelegt.
+    ...(() => { const v = _dichtVariante(w);
+      return v ? [{ key: v.key, label: v.label, unit: "Stk", menge: b.stossfugen }] : []; })(),
   ]);
 }
 

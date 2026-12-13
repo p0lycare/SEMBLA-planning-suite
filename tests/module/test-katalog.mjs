@@ -848,6 +848,9 @@ ok("rollenOhneVorschlag benennt genau die Rollen ohne Standardauswahl", (() => {
   return !offen.includes("rod_std") && offen.includes("verbinder") && !offen.includes("rod_sonder");
 })());
 
+// Rollen, die erst die Fassung v7 vorbelegt (T10, Felix Bauroth 13.12.2026).
+const T10_ROLLEN = ["sa_winkel", "sa_schraube", "dicht_einschiebling", "dicht_vlies"];
+
 // Der mitgelieferte Standardkatalog muss die Suite startklar machen ([P-18]).
 {
   const roh = readFileSync(new URL("../../docs/vorlagen/SEMBLA_Standardkatalog.json", import.meta.url), "utf8");
@@ -860,8 +863,11 @@ ok("rollenOhneVorschlag benennt genau die Rollen ohne Standardauswahl", (() => {
   // gebaute Weg: die Steine der Ausgleichslage erscheinen als Sonderzuschnitt mit Fertigmass
   // und Pruefhinweis ([G-17]/[G-18]). Alles ANDERE bleibt vorbelegt — die Suite startet
   // unveraendert nicht leer.
+  // T10 (13.12.2026): Die neuen Rollen (Winkel/Schraube Seitenanschluss, Varianten der
+  // Stossfugendichtung) kennt erst die Fassung v7 — in diesem eingefrorenen Altstand fehlen sie
+  // naturgemaess; die aktuelle Fassung belegt sie vor (test-seitenanschluss.mjs).
   ok("Standardkatalog ist gueltig und belegt JEDE waehlbare Rolle vor ([P-18])",
-    KAT.rollenOhneVorschlag(std).join() === "ausgl_i3,ausgl_i2");
+    KAT.rollenOhneVorschlag(std).join() === "ausgl_i3,ausgl_i2," + T10_ROLLEN.join());
   // Die Vorlage bringt KEIN Unterlegscheiben-Produkt mehr mit (Fachauskunft 2026-09-08).
   // Das Produkt war ausdruecklich als „vorläufig — fachlich unbestätigt" gekennzeichnet und
   // trug einen frei angenommenen Preis; die Auskunft loest diesen offenen Punkt auf.
@@ -1101,12 +1107,12 @@ ok("rollenOhneVorschlag benennt genau die Rollen ohne Standardauswahl", (() => {
   // Fassung von selbst eine eigene, unveraenderliche Identitaet und tritt neben die
   // anderen statt sie zu ersetzen.
   ok("#118 der Vorlagenpfad zeigt auf eine VERSIONIERTE Repo-Datei",
-    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v6.json");
+    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v7.json");
   const id = KAT.vorlageKatalogId(PFAD);
   ok("#102 die Kennung ist deterministisch und pfadabgeleitet",
-    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v6"
+    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v7"
     && KAT.vorlageKatalogId(PFAD) === id
-    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v6.json") === id);
+    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v7.json") === id);
   ok("#118 jede Fassung ergibt eine EIGENE Kennung — keine ersetzt eine andere",
     KAT.vorlageKatalogId("./vorlagen/SEMBLA_Standardkatalog-v1.json") !== id);
   ok("#102 ein anderer Pfad ergibt eine andere Kennung",
@@ -1215,18 +1221,19 @@ ok("rollenOhneVorschlag benennt genau die Rollen ohne Standardauswahl", (() => {
   // GLEICH weit tragen und ausser den beiden neuen Rollen nichts offen bleibt.
   ok("#97 v2 macht die Suite unverändert startklar ([P-18])",
     KAT.rollenOhneVorschlag(v2).join() === KAT.rollenOhneVorschlag(v1).join()
-    && KAT.rollenOhneVorschlag(v2).join() === "ausgl_i3,ausgl_i2");
+    && KAT.rollenOhneVorschlag(v2).join() === "ausgl_i3,ausgl_i2," + T10_ROLLEN.join());
 
   // Das Verzeichnis (#118) ist der EINE Ort, an dem eine Fassung bekanntgegeben wird.
   const man = KAT.parseVorlagenManifest(lies("kataloge.json"));
   // #130: v3 tritt neben v2 und v1 (inhaltsgleich mit v2, s. Manifest-Notiz).
   // #103: v4 tritt daneben; v5 (Einlegeblech-Orientierung) folgt; v6 (Gipsfaserstreifen als
-  // zweites Produkt der Stossfugen-Abdichtung, [A-6]) ist die aktuell empfohlene Fassung;
-  // v1…v5 bleiben unveraendert erhalten (Freeze-Test).
-  ok("#97/#130/#103 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v6",
-    man.fassungen.length === 6
-    && man.fassungen.map((f) => f.version).join() === "v6,v5,v4,v3,v2,v1"
-    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v6.json"
+  // zweites Produkt der Stossfugen-Abdichtung, [A-6]) folgt; v7 (T10: Stossfugendichtung je
+  // Wand als Variante, Winkel/Schraube Seitenanschluss) ist die aktuell empfohlene Fassung;
+  // v1…v6 bleiben unveraendert erhalten (Freeze-Test).
+  ok("#97/#130/#103/T10 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v7",
+    man.fassungen.length === 7
+    && man.fassungen.map((f) => f.version).join() === "v7,v6,v5,v4,v3,v2,v1"
+    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v7.json"
     && man.aktuell === KAT.VORLAGE_KATALOG_PFAD);
   ok("#130 v3 ist inhaltsgleich mit v2 (gleiche Produkte, Baugruppen und Kennungen)",
     (() => {
@@ -1308,7 +1315,7 @@ ok("rollenOhneVorschlag benennt genau die Rollen ohne Standardauswahl", (() => {
     && JSON.stringify(v4.sets) === JSON.stringify(v3.sets));
   ok("#103 v4 macht die Suite unveraendert startklar ([P-18])",
     KAT.rollenOhneVorschlag(v4).join() === KAT.rollenOhneVorschlag(v3).join()
-    && KAT.rollenOhneVorschlag(v4).join() === "ausgl_i3,ausgl_i2");
+    && KAT.rollenOhneVorschlag(v4).join() === "ausgl_i3,ausgl_i2," + T10_ROLLEN.join());
   ok("#103 v3 bleibt eigenstaendig ladbar und behaelt seinen historischen Stand",
     KAT.produkt(v3, "gewindestange-m10-1000").laenge_mm === 1000
     && KAT.produkt(v3, "gewindestange-m10-850").laenge_mm === 920
