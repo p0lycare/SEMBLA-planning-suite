@@ -37,6 +37,8 @@
   /* Preisgrund nach [P-14]: sichtbar, aber knapp und sekundär — die Preiszellen selbst tragen
      ausschliesslich „n.a.“, nie einen Status und nie eine 0. */
   .grund{font-size:11px;color:#8a5300;font-weight:400;margin-top:1px}
+  /* Runde 3: Teil einer Baugruppe, eingerueckt unter ihr */
+  td.bestandteil{padding-left:22px}
   td.na{color:var(--sb-muted)}
   /* Einbauteil-Kennzeichnung ([P-19]): Symbol + Klartext tragen die Aussage, die Farbe ist
      nur redundante Zugabe — im Schwarz-Weiß-Druck bleibt die Zeile vollständig lesbar. */
@@ -827,7 +829,9 @@ function render(){
         + '</div>' : '';
     const preis = v => v==null ? '<td class="na">n.a.</td>' : `<td>${fmt(v,2)}</td>`;
     // [P-20]: Der Kommentar steht in DIESER Zelle — keine neue Spalte (#62).
-    html+=`<tr><td>${esc(r.label)}${grund}${fehlRefs}${kommentarTeil(r,kstand)}</td>${art}`
+    // Runde 3: Teile einer Baugruppe stehen eingerueckt direkt unter ihr (Montagereihenfolge).
+    const einzug = r.bestandteil ? ' class="bestandteil"' : '';
+    html+=`<tr><td${einzug}>${esc(r.label)}${grund}${fehlRefs}${kommentarTeil(r,kstand)}</td>${art}`
         +`<td>${mass}</td>`
         +mengeZelle(r,nk)
         +(PREISE?preis(r.ep)+preis(r.gp):'')+`</tr>`;

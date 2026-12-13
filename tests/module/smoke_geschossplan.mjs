@@ -3595,7 +3595,9 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
       // 26 seit T10 (13.12.2026): +4 (Winkel/Schraube Seitenanschluss, Stossfugendichtung
       // Einschiebling/Vlies), −2 (dicht_stk/dicht nur noch fuer den Altwert, nicht im Popup).
       // 27 seit T10/v8: + Halterung Seitenverkleidung (Deckenanschluss).
-      erwartet111.length === 27
+      // 30 seit Runde 3/v9: + Abdeckblech, Gipsfaserstreifen Abdeckblech, Bohrschraube
+      // Gipsfaserstreifen (die Sonderzuschnitt-Rollen sind nicht waehlbar).
+      erwartet111.length === 30
       && JSON.stringify(gezeigt111) === JSON.stringify(erwartet111));
     const gruppen111 = [...rollenHtml111.matchAll(/class="sgruppe">([^<]+)</g)].map(m => m[1]);
     ok('#111 (Muss 1) gegliedert nach `gruppe` — dieselbe Gruppenreihenfolge wie Modul 1',

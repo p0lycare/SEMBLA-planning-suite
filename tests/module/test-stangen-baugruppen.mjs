@@ -9,7 +9,9 @@
 import { readFileSync } from "node:fs";
 import { buildWall, wirksameZwischenpunkte } from "../../docs/shared/sembla-core.js";
 import { semblaBom, semblaBomItems, einbauteile, stangenTypen, stangenBaugruppe,
-  STANGEN_TYP_LABEL, DECKENANSCHLUSS_TEILE } from "../../docs/shared/sembla-bom.js";
+  STANGEN_TYP_LABEL, STANGEN_TYP_KURZ, stangenBezeichnung, DECKENANSCHLUSS_TEILE,
+  abdeckblechTeile, schraubenJeAbdeckblech, ABDECKBLECH_DICKE_MM } from "../../docs/shared/sembla-bom.js";
+import { stuecklistenZeilen } from "../../docs/shared/sembla-planlayout.js";
 import { produktrollenPatch, vorspannEingaenge } from "../../docs/shared/sembla-wandanlage.js";
 import { stuecklistePositionen } from "../../docs/shared/sembla-export.js";
 import * as KAT from "../../docs/shared/sembla-katalog.js";
@@ -33,14 +35,24 @@ ok("stangenTypen: unten/Mitte/oben + Spannstueck nach Position",
   && stangenTypen(["standard", "standard"]).join() === "unten,oben"
   && stangenTypen(["standard", "standard", "standard", "sonder", "rest"]).join()
     === "unten,mitte,mitte,oben,spannstueck");
-ok("Klartexte der Typen (Leitfaden/Einkauf)",
-  STANGEN_TYP_LABEL.unten === "Gewindestange unten" && STANGEN_TYP_LABEL.mitte === "Gewindestange Mitte"
-  && STANGEN_TYP_LABEL.oben === "Gewindestange oben" && STANGEN_TYP_LABEL.spannstueck === "Spannstück");
-ok("Regelaufbau ohne Abweichung -> reiner Typschluessel; Abweichungen benannt",
+ok("Runde 3: Schreibweise „Gewindestange Unten / Mitte / Oben“ (alle groß)",
+  STANGEN_TYP_LABEL.unten === "Gewindestange Unten" && STANGEN_TYP_LABEL.mitte === "Gewindestange Mitte"
+  && STANGEN_TYP_LABEL.oben === "Gewindestange Oben" && STANGEN_TYP_LABEL.spannstueck === "Spannstück"
+  && STANGEN_TYP_KURZ.unten === "Unten" && STANGEN_TYP_KURZ.oben === "Oben");
+ok("Regelaufbau ohne Abweichung -> reiner Typschluessel; Abweichung nur im Schluessel",
   stangenBaugruppe({ typ: "mitte", kopplungsmutter: true, einlegeblech: 1 }).key === "gs_mitte"
-  && stangenBaugruppe({ typ: "mitte", kopplungsmutter: true, einlegeblech: 0 }).abweichung === "ohne Einlegeblech"
+  && stangenBaugruppe({ typ: "mitte", kopplungsmutter: true, einlegeblech: 0 }).key === "gs_mitte_ohne_eb"
+  && stangenBaugruppe({ typ: "mitte", kopplungsmutter: true, einlegeblech: 0 }).abweichung === true
   && stangenBaugruppe({ typ: "unten", kopplungsmutter: true, einlegeblech: 1 }).key === "gs_unten_eb"
   && stangenBaugruppe({ typ: "oben", kopplungsmutter: false, einlegeblech: 0 }).key === "gs_oben_ohne_km");
+ok("Runde 3: Name nennt nur, was vormontiert ist — nie „ohne …“",
+  stangenBezeichnung({ typ: "mitte", len_mm: 1050, kopplungsmutter: true, einlegeblech: 1 })
+    === "Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)"
+  && stangenBezeichnung({ typ: "mitte", len_mm: 1050, kopplungsmutter: true, einlegeblech: 0 })
+    === "Gewindestange Mitte 105 cm mit Kopplungsmutter (vormontiert)"
+  && stangenBezeichnung({ typ: "oben", art: "sonder", len_mm: 365, kopplungsmutter: false, einlegeblech: 0 })
+    === "Gewindestange Oben 36,5 cm Sonderzuschnitt"
+  && !/ohne/.test(stangenBezeichnung({ typ: "oben", len_mm: 820, kopplungsmutter: false, einlegeblech: 0 })));
 
 // --- 2) Regelfall 3,0 m: unten + Mitte (mit Einlegeblech) + oben 820 + Spannstueck ----------
 {
@@ -50,14 +62,14 @@ ok("Regelaufbau ohne Abweichung -> reiner Typschluessel; Abweichungen benannt",
   ok("3,0 m: je Achse unten 1050, Mitte 1050 (mit Einlegeblech), oben 820, Spannstueck 100",
     keys(w).join() === "gs_unten@1050,gs_mitte@1050,gs_oben@820,rod_rest@100"
     && ["gs_unten", "gs_mitte", "gs_oben", "rod_rest"].every((k) => g(k)[0].menge === n));
-  ok("3,0 m: Namen nach Leitfaden",
-    g("gs_unten")[0].label === "Gewindestange unten 105 cm"
-    && g("gs_mitte")[0].label === "Gewindestange Mitte 105 cm"
-    && g("gs_oben")[0].label === "Gewindestange oben 82 cm"
+  ok("3,0 m: Namen nach Leitfaden mit den vormontierten Teilen",
+    g("gs_unten")[0].label === "Gewindestange Unten 105 cm mit Kopplungsmutter (vormontiert)"
+    && g("gs_mitte")[0].label === "Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)"
+    && g("gs_oben")[0].label === "Gewindestange Oben 82 cm mit Kopplungsmutter (vormontiert)"
     && /^Spannstück 10 cm/.test(g("rod_rest")[0].label));
   ok("3,0 m: Bestandteile je Baugruppe (Kopplungsmutter; Mitte + Einlegeblech + Mutter)",
     g("gs_unten")[0].baugruppe.teile.join() === "Kopplungsmutter"
-    && g("gs_mitte")[0].baugruppe.teile.join() === "Kopplungsmutter,Einlegeblech,Mutter M10 DIN 934"
+    && g("gs_mitte")[0].baugruppe.teile.join() === "Kopplungsmutter,Einlegeblech,Mutter"
     && g("gs_oben")[0].baugruppe.teile.join() === "Kopplungsmutter");
   ok("3,0 m: Einlegeblech/Mutter als Bestandteil der Mitte, Menge unveraendert",
     g("einlegeblech")[0].menge === wirksameZwischenpunkte(w).length
@@ -95,14 +107,15 @@ ok("Stangenzahl bleibt die des Kerns (Baugruppen + Spannstueck = Einbauteile)",
   }));
 
 // --- 4) Abweichungen vom Regelaufbau werden benannt (Vorschlag an Felix) ---------------------
-ok("2,0 m: kein Mitte-Stab — Einlegeblech sitzt auf der unteren Stange (benannt)",
+ok("2,0 m: kein Mitte-Stab — Einlegeblech sitzt auf der unteren Stange (genannt)",
   keys(wand(2000)).join() === "gs_unten_eb@1050,gs_oben@865,rod_rest@100"
   && semblaBomItems(wand(2000), V8).find((i) => i.key === "gs_unten_eb").label
-    === "Gewindestange unten 105 cm, mit Einlegeblech");
-ok("3,6 m: zweite Mitte-Stange ohne Einlegeblech (benannt)",
+    === "Gewindestange Unten 105 cm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)");
+ok("3,6 m: zweite Mitte-Stange ohne Einlegeblech — eigene Position, kein „ohne“ im Namen",
   keys(wand(3600)).join() === "gs_unten@1050,gs_mitte@1050,gs_mitte_ohne_eb@1050,gs_oben@365,rod_rest@100"
   && semblaBomItems(wand(3600), V8).find((i) => i.key === "gs_mitte_ohne_eb").label
-    === "Gewindestange Mitte 105 cm, ohne Einlegeblech");
+    === "Gewindestange Mitte 105 cm mit Kopplungsmutter (vormontiert)"
+  && !semblaBomItems(wand(3600), V8).some((i) => /ohne (Einlegeblech|Kopplungsmutter)/.test(i.label)));
 ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   keys(wand(1000)).join() === "gs_oben_eb@915,rod_rest@100");
 
@@ -111,7 +124,7 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   const w = wand(3000);
   const leg = stangenLegende(wandStangenStuecke(w), stangenFarbFolge(w, [1050, 820])).map((e) => e.label);
   ok("Legende: je Laenge die Typen, „Spannstück“",
-    leg.join("|") === "Gewindestange 1050 mm (unten, Mitte)|Gewindestange 820 mm (oben)|Spannstück (100 mm)"
+    leg.join("|") === "Gewindestange 1050 mm (Unten, Mitte)|Gewindestange 820 mm (Oben)|Spannstück (100 mm)"
     && STUECK_LABEL.rest === "Spannstück");
 }
 
@@ -136,6 +149,61 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   ok("keine weiteren Umbenennungen: Kopfblech und Gewindestangen-Rolle unveraendert",
     KAT.rolle("blech_kopf").label === "Kopfblech" && KAT.rolle("rod_std").label === "Gewindestange"
     && semblaBomItems(w, V8).some((i) => i.key === "blech_kopf" && /^Kopfblech/.test(i.label)));
+}
+
+// --- 7) Runde 3: Baugruppe Abdeckblech (nur Stueckliste), Katalog v9 --------------------------
+{
+  const V9 = JSON.parse(readFileSync(new URL("../../docs/vorlagen/SEMBLA_Standardkatalog-v9.json", import.meta.url), "utf8"));
+  const E9 = produktrollenPatch(V9).patch;
+  const PS9 = vorspannEingaenge(E9, V9, "spannplatte");
+  const w = buildWall("R3-AB", 5250, 3000, [], null, PS9, [], null, false, null);
+  const its = semblaBomItems(w, V9), ks = its.map((i) => i.key);
+  const ab = its.filter((i) => i.key === "abdeckblech"), gf = its.filter((i) => i.key === "gipsfaser_abdeckblech");
+  const bs = its.find((i) => i.key === "bohrschraube_gipsfaser");
+  ok("Abdeckblech: Laengen und Verteilung wie das Bodenblech (ohne Verzahnung identisch)",
+    JSON.stringify(abdeckblechTeile(w)) === JSON.stringify(w.base_plate.teile.map((t) =>
+      ({ x0_mm: t.x0_mm, raster_mm: t.raster_mm, bauteil_mm: t.bauteil_mm, art: t.art })))
+    && ab.reduce((a, i) => a + i.menge, 0) === w.base_plate.teile.length);
+  ok("Gipsfaserstreifen: 2 je Abdeckblech, gleiche Laenge",
+    gf.length === ab.length && gf.every((g, i) => g.menge === 2 * ab[i].menge
+      && g.fertigmass_mm === ab[i].fertigmass_mm && g.mass_mm === ab[i].mass_mm));
+  ok("Bohrschrauben: alle 37,5 cm je Seite eine (Tabelle)",
+    schraubenJeAbdeckblech(1250) === 8 && schraubenJeAbdeckblech(625) === 4
+    && schraubenJeAbdeckblech(375) === 2 && schraubenJeAbdeckblech(250) === 2
+    && schraubenJeAbdeckblech(750) === 4 && schraubenJeAbdeckblech(1125) === 6
+    && bs.menge === ab.reduce((a, i) => a + i.menge * schraubenJeAbdeckblech(i.mass_mm), 0));
+  ok("Montagereihenfolge: Bodenanschluss, Steine, Gewindestangen, Abdeckblech, oberer Abschluss, Deckenanschluss",
+    ks.indexOf("blech_boden") < ks.indexOf("i3") && ks.indexOf("i3") < ks.indexOf("gs_unten")
+    && ks.indexOf("gs_oben") < ks.indexOf("kupplung") && ks.indexOf("zp_mutter") < ks.indexOf("rod_rest")
+    && ks.indexOf("rod_rest") < ks.indexOf("abdeckblech")
+    && ks.indexOf("bohrschraube_gipsfaser") < ks.indexOf("spannplatte")
+    && ks.indexOf("spannplatte") < ks.indexOf("dc_winkel_wand"));
+  const sl = stuecklistePositionen(w, E9, V9);
+  ok("v9 belegt die Abdeckblech-Rollen vor und loest eindeutig auf (Preis Platzhalter 0)",
+    sl.filter((r) => /^(abdeckblech|gipsfaser_abdeckblech|bohrschraube_gipsfaser)$/.test(r.key))
+      .every((r) => r.status === "ok" && r.ep === 0));
+  ok("Dicke des Abdeckblechs offen: Platzhalter, keine Rechengroesse",
+    ABDECKBLECH_DICKE_MM === null && ab.every((i) => /Dicke offen/.test(i.label)));
+  ok("Modul 4: vormontierte Teile und Abdeckblech-Teile als Bestandteil markiert",
+    sl.filter((r) => r.bestandteil).map((r) => r.key).join()
+      === "kupplung,einlegeblech,zp_mutter," + gf.map(() => "gipsfaser_abdeckblech").join() + ",bohrschraube_gipsfaser");
+  // Plan: je Stange eine Zeile mit den vormontierten Teilen; vormontierte Teile nicht doppelt.
+  const pl = stuecklistenZeilen(w).map((r) => r.label);
+  ok("Plan-Stueckliste: je Stange eine Zeile, vormontierte Teile nicht noch einmal",
+    pl.some((l) => /Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter \(vormontiert\)$/.test(l))
+    && !pl.some((l) => /^Kopplungsmutter Stangenstoß|^Einlegeblech|^Mutter Einlegeblech/.test(l))
+    && pl.some((l) => /^Kopplungsmutter Fuß/.test(l))
+    && pl.some((l) => /^Spannstück 10 cm$/.test(l.replace(/^\S\s+/, "")))
+    && pl.some((l) => /^Abdeckblech 1\.250 mm/.test(l)));
+}
+
+// --- 8) Spannstueck immer 100 mm -------------------------------------------------------------
+{
+  const V9 = JSON.parse(readFileSync(new URL("../../docs/vorlagen/SEMBLA_Standardkatalog-v9.json", import.meta.url), "utf8"));
+  const rest = V9.produkte.filter((p) => (p.rollen || []).includes("rod_rest"));
+  ok("Spannstueck: genau ein Produkt, 100 mm (keine 110-Variante)",
+    rest.length === 1 && rest[0].laenge_mm === 100
+    && !V9.produkte.some((p) => /110/.test(p.id) && /rest|spannst/i.test(p.id + p.bezeichnung)));
 }
 
 let fail = 0; for (const [n, c] of checks) { console.log((c ? "  ok  " : "FAIL  ") + n); if (!c) fail++; }

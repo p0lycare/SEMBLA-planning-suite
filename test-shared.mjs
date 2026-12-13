@@ -48,7 +48,9 @@ for(const [name,l,h,ops] of cases){
       // T10: je Gewindestangen-Baugruppe (Typ + Ausstattung + Fertigmass) eine Position statt je
       // Standardlaenge/Sonderzuschnitt; das Spannstueck (`rod_rest`) je Laenge wie bisher.
       + b.stangenBaugruppen.length + b.stangenRest.length
-      + b.blech_boden_teile.length);
+      + b.blech_boden_teile.length
+      // Runde 3 Baugruppe Abdeckblech: je Laenge Blech + Gipsfaserstreifen, dazu die Bohrschrauben.
+      + 2 * b.abdeckbleche.length + 1);
   // [A-25]/#93 Einlegeblech und Mutter: je GENAU EINE Position, Menge = Zahl der wirksamen
   // Zwischenspannpunkte. Verglichen wird gegen `wirksameZwischenpunkte(w).length` — NICHT gegen
   // eine Ersatzrechnung aus Segment-, Lagen- oder Hoehenzahl; eine solche waere die zweite
@@ -64,17 +66,16 @@ for(const [name,l,h,ops] of cases){
       && mu[0].mass_mm===undefined && mu[0].fertigmass_mm===undefined; })());
   t(name+" · semblaBom fuehrt die Punktzahl selbst",
     b.zwischenpunkte===wirksameZwischenpunkte(w).length);
-  // Benannte Stelle: hinter der Ankergruppe, VOR der Bodenblechgruppe — damit bleibt die nach
-  // [A-18] geprüfte Nachbarschaft Bodenblech -> Ausgleichsblech -> Kopfblech unberührt.
-  t(name+" · Einlegeblech und Mutter stehen hinter der Spannplatte, vor dem Bodenblech", (()=>{
-    const ks=semblaBomItems(w).map(it=>it.key), i=ks.indexOf('einlegeblech');
-    // Hinter der Mutter folgt die Deckenanschlussgruppe ([P-24]) und erst danach das Bodenblech;
-    // ohne Anschlusspunkt entfaellt sie ersatzlos und das Bodenblech schliesst unmittelbar an.
-    const nach=ks.slice(i+2, i+2+(b.deckenanschlusspunkte>0?DC_KEYS.length:0)+1);
-    const blech=nach.pop();
-    return i>0 && ks[i-1]==='spannplatte' && ks[i+1]==='zp_mutter'
-      && nach.join()===DC_KEYS.slice(0, b.deckenanschlusspunkte>0?DC_KEYS.length:0).join()
-      && (blech==='blech_boden' || blech==='blech_boden_sonder'); })());
+  // Runde 3 (Montagereihenfolge): Einlegeblech und Mutter stehen als vormontierte Teile direkt
+  // unter den Gewindestangen-Baugruppen (hinter der Kopplungsmutter Stangenstoss), danach das
+  // Spannstueck; der Deckenanschluss schliesst die Liste ab.
+  t(name+" · Einlegeblech und Mutter stehen unter den Gewindestangen, vor dem Spannstueck", (()=>{
+    const its=semblaBomItems(w), ks=its.map(it=>it.key), i=ks.indexOf('einlegeblech');
+    const dc=ks.slice(ks.length-(b.deckenanschlusspunkte>0?DC_KEYS.length:0));
+    return i>0 && ks[i-1]==='kupplung' && ks[i+1]==='zp_mutter'
+      && (b.stangenRest.length ? ks[i+2]==='rod_rest' : true)
+      && its.slice(0, i-1).some(it=>/^gs_/.test(it.key))
+      && dc.join()===DC_KEYS.slice(0, b.deckenanschlusspunkte>0?DC_KEYS.length:0).join(); })());
   // [P-24]/#95 Deckenanschluss: je Verwendungsstelle EINE Position, Menge = Stueckzahl je Punkt
   // mal Zahl der Anschlusspunkte des Rechenkerns. Verglichen wird gegen
   // `w.deckenanschlusspunkte.length` — nicht gegen eine Ersatzrechnung aus der Wandlaenge.
@@ -106,10 +107,11 @@ for(const [name,l,h,ops] of cases){
       && a[0].menge>0 && !a[0].nachrichtlich && a[0].mass_mm===undefined
       && a[0].fertigmass_mm===undefined; })());
   t(name+" · semblaBom fuehrt die Punktzahl selbst", b.ausgleichspunkte===w.ausgleichspunkte.length);
-  // M6: benannte Stelle — hinter der Bodenblechgruppe, vor dem Kopfblech.
-  t(name+" · Ausgleichsblech steht hinter dem Bodenblech und vor dem Kopfblech", (()=>{
+  // M6: benannte Stelle — hinter der Bodenblechgruppe; Runde 3 (Montagereihenfolge): danach die
+  // Fussschraube und die Kopplungsmutter Fuss (Bodenanschluss), das Kopfblech am oberen Abschluss.
+  t(name+" · Ausgleichsblech steht hinter dem Bodenblech, vor der Fussschraube", (()=>{
     const ks=semblaBomItems(w).map(it=>it.key), i=ks.indexOf('ausgleichsblech');
-    return i>0 && ks[i+1]==='blech_kopf'
+    return i>0 && ks[i+1]==='senkkopf'
       && (ks[i-1]==='blech_boden' || ks[i-1]==='blech_boden_sonder'); })());
   // KEINE Unterlegscheibe (Fachauskunft 2026-09-08, hebt #92 auf): am normalen Wandabschluss
   // gibt es sie am Spannglied nicht, die Spannmutter sitzt unmittelbar auf der Spannplatte.
@@ -141,7 +143,11 @@ for(const [name,l,h,ops] of cases){
       && fu[0].label==='Kopplungsmutter Fuß (Bodenblech)'
       && st[0].rolle==='kupplung' && fu[0].rolle==='kupplung'
       && positionsRolle(fu[0])==='kupplung' && positionsRolle({key:'i3'})==='i3'
-      && its.indexOf(fu[0])===its.indexOf(st[0])+1; })());
+      // Runde 3: der Fuss gehoert zum Bodenanschluss (hinter der Fussschraube), der Stangenstoss
+      // steht unter den Gewindestangen-Baugruppen.
+      && its[its.indexOf(fu[0])-1].key==='senkkopf'
+      && its.indexOf(st[0])>its.indexOf(fu[0])
+      && /^gs_/.test(its[its.indexOf(st[0])-1].key); })());
   // Die Einbaumenge bleibt unverändert: Summe aller Stangenpositionen = Core-Gesamtzahl.
   t(name+" · Stangenpositionen summieren zur Core-Zahl",
     semblaBomItems(w).filter(it=>positionsRolle(it)==='rod_std'||positionsRolle(it)==='rod_sonder')
@@ -350,8 +356,10 @@ for(const [name,l,h,ops] of cases){
     semblaBom(ohne).dichtstreifen_mm===semblaBom(mit).dichtstreifen_mm
     && semblaBom(ohne).stossfugen===semblaBom(mit).stossfugen
     && semblaBom(mit).dichtstreifen_mm===roh.bom.dichtstreifen_mm);
-  t("A-6 · Dichtstreifen stehen an unveraenderter Stelle (nach blech_kopf, am Listenende)",
-    iMit.map(it=>it.key).slice(-3).join()==='blech_kopf,dicht_stk,dicht');
+  // Runde 3 (Montagereihenfolge): die Stossfugendichtung steht direkt unter den Steinen.
+  t("A-6 · Dichtstreifen stehen direkt hinter den Steinen",
+    (()=>{ const ks=iMit.map(it=>it.key), i=ks.indexOf('dicht_stk');
+      return i>0 && ks[i+1]==='dicht' && /^(i2|i3|ausgl_)/.test(ks[i-1]); })());
   t("A-6 · alle uebrigen Positionen bitgenau gleich", (()=>{
     const strip=its=>JSON.stringify(its.filter(it=>it.key!=='dicht'&&it.key!=='dicht_stk'));
     return strip(iMit)===strip(iOhne) && strip(iNein)===strip(iOhne); })());

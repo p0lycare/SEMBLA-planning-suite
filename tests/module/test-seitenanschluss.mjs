@@ -103,8 +103,10 @@ const items = (w, k) => BOM.semblaBomItems(w).filter((i) => i.key === k);
     !items(wand(3000, 2600, { links: "stoss" }), "sa_winkel").length
     && !items(wand(3000, 2600, null), "sa_schraube").length);
   const keys = BOM.semblaBomItems(w).map((i) => i.key);
-  ok("Stueckliste: Winkel/Schraube direkt hinter dem Deckenanschluss, vor dem Bodenblech",
-    keys.indexOf("sa_winkel") < keys.indexOf("blech_boden") && keys.indexOf("sa_schraube") === keys.indexOf("sa_winkel") + 1);
+  // Runde 3 (Montagereihenfolge): Seitenanschluss hinter den Steinen, vor den Gewindestangen.
+  ok("Stueckliste: Winkel/Schraube hinter den Steinen, vor den Gewindestangen",
+    keys.indexOf("sa_winkel") > keys.indexOf("i3") && keys.indexOf("sa_winkel") < keys.findIndex((k) => /^gs_/.test(k))
+    && keys.indexOf("sa_schraube") === keys.indexOf("sa_winkel") + 1);
 }
 {
   const basis = wand(3000, 2600, null);
@@ -145,10 +147,11 @@ ok("storage: Klartexte je Wert", store.ABDICHTUNG_TEXT.einschiebling_8 === "Eins
   const man = KAT.parseVorlagenManifest(lies("kataloge.json"));
   ok("v7 ist gueltig (echter Parser/Validator)",
     KAT.validiereKatalog(v7).length === 0 && v7.produkte.every((p) => KAT.validiereProdukt(p).length === 0));
-  // Seit T10/v8 (Spannstueck, Halterung Seitenverkleidung) ist v8 aktuell; v7 bleibt im Manifest.
-  ok("v8 ist aktuell, v7…v1 bleiben im Manifest",
-    man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v8.json" && KAT.VORLAGE_KATALOG_PFAD === man.aktuell
-    && man.fassungen.map((f) => f.version).join() === "v8,v7,v6,v5,v4,v3,v2,v1");
+  // Seit T10/v8 (Spannstueck, Halterung Seitenverkleidung) und Runde 3/v9 (Abdeckblech) ist v9
+  // aktuell; v8…v1 bleiben im Manifest.
+  ok("v9 ist aktuell, v8…v1 bleiben im Manifest",
+    man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v9.json" && KAT.VORLAGE_KATALOG_PFAD === man.aktuell
+    && man.fassungen.map((f) => f.version).join() === "v9,v8,v7,v6,v5,v4,v3,v2,v1");
   const ids7 = new Set(v7.produkte.map((p) => p.id));
   ok("v7 ersetzt Dichtstreifen 20 cm, Rollenware und Gipsfaserstreifen",
     !ids7.has("verbrauch-dichtstreifen-200") && !ids7.has("verbrauch-dichtstreifen-rolle")

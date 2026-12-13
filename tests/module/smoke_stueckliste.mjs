@@ -113,6 +113,13 @@ const KATALOG={ format:'SEMBLA-Bauteilkatalog', version:1, name:'Testkatalog M4'
   { id:'dc-scheibe-bohr', kategorie:'verbrauch', bezeichnung:'Scheibe DIN 9021 6,4', einheit:'Stk', preis:0.04 },
   // T10 (Felix 13.12.2026): Halterung Seitenverkleidung, zwei je Deckenanschlusspunkt.
   { id:'dc-halterung', kategorie:'verbrauch', bezeichnung:'Halterung Seitenverkleidung Holz', einheit:'Stk', preis:0.5 },
+  // Runde 3 (Felix 13.12.2026): Baugruppe Abdeckblech — Laengen wie das Bodenblech, Gipsfaser-
+  // streifen gleicher Laenge, Bohrschrauben.
+  { id:'abdeck-1250', kategorie:'blech_platte', bezeichnung:'Abdeckblech 1250', einheit:'Stk', preis:9, breite_mm:1250, hoehe_mm:125, dicke_mm:1 },
+  { id:'abdeck-375', kategorie:'blech_platte', bezeichnung:'Abdeckblech 375', einheit:'Stk', preis:3, breite_mm:375, hoehe_mm:125, dicke_mm:1 },
+  { id:'gf-1250', kategorie:'verbrauch', bezeichnung:'Gipsfaserstreifen 1250', einheit:'Stk', preis:1.1, laenge_mm:1250 },
+  { id:'gf-375', kategorie:'verbrauch', bezeichnung:'Gipsfaserstreifen 375', einheit:'Stk', preis:0.4, laenge_mm:375 },
+  { id:'bs-gf', kategorie:'verbrauch', bezeichnung:'Bohrschraube 32', einheit:'Stk', preis:0.03 },
   { id:'verb-fa1', kategorie:'verbinder', bezeichnung:'Verbinder FA-1', einheit:'Stk', preis:1.2 },
   { id:'latte-1500', kategorie:'latte', bezeichnung:'Latte 1,5 m', einheit:'Stk', preis:3.5, breite_mm:40, dicke_mm:60, laenge_mm:1500 },
 ]};
@@ -131,7 +138,9 @@ const ROLLEN_VOLL={ i3:['stein-i3'], i2:['stein-i2'], rod_std:['rod-1100'],
   dc_winkel_wand:['dc-winkel-wand'], dc_winkel_decke:['dc-winkel-decke'],
   dc_schraube:['dc-schraube'], dc_scheibe:['dc-scheibe'], dc_anker:['dc-anker'],
   dc_bohrschraube:['dc-bohrschraube'], dc_scheibe_bohr:['dc-scheibe-bohr'],
-  dc_halterung_seitenverkleidung:['dc-halterung'] };
+  dc_halterung_seitenverkleidung:['dc-halterung'],
+  abdeckblech:['abdeck-1250','abdeck-375'], gipsfaser_abdeckblech:['gf-1250','gf-375'],
+  bohrschraube_gipsfaser:['bs-gf'] };
 function egVoll(){
   const e=standardEingaben();
   e.planung.produkte={ quelle:{name:KATALOG.name,version:1}, rollen:JSON.parse(JSON.stringify(ROLLEN_VOLL)) };
@@ -408,11 +417,13 @@ const nRest=rs.filter(r=>r.key==='rod_rest').length;
 // [P-18]: die Kopplungsmutter steht je Einbaustelle (Stangenstoß / Fuß) als eigene Position —
 // dieselbe Rolle, kein Fuß-Sonderprodukt. Die Testwand fuehrt beide (13 Wandpositionen).
 const nBoden=rs.filter(r=>r.key==='blech_boden'||r.key==='blech_boden_sonder').length;
+// Runde 3: Baugruppe Abdeckblech — je Laenge Blech + Gipsfaserstreifen, dazu die Bohrschrauben.
+const nAbdeck=rs.filter(r=>/^(abdeckblech|gipsfaser_abdeckblech)(_sonder)?$|^bohrschraube_gipsfaser$/.test(r.key)).length;
 // [P-24]/#95: dazu die SIEBEN Verwendungsstellen des Deckenanschlusses — die Testwand fuehrt
 // Anschlusspunkte, also stehen sie in der Liste.
 // T10/v8: + Halterung Seitenverkleidung -> acht Deckenanschluss-Positionen.
 ok('Positionen = 13 Wand + 8 Deckenanschluss + Stangen- und Bodenblechgruppen (ohne Aufbau)',
-  rs.length===13+8+nRod+nSonder+nRest+nBoden && rs.length>=15
+  rs.length===13+8+nRod+nSonder+nRest+nBoden+nAbdeck && rs.length>=15 && nAbdeck>=3
   && W.deckenanschlusspunkte.length>0);
 ok('[Z-4] jede Stangengruppe traegt ihr maßgebendes Maß',
   rs.filter(r=>r.rolle==='rod_std').every(r=>r.menge===0 || r.produktId!==null || r.status!=='ok'));
@@ -463,9 +474,10 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
     return r.menge===0 && r.ep===null && r.gp===null && r.bepreisbar===false
       && r.status==='nicht_erforderlich'; })());
   // M6/N2: Die Position ist rein ADDITIV — Stelle benannt, alle uebrigen Werte gleich.
-  ok('#96 Stelle: hinter der Bodenblechgruppe, vor dem Kopfblech', (()=>{
+  // Runde 3 (Montagereihenfolge): Bodenanschluss — Bodenblech, Ausgleichsblech, Fussschraube.
+  ok('#96 Stelle: hinter der Bodenblechgruppe, vor der Fussschraube', (()=>{
     const ks=p325.map(r=>r.key), i=ks.indexOf('ausgleichsblech');
-    return i>0 && ks[i+1]==='blech_kopf'
+    return i>0 && ks[i+1]==='senkkopf'
       && (ks[i-1]==='blech_boden' || ks[i-1]==='blech_boden_sonder'); })());
   ok('#96 alle uebrigen Positionen wertgleich in Menge und Einzelpreis', (()=>{
     const alt=JSON.parse(JSON.stringify(W325)); delete alt.ausgleichspunkte;
@@ -561,16 +573,14 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
     return ['einlegeblech','zp_mutter'].every(k=>{
       const x=r.find(y=>y.key===k); return x.menge===0 && x.ep===null && x.gp===null; }); })());
   // Die Positionen sind rein ADDITIV — Stelle benannt, alle uebrigen Werte gleich.
-  ok('#93 Stelle: hinter der Ankergruppe, vor der Bodenblechgruppe', (()=>{
+  // Runde 3 (Montagereihenfolge): Einlegeblech und Mutter direkt unter den Gewindestangen.
+  ok('#93 Stelle: unter den Gewindestangen-Baugruppen, hinter der Kopplungsmutter Stangenstoß', (()=>{
     const ks=pz.map(r=>r.key), i=ks.indexOf('einlegeblech');
-    // Zwischen der Mutter und dem Bodenblech steht seit #95 die Deckenanschlussgruppe ([P-24]).
-    const blech=ks[i+2+8];   // T10/v8: acht Deckenanschluss-Positionen
-    return i>0 && ks[i-1]==='spannplatte' && ks[i+1]==='zp_mutter'
-      && (blech==='blech_boden' || blech==='blech_boden_sonder'); })());
-  ok('#93 Nachbarschaft Bodenblech -> Ausgleichsblech -> Kopfblech bleibt unberührt ([A-18])', (()=>{
+    return i>0 && ks[i-1]==='kupplung' && ks[i+1]==='zp_mutter'
+      && ks.slice(0,i).some(k=>/^gs_/.test(k)); })());
+  ok('#93 Nachbarschaft Bodenblech -> Ausgleichsblech bleibt unberührt ([A-18])', (()=>{
     const ks=pz.map(r=>r.key), i=ks.indexOf('ausgleichsblech');
-    return i>0 && ks[i+1]==='blech_kopf'
-      && (ks[i-1]==='blech_boden' || ks[i-1]==='blech_boden_sonder'); })());
+    return i>0 && (ks[i-1]==='blech_boden' || ks[i-1]==='blech_boden_sonder'); })());
   ok('#93 alle uebrigen Positionen wertgleich in Menge und Einzelpreis', (()=>{
     const ZP=new Set(['einlegeblech','zp_mutter']);
     // Gegenprobe gegen dieselbe Wand mit leerem Override: identische Positionsfolge, identische
@@ -1008,7 +1018,7 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
     /Einbauteile Gewindestangen – IDs je Spannachse/.test(blatt)
     && /Einbauteil-ID GS-k&lt;Spannachse&gt;/.test(blatt));
   ok('[P-19] Zeichnung: Mengentabelle kennzeichnet Sonderzuschnitt mit Symbol',
-    /◆ Gewindestange (unten|Mitte|oben) [\d,]+ cm Sonderzuschnitt/.test(blatt));   // T10: Baugruppe mit Typ
+    /◆ Gewindestange (Unten|Mitte|Oben) [\d,]+ cm Sonderzuschnitt/.test(blatt));   // T10/Runde 3: Baugruppe mit Typ
 }
 
 // ---- #70: Wandbezeichnung im Blattkopf kommt aus dem aktiven WANDEINTRAG ------------------

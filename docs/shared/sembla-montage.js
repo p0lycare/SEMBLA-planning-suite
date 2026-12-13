@@ -33,7 +33,7 @@
  * Einheiten: mm (intern), Ausgabe in cm/m (Labels).
  */
 
-import { semblaBomItems, semblaBomMenge, seitenanschlussWinkel, stangenTypen } from "./sembla-bom.js";
+import { semblaBomItems, semblaBomMenge, seitenanschlussWinkel, stangenTypen, STANGEN_TYP_KURZ } from "./sembla-bom.js";
 // T10: die EINE Ableitung der Winkel Seitenanschluss — hier weitergereicht, damit Modul 1/7 und
 // das Planlayout sie zusammen mit dem Symbol aus derselben Datei beziehen.
 export { seitenanschlussWinkel };
@@ -231,9 +231,9 @@ export function stangenLegende(stuecke, folge) {
   const std = _laengen(st.filter((p) => p.art !== "sonder" && p.art !== "rest").map((p) => p.len_mm));
   const rang = (x) => { const i = (folge || []).indexOf(x); return i >= 0 ? i : Infinity; };
   std.sort((a, b) => rang(a) - rang(b) || b - a);
-  // T10: je Eintrag die Typen der Baugruppen, in denen die Laenge vorkommt („unten, Mitte“) —
+  // T10: je Eintrag die Typen der Baugruppen, in denen die Laenge vorkommt („Unten, Mitte“) —
   // nur wenn die Stuecke ihren Typ tragen (sonst bleibt der Wortlaut wie bisher).
-  const TYP_KURZ = { unten: "unten", mitte: "Mitte", oben: "oben" };
+  const TYP_KURZ = STANGEN_TYP_KURZ; // Runde 3: „Unten, Mitte, Oben“ (alle groß)
   const typen = (f) => {
     const t = [...new Set(st.filter(f).map((p) => p.typ).filter((x) => TYP_KURZ[x]))]
       .sort((a, b) => Object.keys(TYP_KURZ).indexOf(a) - Object.keys(TYP_KURZ).indexOf(b));

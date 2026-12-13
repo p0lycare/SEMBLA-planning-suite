@@ -141,6 +141,9 @@ export function stuecklistePositionen(w, eingaben, katalog = null) {
       // T10: Verwendungsrolle der Position (Gewindestangen-Baugruppen `gs_*` -> `rod_std`/
       // `rod_sonder`, Kopplungsmutter Fuss -> `kupplung`); sonst gleich dem Schluessel.
       rolle: it.rolle || it.key,
+      // Runde 3: Teil einer Baugruppe (vormontiert an der Gewindestange bzw. zum Abdeckblech) —
+      // Modul 4 rueckt die Zeile unter ihre Baugruppe ein. Nur gesetzt, wenn zutreffend.
+      ...((it.bestandteil || it.bestandteil_abdeckblech) ? { bestandteil: true } : {}),
       wand: it.wand || null,
       art, art_label: art ? ART_LABEL[art] : null, art_symbol: art ? ART_SYMBOL[art] : null,
       fertigmass_mm: it.fertigmass_mm != null ? it.fertigmass_mm : null,

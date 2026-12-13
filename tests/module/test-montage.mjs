@@ -580,12 +580,12 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
   // T10: je Eintrag die Typen der Baugruppen; STUECK_LABEL.rest heisst „Spannstück“.
   ok("[D-4] Legende der niedrigen Wand: nur 820 mm, Sonderzuschnitt, Spannstueck mit Laenge",
     JSON.stringify(LN.map(e => e.label)) === JSON.stringify(
-      ["Gewindestange 820 mm (unten)", STUECK_LABEL.sonder + " (oben)", STUECK_LABEL.rest + " (100 mm)"])
+      ["Gewindestange 820 mm (Unten)", STUECK_LABEL.sonder + " (Oben)", STUECK_LABEL.rest + " (100 mm)"])
     && STUECK_LABEL.rest === "Spannstück"
     && LN[0].farbe === STANGEN_PALETTE[1] && LN[2].farbe === STUECK_FARBE.rest);
   ok("[D-4] Legende der hohen Wand: beide Laengen in Katalogreihenfolge",
     LH.filter(e => e.art === "standard").map(e => e.label).join("|")
-      === "Gewindestange 1050 mm (unten)|Gewindestange 820 mm (Mitte)");
+      === "Gewindestange 1050 mm (Unten)|Gewindestange 820 mm (Mitte)");
   ok("[D-4] Kopplungsmuttern bekommen keine eigene Stangenfarbe",
     !LH.some(e => /Kopplung/.test(e.label)) && !zehn.includes(SPANN_FARBE.mutter));
 
@@ -1688,7 +1688,9 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
       // gewandert — gegen den Stand davor Element fuer Element verglichen, sonst zeichengleich.
       // 2026-12-13 (T10, Gewindestangen-Baugruppen) neu eingefroren: allein der Legendentext
       // der Bilder nennt je Laenge den Typ („(unten)“ …); Kontur unveraendert.
-      kurz(kontur) === "f164b959961f894a" && kurz(bilder) === "7b239c57f6939c9e");
+      // 2026-12-13 (Runde 3, Schreibweise „Unten / Mitte / Oben“) neu eingefroren: allein die
+      // Grossschreibung im Legendentext — gegen den Stand davor Zeile fuer Zeile verglichen.
+      kurz(kontur) === "f164b959961f894a" && kurz(bilder) === "868db71590bc2547");
   }
   // Die Marke ist DARSTELLUNG: aus ihr wird nichts abgeleitet, und die Punktliste bleibt die
   // eine Quelle der Menge ([A-18]).
@@ -1820,13 +1822,17 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
     // 2026-12-13 (T10, Felix: Gewindestangen-Baugruppen) neu eingefroren: allein der
     // Legendentext nennt je Laenge den Typ („Gewindestange 1100 mm (unten)“) und die Legende
     // rueckt entsprechend; Geometrie und Bauteile gegen den Stand davor Element fuer Element gleich.
-    && kurz(bilder200) === "fa41a619d5906ac8"
+    // 2026-12-13 (Runde 3) neu eingefroren: allein die Grossschreibung „(Unten, Mitte)“/„(Oben)“
+    // im Legendentext — gegen den Stand davor Zeile fuer Zeile verglichen.
+    && kurz(bilder200) === "f197a39d2df4d0ca"
     // 2026-10-29 ([V-3]/[V-11]/[V-12], Miro R01) neu eingefroren: allein die Achslage hat sich
     // geaendert — der alte Kern mit den neuen Achsen als manuelle Achsen ([V-9]) liefert
     // Kontur, Baugruppenbilder und Zeichnung zeichengleich.
     // 2026-12-13 (T10) neu eingefroren: Stueckliste (Kurzform) mit den Baugruppen unten/Mitte/
     // oben und den Bestandteil-Namen, dazu der Legendentext der Bilder (s. o.); sonst gleich.
-    && kurz(JSON.stringify(montageSeiten(W200))) === "8fb8c209787ea2bd");
+    // 2026-12-13 (Runde 3) neu eingefroren: Stueckliste in Montagereihenfolge, Namen mit den
+    // vormontierten Teilen (kein „ohne …“), Baugruppe Abdeckblech, Legendentext gross; sonst gleich.
+    && kurz(JSON.stringify(montageSeiten(W200))) === "605399c10b6ca601");
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand nennt keine Ausgleichslage",
     !/Ausgleichslage/.test(montageSeiten(W200).map(s => s.html).join("")));
 }

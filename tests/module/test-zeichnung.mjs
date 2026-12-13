@@ -2398,9 +2398,13 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // Mengentabelle (Baugruppen unten/Mitte/oben, Bestandteile „vormontiert an …“, neue Zeile
     // Halterung Seitenverkleidung), der Kennzahl/Meldung „Spannstück“ und der Legende (Typen je
     // Laenge) — gegen den Stand davor Zeile fuer Zeile verglichen; das SVG ist unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "d0cc383bf780bcc4"
+    // 2026-12-13 (Runde 3, Felix) die zwei Blatt-HTML-Hashes neu eingefroren: allein die
+    // Mengentabelle (Montagereihenfolge, Namen mit den vormontierten Teilen statt „ohne …“,
+    // Baugruppe Abdeckblech) und die Grossschreibung „(Unten, Mitte)“ der Legende — gegen den
+    // Stand davor Zeile fuer Zeile verglichen; das SVG ist unveraendert.
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "1fc40164c4ea93a7"
     && kurz(Z.zeichnungSvg(W136r, {}).svg) === "f896c2d6c1f70eb9"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "80a3b0cb53568d14");
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "a5d4993849aa893e");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 

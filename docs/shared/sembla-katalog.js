@@ -70,7 +70,7 @@ export const KATALOG_FORMAT = "SEMBLA-Bauteilkatalog";
  * Diese Konstante bleibt der EINE Vorgabewert (Autoload beim Anlegen einer Wand,
  * [P-18]); WELCHE Fassungen es gibt, steht im Manifest (VORLAGEN_MANIFEST_PFAD).
  */
-export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v8.json";
+export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v9.json";
 
 /** Pfad des Vorlagenverzeichnisses (relativ zu `docs/`). */
 export const VORLAGEN_MANIFEST_PFAD = "./vorlagen/kataloge.json";
@@ -1070,6 +1070,33 @@ export const ROLLEN = [
   { id: "blech_kopf", label: "Kopfblech", kategorie: "blech_platte", modul: 1,
     gruppe: "Anschluss", einheit: "Stk", mass: { felder: ["breite_mm", "hoehe_mm", "laenge_mm"], kontext: "blech_mm" },
     bepreist: true },
+  // Runde 3 (Felix Bauroth 13.12.2026) Baugruppe ABDECKBLECH: auf der Steinoberkante, unter den
+  // Spannplatten, an JEDER Wand (nicht das Kopfblech). Längen und Verteilung wie das Bodenblech,
+  // ohne Verzahnungskürzung (`abdeckblechTeile`, sembla-bom.js); je Blech zwei Gipsfaserstreifen
+  // gleicher Länge und Bohrschrauben alle 37,5 cm je Seite. Nur Stückliste, nicht gezeichnet.
+  { id: "abdeckblech", label: "Abdeckblech", kategorie: "blech_platte", modul: 1,
+    gruppe: "Anschluss", einheit: "Stk", mass: { felder: ["breite_mm", "hoehe_mm", "laenge_mm"], kontext: "blech_mm" },
+    bepreist: true, kombinierbar: true,
+    hinweis: "Liegt auf der Steinoberkante, darüber die Spannplatten. Längen und Verteilung wie "
+      + "beim Bodenblech (ohne Kürzung unter der Verzahnung); jede Länge steht als eigene "
+      + "Stücklistenposition. Die Dicke ist noch offen. Nur Stückliste, wird nicht gezeichnet." },
+  { id: "abdeckblech_sonder", label: "Abdeckblech – Sonderzuschnitt", kategorie: "blech_platte",
+    modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: false,
+    waehlbar: false, status_frei: "beschaffung",
+    hinweis: "Wie beim Bodenblech: ein Reststück, das keine Standardlänge deckt, steht mit seinem "
+      + "Fertigmaß als Bedarf der Baustelle in der Stückliste; das Ausgangsblech wählt der Einkauf." },
+  { id: "gipsfaser_abdeckblech", label: "Gipsfaserstreifen Abdeckblech", kategorie: "verbrauch",
+    modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: { felder: ["laenge_mm"], kontext: "blech_mm" },
+    bepreist: true, kombinierbar: true,
+    hinweis: "ZWEI je Abdeckblech, gleiche Länge wie das Blech. Nur Stückliste." },
+  { id: "gipsfaser_abdeckblech_sonder", label: "Gipsfaserstreifen Abdeckblech – Sonderzuschnitt",
+    kategorie: "verbrauch", modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: false,
+    waehlbar: false, status_frei: "beschaffung",
+    hinweis: "Gipsfaserstreifen zu einem Abdeckblech-Sonderzuschnitt, gleiche Länge, zugeschnitten." },
+  { id: "bohrschraube_gipsfaser", label: "Bohrschraube Gipsfaserstreifen", kategorie: "verbrauch",
+    modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
+    hinweis: "Befestigt die Gipsfaserstreifen am Abdeckblech: alle 37,5 cm je Seite eine, also je "
+      + "Abdeckblech 2 × ⌈Länge / 375 mm⌉ (1250 → 8, 625 → 4, 375 → 2, 250 → 2)." },
   // [A-6] WAS in die inneren Stossfugen kommt, ist allein die Produktwahl dieser Rolle — je
   // Wand ein Produkt (z. B. Dichtstreifen ODER Gipsfaserstreifen), keine eigene Zeile je
   // Material. Die Stueckliste benennt die Position nach dem gewaehlten Produkt

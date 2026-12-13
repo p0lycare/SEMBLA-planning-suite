@@ -629,7 +629,10 @@ ok("[#97] sie steht bei den fachlichen Merkmalen, nicht bei der Beschaffung",
 ok("[#97] sw_mm ist ein Maßfeld, aber nirgends Preis-Diskriminator",
   KAT.MASSFELDER.includes("sw_mm")
   && KAT.ROLLEN.filter((r) => r.mass).every((r) => !r.mass.felder.includes("sw_mm"))
-  && KAT.ROLLEN.filter((r) => r.kategorie === "verbrauch").every((r) => r.mass === null));
+  // Runde 3: einzige Ausnahme der Gipsfaserstreifen am Abdeckblech — er unterscheidet sich nach
+  // LAENGE (wie das Blech), nie nach Schluesselweite.
+  && KAT.ROLLEN.filter((r) => r.kategorie === "verbrauch")
+    .every((r) => r.mass === null || (r.id === "gipsfaser_abdeckblech" && r.mass.felder.join() === "laenge_mm")));
 // Sie gehoert KEINER anderen Kategorie — sonst entfernte der Dialog sie beim Speichern.
 ok("[#97] nur „Sonstiges Verbrauchsmaterial“ fuehrt die Schlüsselweite",
   KAT.KATEGORIEN.filter((k) => KAT.maskeFelder(k.id).includes("sw_mm"))
@@ -850,7 +853,9 @@ ok("rollenOhneVorschlag benennt genau die Rollen ohne Standardauswahl", (() => {
 
 // Rollen, die erst die Fassung v7 vorbelegt (T10, Felix Bauroth 13.12.2026).
 // T10/v8 dazu die Halterung Seitenverkleidung (Deckenanschluss) — erst ab v8 vorbelegt.
-const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube", "dicht_einschiebling", "dicht_vlies"];
+// Runde 3/v9 dazu die Baugruppe Abdeckblech (Blech, Gipsfaserstreifen, Bohrschraube) — erst ab v9.
+const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube",
+  "abdeckblech", "gipsfaser_abdeckblech", "bohrschraube_gipsfaser", "dicht_einschiebling", "dicht_vlies"];
 
 // Der mitgelieferte Standardkatalog muss die Suite startklar machen ([P-18]).
 {
@@ -1108,12 +1113,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // Fassung von selbst eine eigene, unveraenderliche Identitaet und tritt neben die
   // anderen statt sie zu ersetzen.
   ok("#118 der Vorlagenpfad zeigt auf eine VERSIONIERTE Repo-Datei",
-    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v8.json");
+    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v9.json");
   const id = KAT.vorlageKatalogId(PFAD);
   ok("#102 die Kennung ist deterministisch und pfadabgeleitet",
-    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v8"
+    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v9"
     && KAT.vorlageKatalogId(PFAD) === id
-    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v8.json") === id);
+    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v9.json") === id);
   ok("#118 jede Fassung ergibt eine EIGENE Kennung — keine ersetzt eine andere",
     KAT.vorlageKatalogId("./vorlagen/SEMBLA_Standardkatalog-v1.json") !== id);
   ok("#102 ein anderer Pfad ergibt eine andere Kennung",
@@ -1231,11 +1236,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // zweites Produkt der Stossfugen-Abdichtung, [A-6]) folgt; v7 (T10: Stossfugendichtung je
   // Wand als Variante, Winkel/Schraube Seitenanschluss) ist die aktuell empfohlene Fassung;
   // v1…v6 bleiben unveraendert erhalten (Freeze-Test). v8 (T10: Spannstueck, Halterung
-  // Seitenverkleidung) ist seit 13.12.2026 die aktuelle Fassung.
-  ok("#97/#130/#103/T10 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v8",
-    man.fassungen.length === 8
-    && man.fassungen.map((f) => f.version).join() === "v8,v7,v6,v5,v4,v3,v2,v1"
-    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v8.json"
+  // Seitenverkleidung) folgt; v9 (Runde 3: Baugruppe Abdeckblech) ist seit 13.12.2026 die
+  // aktuelle Fassung.
+  ok("#97/#130/#103/T10 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v9",
+    man.fassungen.length === 9
+    && man.fassungen.map((f) => f.version).join() === "v9,v8,v7,v6,v5,v4,v3,v2,v1"
+    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v9.json"
     && man.aktuell === KAT.VORLAGE_KATALOG_PFAD);
   ok("#130 v3 ist inhaltsgleich mit v2 (gleiche Produkte, Baugruppen und Kennungen)",
     (() => {

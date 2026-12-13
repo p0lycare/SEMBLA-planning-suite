@@ -619,26 +619,47 @@ In der Stückliste ist das Reststück eine **eigene Position** mit eigenem `mass
 
 **Gewindestangen als Baugruppen (Regel [Z-10], T10, Felix Bauroth 13.12.2026).** Das Reststück heißt
 seit Katalog **v8** wie im Leitfaden **„Spannstück“** (Rolle `rod_rest` bleibt, Produkt
-`gewindestange-m10-100-rest` ohne „(vorläufig)“). Jedes Stangenstück ist eine **vormontierte
-Baugruppe**; der **Typ folgt der Position** im Segment (`stangenTypen()` in `sembla-bom.js`, auch von
-`sembla-montage.js` für die Legenden benutzt): unterstes = **unten**, oberstes unter dem Spannstück =
-**oben** (einziges Stück ⇒ oben), dazwischen **Mitte**. Die **Ausstattung folgt dem Verbauten**
+`gewindestange-m10-100-rest`), **immer 100 mm** (keine 110-Variante; die Höhe gleicht allein die
+Gewindestange Oben aus). Jedes Stangenstück ist eine **vormontierte Baugruppe**; der **Typ folgt
+der Position** im Segment (`stangenTypen()` in `sembla-bom.js`, auch von `sembla-montage.js` für die
+Legenden benutzt): unterstes = **Unten**, oberstes unter dem Spannstück = **Oben** (einziges Stück ⇒
+Oben), dazwischen **Mitte** — Schreibweise **„Gewindestange Unten / Mitte / Oben“, alle groß**
+(Runde 3; `STANGEN_TYP_LABEL`, Kurzform `STANGEN_TYP_KURZ`). Die **Ausstattung folgt dem Verbauten**
 (`einbauteile()` setzt `typ`, `kopplungsmutter`, `einlegeblech`): Kopplungsmutter an jedem Stück mit
 einem Stück darüber, Einlegeblech + Mutter an dem Stück, auf dem der Zwischenspannpunkt liegt.
-Regelaufbau `STANGEN_TYP_REGEL` (unten: KM; Mitte: KM + EB + Mutter; oben: KM); Abweichungen bilden
-eigene Positionen mit benanntem Zusatz (`stangenBaugruppe()`, Schlüssel `gs_<typ>[_eb|_ohne_eb|_ohne_km]`,
-z. B. „Gewindestange Mitte 105 cm, ohne Einlegeblech“ ab ≈ 3,4 m, „unten …, mit Einlegeblech“ bis ≈ 2,1 m).
-Stückliste: je Typ/Ausstattung/Fertigmaß eine Position, `rolle` = `rod_std`/`rod_sonder` (Preis der
-Stange, [P-14]), `baugruppe.teile` nennt die Bestandteile; `kupplung` („vormontiert an der
-Gewindestange“), `einlegeblech`/`zp_mutter` („vormontiert an Gewindestange Mitte …“) bleiben eigene
-Positionen mit `bestandteil: true` und den Kernmengen — keine Doppelzählung; `kupplung_fuss` bleibt
-eigenständig. `stuecklistePositionen()` führt dafür `rolle` mit. Mengenkennung `key@Fertigmaß` ⇒
-gespeicherte Übersteuerungen auf `rod_std@…`/`rod_sonder@…` werden „nicht zuordenbar“ gemeldet.
-Legenden (Modul 1/5/7, Wandmontageplan) nennen je Länge die Typen („Gewindestange 1050 mm (unten,
-Mitte)“). Dazu im Deckenanschluss neu **Halterung Seitenverkleidung** (`dc_halterung_seitenverkleidung`,
-Holz 60 × 127 × 100 mm, 2 je Anschlusspunkt, nur Stückliste, auch im Set der v8). **Nicht umgesetzt:**
-Abdeckblech/Gipsfaserstreifen — das Abdeckblech des Leitfadens liegt *unter* den Spannplatten, das
-Kopfblech des Tools *ersetzt* sie (Klärung mit Felix offen). Tests: `test-stangen-baugruppen.mjs`.
+**Der Name nennt nur, was vormontiert dran ist** (`stangenBezeichnung()`, EIN Wortlaut für Tool und
+Plan: „Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)“) —
+nie „ohne …“. Abweichende Ausstattung bildet eigene Positionen (Schlüssel `gs_<typ>[_eb|_ohne_eb|_ohne_km]`,
+`stangenBaugruppe()`; `abweichung` ist nur noch ein Merker für die Sortierung). `rolle` =
+`rod_std`/`rod_sonder` (Preis der Stange, [P-14]); `kupplung` („vormontiert an der Gewindestange“),
+`einlegeblech`/`zp_mutter` („vormontiert an Gewindestange Mitte …“) bleiben eigene Positionen mit
+`bestandteil: true`, den Kernmengen und `lose` (an keiner Stange vormontiert) — keine Doppelzählung;
+`kupplung_fuss` bleibt eigenständig (Bodenanschluss). Mengenkennung `key@Fertigmaß` ⇒ gespeicherte
+Übersteuerungen auf `rod_std@…`/`rod_sonder@…` werden „nicht zuordenbar“ gemeldet. Legenden
+(Modul 1/5/7, Wandmontageplan) nennen je Länge die Typen („Gewindestange 1050 mm (Unten, Mitte)“).
+Dazu im Deckenanschluss **Halterung Seitenverkleidung** (`dc_halterung_seitenverkleidung`, Holz
+60 × 127 × 100 mm, 2 je Anschlusspunkt, nur Stückliste). Sonderfälle der Einlegeblech-Lage
+(Wände < 2,1 m bzw. > 3,4 m) sind für RWA nicht relevant und fachlich offen. Tests:
+`test-stangen-baugruppen.mjs`.
+
+**Stückliste in Montagereihenfolge, Baugruppe Abdeckblech (Runde 3, Regel [P-26], Felix Bauroth
+13.12.2026).** `_flachePositionen()` liefert die Positionen in **Montagereihenfolge**, jede
+Baugruppe mit ihren Teilen darunter: Bodenanschluss (Bodenblech, Ausgleichsblech, Fußschraube,
+Kopplungsmutter Fuß) → Steine + Stoßfugendichtung → Seitenanschluss → Gewindestangen (Unten, Mitte,
+Oben, darunter Kopplungsmutter Stangenstoß, Einlegeblech, Mutter, dann Spannstück) → **Abdeckblech**
+→ Spannplatte, Spannmutter, Kopfblech → Deckenanschluss. Modul 4 rückt `bestandteil`-Zeilen ein
+(`stuecklistePositionen` reicht `bestandteil` durch). Das **Abdeckblech** liegt auf der
+Steinoberkante unter den Spannplatten, an **jeder** Wand, und ist **nicht** das Kopfblech:
+`abdeckblechTeile(w)` = `base_plate.teile` (ohne Verzahnungskürzung identisch), sonst
+`zerlegeBodenblech` mit denselben Eingaben ohne die Verzahnungsfelder ([A-32]). Je Blech **2
+Gipsfaserstreifen** gleicher Länge, **Bohrschrauben** `schraubenJeAbdeckblech(L) = 2 × ⌈L/375⌉`.
+Rollen `abdeckblech`(+`_sonder`), `gipsfaser_abdeckblech`(+`_sonder`), `bohrschraube_gipsfaser`,
+Produkte ab Standardkatalog **v9** (Preise 0 = Platzhalter). Nur Stückliste, nicht gezeichnet.
+**Dicke offen** (`ABDECKBLECH_DICKE_MM = null`, Katalog-Platzhalter 1 mm): geht in keine Rechnung
+ein; sobald bekannt, gehört sie in den Kopfzuschlag ([Z-8], `rod_kopf_zuschlag_mm`) — Rechenkern
+und Python-Orakel. **Wandmontageplan** (`stuecklistenZeilen`, `sembla-planlayout.js`): je Stange
+eine Zeile mit den vormontierten Teilen, vormontierte Teile nicht noch einmal (nur ein loser Rest
+als „(lose)“), Abdeckblech-Gruppe in Kurzform („Abdeckblech 1.250 mm“).
 
 **Feste Stangenfolge (Regel [Z-9], Miro R01 / Felix Bauroth, 28.10.2026).** Unter dem Reststück
 (dem **Spannstück**) liegt je Segment mit Oberkantenbezug eine **feste** Folge: die **größte gewählte
@@ -1407,10 +1428,11 @@ Spannstück ragt an jeder Achse gleich über die Spannplatte. (3) Plan-Nr. = Wan
 Nummern links ab 1 durchlaufend; „|“/„T“ aus `tension_columns`/`deckenanschlusspunkte`, „○“ nur, wo
 Bodenblech liegt (`bodenblechAussparungen`). (5) Wandart aus `WANDART_TEXT` (eine Stelle): F30,
 Schallschutzanforderung (`w.schallschutz === true`, noch ohne Eingabe), „Stoßfugenabdichtung: <Produkt>“
-aus `ABDICHTUNG_TEXT`. (6) Stückliste: `stuecklistenZeilen(w)` = `bomZeilen(w)` mit den Gewindestangen
-nach Stück benannt (`stangenZeile`, Wortlaut in `STANGEN_ZEILE_TEXT`): „Gewindestange unten/Mitte/oben
-<L> cm mit [Einlegeblech und] Kopplungsmutter“, „Spannstück <L> cm (ohne Kopplungsmutter)“ — gelesen aus
-`typ`/`baugruppe` der T10-Positionen, Mengen unverändert.
+aus `ABDICHTUNG_TEXT`. (6) Stückliste: `stuecklistenZeilen(w)` = `bomZeilen(w)` in Montagereihenfolge, die Gewindestangen
+nach Stück benannt (`stangenZeile` → `stangenBezeichnung`, Runde 3): „Gewindestange Unten/Mitte/Oben
+<L> cm mit Kopplungsmutter[, Einlegeblech und Mutter] (vormontiert)“, „Spannstück <L> cm“ — gelesen aus
+`typ`/`baugruppe` der T10-Positionen, Mengen unverändert; vormontierte Teile (`bestandteil`) stehen
+nicht noch einmal, nur ein loser Rest („(lose)“, `STANGEN_ZEILE_TEXT.lose`).
 **Umbenennung (nur sichtbare Texte):** Modul 9 „Positionsplan“ (vorher „Lageplan“; Blatt-Planinhalt,
 Titel, `dateiRumpf` `SEMBLA_Positionsplan_…`), Modul 7 „Wandmontageplan“ (Navbar kurz „Wandplan“;
 Standard-Planinhalt `PLANINHALT_STANDARD`, der alte Standard „Wandabwicklung“ in gespeicherten

@@ -21,6 +21,7 @@ import * as PDF from "../../docs/shared/sembla-zeichnungspdf.js";
 import * as PL from "../../docs/shared/sembla-planlayout.js";
 import { PLANSTIL } from "../../docs/shared/sembla-planstil.js";
 import { bomZeilen } from "../../docs/shared/sembla-zeichnung.js";
+import { semblaBomItems } from "../../docs/shared/sembla-bom.js";
 import { testprojekt } from "./planlayout-testprojekt.mjs";
 
 const checks = []; const ok = (n, c) => checks.push([n, !!c]);
@@ -91,22 +92,28 @@ ok("Kopfzeile: Wand, Masse, Wandart, Blickrichtung",
   && t1.includes("Ansicht: Vorderseite*"));
 const W1 = T.elemente[0].wandelement;
 const SLZ = PL.stuecklistenZeilen(W1);
-ok("Stueckliste: jede Zeile aus bomZeilen mit ihrer Menge (Gewindestangen nach Stueck benannt)",
-  SLZ.length === bomZeilen(W1).length && SLZ.every((r, i) => r.menge === bomZeilen(W1)[i].menge)
+// Runde 3 (Felix 13.12.2026): die Zeilen sind die Positionen in Montagereihenfolge; vormontierte
+// Teile (Bestandteil einer Stange) stehen nicht noch einmal, nur ihr loser Rest.
+const BZ = bomZeilen(W1), BI = semblaBomItems(W1).filter((it) => it.menge > 0);
+const ohneBestandteil = BZ.filter((r, i) => !BI[i].bestandteil);
+ok("Stueckliste: jede Zeile aus bomZeilen mit ihrer Menge, ohne vormontierte Teile",
+  BZ.length === BI.length
+  && SLZ.length === ohneBestandteil.length + BI.filter((it) => it.bestandteil && it.lose > 0).length
+  && ohneBestandteil.every((r, i) => SLZ[i] && r.menge === SLZ[i].menge)
   && SLZ.every((r) => t1.includes(r.label.replace(/^Deckenanschluss\s*–\s*/, ""))
     || t1.some((z) => r.label.replace(/^Deckenanschluss\s*–\s*/, "").startsWith(z) && z.length > 8))
   && SLZ.every((r) => t1.includes(String(r.menge).replace("×", "x"))));
-// Korrekturrunde 1 (Felix 13.12.2026): vier Arten, je Laenge und Menge, aus der T10-Ableitung
 const SL = SLZ.map((r) => r.label);
-ok("Stueckliste K1: Gewindestangen nach Stueck (unten/Mitte/oben/Spannstueck) mit vormontierten Teilen",
-  SL.includes("Gewindestange unten 105 cm mit Kopplungsmutter")
-  && SL.includes("Gewindestange Mitte 105 cm mit Einlegeblech und Kopplungsmutter")
-  && SL.includes("Gewindestange oben 82 cm mit Kopplungsmutter")
-  && SL.includes("Spannstück 10 cm (ohne Kopplungsmutter)")
-  && SL.some((l) => /^Gewindestange oben [\d,]+ cm Sonderzuschnitt mit Kopplungsmutter$/.test(l)));
-ok("Stueckliste K1: Teile „vormontiert an der Gewindestange“ tragen kein Stangensymbol",
-  (() => { const i = SLZ.findIndex((r) => /^Kopplungsmutter Stangenstoß/.test(r.label)); return i > 0; })()
-  && !/Gewindestange/.test(SL.find((l) => /^Kopplungsmutter Stangenstoß/.test(l)).split("(")[0]));
+ok("Stueckliste Runde 3: je Stange eine Zeile mit den vormontierten Teilen (Unten/Mitte/Oben)",
+  SL.includes("Gewindestange Unten 105 cm mit Kopplungsmutter (vormontiert)")
+  && SL.includes("Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)")
+  && SL.includes("Gewindestange Oben 82 cm mit Kopplungsmutter (vormontiert)")
+  && SL.includes("Spannstück 10 cm")
+  && SL.some((l) => /^Gewindestange Oben [\d,]+ cm Sonderzuschnitt mit Kopplungsmutter \(vormontiert\)$/.test(l))
+  && !SL.some((l) => /ohne/.test(l)));
+ok("Stueckliste Runde 3: vormontierte Teile nicht doppelt, lose Teile (Kopplungsmutter Fuß) eigene Zeile",
+  !SL.some((l) => /^Kopplungsmutter Stangenstoß|^Einlegeblech|^Mutter Einlegeblech/.test(l))
+  && SL.some((l) => /^Kopplungsmutter Fuß/.test(l)));
 const achsNr = [...w1.inhalt.matchAll(/<g class="pl-achsleiste">([\s\S]*?)<\/g>/g)][0][1];
 ok("Achsleiste: eine Nummer je Rasterachse (1 … N)",
   text(achsNr).length === W1.N_grid && text(achsNr)[0] === "1" && text(achsNr)[W1.N_grid - 1] === String(W1.N_grid));

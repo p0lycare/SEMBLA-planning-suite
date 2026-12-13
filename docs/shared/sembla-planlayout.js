@@ -35,7 +35,7 @@ import {
   seitenanschlussWinkel, bodenblechAussparungen,
 } from "./sembla-montage.js";
 import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
-import { semblaBomItems, STANGEN_TYP_LABEL } from "./sembla-bom.js";
+import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung } from "./sembla-bom.js";
 import { standardOptionen as lpStandard } from "./sembla-lageplan.js";
 
 // ------------------------------------------------------------------ Grundlagen
@@ -286,55 +286,74 @@ function _textkasten(x, y, w, h, absaetze) {
 // ------------------------------------------------------------------ Stueckliste
 
 /**
- * Wortlaut der Gewindestangen-Zeilen im Wandmontageplan (Korrekturrunde 1, Felix 13.12.2026) —
- * EINE Stelle, damit die parallel ueberarbeiteten Bezeichnungen leicht nachzuziehen sind. Die
- * Typen selbst (unten/Mitte/oben/Spannstueck) kommen aus `STANGEN_TYP_LABEL` (sembla-bom.js).
+ * Wortlaut der losen Teile im Wandmontageplan (Runde 3, Felix 13.12.2026). Die Stangenzeilen selbst
+ * kommen aus `stangenBezeichnung` (sembla-bom.js) — EIN Wortlaut fuer Tool und Plan.
  */
 export const STANGEN_ZEILE_TEXT = Object.freeze({
-  mit: "mit", und: "und", kopplungsmutter: "Kopplungsmutter", einlegeblech: "Einlegeblech",
-  einlegebleche: "Einlegeblechen", sonder: "Sonderzuschnitt",
-  spannstueck_zusatz: "(ohne Kopplungsmutter)", ohne_kopplungsmutter: "ohne Kopplungsmutter",
+  lose: "lose",
 });
 
-const _cm = (mm) => String(Math.round(mm) / 10).replace(".", ",");
-
 /**
- * Bezeichnung einer Gewindestangen-Position nach Stueck: Typ, Laenge und die vormontierten Teile
- * — „Gewindestange unten 105 cm mit Kopplungsmutter“, „Gewindestange Mitte 105 cm mit
- * Einlegeblech und Kopplungsmutter“, „Gewindestange oben 82 cm mit Kopplungsmutter“,
- * „Spannstück 10 cm (ohne Kopplungsmutter)“. Gelesen aus der Position (`typ`, `art`, `mass_mm`,
- * `baugruppe`) von `semblaBomItems` — nichts neu gerechnet. Andere Positionen: `null`.
+ * Bezeichnung einer Gewindestangen-Position im Plan: dieselbe wie in der Stueckliste des Tools
+ * (`stangenBezeichnung`: Typ, Laenge, die vormontierten Teile, die WIRKLICH dran sind — nie
+ * „ohne …“), das Spannstueck nur mit Laenge („Spannstück 10 cm“). Andere Positionen: `null`.
  * @param {any} it Position aus `semblaBomItems`
  * @returns {string|null}
  */
 export function stangenZeile(it) {
-  const T = STANGEN_ZEILE_TEXT;
   if (!it || !Number.isFinite(+it.mass_mm)) return null;
-  if (it.art === "rest") return `${STANGEN_TYP_LABEL.spannstueck} ${_cm(it.mass_mm)} cm ${T.spannstueck_zusatz}`;
+  if (it.art === "rest") return `${STANGEN_TYP_LABEL.spannstueck} ${String(Math.round(it.mass_mm) / 10).replace(".", ",")} cm`;
   if (!it.typ || !STANGEN_TYP_LABEL[it.typ] || !it.baugruppe) return null;
-  const bg = it.baugruppe, teile = [];
-  if (bg.einlegeblech > 1) teile.push(`${bg.einlegeblech} ${T.einlegebleche}`);
-  else if (bg.einlegeblech === 1) teile.push(T.einlegeblech);
-  if (bg.kopplungsmutter) teile.push(T.kopplungsmutter);
-  return `${STANGEN_TYP_LABEL[it.typ]} ${_cm(it.mass_mm)} cm`
-    + (it.art === "sonder" ? ` ${T.sonder}` : "")
-    + (teile.length ? ` ${T.mit} ${teile.join(` ${T.und} `)}` : ` ${T.ohne_kopplungsmutter}`);
+  return stangenBezeichnung({ typ: it.typ, art: it.art, len_mm: +it.mass_mm,
+    kopplungsmutter: it.baugruppe.kopplungsmutter, einlegeblech: it.baugruppe.einlegeblech });
 }
 
 /**
- * Zeilen der Stueckliste: `bomZeilen(w)` (Wortlaut und Menge), die Gewindestangen nach Stueck
- * benannt (`stangenZeile`). Die Position reist fuer das Symbol mit.
+ * Zeilen der Stueckliste im Wandmontageplan (Runde 3, Felix 13.12.2026): die Positionen von
+ * `semblaBomItems` in ihrer Montagereihenfolge, Wortlaut und Menge wie `bomZeilen(w)` — mit zwei
+ * Abweichungen, damit die Werker sehen, was sie heraussuchen muessen:
+ * - je Gewindestange EINE Zeile mit ihren vormontierten Teilen (`stangenZeile`);
+ * - Teile, die an einer Stange vormontiert sind (`bestandteil`: Kopplungsmutter Stangenstoss,
+ *   Einlegeblech, Mutter), stehen NICHT noch einmal; nur ihr loser Rest (`lose` > 0) bekommt
+ *   eine eigene Zeile. Lose Teile (z. B. Kopplungsmutter Fuss) bleiben eigene Zeilen.
+ * Die Position reist fuer das Symbol mit.
  * @returns {Array<{label:string, menge:string, item:any}>}
  */
 export function stuecklistenZeilen(w) {
-  const zeilen = bomZeilen(w);
   const items = semblaBomItems(w).filter((it) => it.menge > 0);
+  const zeilen = bomZeilen(w);
   const gleich = items.length === zeilen.length;
-  return zeilen.map((r, i) => {
-    const it = gleich ? items[i] : null;
-    const st = stangenZeile(it);
-    return { label: st || r.label, menge: r.menge, item: it };
+  const out = [];
+  items.forEach((it, i) => {
+    const r = gleich ? zeilen[i] : { label: it.label, menge: semblaBomMenge(it) };
+    if (it.bestandteil) {
+      const n = +it.lose || 0;
+      if (n > 0) {
+        const basis = r.label.replace(/\s*\(.*\)\s*$/, "");
+        out.push({ label: `${basis} (${STANGEN_ZEILE_TEXT.lose})`,
+          menge: semblaBomMenge({ ...it, menge: n }), item: { ...it, menge: n } });
+      }
+      return;
+    }
+    out.push({ label: stangenZeile(it) || _abdeckZeile(it) || r.label, menge: r.menge, item: it });
   });
+  return out;
+}
+
+/**
+ * Kurzer Wortlaut der Baugruppe Abdeckblech im Plan (Runde 3): nur Bauteil und Laenge — die
+ * Stueckliste im Tool fuehrt Bauteilmass und Dicke. Andere Positionen: `null`.
+ * @param {any} it Position aus `semblaBomItems`
+ */
+function _abdeckZeile(it) {
+  if (!it) return null;
+  const L = (mm) => Math.round(+mm).toLocaleString("de-DE") + " mm";
+  if (it.key === "abdeckblech") return `Abdeckblech ${L(it.mass_mm)}`;
+  if (it.key === "abdeckblech_sonder") return `Abdeckblech Sonderzuschnitt ${L(it.fertigmass_mm)}`;
+  if (it.key === "gipsfaser_abdeckblech") return `Gipsfaserstreifen ${L(it.mass_mm)}`;
+  if (it.key === "gipsfaser_abdeckblech_sonder") return `Gipsfaserstreifen Sonderzuschnitt ${L(it.fertigmass_mm)}`;
+  if (it.key === "bohrschraube_gipsfaser") return "Bohrschraube Gipsfaserstreifen";
+  return null;
 }
 
 /** Zeile einer Gewindestange bzw. eines Spannstuecks (Wortlaut beginnt damit, ggf. nach ■/◆). */
@@ -359,7 +378,7 @@ function _slSymbol(label, x, y, w, folge, it) {
     if (/Sonderzuschnitt/.test(label)) return sq(F.stange_sonder);
     if (/Reststück|Spannstück/.test(label)) return sq(F.stange_rest);
     // T10: die Baugruppen tragen den Typ vor der Laenge („Gewindestange Mitte 105 cm …“).
-    const m = /Gewindestange\s+(?:(?:unten|Mitte|oben)\s+)?([\d,]+)\s*cm/.exec(label);
+    const m = /Gewindestange\s+(?:(?:Unten|Mitte|Oben)\s+)?([\d,]+)\s*cm/.exec(label);
     const len = m ? Math.round(parseFloat(m[1].replace(",", ".")) * 10) : null;
     return sq(len ? stueckFarbe("standard", len, folge) : F.mass);
   }
@@ -395,12 +414,22 @@ function _stueckliste(x, y, h, w, laengen) {
   const zeilen = stuecklistenZeilen(w);
   const tx = x + B.sl_text_x, mx = x + W - B.sl_menge_rechts, tb = mx - tx - 9;
   let yy = y + B.kopf_h + 1.2, deckenKopf = false, letzteGruppe = null;
-  const gruppe = (l) => /^Stein/.test(l) ? "stein" : _IST_STANGE.test(l) ? "stange"
-    : /^Kopplungsmutter/.test(l) ? "kupplung" : /^(Sechskant|Spannmutter|Spannplatte)/.test(l) ? "spann"
-    : /^(Einlegeblech|Mutter Einlegeblech)/.test(l) ? "zwischen" : /^Deckenanschluss/.test(l) ? "decke"
-    : /^Bodenblech/.test(l) ? "boden" : /Seitenanschluss/.test(l) ? "seite" : "rest";
+  // Runde 3: Gruppen in Montagereihenfolge (wie die Stueckliste im Tool) — Trennlinie je Gruppe.
+  const BODEN = new Set(["blech_boden", "blech_boden_sonder", "ausgleichsblech", "senkkopf", "kupplung_fuss"]);
+  const STANGE = new Set(["kupplung", "einlegeblech", "zp_mutter"]);
+  const ABDECK = new Set(["abdeckblech", "abdeckblech_sonder", "gipsfaser_abdeckblech",
+    "gipsfaser_abdeckblech_sonder", "bohrschraube_gipsfaser"]);
+  const gruppe = (r) => {
+    const l = r.label, k = r.item && r.item.key;
+    if (k && BODEN.has(k)) return "boden";
+    if (k && ABDECK.has(k)) return "abdeck";
+    if (k && STANGE.has(k)) return "stange";
+    return /^(?:\S\s+)?Stein/.test(l) || /^Stoßfug/.test(l) ? "stein" : _IST_STANGE.test(l) ? "stange"
+      : /^(Spannmutter|Spannplatte|Kopfblech)/.test(l) ? "spann" : /^Deckenanschluss/.test(l) ? "decke"
+      : /^Bodenblech/.test(l) ? "boden" : /Seitenanschluss/.test(l) ? "seite" : "rest";
+  };
   for (const r of zeilen) {
-    const g = gruppe(r.label);
+    const g = gruppe(r);
     if (letzteGruppe && g !== letzteGruppe) {
       s += _linie(x, yy, x + W, yy, F.rahmen, LW(ST.linie.fein));
       yy += 0.6;

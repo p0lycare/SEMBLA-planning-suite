@@ -2,8 +2,14 @@
   "format": "SEMBLA-Katalogvorlagen",
   "version": 1,
   "hinweis": "Herausgegebene Fassungen des mitgelieferten Standardkatalogs. Eine geaenderte Fassung ERSETZT keine bestehende, sondern tritt als eigene Datei daneben — die Vorlagenidentitaet der Browserressource leitet sich allein aus dem PFAD ab (vorlageKatalogId, #102). Alte Fassungen bleiben deshalb dauerhaft im Repo: ein Projekt, das ihnen zugeordnet ist, muss seinen Katalog auch in einem frischen Browser laden koennen. Neueste Fassung zuerst.",
-  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v8.json",
+  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v9.json",
   "fassungen": [
+    {
+      "pfad": "./vorlagen/SEMBLA_Standardkatalog-v9.json",
+      "version": "v9",
+      "datum": "2026-12-13",
+      "notiz": "Wie v8, dazu die Baugruppe Abdeckblech (Runde 3, Felix Bauroth 13.12.2026): Abdeckblech 1250/625/375/250 (Rolle abdeckblech, Dicke offen, Platzhalter), Gipsfaserstreifen Abdeckblech in denselben Laengen (zwei je Blech) und Bohrschraube Gipsfaserstreifen (Wuerth 020639, alle 37,5 cm je Seite). Nur Stueckliste, nicht gezeichnet. Preise Platzhalter 0."
+    },
     {
       "pfad": "./vorlagen/SEMBLA_Standardkatalog-v8.json",
       "version": "v8",

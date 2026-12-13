@@ -49,7 +49,8 @@
 // das sich hier bloss auszaehlen liesse — die Punkte werden bei jeder Rechnung frisch abgeleitet.
 // Eine Zweitrechnung an dieser Stelle waere genau der Drift, den [P-6] ausschliesst; der Kern
 // importiert selbst nichts, es entsteht also kein Zyklus.
-import { wirksameZwischenpunkte, ausgleichPruefhinweis, wandLagenKanten } from "./sembla-core.js";
+import { wirksameZwischenpunkte, ausgleichPruefhinweis, wandLagenKanten, zerlegeBodenblech,
+  normBodenblechAussparungen, GRID } from "./sembla-core.js";
 
 /** Deutsche Tausendertrennung ohne Nachkommastellen (für Labels). */
 function _semNum(n) { return (isFinite(n) ? n : 0).toLocaleString("de-DE"); }
@@ -104,10 +105,10 @@ export function einbauteilId(k, segment, stueck) {
 //
 // Die Gewindestangen kommen als VORMONTIERTE BAUGRUPPEN auf die Baustelle, je POSITION in der
 // Spannachse (Segment) ein Typ:
-//   „Gewindestange unten“ — unterstes Stück, l = 1050 + Kopplungsmutter
+//   „Gewindestange Unten“ — unterstes Stück, l = 1050 + Kopplungsmutter
 //   „Gewindestange Mitte“ — Stücke dazwischen, l = 1050 + Kopplungsmutter + Einlegeblech +
 //                           Mutter M10 DIN 934 darüber (Zwischenspannpunkt)
-//   „Gewindestange oben“  — oberstes Stück unter dem Spannstück, l = 820 + Kopplungsmutter;
+//   „Gewindestange Oben“  — oberstes Stück unter dem Spannstück, l = 820 + Kopplungsmutter;
 //                           kürzer bei Ausgleichslage oder unter Durchbrüchen (Sonderzuschnitt)
 //   „Spannstück“          — darüber als letztes Stück (l = 100, Katalogrolle `rod_rest`)
 //
@@ -121,15 +122,28 @@ export function einbauteilId(k, segment, stueck) {
 //   - Einlegeblech + Mutter: an dem Stück, auf dessen Länge der Zwischenspannpunkt des
 //     Rechenkerns liegt ([A-15], `wirksameZwischenpunkte`). Ein Punkt genau auf einem Stoß (nur
 //     bei Konflikten möglich, [Z-7] sperrt das sonst) bleibt keiner Baugruppe zugeordnet.
-// Weicht die Ausstattung vom Regelaufbau des Typs ab (z. B. Mitte ohne Einlegeblech in hohen
-// Wänden, unten mit Einlegeblech in Wänden bis ~2,1 m), wird das im Namen BENANNT und bildet
-// eine eigene Position — die Mengen von Kopplungsmutter, Einlegeblech und Mutter bleiben exakt
-// die des Rechenkerns (keine Doppelzählung, nichts erfunden).
+// Runde 3 (Felix Bauroth 13.12.2026): Schreibweise „Gewindestange Unten / Mitte / Oben“ (alle drei
+// groß, einheitlich). Der Name nennt die vormontierten Teile, die WIRKLICH an der Stange sitzen
+// („… mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)“) — Fehlendes wird NIE genannt
+// (kein „ohne Einlegeblech“). Unterschiedliche Ausstattung bildet weiter eigene Positionen; die
+// Mengen von Kopplungsmutter, Einlegeblech und Mutter bleiben exakt die des Rechenkerns (keine
+// Doppelzählung, nichts erfunden). Sonderfälle der Einlegeblech-Lage (Wände < 2,1 m bzw.
+// > 3,4 m) sind für RWA nicht relevant und fachlich offen (später klären).
 
 /** Klartext der Gewindestangen-Typen (T10). */
 export const STANGEN_TYP_LABEL = Object.freeze({
-  unten: "Gewindestange unten", mitte: "Gewindestange Mitte", oben: "Gewindestange oben",
+  unten: "Gewindestange Unten", mitte: "Gewindestange Mitte", oben: "Gewindestange Oben",
   spannstueck: "Spannstück",
+});
+
+/** Kurzform der Typen für Legenden und Verweise („Unten, Mitte“) — Runde 3: alle groß. */
+export const STANGEN_TYP_KURZ = Object.freeze({ unten: "Unten", mitte: "Mitte", oben: "Oben" });
+
+/** Wortlaut der vormontierten Teile (Runde 3, eine Stelle für Tool-Stückliste und Plan). */
+export const STANGEN_TEIL_TEXT = Object.freeze({
+  kopplungsmutter: "Kopplungsmutter", einlegeblech: "Einlegeblech", einlegebleche: "Einlegebleche",
+  mutter: "Mutter", muttern: "Muttern", mit: "mit", und: "und", vormontiert: "(vormontiert)",
+  sonder: "Sonderzuschnitt",
 });
 
 /** Regelaufbau je Typ: Kopplungsmutter ja/nein, Zahl der Einlegebleche (T10, Felix 13.12.). */
@@ -175,29 +189,62 @@ function _typUndAusstattung(seg, zp) {
 }
 
 /**
- * Schlüssel und Zusatz einer Baugruppen-Position: Typ plus — nur bei Abweichung vom Regelaufbau —
- * die Abweichung. Der Schlüssel ist zugleich Teil der Positionskennung ([P-20]: `key@Fertigmaß`)
- * und muss deshalb Typ UND Ausstattung tragen.
+ * Schlüssel und Bestandteile einer Baugruppen-Position: Typ plus — nur bei Abweichung vom
+ * Regelaufbau — die Abweichung im SCHLÜSSEL. Der Schlüssel ist zugleich Teil der Positionskennung
+ * ([P-20]: `key@Fertigmaß`) und muss deshalb Typ UND Ausstattung tragen. Sichtbar wird die
+ * Abweichung nicht mehr als „ohne …“, sondern allein über die genannten vormontierten Teile
+ * (`teile`, Runde 3). `abweichung` bleibt als Merker (true/false) für die Sortierung.
  * @param {{typ:string,kopplungsmutter:boolean,einlegeblech:number}} t
  */
 export function stangenBaugruppe(t) {
   const r = STANGEN_TYP_REGEL[t.typ];
   let key = "gs_" + t.typ;
-  const abw = [];
+  let abw = false;
   if (r && t.einlegeblech !== r.einlegeblech) {
-    if (t.einlegeblech === 0) { key += "_ohne_eb"; abw.push("ohne Einlegeblech"); }
-    else if (t.einlegeblech === 1) { key += "_eb"; abw.push("mit Einlegeblech"); }
-    else { key += "_eb" + t.einlegeblech; abw.push("mit " + t.einlegeblech + " Einlegeblechen"); }
+    abw = true;
+    if (t.einlegeblech === 0) key += "_ohne_eb";
+    else if (t.einlegeblech === 1) key += "_eb";
+    else key += "_eb" + t.einlegeblech;
   }
   if (r && t.kopplungsmutter !== r.kopplungsmutter) {
+    abw = true;
     key += t.kopplungsmutter ? "_km" : "_ohne_km";
-    abw.push(t.kopplungsmutter ? "mit Kopplungsmutter" : "ohne Kopplungsmutter");
   }
-  const teile = [];
-  if (t.kopplungsmutter) teile.push("Kopplungsmutter");
-  if (t.einlegeblech > 0) teile.push((t.einlegeblech > 1 ? t.einlegeblech + " × " : "")
-    + "Einlegeblech", (t.einlegeblech > 1 ? t.einlegeblech + " × " : "") + "Mutter M10 DIN 934");
-  return { key, abweichung: abw.join(", "), teile };
+  return { key, abweichung: abw, teile: stangenTeile(t) };
+}
+
+/**
+ * Die vormontierten Teile einer Stange, Reihenfolge wie im Leitfaden: Kopplungsmutter,
+ * Einlegeblech, Mutter darüber. Genannt wird nur, was wirklich dran ist.
+ * @param {{kopplungsmutter:boolean,einlegeblech:number}} t
+ * @returns {string[]}
+ */
+export function stangenTeile(t) {
+  const T = STANGEN_TEIL_TEXT, teile = [];
+  if (t.kopplungsmutter) teile.push(T.kopplungsmutter);
+  const n = +t.einlegeblech || 0;
+  if (n === 1) teile.push(T.einlegeblech, T.mutter);
+  else if (n > 1) teile.push(n + " " + T.einlegebleche, n + " " + T.muttern);
+  return teile;
+}
+
+/**
+ * Bezeichnung einer Gewindestangen-Baugruppe — EIN Wortlaut für die Stückliste im Tool und im
+ * Plan (Runde 3, Felix Bauroth 13.12.2026): Typ, Länge, ggf. „Sonderzuschnitt“, dann die
+ * vormontierten Teile, die wirklich dran sind: „Gewindestange Mitte 105 cm mit Kopplungsmutter,
+ * Einlegeblech und Mutter (vormontiert)“, „Gewindestange Oben 82 cm mit Kopplungsmutter
+ * (vormontiert)“. Ohne vormontiertes Teil endet der Name nach der Länge — nie „ohne …“.
+ * @param {{typ:string,art?:string,len_mm:number,kopplungsmutter:boolean,einlegeblech:number}} e
+ */
+export function stangenBezeichnung(e) {
+  const T = STANGEN_TEIL_TEXT;
+  const teile = stangenTeile(e);
+  const liste = teile.length > 1
+    ? teile.slice(0, -1).join(", ") + " " + T.und + " " + teile[teile.length - 1]
+    : (teile[0] || "");
+  return STANGEN_TYP_LABEL[e.typ] + " " + _semNum(Math.round(e.len_mm) / 10) + " cm"
+    + (e.art === "sonder" ? " " + T.sonder : "")
+    + (liste ? " " + T.mit + " " + liste + " " + T.vormontiert : "");
 }
 
 /**
@@ -466,6 +513,19 @@ export function semblaBom(w) {
     blechBodenTeile = [...grp.values()].sort((a, b2) =>
       (a.art === b2.art ? b2.raster_mm - a.raster_mm : (a.art === "standard" ? -1 : 1)));
   }
+  // Runde 3 Baugruppe Abdeckblech: dieselbe Faltung wie beim Bodenblech, aus `abdeckblechTeile`.
+  const abTeile = abdeckblechTeile(w);
+  let abdeckbleche = null;
+  if (abTeile) {
+    const grp = new Map();
+    for (const t of abTeile) {
+      const k = t.art + "@" + t.raster_mm;
+      if (!grp.has(k)) grp.set(k, { art: t.art, raster_mm: +t.raster_mm, bauteil_mm: +t.bauteil_mm, anzahl: 0 });
+      grp.get(k).anzahl += 1;
+    }
+    abdeckbleche = [...grp.values()].sort((a, b2) =>
+      (a.art === b2.art ? b2.raster_mm - a.raster_mm : (a.art === "standard" ? -1 : 1)));
+  }
   const blechKopf = ("top_plate" in (w || {}))
     ? ((w.top_plate && Number.isFinite(+w.top_plate.module)) ? +w.top_plate.module : 0)
     : Math.max(0, blechModule - blechBoden);
@@ -485,6 +545,7 @@ export function semblaBom(w) {
            spannplatten, spannmuttern,
            stahlblech_module: blechModule, stahlblech_module_boden: blechBoden,
            stahlblech_module_kopf: blechKopf, blech_boden_teile: blechBodenTeile,
+           abdeckbleche,
            stahlblech_mm: blechMm, stahlblech_dicke_mm: blechDicke,
            ausgleichspunkte, zwischenpunkte,
            deckenanschlusspunkte, wandabschluesse,
@@ -523,6 +584,67 @@ export const DICHT_VARIANTEN = Object.freeze({
 function _dichtVariante(w) {
   const a = w && w.abdichtung;
   return Object.prototype.hasOwnProperty.call(DICHT_VARIANTEN, a) ? DICHT_VARIANTEN[a] : null;
+}
+
+// ------------------------------------------- Baugruppe Abdeckblech (Runde 3, Felix 13.12.2026)
+//
+// Das ABDECKBLECH liegt auf der Steinoberkante, darüber kommen die Spannplatten. Es hat NICHTS mit
+// dem Kopfblech (dem oberen Spannblech) zu tun und gehört an JEDE Wand. Zur Baugruppe gehören je
+// Abdeckblech zwei Gipsfaserstreifen gleicher Länge und Bohrschrauben (alle 37,5 cm je Seite
+// eine). Die Baugruppe steht NUR in der Stückliste und wird nicht gezeichnet.
+//
+// Längen und Verteilung: wie das untere Spannblech (Bodenblech, [A-10]…[A-12], [A-28]), aber
+// OHNE die Kürzungen unter der Verzahnung ([A-32]). Ohne Verzahnungskürzung ist die Zerlegung
+// deshalb genau die des Bodenblechs (`base_plate.teile`, übernommen, nicht nachgerechnet); mit
+// Kürzung wird derselbe Kernweg `zerlegeBodenblech` mit denselben Eingaben gerufen, nur ohne die
+// Verzahnungsfelder — es gibt keine zweite Zerlegungsregel.
+//
+// DICKE: noch nicht bekannt (Platzhalter `ABDECKBLECH_DICKE_MM = null`, Katalog „Dicke offen“).
+// Sie geht heute in KEINE Rechnung ein. Fachlich hebt sie Spannplatte und Spannmutter um ihr Maß
+// an; der Stangenbedarf am Wandkopf ([Z-8], `rod_kopf_zuschlag_mm`) wüchse um die Dicke — die
+// Gewindestange Oben würde entsprechend länger (Spannstück bleibt 100 mm).
+
+/** Dicke des Abdeckblechs in mm — unbekannt (Platzhalter, geht in keine Rechnung ein). */
+export const ABDECKBLECH_DICKE_MM = null;
+
+/** Abstand der Bohrschrauben am Gipsfaserstreifen je Seite (mm), Felix 13.12.2026. */
+export const ABDECKBLECH_SCHRAUBEN_ABSTAND_MM = 375;
+
+/** Gipsfaserstreifen je Abdeckblech (je Seite einer, gleiche Länge). */
+export const ABDECKBLECH_GIPSFASER_JE_BLECH = 2;
+
+/**
+ * Bohrschrauben je Abdeckblech: je Seite eine je angefangene 37,5 cm Blechlänge (Rastermaß), also
+ * `2 × ceil(L / 375)`, mindestens eine je Seite. 1250 → 8, 625 → 4, 375 → 2, 250 → 2.
+ * @param {number} laengeMm Rastermaß des Blechs
+ */
+export function schraubenJeAbdeckblech(laengeMm) {
+  const L = +laengeMm;
+  if (!(L > 0)) return 0;
+  return 2 * Math.max(1, Math.ceil(L / ABDECKBLECH_SCHRAUBEN_ABSTAND_MM - 1e-9));
+}
+
+/**
+ * Reale Abdeckbleche einer Wand (Runde 3): `[{x0_mm, raster_mm, bauteil_mm, art}]`, `null` für
+ * ein Altbundle ohne Bodenblech-Teilliste (dann gibt es — wie beim Bodenblech — nichts abzuleiten).
+ * @param {any} w Wandelement
+ */
+export function abdeckblechTeile(w) {
+  const bp = w && w.base_plate;
+  if (!bp || !Array.isArray(bp.teile)) return null;
+  const vk = Array.isArray(bp.verzahnung_kuerzungen) ? bp.verzahnung_kuerzungen : [];
+  const kopie = (t) => ({ x0_mm: t.x0_mm, raster_mm: t.raster_mm, bauteil_mm: t.bauteil_mm,
+    art: t.art === "sonder" ? "sonder" : "standard" });
+  if (!vk.length) return bp.teile.map(kopie);
+  const L = +w.length_mm || 0, N = Math.round(L / GRID);
+  const ps = w.prestress || {};
+  const manuell = normBodenblechAussparungen(ps.base_plate_aussparungen_grid, N).bereiche;
+  const il = Array.isArray(w.interlocks) ? w.interlocks : [];
+  const lage1 = (w.courses && w.courses[0] && w.courses[0].joints_grid) || [];
+  // Dieselben Stosspunkte wie im Kern (`buildWall`, [A-11]).
+  const stoesse = [...new Set([...lage1, ...il.filter((x) => x.start_parity === 0)
+    .flatMap((x) => [x.g0, x.g1]).filter((g) => g > 0 && g < N)])].sort((a, b) => a - b);
+  return zerlegeBodenblech(L, ps.blech_lengths_mm, stoesse, manuell).teile.map(kopie);
 }
 
 // ------------------------------------------- Winkel Seitenanschluss (T10, Felix 13.12.2026)
@@ -691,10 +813,10 @@ function _flachePositionen(w, b) {
   // Kopplungsmutter, Einlegeblech und Mutter behalten ihre eigenen (als Bestandteil benannten)
   // Positionen mit den Mengen des Rechenkerns — nichts wird doppelt gezaehlt. Ohne jedes Stueck
   // (Altbestand ohne Zerlegung) bleibt die fruehere Menge-0-Zeile stehen.
+  // Runde 3 (Felix Bauroth 13.12.2026): der Name nennt die vormontierten Teile, die dran sind
+  // (`stangenBezeichnung`) — derselbe Wortlaut im Plan.
   const baugruppe = (e) => {
-    const t = STANGEN_TYP_LABEL[e.typ] + " " + cm(e.len_mm) + " cm"
-      + (e.art === "sonder" ? " Sonderzuschnitt" : "")
-      + (e.abweichung ? ", " + e.abweichung : "");
+    const t = stangenBezeichnung(e);
     return { ...stange(e.art, e, t), key: e.key, rolle: ART_ROLLE[e.art], typ: e.typ,
       baugruppe: { kopplungsmutter: e.kopplungsmutter, einlegeblech: e.einlegeblech,
         teile: e.teile.slice() } };
@@ -765,11 +887,83 @@ function _flachePositionen(w, b) {
   ].filter((s) => s.menge > 0);
   // Jede Zeile nennt die Wand, an der sie verbaut wird ([P-19]) — auch die Mengenpositionen
   // ohne Einzelteil-Identität (Steine, Muttern, Bleche, Dichtstreifen).
+  // Runde 3 (Felix Bauroth 13.12.2026): Reihenfolge = MONTAGEREIHENFOLGE, jede Baugruppe mit ihren
+  // Teilen direkt darunter: Bodenanschluss → Steine mit Stossfugendichtung → Seitenanschluss →
+  // Gewindestangen (Unten, Mitte, Oben, vormontierte Teile, Spannstueck) → Abdeckblech →
+  // oberer Abschluss (Spannplatte, Spannmutter bzw. Kopfblech) → Deckenanschluss.
   return _mitWand(b.wand, [
+    // 1) Bodenanschluss (unteres Spannblech)
+    // [A-10]/[A-12] Bodenblech: je verwendeter Standardlänge und je Sonder-Fertigmaß eine
+    // eigene Position — keine Modulzählung mehr. `mass_mm` ist das RASTERMASS (der
+    // Preis-Diskriminator gegen das Katalogprodukt nach [P-14]), `fertigmass_mm` das reale
+    // BAUTEILMASS (Rastermaß − 2 mm). Das Bauteilmaß ist damit ausgewiesen UND macht die
+    // Positionskennung nach [P-20] je Länge eindeutig. Der Sonderzuschnitt trägt seine eigene
+    // Rolle (`blech_boden_sonder`, nicht wählbar, nicht bepreist — wie `rod_sonder`).
+    ...(b.blech_boden_teile
+      ? b.blech_boden_teile.map(t => t.art === "sonder"
+        ? { key: "blech_boden_sonder",
+            label: "Bodenblech Sonderzuschnitt " + _semNum(t.bauteil_mm) + " mm (Raster "
+              + _semNum(t.raster_mm) + " mm, " + bdTxt + ")",
+            unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm }
+        : { key: "blech_boden",
+            label: "Bodenblech " + _semNum(t.raster_mm) + " mm (Bauteilmaß "
+              + _semNum(t.bauteil_mm) + " mm, " + bdTxt + ")",
+            unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm })
+      : [{ key: "blech_boden", label: "Bodenblech-Modul (" + bdTxt + ")", unit: "Stk",
+           menge: b.stahlblech_module_boden }]),
+    // [A-18] Ausgleichsblech: EINE Position, Menge = Zahl der Ausgleichspunkte ([A-20]…[A-23]).
+    // Die Stelle ist bewusst gewaehlt und nicht beliebig: das Blech liegt UNTER dem Bodenblech,
+    // es steht deshalb unmittelbar hinter dessen Gruppe und VOR dem Kopfblech. Eine Einfuegung
+    // dahinter verschoebe die Dichtstreifen aus ihrer geprueften Lage am Listenende ([A-6]);
+    // so bleibt jede bestehende Position in ihrer relativen Ordnung.
+    // Kein `mass_mm`/`fertigmass_mm`: die Rolle hat keinen Maß-Diskriminator, weil es keinen
+    // maßgebenden WANDwert gibt, an dem sich das Blech messen liesse (anders als Bodenblech
+    // ↔ Modullaenge oder Stange ↔ Stangenlaenge) — ein Maß hier waere ein erfundener Bezug.
+    // Auch NICHT `nachrichtlich`: das ist eine echte Einbauposition und keine zweite
+    // Ausdrucksform einer schon gezaehlten Ware ([A-6]) — sie wird regulaer bepreist ([P-14]).
+    { key: "ausgleichsblech", label: "Ausgleichsblech (unter dem Bodenblech)", unit: "Stk",
+      menge: b.ausgleichspunkte },
+    { key: "senkkopf",    label: "Sechskantschraube M10×25 (Fuß)",     unit: "Stk", menge: b.senkkopfschrauben },
+    // Runde 3: die Kopplungsmutter am Fuß ist ein LOSES Teil des Bodenanschlusses (keiner
+    // Gewindestangen-Baugruppe zugehoerig) und steht deshalb in dessen Gruppe.
+    ...(b.kopplungsmuttern_basis > 0 ? [
+      { key: "kupplung_fuss", rolle: "kupplung", label: "Kopplungsmutter Fuß (Bodenblech)",
+        unit: "Stk", menge: b.kopplungsmuttern_basis },
+    ] : []),
+    // 2) Steine und Stossfugendichtung
     ...steinItems,
+    // Nur bei abgedichteter Wand — an unveraenderter Stelle in der Liste ([A-6]/#71).
+    // Die Bezeichnungen sind NEUTRAL: WAS in die Stossfuge kommt (Dichtstreifen,
+    // Gipsfaserstreifen …), entscheidet das in Modul 1 gewaehlte Produkt der Rolle
+    // `dicht_stk`. Diese Liste kennt keine Produktwahl; `stuecklistePositionen()`
+    // (sembla-export.js) benennt die Einbauposition nach dem eindeutig aufgeloesten Produkt
+    // (`positionsLabel`). Ohne Katalog/Wahl bleibt es bei dieser neutralen Bezeichnung.
+    ...(_abgedichtet(w) ? [
+    { key: "dicht_stk",   label: DICHT_STK_LABEL,                     unit: "Stk", menge: b.stossfugen },
+    { key: "dicht",       label: "Stoßfugen-Abdichtung – Gesamtlänge", unit: "m",   menge: +((b.dichtstreifen_mm / 1000).toFixed(2)),
+      nachrichtlich: true },
+    ] : []),
+    // T10: gewaehlte Variante — EINE Zeile je Stossfuge (wie `dicht_stk`), eigene Rolle je
+    // Variante. Eine nachrichtliche Gesamtlaenge gibt es dafuer (noch) nicht: die Einheit der
+    // neuen Produkte (Stueck je Fuge oder Rollenware) ist nicht festgelegt.
+    ...(() => { const v = _dichtVariante(w);
+      return v ? [{ key: v.key, label: v.label, unit: "Stk", menge: b.stossfugen }] : []; })(),
+    // 3) Seitenanschluss
+    // T10 (Felix Bauroth 13.12.2026) Winkel Seitenanschluss an Wandenden mit Brandschutzfuge:
+    // Menge = Zahl der abgeleiteten Winkel (`seitenanschlussWinkel`, Regelfall 2 je Ende), je
+    // Winkel 2 Schrauben. Ohne Winkel keine Zeile (wie beim Deckenanschluss). Die Stelle hinter
+    // dem Deckenanschluss laesst jede bestehende Position in ihrer relativen Ordnung.
+    ...(() => {
+      const n = seitenanschlussWinkel(w).winkel.length;
+      return n > 0 ? [
+        { key: SEITENANSCHLUSS_TEILE.winkel.key, label: SEITENANSCHLUSS_TEILE.winkel.label, unit: "Stk", menge: n },
+        { key: SEITENANSCHLUSS_TEILE.schraube.key, label: SEITENANSCHLUSS_TEILE.schraube.label, unit: "Stk",
+          menge: n * SEITENANSCHLUSS_SCHRAUBEN_JE_WINKEL },
+      ] : [];
+    })(),
+    // 4) Gewindestangen-Baugruppen, darunter die vormontierten Teile, zuletzt das Spannstueck
     ...rodStdItems,
     ...rodSonderItems,
-    ...rodRestItems,
     // Kopplungsmuttern sind bauteilgleich ([P-18]): Stangenstoß und Fußanschluss verwenden
     // DASSELBE Produkt (eine Katalogrolle `kupplung`), stehen aber nach EINBAUSTELLE als zwei
     // Positionen: die Muttern am Stangenstoß werden vorkonfektioniert (an die Gewindestange
@@ -780,22 +974,11 @@ function _flachePositionen(w, b) {
     // (ohne Stangenstoß gibt es keine vorkonfektionierte Mutter, ohne Fuß keine Fußmutter).
     ...[
       // T10: Bestandteil der Gewindestangen-Baugruppen — Menge unveraendert die des Kerns.
+      // Runde 3: `lose` = Teile, die an keiner Stange vormontiert sind (der Plan fuehrt nur sie).
       { key: "kupplung",      rolle: "kupplung", label: "Kopplungsmutter Stangenstoß (vormontiert an der Gewindestange)",
-        unit: "Stk", menge: b.verbindungsmuttern, bestandteil: true },
-      { key: "kupplung_fuss", rolle: "kupplung", label: "Kopplungsmutter Fuß (Bodenblech)",
-        unit: "Stk", menge: b.kopplungsmuttern_basis },
+        unit: "Stk", menge: b.verbindungsmuttern, bestandteil: true,
+        lose: Math.max(0, b.verbindungsmuttern - (b.km_in_baugruppen || 0)) },
     ].filter((k) => k.menge > 0),
-    { key: "senkkopf",    label: "Sechskantschraube M10×25 (Fuß)",     unit: "Stk", menge: b.senkkopfschrauben },
-    { key: "spannmutter", label: "Spannmutter M10,8 ISO 4033",        unit: "Stk", menge: b.spannmuttern },
-    { key: "spannplatte", label: "Spannplatte",                       unit: "Stk", menge: b.spannplatten },
-    // KEINE Unterlegscheibe am Wandabschluss (Fachauskunft 2026-09-08, hebt #92 auf): am
-    // normalen oberen Wandabschluss gibt es sie am Spannglied nicht — die Spannmutter sitzt
-    // unmittelbar auf der Spannplatte. Scheiben treten allein am DECKENANSCHLUSS auf (dort
-    // zwei) und kommen mit dessen Baugruppe, nicht als eigene Position am Wandabschluss.
-    // #92 hatte sie als „vorläufig, fachlich unbestätigt" eingeführt und je Spannplatte
-    // gezählt; das war eine bepreiste Position für ein Bauteil, das an dieser Einbaustelle
-    // nicht verbaut wird. Die Position ist deshalb ersatzlos entfallen und NICHT auf Menge 0
-    // gesetzt: eine Zeile mit 0 behauptet weiter eine Einbaustelle ([P-14]).
     // [A-25] Einlegeblech und Mutter am Zwischenspannpunkt: je wirksamem Punkt genau EIN Blech
     // und genau EINE Mutter ([A-14]/[A-16]) — zwei GETRENNTE Positionen, weil es zwei
     // verschiedene Bauteile aus zwei verschiedenen Kategorien sind (Blech/Platte bzw.
@@ -818,19 +1001,63 @@ function _flachePositionen(w, b) {
     // lose Teil benannt.
     ...(() => {
       const lose = Math.max(0, b.zwischenpunkte - (b.eb_in_baugruppen || 0));
-      const TYP_KURZ = { unten: "unten", mitte: "Mitte", oben: "oben" };
       const typen = ["unten", "mitte", "oben"].filter((t) => b.stangenBaugruppen
-        .some((g) => g.typ === t && g.einlegeblech > 0)).map((t) => TYP_KURZ[t]);
+        .some((g) => g.typ === t && g.einlegeblech > 0)).map((t) => STANGEN_TYP_KURZ[t]);
       const zus = typen.length
         ? ", vormontiert an Gewindestange " + typen.join("/") + (lose ? ", " + lose + " lose" : "")
         : "";
       return [
         { key: "einlegeblech", label: "Einlegeblech (Zwischenspannpunkt" + zus + ")", unit: "Stk",
-          menge: b.zwischenpunkte, bestandteil: true },
+          menge: b.zwischenpunkte, bestandteil: true, lose },
         { key: "zp_mutter", label: "Mutter Einlegeblech M10,8 DIN 934 (von oben" + zus + ")", unit: "Stk",
-          menge: b.zwischenpunkte, bestandteil: true },
+          menge: b.zwischenpunkte, bestandteil: true, lose },
       ];
     })(),
+    ...rodRestItems,
+    // 5) Baugruppe Abdeckblech
+    // Runde 3 (Felix Bauroth 13.12.2026) Baugruppe ABDECKBLECH auf der Steinoberkante (unter den
+    // Spannplatten): je Laenge eine Position wie beim Bodenblech, darunter die Gipsfaserstreifen
+    // (2 je Blech, gleiche Laenge) und die Bohrschrauben (alle 37,5 cm je Seite eine). Nur
+    // Stueckliste, nicht gezeichnet. Die Dicke ist offen (Platzhalter, `ABDECKBLECH_DICKE_MM`).
+    ...(b.abdeckbleche ? [
+      ...b.abdeckbleche.map((t) => t.art === "sonder"
+        ? { key: "abdeckblech_sonder",
+            label: "Abdeckblech Sonderzuschnitt " + _semNum(t.bauteil_mm) + " mm (Raster "
+              + _semNum(t.raster_mm) + " mm, Dicke offen)",
+            unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm,
+            baugruppe_abdeckblech: true }
+        : { key: "abdeckblech",
+            label: "Abdeckblech " + _semNum(t.raster_mm) + " mm (Bauteilmaß "
+              + _semNum(t.bauteil_mm) + " mm, Dicke offen)",
+            unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm,
+            baugruppe_abdeckblech: true }),
+      ...b.abdeckbleche.map((t) => ({
+        key: t.art === "sonder" ? "gipsfaser_abdeckblech_sonder" : "gipsfaser_abdeckblech",
+        label: t.art === "sonder"
+          ? "Gipsfaserstreifen Abdeckblech Sonderzuschnitt " + _semNum(t.bauteil_mm) + " mm"
+          : "Gipsfaserstreifen Abdeckblech " + _semNum(t.raster_mm) + " mm (Bauteilmaß "
+            + _semNum(t.bauteil_mm) + " mm)",
+        unit: "Stk", menge: ABDECKBLECH_GIPSFASER_JE_BLECH * t.anzahl,
+        mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm, bestandteil_abdeckblech: true })),
+      { key: "bohrschraube_gipsfaser", label: "Bohrschraube Gipsfaserstreifen (alle 37,5 cm je Seite)",
+        unit: "Stk", menge: b.abdeckbleche.reduce((a, t) => a + t.anzahl * schraubenJeAbdeckblech(t.raster_mm), 0),
+        bestandteil_abdeckblech: true },
+    ].filter((x) => x.menge > 0) : []),
+    // 6) Oberer Abschluss
+    { key: "spannplatte", label: "Spannplatte",                       unit: "Stk", menge: b.spannplatten },
+    { key: "spannmutter", label: "Spannmutter M10,8 ISO 4033",        unit: "Stk", menge: b.spannmuttern },
+    // KEINE Unterlegscheibe am Wandabschluss (Fachauskunft 2026-09-08, hebt #92 auf): am
+    // normalen oberen Wandabschluss gibt es sie am Spannglied nicht — die Spannmutter sitzt
+    // unmittelbar auf der Spannplatte. Scheiben treten allein am DECKENANSCHLUSS auf (dort
+    // zwei) und kommen mit dessen Baugruppe, nicht als eigene Position am Wandabschluss.
+    // #92 hatte sie als „vorläufig, fachlich unbestätigt" eingeführt und je Spannplatte
+    // gezählt; das war eine bepreiste Position für ein Bauteil, das an dieser Einbaustelle
+    // nicht verbaut wird. Die Position ist deshalb ersatzlos entfallen und NICHT auf Menge 0
+    // gesetzt: eine Zeile mit 0 behauptet weiter eine Einbaustelle ([P-14]).
+    // [A-1] Das Kopfblech traegt SEINE EIGENE Dicke aus `top_plate` — bis hierher stand hier
+    // die BODENblechdicke (`bom.stahlblech_dicke_mm`), also das Mass eines anderen Bauteils.
+    { key: "blech_kopf",  label: "Kopfblech-Modul (" + kbdTxt + ")",   unit: "Stk", menge: b.stahlblech_module_kopf },
+    // 7) Deckenanschluss
     // [P-24]/#95 Deckenanschluss: je Anschlusspunkt genau EINE Baugruppe — hier stehen ihre
     // Einzelteile FLACH ([P-19]), jede Verwendungsstelle als eigene Position, weil der
     // Rollenschluessel zugleich der Stuecklistenschluessel ist ([P-13]): die beiden Scheiben
@@ -868,67 +1095,6 @@ function _flachePositionen(w, b) {
     ...(b.deckenanschlusspunkte > 0 ? DECKENANSCHLUSS_TEILE.map(t => ({
       key: t.key, label: t.label, unit: "Stk", menge: t.je_punkt * b.deckenanschlusspunkte
     })) : []),
-    // T10 (Felix Bauroth 13.12.2026) Winkel Seitenanschluss an Wandenden mit Brandschutzfuge:
-    // Menge = Zahl der abgeleiteten Winkel (`seitenanschlussWinkel`, Regelfall 2 je Ende), je
-    // Winkel 2 Schrauben. Ohne Winkel keine Zeile (wie beim Deckenanschluss). Die Stelle hinter
-    // dem Deckenanschluss laesst jede bestehende Position in ihrer relativen Ordnung.
-    ...(() => {
-      const n = seitenanschlussWinkel(w).winkel.length;
-      return n > 0 ? [
-        { key: SEITENANSCHLUSS_TEILE.winkel.key, label: SEITENANSCHLUSS_TEILE.winkel.label, unit: "Stk", menge: n },
-        { key: SEITENANSCHLUSS_TEILE.schraube.key, label: SEITENANSCHLUSS_TEILE.schraube.label, unit: "Stk",
-          menge: n * SEITENANSCHLUSS_SCHRAUBEN_JE_WINKEL },
-      ] : [];
-    })(),
-    // [A-10]/[A-12] Bodenblech: je verwendeter Standardlänge und je Sonder-Fertigmaß eine
-    // eigene Position — keine Modulzählung mehr. `mass_mm` ist das RASTERMASS (der
-    // Preis-Diskriminator gegen das Katalogprodukt nach [P-14]), `fertigmass_mm` das reale
-    // BAUTEILMASS (Rastermaß − 2 mm). Das Bauteilmaß ist damit ausgewiesen UND macht die
-    // Positionskennung nach [P-20] je Länge eindeutig. Der Sonderzuschnitt trägt seine eigene
-    // Rolle (`blech_boden_sonder`, nicht wählbar, nicht bepreist — wie `rod_sonder`).
-    ...(b.blech_boden_teile
-      ? b.blech_boden_teile.map(t => t.art === "sonder"
-        ? { key: "blech_boden_sonder",
-            label: "Bodenblech Sonderzuschnitt " + _semNum(t.bauteil_mm) + " mm (Raster "
-              + _semNum(t.raster_mm) + " mm, " + bdTxt + ")",
-            unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm }
-        : { key: "blech_boden",
-            label: "Bodenblech " + _semNum(t.raster_mm) + " mm (Bauteilmaß "
-              + _semNum(t.bauteil_mm) + " mm, " + bdTxt + ")",
-            unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm })
-      : [{ key: "blech_boden", label: "Bodenblech-Modul (" + bdTxt + ")", unit: "Stk",
-           menge: b.stahlblech_module_boden }]),
-    // [A-18] Ausgleichsblech: EINE Position, Menge = Zahl der Ausgleichspunkte ([A-20]…[A-23]).
-    // Die Stelle ist bewusst gewaehlt und nicht beliebig: das Blech liegt UNTER dem Bodenblech,
-    // es steht deshalb unmittelbar hinter dessen Gruppe und VOR dem Kopfblech. Eine Einfuegung
-    // dahinter verschoebe die Dichtstreifen aus ihrer geprueften Lage am Listenende ([A-6]);
-    // so bleibt jede bestehende Position in ihrer relativen Ordnung.
-    // Kein `mass_mm`/`fertigmass_mm`: die Rolle hat keinen Maß-Diskriminator, weil es keinen
-    // maßgebenden WANDwert gibt, an dem sich das Blech messen liesse (anders als Bodenblech
-    // ↔ Modullaenge oder Stange ↔ Stangenlaenge) — ein Maß hier waere ein erfundener Bezug.
-    // Auch NICHT `nachrichtlich`: das ist eine echte Einbauposition und keine zweite
-    // Ausdrucksform einer schon gezaehlten Ware ([A-6]) — sie wird regulaer bepreist ([P-14]).
-    { key: "ausgleichsblech", label: "Ausgleichsblech (unter dem Bodenblech)", unit: "Stk",
-      menge: b.ausgleichspunkte },
-    // [A-1] Das Kopfblech traegt SEINE EIGENE Dicke aus `top_plate` — bis hierher stand hier
-    // die BODENblechdicke (`bom.stahlblech_dicke_mm`), also das Mass eines anderen Bauteils.
-    { key: "blech_kopf",  label: "Kopfblech-Modul (" + kbdTxt + ")",   unit: "Stk", menge: b.stahlblech_module_kopf },
-    // Nur bei abgedichteter Wand — an unveraenderter Stelle in der Liste ([A-6]/#71).
-    // Die Bezeichnungen sind NEUTRAL: WAS in die Stossfuge kommt (Dichtstreifen,
-    // Gipsfaserstreifen …), entscheidet das in Modul 1 gewaehlte Produkt der Rolle
-    // `dicht_stk`. Diese Liste kennt keine Produktwahl; `stuecklistePositionen()`
-    // (sembla-export.js) benennt die Einbauposition nach dem eindeutig aufgeloesten Produkt
-    // (`positionsLabel`). Ohne Katalog/Wahl bleibt es bei dieser neutralen Bezeichnung.
-    ...(_abgedichtet(w) ? [
-    { key: "dicht_stk",   label: DICHT_STK_LABEL,                     unit: "Stk", menge: b.stossfugen },
-    { key: "dicht",       label: "Stoßfugen-Abdichtung – Gesamtlänge", unit: "m",   menge: +((b.dichtstreifen_mm / 1000).toFixed(2)),
-      nachrichtlich: true },
-    ] : []),
-    // T10: gewaehlte Variante — EINE Zeile je Stossfuge (wie `dicht_stk`), eigene Rolle je
-    // Variante. Eine nachrichtliche Gesamtlaenge gibt es dafuer (noch) nicht: die Einheit der
-    // neuen Produkte (Stueck je Fuge oder Rollenware) ist nicht festgelegt.
-    ...(() => { const v = _dichtVariante(w);
-      return v ? [{ key: v.key, label: v.label, unit: "Stk", menge: b.stossfugen }] : []; })(),
   ]);
 }
 
