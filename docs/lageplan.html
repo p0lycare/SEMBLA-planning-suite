@@ -48,6 +48,13 @@
   .lpbar .zoomwert{font-size:12px;color:var(--sb-muted);min-width:46px;text-align:center;
                    font-variant-numeric:tabular-nums}
   .lpbar .sp{flex:1 1 auto}
+  /* Wandnummern (Felix/Tibor 13.12.2026): Hinweis, Vorschau alt → neu, Sperre. */
+  .nrwarn{font-size:12.5px;background:#fff5e0;border:1px solid #f0d28a;border-radius:8px;padding:6px 9px;margin:6px 0}
+  .nrvorschau{font-size:12.5px;border:1px solid var(--sb-line);border-radius:8px;padding:8px 10px;margin-top:8px;background:#fff}
+  .nrvorschau table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+  .nrvorschau td{padding:2px 4px;border-bottom:1px solid #eef1f4}
+  .nrvorschau tr.gleich td{color:var(--sb-muted)}
+  .nrvorschau .liste{max-height:240px;overflow:auto;margin:6px 0}
   /* Druck: nur das Blatt (dieselbe Ableitung wie der Export). Die Kopfleiste aus
      navbar.js (.sb-nav, sticky) MUSS ausgeblendet werden, sonst schwebt sie über dem PDF.
      Das @page-Format kommt aus druckCss() und wird in #pagestyle eingehängt. */
@@ -137,6 +144,20 @@
       <button id="lp-export">Exportieren</button>
     </div>
     <p class="msg" id="lp-msg"></p>
+
+    <!-- Wandnummern je Geschoss (Felix/Tibor 13.12.2026): nummeriert wird nur auf Knopfdruck,
+         mit Vorschau alt → neu; nach einem Export warnt der Knopf mit dem Exportdatum, gesperrt
+         ist er aus. Einziger weiterer Schreibweg dieses Moduls neben den Nummernblasen. -->
+    <div style="margin-top:16px"><h2>Wandnummern</h2>
+      <div id="lp-nr-hinweis" class="nrwarn" hidden></div>
+      <p class="hint" id="lp-nr-stand" style="margin:4px 0"></p>
+      <label class="f" title="Gesperrt lässt sich dieses Geschoss nicht neu nummerieren — für bereits ausgegebene Pläne."><input type="checkbox" id="lp-nr-sperre"> Nummern sperren</label>
+      <div class="btnrow" style="margin-top:6px">
+        <button id="lp-nr-neu" title="Nummeriert die Wände dieses Geschosses nach ihrer Lage neu (ab 01): Wandzüge ab links oben im Uhrzeigersinn, Abzweige nach dem Zug, unverbundene Wände oben → unten. Erst Vorschau, dann Übernehmen.">Neu nummerieren…</button>
+      </div>
+      <div id="lp-nr-vorschau" class="nrvorschau" hidden></div>
+    </div>
+
     <div class="note"><b>Hinweis.</b> Maßgeblich ist der <b>Blattbezug</b> oben, nicht der aktive
       Pfad der Kopfleiste: die Auswahl hier setzt <b>kein</b> aktives Projekt und kein aktives
       Geschoss ([L-10]) — so lässt sich ein fremdes Geschoss ausgeben, ohne den Arbeitskontext zu
@@ -591,6 +612,102 @@ function mausrad(ev){
   zoomeUm(ev.deltaY > 0 ? 1 / 1.15 : 1.15, ev.clientX - r.left, ev.clientY - r.top);
 }
 
+// --- Wandnummern (Felix/Tibor 13.12.2026) ------------------------------------
+/** Offene Vorschau „Neu nummerieren“ (flüchtig): { geschossId, vorschau } oder null. */
+let NR_VORSCHAU = null;
+
+/** Das gewählte Geschoss (normalisiert) samt Mappe, oder null. */
+function nrOrt(){
+  const m = mappe();
+  const t = m && AUSWAHL.geschoss ? MAPPE.findeGeschoss(m, AUSWAHL.geschoss) : null;
+  return t ? { m, gs: t.geschoss } : null;
+}
+
+/** Stand, Hinweis „Nummern nicht fortlaufend“, Sperre und Vorschau des gewählten Geschosses zeigen. */
+function nummernSync(){
+  const o = nrOrt();
+  const hin = $('lp-nr-hinweis');
+  if (!o) {
+    hin.hidden = true; $('lp-nr-stand').textContent = ''; $('lp-nr-neu').disabled = true;
+    $('lp-nr-sperre').checked = false; $('lp-nr-sperre').disabled = true; nrVorschauZu(); return;
+  }
+  const gs = o.gs;
+  const b = MAPPE.nummernBefund(gs);
+  if (!b.fortlaufend && gs.waende.length) {
+    hin.hidden = false;
+    hin.innerHTML = `<b>${esc(MAPPE.HINWEIS_NICHT_FORTLAUFEND)}</b> — `
+      + (b.luecken.length ? `Lücken: ${esc(b.luecken.map(MAPPE.wandNrText).join(', '))}. ` : '')
+      + (b.aenderungen ? `${b.aenderungen} Wand/Wände stehen nicht in der Reihenfolge nach Lage. ` : '')
+      + (gs.nummern_gesperrt ? 'Die Nummern sind gesperrt.' : '„Neu nummerieren…“ zeigt den Vorschlag.');
+  } else { hin.hidden = true; hin.innerHTML = ''; }
+  $('lp-nr-stand').textContent = `${gs.waende.length} Wand/Wände · nächste Nummer ${MAPPE.wandNrText(gs.wand_nr_max + 1)}`
+    + (gs.export_datum ? ` · zuletzt exportiert am ${MAPPE.datumText(gs.export_datum)}` : '');
+  $('lp-nr-sperre').disabled = false;
+  $('lp-nr-sperre').checked = gs.nummern_gesperrt === true;
+  $('lp-nr-neu').disabled = gs.nummern_gesperrt === true || !gs.waende.length;
+  if (NR_VORSCHAU && (NR_VORSCHAU.geschossId !== gs.id || gs.nummern_gesperrt)) nrVorschauZu();
+}
+
+function nrVorschauZu(){
+  NR_VORSCHAU = null;
+  $('lp-nr-vorschau').hidden = true; $('lp-nr-vorschau').innerHTML = '';
+}
+
+/** „Neu nummerieren…“: Vorschau alt → neu zeigen (schreibt nichts). */
+function nummernVorschau(){
+  const o = nrOrt();
+  if (!o) return null;
+  let v;
+  try { v = MAPPE.nummernVorschau(o.m, o.gs.id); }
+  catch (e) { zeige('Keine Vorschau: ' + fehlerText(e), false); return null; }
+  if (v.gesperrt) { zeige('Die Wandnummern dieses Geschosses sind gesperrt — erst „Nummern sperren“ ausschalten.', false); return null; }
+  NR_VORSCHAU = { geschossId: o.gs.id, vorschau: v };
+  const zeilen = v.liste.map(x => `<tr class="${x.alt === x.neu ? 'gleich' : ''}"><td>${esc(x.altName)}</td>`
+    + `<td>→</td><td><b>${esc(x.neuName)}</b></td></tr>`).join('');
+  $('lp-nr-vorschau').innerHTML =
+    (v.export_datum ? `<div class="nrwarn">⚠ Dieses Geschoss wurde am <b>${esc(MAPPE.datumText(v.export_datum))}</b> `
+      + 'exportiert. Ausgegebene Pläne, Stücklisten und Dateinamen passen nach dem Neu-Nummerieren '
+      + 'nicht mehr zu den Wandnamen.</div>' : '')
+    + (v.aenderungen ? `<div>${v.aenderungen} von ${v.liste.length} Wand/Wänden ändern ihre Nummer:</div>`
+      : '<div>Die Nummern folgen schon der Lage — es ändert sich nichts.</div>')
+    + `<div class="liste"><table>${zeilen}</table></div>`
+    + '<div class="btnrow" style="margin-top:6px">'
+    + `<button class="primary" id="lp-nr-ok"${v.aenderungen ? '' : ' disabled'}>Übernehmen</button>`
+    + '<button id="lp-nr-abbruch">Abbrechen</button></div>';
+  $('lp-nr-vorschau').hidden = false;
+  $('lp-nr-ok').addEventListener('click', nummernUebernehmen);
+  $('lp-nr-abbruch').addEventListener('click', () => { nrVorschauZu(); zeige('Abgebrochen — die Wandnummern bleiben unverändert.', true); });
+  return v;
+}
+
+/** „Übernehmen“ der Vorschau: Geschoss neu nummerieren (Namen ziehen mit). */
+function nummernUebernehmen(){
+  if (!NR_VORSCHAU) return false;
+  const id = NR_VORSCHAU.geschossId, anz = NR_VORSCHAU.vorschau.aenderungen;
+  nrVorschauZu();
+  try { store.nummeriereGeschossNeu(id); }
+  catch (e) { zeige('Nicht neu nummeriert: ' + fehlerText(e), false); return false; }
+  zeige(`Neu nummeriert: ${anz} Wand/Wände haben eine neue Nummer.`, true);
+  return true;
+}
+
+/** Schalter „Nummern sperren“. */
+function nummernSperre(an){
+  const o = nrOrt();
+  if (!o) return;
+  try { store.setzeNummernSperre(o.gs.id, !!an); }
+  catch (e) { zeige('Nicht gespeichert: ' + fehlerText(e), false); return; }
+  zeige(an ? 'Wandnummern dieses Geschosses gesperrt — „Neu nummerieren“ ist aus.'
+    : 'Sperre aufgehoben — „Neu nummerieren“ ist wieder möglich.', true);
+}
+
+/** Export-Schutz: den Exporttag am ausgegebenen Geschoss merken. */
+function merkeExport(){
+  if (!DATEN) return;
+  try { store.merkeExportDatum(DATEN.projekt.id, [DATEN.geschoss.id], MAPPE.heuteIso()); }
+  catch (e) { /* Merken ist Zusatz — der Export selbst ist erfolgt */ }
+}
+
 /** Die Mappe des gewählten Projekts — gelesen, nie aktiv gesetzt. */
 function mappe(){
   return AUSWAHL.projekt ? store.projektMappe(AUSWAHL.projekt) : null;
@@ -657,6 +774,7 @@ function leeren(text){
   $('lp-stand').className = 'badge'; $('lp-stand').textContent = '–';
   bezugSync();
   planStatusSync();
+  nummernSync();
   zeige(text, false);
 }
 
@@ -697,6 +815,7 @@ function render(){
   st.textContent = LP.standText(DATEN);
   bezugSync();
   planStatusSync();
+  nummernSync();
   // [N-7]: der unvollständige Stand wird benannt — mit Zahl, nicht mit Gefühl.
   // Seit #73 listet das Blatt die Punkte nicht mehr selbst; das Schriftfeld weist
   // den Stand aus, behoben wird im Geschossplaner.
@@ -791,6 +910,7 @@ function exportiere(){
   try {
     ZIP.downloadZip(LP.dateiRumpf(DATEN) + '.zip', dateien.map(d => ({ name: d.name, data: d.data })));
   } catch (e) { zeige('Export fehlgeschlagen: ' + fehlerText(e), false); return false; }
+  merkeExport();
   zeige('Exportiert: ' + dateien.map(d => d.name).join(', ')
     + (DATEN.vollstaendig ? '' : ` — der Stand ist als ${LP.standText(DATEN)} gekennzeichnet.`), true);
   return true;
@@ -799,6 +919,8 @@ function exportiere(){
 function drucken(){
   if (!DATEN) { zeige('Kein Blatt zum Drucken — erst Projekt und Geschoss wählen.', false); return; }
   window.print();
+  // Gedruckt (bzw. als PDF gespeichert) ist ausgegeben: Exporttag merken (Export-Schutz).
+  merkeExport();
 }
 
 /** K3: Stand des Logos im Plankopf anzeigen. */
@@ -831,6 +953,9 @@ function bindEvents(){
   $('lp-logo-weg').addEventListener('click', () => { store.setzePlanLogo(null); logoZeigen(); });
   logoZeigen();
   $('lp-export').addEventListener('click', exportiere);
+  // Wandnummern (Felix/Tibor 13.12.2026)
+  $('lp-nr-neu').addEventListener('click', nummernVorschau);
+  $('lp-nr-sperre').addEventListener('change', () => nummernSperre($('lp-nr-sperre').checked));
   // Zoom/Pan der Vorschau und Nummernblasen (Felix 02.12.2026).
   $('lp-zoom-plus').addEventListener('click', () => zoomeUm(1.3));
   $('lp-zoom-minus').addEventListener('click', () => zoomeUm(1 / 1.3));
@@ -859,6 +984,8 @@ window.__lp = {
   // Zoom/Pan (reine Ansicht) und Nummernblasen — dieselben Funktionen wie die Bedienung.
   zoomeUm, einpassen, get ansicht(){ return { ...ANSICHT }; },
   legeBlase, blaseZuruecksetzen, blasenAutomatisch,
+  nummernVorschau, nummernUebernehmen, nummernSperre, nrVorschauZu, drucken,
+  get nrVorschau(){ return NR_VORSCHAU; },
   zeiger: { runter: zeigerRunter, zieht: zeigerZieht, hoch: zeigerHoch, abbruch: zeigerAbbruch },
   get daten(){ return DATEN; }, get blatt(){ return BLATT; }, get optionen(){ return OPT; },
   get auswahl(){ return AUSWAHL; }, get hintergrund(){ return HG; },

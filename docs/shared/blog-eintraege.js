@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261214-01",
+    datum: "2026-12-14",
+    typ: "feature",
+    issue: 87,
+    titel: "Wandnummern je Geschoss (ab 01) und „Neu nummerieren“ nach Lage im Positionsplan, mit Vorschau und Sperre",
+    testbitte: "Modul 9: „Neu nummerieren…“ zeigt alt → neu (Start links oben, Uhrzeigersinn, Abzweige nach dem Zug); "
+      + "nach Export warnt es mit Datum; „Nummern sperren“ schaltet es ab. Bestehende Nummern bleiben ohne Klick",
+  },
+  {
     id: "chg-20261211-03",
     datum: "2026-12-11",
     typ: "feature",

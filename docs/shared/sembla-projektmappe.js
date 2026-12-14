@@ -53,16 +53,25 @@
  * zwei Angaben der Mappe erzeugt:
  *
  *   geschoss.kuerzel   = "EG"          // 1–2 Zeichen A–Z/0–9, je Gebaeude eindeutig
- *   wand.nr            = 12            // ganze Zahl ab 1, je GEBAEUDE eindeutig
- *   gebaeude.wand_nr_max = 14          // hoechste je vergebene Nummer (Zaehler)
+ *   wand.nr            = 12            // ganze Zahl ab 1, je GESCHOSS eindeutig
+ *   geschoss.wand_nr_max = 14          // hoechste je vergebene Nummer (Zaehler)
  *   wand.name          = "Wand_EG-12"  // immer `wandName(kuerzel, nr)`, nie frei
  *
+ * Seit 14.12.2026 (Entscheid Felix/Tibor 13.12.2026, „Wandnummerierung nach Lage im
+ * Geschoss“) gelten Nummer und Zaehler je GESCHOSS — jedes Geschoss beginnt bei 01
+ * (Wand_EG-01, Wand_OG-01). Vorher galten sie je Gebaeude (`gebaeude.wand_nr_max`); dieses
+ * Altfeld wird gelesen, aber nicht mehr geschrieben. Bestehende Nummern bleiben (sie waren je
+ * Gebaeude eindeutig, also erst recht je Geschoss); fehlt der Geschosszaehler, ist er die
+ * hoechste Nummer des Geschosses. Neu nummeriert wird nur auf Knopfdruck
+ * (`nummeriereGeschossNeu`, Reihenfolge nach Lage aus `sembla-wandnummern.js`). Dazu zwei
+ * optionale Geschossfelder: `export_datum` (Tag des letzten Plan-Exports, „JJJJ-MM-TT“) und
+ * `nummern_gesperrt` (true = „Neu nummerieren“ abgeschaltet).
+ *
  * Nummern werden nie wieder vergeben und nichts rueckt nach: eine neue Wand bekommt
- * `wand_nr_max + 1`, eine geloeschte Nummer bleibt eine Luecke. Beim Verschieben
- * innerhalb des Gebaeudes bleibt die Nummer (nur das Kuerzel im Namen wechselt).
- * Vergeben, repariert (doppelt/fehlend) und benannt wird an GENAU EINER Stelle —
- * `_nummeriereGebaeude` in `normMappe` —, damit jeder Schreib- und Leseweg dieselbe
- * Antwort gibt. Alle Felder sind OPTIONAL und abwaertskompatibel — KEIN Formatbump:
+ * `wand_nr_max + 1`, eine geloeschte Nummer bleibt eine Luecke. Beim Verschieben in ein
+ * anderes Geschoss gilt dessen Zaehler. Vergeben, repariert (doppelt/fehlend) und benannt
+ * wird an GENAU EINER Stelle — `_nummeriereGebaeude` in `normMappe` —, damit jeder
+ * Schreib- und Leseweg dieselbe Antwort gibt. Alle Felder sind OPTIONAL und abwaertskompatibel — KEIN Formatbump:
  * fehlt ein Kuerzel, wird es aus der Geschossbezeichnung vorbelegt
  * (`kuerzelVorschlag`), fehlt eine Nummer, wird sie in Mappenreihenfolge vergeben.
  *
@@ -79,6 +88,9 @@ import {
   normBemassung, bemassungenFehler,
   normUrsprung, ursprungFehler, ursprungPunkt, URSPRUNG_STANDARD,
 } from "./sembla-constraints.js";
+import { autoNummern } from "./sembla-wandnummern.js";
+/** Hinweis „Nummern nicht fortlaufend“ (Modul 9) — weitergereicht aus der reinen Ableitung. */
+export { nummernBefund, HINWEIS_NICHT_FORTLAUFEND } from "./sembla-wandnummern.js";
 
 /** Version des OEFFENTLICHEN Projektmappen-Dateiformats (eigene Achse, getrennt
  *  von PROJEKT_VERSION, KATALOG_VERSION und SCHEMA_VERSION).
@@ -277,8 +289,8 @@ function _normNr(v) {
  * die eine Stelle, an der vergeben wird. Veraendert `g` an Ort und Stelle.
  *  1. Fehlende Kuerzel werden aus der Bezeichnung vorgeschlagen (vorhandene bleiben
  *     reserviert, auch ein unzulaessiges — das meldet `validiereMappe`).
- *  2. Gueltige Nummern bleiben; fehlende und DOPPELTE (die zweite in
- *     Mappenreihenfolge) bekommen die naechste Nummer. Der Zaehler steigt nur.
+ *  2. Je GESCHOSS: gueltige Nummern bleiben; fehlende und DOPPELTE (die zweite in
+ *     Mappenreihenfolge) bekommen die naechste Nummer des Geschosses. Der Zaehler steigt nur.
  *  3. Jede Wand mit Nummer heisst `wandName(kuerzel, nr)`.
  * @param {any} g
  */
@@ -289,21 +301,26 @@ function _nummeriereGebaeude(g) {
     gs.kuerzel = kuerzelVorschlag(gs.name, belegt);
     belegt.add(gs.kuerzel);
   }
-  const vergeben = new Set();
-  /** @type {any[]} */
-  const offen = [];
-  let max = g.wand_nr_max;
   for (const gs of g.geschosse) {
+    const vergeben = new Set();
+    /** @type {any[]} */
+    const offen = [];
+    let max = gs.wand_nr_max;
     for (const w of gs.waende) {
       if (w.nr != null && !vergeben.has(w.nr)) { vergeben.add(w.nr); if (w.nr > max) max = w.nr; }
       else offen.push(w);
     }
-  }
-  for (const w of offen) w.nr = ++max;
-  g.wand_nr_max = max;
-  for (const gs of g.geschosse) {
+    for (const w of offen) w.nr = ++max;
+    gs.wand_nr_max = max;
     for (const w of gs.waende) w.name = wandName(gs.kuerzel, w.nr);
   }
+}
+
+/** Exportdatum normalisieren: „JJJJ-MM-TT“ oder null. @param {any} v @returns {string|null} */
+function _normDatum(v) {
+  if (typeof v !== "string") return null;
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(v.trim());
+  return m ? m[1] : null;
 }
 
 // --- Kennungen ------------------------------------------------------------
@@ -356,6 +373,7 @@ export function neuesGeschossObjekt(name, hoehe_mm, kuerzel) {
     // Standard 0/0. Er steht bewusst NICHT im Planblock: `versatz_*_mm` dort ist
     // die BILDlage ([L-9]) und wird beim Bildwechsel zurueckgesetzt.
     ursprung_mm: { ...URSPRUNG_STANDARD },
+    wand_nr_max: 0,
     waende: [],
     bemassungen: [],
     // Manuelle Mengen der Geschoss-Gesamtstueckliste ([P-20], #81). Leer = keine
@@ -522,6 +540,13 @@ export function normGeschoss(g) {
     // exakt die Lage, auf der er vor #76 fest sass. Die Uebernahme ist damit
     // verlustfrei und idempotent und braucht keinen Formatbump.
     ursprung_mm: normUrsprung(o.ursprung_mm),
+    // Hoechste je vergebene Wandnummer DIESES Geschosses (seit 14.12.2026 je Geschoss).
+    // Fehlt sie (Altbestand), ergibt sie sich in `normMappe` aus den vorhandenen Nummern.
+    wand_nr_max: Number.isInteger(+o.wand_nr_max) && +o.wand_nr_max > 0 ? +o.wand_nr_max : 0,
+    // Export-Schutz der Wandnummern (13.12.2026): beide Felder OPTIONAL, nur vorhanden, wenn
+    // gesetzt — ein Altgeschoss bleibt bitgleich, KEIN Formatbump.
+    ...(_normDatum(o.export_datum) ? { export_datum: _normDatum(o.export_datum) } : {}),
+    ...(o.nummern_gesperrt === true ? { nummern_gesperrt: true } : {}),
     waende: Array.isArray(o.waende) ? o.waende.map(normWand) : [],
     // Bemassungen leben im GESCHOSS, nie am Wandelement ([K-10]). Fehlt das
     // Feld (Altstand v1), ist es schlicht leer — es wird keines erfunden.
@@ -556,13 +581,11 @@ export function normMappe(m) {
     katalog: (o.katalog == null || o.katalog === "") ? null : String(o.katalog),
     gebaeude: (Array.isArray(o.gebaeude) ? o.gebaeude : []).map((g) => {
       const gg = (g && typeof g === "object") ? g : {};
-      const zaehler = Number.isInteger(+gg.wand_nr_max) && +gg.wand_nr_max > 0 ? +gg.wand_nr_max : 0;
+      // Der fruehere Gebaeudezaehler `wand_nr_max` wird nicht mehr gefuehrt (seit
+      // 14.12.2026 je Geschoss, s. Kopf) und faellt beim Normalisieren weg.
       const n = {
         id: gg.id == null || gg.id === "" ? neueId("geb") : String(gg.id),
         name: (gg.name == null ? "" : String(gg.name)),
-        // Hoechste je vergebene Wandnummer dieses Gebaeudes — sie steigt nur, damit eine
-        // geloeschte Nummer nie wieder vergeben wird und nichts nachrueckt.
-        wand_nr_max: zaehler,
         geschosse: (Array.isArray(gg.geschosse) ? gg.geschosse : []).map(normGeschoss),
       };
       _nummeriereGebaeude(n);
@@ -606,21 +629,24 @@ export function validiereMappe(m) {
     // was dasteht: Form und Eindeutigkeit, und dass der Zaehler nie hinter einer
     // vergebenen Nummer zurueckbleibt.
     const kuerzel = [];
-    const nummern = new Set();
     for (const gs of g.geschosse) {
       if (gs?.kuerzel == null || gs.kuerzel === "") continue;
       f.push(...kuerzelFehler(gs.kuerzel, kuerzel, gs.name || gs.id));
       kuerzel.push(normKuerzel(gs.kuerzel));
     }
+    // Wandnummern je GESCHOSS (seit 14.12.2026): eindeutig im Geschoss, ueber Geschosse
+    // hinweg duerfen sie sich wiederholen (Wand_EG-01, Wand_OG-01).
     for (const gs of g.geschosse) {
+      const nummern = new Set();
+      const bez = gs?.name || gs?.id;
       for (const w of (Array.isArray(gs?.waende) ? gs.waende : [])) {
         if (w?.nr == null) continue;
         const nr = _normNr(w.nr);
         if (nr == null) { f.push(`Wand „${w.name || w.id}“: Wandnummer „${w.nr}“ ist keine ganze Zahl ab 1.`); continue; }
-        if (nummern.has(nr)) f.push(`Gebäude „${g.name || g.id}“: Wandnummer ${nr} ist mehrfach vergeben.`);
+        if (nummern.has(nr)) f.push(`Geschoss „${bez}“: Wandnummer ${nr} ist mehrfach vergeben.`);
         nummern.add(nr);
-        if (g.wand_nr_max != null && nr > +g.wand_nr_max) {
-          f.push(`Gebäude „${g.name || g.id}“: Wandnummer ${nr} liegt über dem Zähler ${g.wand_nr_max}.`);
+        if (gs.wand_nr_max != null && nr > +gs.wand_nr_max) {
+          f.push(`Geschoss „${bez}“: Wandnummer ${nr} liegt über dem Zähler ${gs.wand_nr_max}.`);
         }
       }
     }
@@ -808,27 +834,124 @@ export function kuerzelFrei(m, gebaeudeId, kuerzel, ausser) {
   return kuerzelFehler(kuerzel, andere).length === 0;
 }
 
-/** Die naechste zu vergebende Wandnummer eines Gebaeudes (Zaehler + 1). */
-export function naechsteWandNr(m, gebaeudeId) {
-  const g = findeGebaeude(m, gebaeudeId);
-  if (!g) throw new Error(`Unbekanntes Gebäude „${gebaeudeId}“.`);
-  return g.wand_nr_max + 1;
+/** Die naechste zu vergebende Wandnummer eines GESCHOSSES (Zaehler + 1, seit 14.12.2026). */
+export function naechsteWandNr(m, geschossId) {
+  const t = findeGeschoss(m, geschossId);
+  if (!t) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
+  return t.geschoss.wand_nr_max + 1;
 }
 
 /**
- * „Wandnummern neu berechnen“ (Modul 0, ausdrueckliche Aktion mit Warnung): alle
- * Waende des Gebaeudes werden lueckenlos neu nummeriert — Geschoss fuer Geschoss in
- * der Mappenreihenfolge, Waende in der Mappenreihenfolge — und der Zaehler auf die
- * hoechste Nummer gesetzt. Rein; bereits ausgegebene Plaene passen danach nicht mehr.
+ * Vorschau „Neu nummerieren“ eines Geschosses (Modul 9 und Modul 0): je Wand alte → neue
+ * Nummer und Name nach der Reihenfolge aus der Lage (`sembla-wandnummern.js`), dazu der
+ * Export-Schutz (`export_datum`, `nummern_gesperrt`). Rein, schreibt nichts.
+ * @param {any} m @param {string} geschossId
+ * @returns {{geschossId:string, kuerzel:string, gesperrt:boolean, export_datum:string|null,
+ *   liste:Array<{id:string, alt:number|null, neu:number, altName:string, neuName:string}>,
+ *   aenderungen:number}}
+ */
+export function nummernVorschau(m, geschossId) {
+  const t = findeGeschoss(m, geschossId);
+  if (!t) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
+  const gs = t.geschoss;
+  const liste = autoNummern(gs).map((v) => ({ id: v.id, alt: v.alt, neu: v.neu,
+    altName: v.alt == null ? v.name : wandName(gs.kuerzel, v.alt), neuName: wandName(gs.kuerzel, v.neu) }));
+  return { geschossId: gs.id, kuerzel: gs.kuerzel, gesperrt: gs.nummern_gesperrt === true,
+    export_datum: gs.export_datum || null, liste, aenderungen: liste.filter((v) => v.alt !== v.neu).length };
+}
+
+/**
+ * „Neu nummerieren“ EINES Geschosses (Entscheid 13.12.2026, ausdrueckliche Aktion): die Waende
+ * bekommen 1 … n in der Reihenfolge nach Lage (Wandzuege, Start links oben, Uhrzeigersinn,
+ * Abzweige nach dem Zug, unverbundene Zuege oben → unten) — `sembla-wandnummern.js`. Der
+ * Zaehler des Geschosses wird auf n gesetzt, die Namen ziehen mit. Ein gesperrtes Geschoss
+ * (`nummern_gesperrt`) wird benannt abgewiesen. Rein; bereits ausgegebene Plaene passen danach
+ * nicht mehr (davor warnt die Oberflaeche mit `export_datum`).
+ * @param {any} m @param {string} geschossId @returns {object} neue Mappe
+ */
+export function nummeriereGeschossNeu(m, geschossId) {
+  const v = nummernVorschau(m, geschossId);
+  if (v.gesperrt) throw new Error(`Die Wandnummern dieses Geschosses sind gesperrt — erst „Nummern sperren“ ausschalten.`);
+  const n = _klon(m);
+  const gs = n.gebaeude.flatMap((g) => g.geschosse).find((x) => x.id === String(geschossId));
+  const neu = new Map(v.liste.map((x) => [x.id, x.neu]));
+  for (const w of gs.waende) w.nr = neu.get(w.id) ?? null;
+  gs.wand_nr_max = v.liste.length;
+  return normMappe(n);
+}
+
+/**
+ * „Wandnummern neu berechnen“ (Modul 0): dieselbe Logik wie „Neu nummerieren“ in Modul 9,
+ * angewandt auf JEDES nicht gesperrte Geschoss des Gebaeudes (jedes beginnt bei 01).
+ * Gesperrte Geschosse bleiben unberuehrt. Rein.
  * @param {any} m @param {string} gebaeudeId @returns {object} neue Mappe
  */
 export function nummeriereWaendeNeu(m, gebaeudeId) {
-  const n = _klon(m);
-  const g = n.gebaeude.find((x) => x.id === String(gebaeudeId));
+  const g = findeGebaeude(m, gebaeudeId);
   if (!g) throw new Error(`Unbekanntes Gebäude „${gebaeudeId}“.`);
-  g.wand_nr_max = 0;
-  for (const gs of g.geschosse) for (const w of gs.waende) w.nr = null;
+  let n = normMappe(m);
+  for (const gs of g.geschosse) {
+    if (gs.nummern_gesperrt) continue;
+    n = nummeriereGeschossNeu(n, gs.id);
+  }
+  return n;
+}
+
+/**
+ * Schalter „Nummern sperren“ eines Geschosses (Modul 9). Gesperrt ist „Neu nummerieren“ aus.
+ * @param {any} m @param {string} geschossId @param {boolean} an @returns {object} neue Mappe
+ */
+export function setzeNummernSperre(m, geschossId, an) {
+  const n = _klon(m);
+  const gs = n.gebaeude.flatMap((g) => g.geschosse).find((x) => x.id === String(geschossId));
+  if (!gs) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
+  if (an) gs.nummern_gesperrt = true; else delete gs.nummern_gesperrt;
   return normMappe(n);
+}
+
+/**
+ * Den Tag eines Plan-Exports an Geschossen merken (Export-Schutz, Modul 9 und Zeichnungsexport):
+ * „Neu nummerieren“ warnt danach mit diesem Datum.
+ * @param {any} m @param {ReadonlyArray<string>} geschossIds @param {string} datum „JJJJ-MM-TT“
+ * @returns {object} neue Mappe
+ */
+export function merkeExportDatum(m, geschossIds, datum) {
+  const d = _normDatum(datum);
+  if (!d) throw new Error(`Ungültiges Exportdatum „${datum}“.`);
+  const ids = new Set((geschossIds || []).map(String));
+  const n = _klon(m);
+  for (const gs of n.gebaeude.flatMap((g) => g.geschosse)) if (ids.has(gs.id)) gs.export_datum = d;
+  return normMappe(n);
+}
+
+/**
+ * Nummernstand eines Geschosses uebernehmen (Teiluebernahme eines Geschosses aus einem Archiv,
+ * `sembla-archiv.js`): Zaehler (steigt nur), Exportdatum und Sperre der Quelle.
+ * @param {any} m @param {string} geschossId
+ * @param {{wand_nr_max?:number, export_datum?:string|null, nummern_gesperrt?:boolean}} quelle
+ * @returns {object} neue Mappe
+ */
+export function uebernimmNummernstand(m, geschossId, quelle) {
+  const n = _klon(m);
+  const gs = n.gebaeude.flatMap((g) => g.geschosse).find((x) => x.id === String(geschossId));
+  if (!gs) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
+  const q = quelle || {};
+  if (Number.isInteger(+q.wand_nr_max) && +q.wand_nr_max > gs.wand_nr_max) gs.wand_nr_max = +q.wand_nr_max;
+  if (_normDatum(q.export_datum)) gs.export_datum = _normDatum(q.export_datum);
+  if (q.nummern_gesperrt === true) gs.nummern_gesperrt = true;
+  return normMappe(n);
+}
+
+/** Heutiges Datum (lokal) als „JJJJ-MM-TT“. @param {Date} [jetzt] */
+export function heuteIso(jetzt) {
+  const d = jetzt || new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** „2026-12-14“ → „14.12.2026“ (Anzeige). @param {string|null|undefined} iso */
+export function datumText(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : "";
 }
 
 /**
@@ -854,18 +977,17 @@ export function setzeWand(m, geschossId, wand) {
   const ziel = n.gebaeude.flatMap((g) => g.geschosse).find((gs) => gs.id === String(geschossId));
   if (!ziel) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
 
-  const zielGeb = n.gebaeude.find((g) => g.geschosse.includes(ziel));
-  let vorher = null, vorherGeb = null;
+  let vorher = null, vorherGs = null;
   for (const g of n.gebaeude) {
     for (const gs of g.geschosse) {
       const i = gs.waende.findIndex((w) => w.id === id);
-      if (i >= 0) { vorher = gs.waende[i]; vorherGeb = g; gs.waende.splice(i, 1); }
+      if (i >= 0) { vorher = gs.waende[i]; vorherGs = gs; gs.waende.splice(i, 1); }
     }
   }
-  // Die Wandnummer gilt je GEBAEUDE: beim Verschieben innerhalb des Gebaeudes bleibt
-  // sie, nur das Kuerzel im Namen wechselt. In ein anderes Gebaeude reist sie nicht
-  // mit — dort wird die naechste Nummer vergeben (`normMappe`).
-  const nr = wand.nr !== undefined ? wand.nr : (vorherGeb === zielGeb ? (vorher?.nr ?? null) : null);
+  // Die Wandnummer gilt je GESCHOSS (seit 14.12.2026): bleibt die Wand in ihrem Geschoss,
+  // bleibt die Nummer. In ein anderes Geschoss reist sie nicht mit — dort wird die naechste
+  // Nummer des Zielgeschosses vergeben (`normMappe`), im alten rueckt nichts nach.
+  const nr = wand.nr !== undefined ? wand.nr : (vorherGs === ziel ? (vorher?.nr ?? null) : null);
   ziel.waende.push(normWand({
     id,
     name: wand.name !== undefined ? wand.name : (vorher?.name || ""),

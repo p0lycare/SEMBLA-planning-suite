@@ -195,16 +195,17 @@
         Produkte, Preise und Baugruppen gepflegt; zugeordnet wird ein Katalog hier.</span>
     </div>
     <div class="hint" id="pp-katalog-hinweis"></div>
-    <!-- Wandnummern je Gebaeude (Entscheid 03.11.2026). Nur beim BEARBEITEN eines
-         bestehenden Projekts sichtbar; die Aktion ist eine eigene, ausdruecklich
+    <!-- Wandnummern je Geschoss (Entscheid 03.11.2026, seit 13.12.2026 je Geschoss). Nur beim
+         BEARBEITEN eines bestehenden Projekts sichtbar; die Aktion ist eine eigene, ausdruecklich
          bestaetigte Schreibaktion und laeuft nicht ueber „Speichern“. -->
     <div id="pp-nummern" hidden>
       <div class="subh">Wandnummern <span class="muted" style="text-transform:none;letter-spacing:0">
-        · je Gebäude eindeutig, Name = Wand_&lt;Geschosskürzel&gt;-&lt;Nummer&gt;</span></div>
+        · je Geschoss eindeutig, Name = Wand_&lt;Geschosskürzel&gt;-&lt;Nummer&gt;</span></div>
       <div id="pp-nummern-liste"></div>
       <div class="hint">Wandnummern werden <b>nie wieder vergeben</b> und rücken nicht nach: eine
-        gelöschte Nummer bleibt eine Lücke. „Wandnummern neu berechnen“ nummeriert alle Wände des
-        Gebäudes lückenlos neu (Geschoss für Geschoss, Wände in der Listenreihenfolge) —
+        gelöschte Nummer bleibt eine Lücke. „Wandnummern neu berechnen“ nummeriert jedes nicht
+        gesperrte Geschoss des Gebäudes nach Lage neu (jedes Geschoss ab 01, Wandzüge ab links oben
+        im Uhrzeigersinn — wie „Neu nummerieren“ im Positionsplan, Modul 9) —
         <b>bereits ausgegebene Pläne passen danach nicht mehr</b>.</div>
     </div>
     <div class="msg" id="pp-msg" role="status" aria-live="polite"></div>
@@ -1753,9 +1754,9 @@
   function ppSchliesse(){ ppOverlay.hidden = true; ppId = null; ppAX.schliesse(); }
 
   /**
-   * Wandnummern je Gebaeude im Bearbeiten-Dialog: Stand des Zaehlers und die Aktion
-   * „Wandnummern neu berechnen“ (Entscheid 03.11.2026) — nur auf Gebaeudeebene, nur
-   * fuer ein BESTEHENDES Projekt. Reine Anzeige bis zum Klick.
+   * Wandnummern im Bearbeiten-Dialog: Stand der Zaehler JE GESCHOSS (seit 13.12.2026) und die
+   * Aktion „Wandnummern neu berechnen“ je Gebaeude — nur fuer ein BESTEHENDES Projekt. Reine
+   * Anzeige bis zum Klick.
    * @param {object|null} m
    */
   function ppNummern(m, nachNeuberechnung){
@@ -1766,12 +1767,15 @@
       const anz = g.geschosse.reduce((n, gs) => n + gs.waende.length, 0);
       const bezug = `Gebäude ${g.name}`;
       const b = AX.benennung(AX.objektAktion('Wandnummern neu berechnen', bezug),
-        'Nummeriert alle Wände dieses Gebäudes lückenlos neu. Bereits ausgegebene Pläne passen '
-        + 'danach nicht mehr. Es wird vorher nachgefragt.');
+        'Nummeriert jedes nicht gesperrte Geschoss dieses Gebäudes nach Lage neu (ab 01). Bereits '
+        + 'ausgegebene Pläne passen danach nicht mehr. Es wird vorher mit Vorschau nachgefragt.');
+      const gsZeilen = g.geschosse.map(gs => `${esc(gs.kuerzel || gs.name)}: höchste vergebene Nummer `
+        + `${gs.wand_nr_max} · nächste Wand bekommt <b>${gs.wand_nr_max + 1}</b>`
+        + (gs.nummern_gesperrt ? ' · gesperrt' : '')
+        + (gs.export_datum ? ` · exportiert am ${esc(MAPPE.datumText(gs.export_datum))}` : '')).join('<br>');
       return `<div class="row" style="align-items:center;gap:10px">`
-        + `<span>${m.gebaeude.length > 1 ? '<b>' + esc(g.name) + '</b> · ' : ''}${anz} Wand/Wände · `
-        + `höchste vergebene Nummer ${g.wand_nr_max} · nächste Wand bekommt `
-        + `<b>${g.wand_nr_max + 1}</b></span>`
+        + `<span>${m.gebaeude.length > 1 ? '<b>' + esc(g.name) + '</b> · ' : ''}${anz} Wand/Wände<br>`
+        + `${gsZeilen}</span>`
         + `<button class="btn-s" ${b.attrs} data-pp-nummern="${esc(g.id)}">Wandnummern neu berechnen…</button>`
         + b.html + `</div>`;
     }).join('');
@@ -1789,9 +1793,22 @@
     const g = m ? m.gebaeude.find(x => x.id === gebaeudeId) : null;
     if (!g) { ppZeige('Gebäude ist nicht mehr vorhanden.', false); return; }
     const anz = g.geschosse.reduce((n, gs) => n + gs.waende.length, 0);
+    // Dieselbe Vorschau wie „Neu nummerieren“ in Modul 9 — je Geschoss alt → neu.
+    const vorschau = g.geschosse.map(gs => MAPPE.nummernVorschau(m, gs.id));
+    const offen = vorschau.filter(v => !v.gesperrt);
+    if (!offen.length) { ppZeige('Alle Geschosse dieses Gebäudes sind gesperrt („Nummern sperren“ in Modul 9) — nichts neu berechnet.', false); return; }
+    const zeilen = vorschau.map(v => {
+      const kopf = `Geschoss ${v.kuerzel}: `;
+      if (v.gesperrt) return kopf + 'gesperrt — bleibt unverändert';
+      const aend = v.liste.filter(x => x.alt !== x.neu);
+      return kopf + (aend.length ? aend.slice(0, 12).map(x => `${x.altName} → ${MAPPE.wandNrText(x.neu)}`).join(', ')
+        + (aend.length > 12 ? ` … (${aend.length} Änderungen)` : '') : 'schon in Lage-Reihenfolge')
+        + (v.export_datum ? `\n   ⚠ exportiert am ${MAPPE.datumText(v.export_datum)}` : '');
+    });
     if (!confirm(`Wandnummern von „${g.name}“ neu berechnen?\n\n`
-      + `Alle ${anz} Wand/Wände werden lückenlos neu nummeriert (Geschoss für Geschoss, Wände in `
-      + 'der Listenreihenfolge), der Zähler wird auf die höchste Nummer gesetzt.\n\n'
+      + 'Jedes nicht gesperrte Geschoss wird nach Lage neu nummeriert (ab 01, Wandzüge ab links oben im '
+      + 'Uhrzeigersinn, Abzweige nach dem Zug, unverbundene Wände oben → unten).\n\n'
+      + zeilen.join('\n') + '\n\n'
       + 'ACHTUNG: Bereits ausgegebene Pläne, Stücklisten und Exporte passen danach nicht mehr zu '
       + 'den Wandnamen.')) {
       ppZeige('Abgebrochen — die Wandnummern bleiben unverändert.', true);
@@ -1800,8 +1817,7 @@
     try {
       const neu = store.nummeriereWaendeNeu(gebaeudeId);
       ppNummern(neu, true);
-      const gNeu = neu.gebaeude.find(x => x.id === gebaeudeId);
-      ppZeige(`Wandnummern neu berechnet: ${anz} Wand/Wände, nächste Nummer ${gNeu.wand_nr_max + 1}. `
+      ppZeige(`Wandnummern neu berechnet: ${anz} Wand/Wände in ${offen.length} Geschoss(en), jedes ab 01. `
         + 'Bereits ausgegebene Pläne passen nicht mehr.', true);
     } catch (e) { ppZeige('Nicht neu berechnet: ' + fehlerText(e), false); }
   }
@@ -2201,7 +2217,7 @@
     const gsId = geschossId || (aktGeschoss() ? aktGeschoss().id : null);
     const ort = gsId ? trFindeGeschoss(gsId) : null;
     if (!ort) return null;
-    return MAPPE.wandName(ort.geschoss.kuerzel, MAPPE.naechsteWandNr(ort.mappe, ort.gebaeude.id));
+    return MAPPE.wandName(ort.geschoss.kuerzel, MAPPE.naechsteWandNr(ort.mappe, ort.geschoss.id));
   }
 
   function impSchliesse(){
@@ -2701,6 +2717,12 @@
       }
       // GENAU EIN Download — Archivdateien und Zeichnungen liegen im selben ZIP.
       downloadZip((zipStamm || 'SEMBLA_Export') + '.zip', dateien);
+      // Export-Schutz der Wandnummern (13.12.2026): die Geschosse mit ausgegebenen Plänen
+      // merken sich den Tag — „Neu nummerieren“ warnt danach damit.
+      if (plan && zDateien && k.mappe) {
+        try { store.merkeExportDatum(k.mappe.projekt.id, plan.geschosse.map(g => g.id), MAPPE.heuteIso()); }
+        catch (e) { /* Merken ist Zusatz — der Export selbst ist erfolgt */ }
+      }
       schliesseExport();
       trZeige('Exportiert: ' + dateien.length + ' Datei(en) im ZIP.'
         + (pdfZahl ? ` Darin ${pdfZahl} PDF mit zusammen ${seiten} Blatt (Ordner ${zDateien.ordner}/).` : '')

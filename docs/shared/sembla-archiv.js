@@ -49,7 +49,7 @@ import {
   alleGeschosse, alleWaende, benenneUm, findeGebaeude, findeGeschoss, findeWand,
   fuegeGebaeudeHinzu, fuegeGeschossHinzu, geschossMengen, kuerzelFrei, leereMappe, mappeObjekt, neueId,
   normMappe, parseMappe, setzeBemassung, setzeGeschossHoehe, setzeGeschossKuerzel, setzePlan,
-  setzeUrsprung, setzeWand,
+  setzeUrsprung, setzeWand, uebernimmNummernstand,
 } from "./sembla-projektmappe.js";
 import { katalogObjekt } from "./sembla-katalog.js";
 import { dateiRumpf, gesamtDaten, pfadText, umfang } from "./sembla-gesamtstueckliste.js";
@@ -858,17 +858,16 @@ function _uebernahmeGeschoss(gelesen, w, zielMappe) {
   ziel = setzeGeschossHoehe(ziel, schaleId, gs.hoehe_mm);
   ziel = setzeUrsprung(ziel, schaleId, gs.ursprung_mm);
   if (gs.plan) ziel = setzePlan(ziel, schaleId, gs.plan);
-  // Wandnummern gelten je GEBAEUDE: in ein NEU angelegtes Projekt reisen die gueltigen
-  // Nummern der Quelle mit; in einem bestehenden Gebaeude bekommen die Waende die
-  // naechsten Nummern des Ziels (eine Quellnummer koennte dort schon vergeben gewesen
-  // sein — vergeben wird nie zweimal). Eine schon im Zielgebaeude stehende Wand behaelt
-  // ihre Nummer (`setzeWand`).
+  // Wandnummern gelten seit 13.12.2026 je GESCHOSS: das Geschoss kommt immer als NEUE Schale,
+  // also reisen die (im Quellgeschoss eindeutigen) Nummern samt Zaehler, Exportdatum und
+  // Sperre unveraendert mit — in ein bestehendes wie in ein neu angelegtes Projekt.
   for (const wd of gs.waende) {
     // Die gezogene Blasenlage des Lageplans (`blase_mm`) haengt relativ an Wand und Lage —
     // sie reist mit dem Geschoss mit (bei der Einzelwand ohne Lage dagegen nicht).
     ziel = setzeWand(ziel, schaleId, { id: wd.id, name: wd.name, datei: null, lage: wd.lage,
-      blase_mm: wd.blase_mm ?? null, ...(neu ? { nr: wd.nr } : {}) });
+      blase_mm: wd.blase_mm ?? null, nr: wd.nr });
   }
+  ziel = uebernimmNummernstand(ziel, schaleId, gs);
   for (const b of gs.bemassungen) ziel = setzeBemassung(ziel, schaleId, { ...b, id: neueId("bm") });
 
   const idsGs = new Set(gs.waende.map((x) => String(x.id)));

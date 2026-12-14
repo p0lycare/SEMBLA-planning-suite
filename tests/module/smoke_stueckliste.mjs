@@ -1106,12 +1106,12 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
   MAPPE=setzeWand(MAPPE,OG,{id:'w-c',name:'Wand C'});
   MAPPE=setzeWand(MAPPE,EG,{id:'w-weg',name:'Verwaiste Wand'});   // ohne Wandelement ([L-4])
   // Entscheid 03.11.2026: eine eingetragene Wand heisst IMMER `Wand_<Kuerzel>-<Nr>` (Nummer
-  // je Gebaeude in Mappenreihenfolge) — der mitgegebene Name wird ueberschrieben. Die
+  // seit 13.12.2026 je Geschoss in Mappenreihenfolge) — der mitgegebene Name wird ueberschrieben. Die
   // Wandelemente tragen im echten Speicher denselben Namen (storage zieht ihn nach); das
   // Double bildet das nach, statt einen Namen zu fuehren, den es so nicht mehr gibt.
   const mappenName=(id)=>MAPPE.gebaeude.flatMap(g=>g.geschosse).flatMap(gs=>gs.waende).find(w=>w.id===id).name;
-  ok('#44 Voraussetzung: die Mappe vergibt die Wandnamen je Gebäude (EG/OG, Nr. 1–4)',
-    ['w-a','w-b','w-c','w-weg'].map(mappenName).join('|')==='Wand_EG-01|Wand_EG-02|Wand_OG-03|Wand_EG-04');
+  ok('#44 Voraussetzung: die Mappe vergibt die Wandnamen je Geschoss (EG 1–3, OG 1)',
+    ['w-a','w-b','w-c','w-weg'].map(mappenName).join('|')==='Wand_EG-01|Wand_EG-02|Wand_OG-01|Wand_EG-03');
   const NAME_WAISE=mappenName('w-weg');
   const EL={
     'w-a':{id:'w-a',name:mappenName('w-a'),wandelement:buildWall(mappenName('w-a'),3000,3000,[new Opening(6,10,4,10,'fenster')],null,OPT)},

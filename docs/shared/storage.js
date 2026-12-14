@@ -75,6 +75,8 @@ import { alleGeschosse, alleWaende, bemassungenOhneWand,
          setzePlan, setzePlanAnsicht, setzeWand,
          setzeBlase as setzeMappenBlase, setzeBlasenZurueck as setzeMappenBlasenZurueck,
          nummeriereWaendeNeu as nummeriereMappenWaendeNeu, WANDNAME_FEST,
+         nummeriereGeschossNeu as nummeriereMappenGeschossNeu,
+         setzeNummernSperre as setzeMappenNummernSperre, merkeExportDatum as merkeMappenExportDatum,
          uebernehmeElemente, validiereMappe } from "./sembla-projektmappe.js";
 
 const K_ELEM = "sembla:elemente";
@@ -1265,12 +1267,13 @@ function _schreibeMappe(mappe) {
  * werden abgelehnt (Fehler), nie stillschweigend zurechtgebogen ([P-9]). Eine noch
  * unbekannte Mappe wird angehaengt; ist noch kein Projekt aktiv, wird sie es.
  *
- * Der Wandnummern-Zaehler eines Gebaeudes STEIGT NUR: ein aelterer Stand (etwa ein
- * Rueckgaengig-Schritt im Geschosseditor oder ein ueberschreibender Import) setzt ihn
- * nicht zurueck — sonst kaeme eine schon ausgegebene Nummer erneut in Umlauf. Allein
- * `nummeriereWaendeNeu` darf ihn ausdruecklich neu setzen (`opts.zaehlerNeu`).
+ * Der Wandnummern-Zaehler eines GESCHOSSES (seit 14.12.2026, vorher je Gebaeude) STEIGT
+ * NUR: ein aelterer Stand (etwa ein Rueckgaengig-Schritt im Geschosseditor oder ein
+ * ueberschreibender Import) setzt ihn nicht zurueck — sonst kaeme eine schon ausgegebene
+ * Nummer erneut in Umlauf. Allein „Neu nummerieren“ (`nummeriereGeschossNeu`,
+ * `nummeriereWaendeNeu`) darf ihn ausdruecklich neu setzen (`opts.zaehlerNeu`).
  * Danach werden die erzeugten Wandnamen in den Wandspeicher gezogen.
- * @param {object} mappe @param {{zaehlerNeu?:string}} [opts] Gebaeude-Kennung
+ * @param {object} mappe @param {{zaehlerNeu?:string|string[]}} [opts] Geschoss-Kennung(en)
  * @returns {object} die gespeicherte Mappe
  */
 export function setzeMappe(mappe, opts) {
@@ -1286,37 +1289,83 @@ export function setzeMappe(mappe, opts) {
 }
 
 /**
- * Den gespeicherten Zaehler je Gebaeude in eine zu schreibende Mappe uebernehmen,
- * wenn er hoeher ist (rein: liefert eine flache Kopie). VOR der Normalisierung, damit
- * eine dabei neu vergebene Nummer schon hinter dem gespeicherten Stand liegt.
- * @param {any} mappe @param {string} [ausser] Gebaeude-Kennung, deren Zaehler neu gesetzt wird
+ * Den gespeicherten Zaehler je GESCHOSS in eine zu schreibende Mappe uebernehmen, wenn er
+ * hoeher ist (rein: liefert eine flache Kopie). VOR der Normalisierung, damit eine dabei neu
+ * vergebene Nummer schon hinter dem gespeicherten Stand liegt. Ein gespeicherter Altstand
+ * ohne Geschosszaehler wird erst normalisiert (Zaehler = hoechste Nummer des Geschosses).
+ * @param {any} mappe @param {string|string[]} [ausser] Geschoss-Kennung(en), deren Zaehler neu gesetzt wird
  */
 function _zaehlerAusSpeicher(mappe, ausser) {
   if (!mappe || typeof mappe !== "object" || !Array.isArray(mappe.gebaeude)) return mappe;
   const pid = mappe.projekt && mappe.projekt.id != null ? String(mappe.projekt.id) : null;
   const roh = pid ? _leseProjekteRoh().find((x) => String(x?.projekt?.id) === pid) : null;
   if (!roh) return mappe;
-  const gespeichert = new Map((roh.gebaeude || []).map((g) => [String(g?.id), +g?.wand_nr_max || 0]));
+  const frei = new Set((Array.isArray(ausser) ? ausser : (ausser == null ? [] : [ausser])).map(String));
+  /** @type {Map<string, number>} */
+  const gespeichert = new Map();
+  for (const g of normMappe(roh).gebaeude) for (const gs of g.geschosse) gespeichert.set(gs.id, gs.wand_nr_max);
   return {
     ...mappe,
     gebaeude: mappe.gebaeude.map((g) => {
-      if (!g || typeof g !== "object" || String(g.id) === String(ausser)) return g;
-      const alt = gespeichert.get(String(g.id)) || 0;
-      return alt > (+g.wand_nr_max || 0) ? { ...g, wand_nr_max: alt } : g;
+      if (!g || typeof g !== "object" || !Array.isArray(g.geschosse)) return g;
+      return {
+        ...g,
+        geschosse: g.geschosse.map((gs) => {
+          if (!gs || typeof gs !== "object" || frei.has(String(gs.id))) return gs;
+          const alt = gespeichert.get(String(gs.id)) || 0;
+          return alt > (+gs.wand_nr_max || 0) ? { ...gs, wand_nr_max: alt } : gs;
+        }),
+      };
     }),
   };
 }
 
 /**
- * „Wandnummern neu berechnen“ fuer ein Gebaeude (Modul 0, nach Bestaetigung): alle
- * Waende lueckenlos neu nummerieren und den Zaehler setzen — die EINZIGE Stelle, an
- * der der Zaehler sinken darf. Bereits ausgegebene Plaene passen danach nicht mehr.
+ * „Wandnummern neu berechnen“ fuer ein Gebaeude (Modul 0, nach Bestaetigung): jedes nicht
+ * gesperrte Geschoss wird nach Lage neu nummeriert (wie „Neu nummerieren“ in Modul 9) und
+ * sein Zaehler gesetzt — neben `nummeriereGeschossNeu` die einzige Stelle, an der ein
+ * Zaehler sinken darf. Bereits ausgegebene Plaene passen danach nicht mehr.
  * @param {string} gebaeudeId @returns {object} die gespeicherte Mappe
  */
 export function nummeriereWaendeNeu(gebaeudeId) {
   const m = listeProjekte().find((x) => findeGebaeude(x, gebaeudeId));
   if (!m) throw new Error(`Unbekanntes Gebäude „${gebaeudeId}“.`);
-  return setzeMappe(nummeriereMappenWaendeNeu(m, gebaeudeId), { zaehlerNeu: String(gebaeudeId) });
+  const g = findeGebaeude(m, gebaeudeId);
+  const ids = g.geschosse.filter((gs) => !gs.nummern_gesperrt).map((gs) => gs.id);
+  return setzeMappe(nummeriereMappenWaendeNeu(m, gebaeudeId), { zaehlerNeu: ids });
+}
+
+/**
+ * „Neu nummerieren“ eines Geschosses (Modul 9, nach Vorschau und Bestaetigung): Reihenfolge
+ * nach Lage, 1 … n, Zaehler = n, Namen ziehen in den Wandspeicher. Gesperrt ⇒ Fehler.
+ * @param {string} geschossId @returns {object} die gespeicherte Mappe
+ */
+export function nummeriereGeschossNeu(geschossId) {
+  const m = listeProjekte().find((x) => findeGeschoss(x, geschossId));
+  if (!m) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
+  return setzeMappe(nummeriereMappenGeschossNeu(m, geschossId), { zaehlerNeu: String(geschossId) });
+}
+
+/**
+ * Schalter „Nummern sperren“ eines Geschosses (Modul 9).
+ * @param {string} geschossId @param {boolean} an @returns {object} die gespeicherte Mappe
+ */
+export function setzeNummernSperre(geschossId, an) {
+  const m = listeProjekte().find((x) => findeGeschoss(x, geschossId));
+  if (!m) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
+  return setzeMappe(setzeMappenNummernSperre(m, geschossId, !!an));
+}
+
+/**
+ * Export-Schutz: den Exporttag an den ausgegebenen Geschossen eines Projekts merken
+ * (Modul 9 Export/Druck, Zeichnungsexport). Unbekannte Kennungen werden uebergangen.
+ * @param {string} projektId @param {ReadonlyArray<string>} geschossIds @param {string} datum „JJJJ-MM-TT“
+ * @returns {object|null} die gespeicherte Mappe (null = Projekt unbekannt)
+ */
+export function merkeExportDatum(projektId, geschossIds, datum) {
+  const m = projektMappe(projektId);
+  if (!m) return null;
+  return setzeMappe(merkeMappenExportDatum(m, geschossIds, datum));
 }
 
 /**

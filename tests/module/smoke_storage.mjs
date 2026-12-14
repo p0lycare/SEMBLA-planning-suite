@@ -1434,8 +1434,8 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
     && KAT.KATALOG_VERSION === 2 && PM.MAPPE_VERSION === 2);
 }
 
-// 20) Wandnummer je Gebaeude (Entscheid 03.11.2026) — Speicherschicht ----------
-// Name = Wand_<Kuerzel>-<Nr>; Zaehler je Gebaeude steigt nur; gemerkt in der Mappe,
+// 20) Wandnummer je Geschoss (Entscheid 03.11.2026, seit 13.12.2026 je Geschoss) — Speicherschicht
+// Name = Wand_<Kuerzel>-<Nr>; Zaehler je Geschoss steigt nur; gemerkt in der Mappe,
 // gezogen in Eintrag UND wandelement.name. Geprueft am echten Speicher.
 {
   const PM = await import("../../docs/shared/sembla-projektmappe.js");
@@ -1464,11 +1464,11 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   t("Wandnummer v7: Migration schreibt Kuerzel, Nummern und Zaehler fest in den Speicher",
     localStorage.getItem("sembla:version") === "8"
     && roh7.gebaeude[0].geschosse.map((g) => g.kuerzel).join(",") === "EG,OG"
-    && roh7.gebaeude[0].geschosse.flatMap((g) => g.waende.map((w) => w.nr)).join(",") === "1,2,3"
-    && roh7.gebaeude[0].wand_nr_max === 3);
+    && roh7.gebaeude[0].geschosse.flatMap((g) => g.waende.map((w) => w.nr)).join(",") === "1,2,1"
+    && roh7.gebaeude[0].geschosse.map((g) => g.wand_nr_max).join(",") === "2,1");
   t("Wandnummer v7: Eintrag UND wandelement.name tragen den erzeugten Namen",
     store.holeElement("v-a").name === "Wand_EG-01" && store.holeElement("v-a").wandelement.name === "Wand_EG-01"
-    && store.holeElement("v-c").name === "Wand_OG-03" && store.holeElement("v-c").wandelement.name === "Wand_OG-03");
+    && store.holeElement("v-c").name === "Wand_OG-01" && store.holeElement("v-c").wandelement.name === "Wand_OG-01");
   t("Wandnummer v7: Geometrie, Aenderungszeitpunkt und nicht eingetragene Waende bleiben unberuehrt",
     store.holeElement("v-b").wandelement.length_mm === 1000 && store.holeElement("v-b").geaendert === "2"
     && store.holeElement("v-x").name === "Lose" && store.holeElement("v-x").wandelement.name === "Lose");
@@ -1488,60 +1488,77 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   // (c) Neue Wand, Loeschen ohne Nachruecken, Kopie
   const idNeu = store.speichere("egal", buildWall("egal", 2000, 2600, []));
   store.verorteWand(idNeu, "gs-og", { lage: null });
-  t("Wandnummer: eine neue Wand bekommt die naechste Nummer (4)",
-    store.holeElement(idNeu).name === "Wand_OG-04" && store.wandVerortung(idNeu).wand.nr === 4);
+  const zl = (gsId) => PM.findeGeschoss(store.projektMappe("p-v6"), gsId).geschoss.wand_nr_max;
+  t("Wandnummer: eine neue Wand bekommt die naechste Nummer ihres Geschosses (OG: 2)",
+    store.holeElement(idNeu).name === "Wand_OG-02" && store.wandVerortung(idNeu).wand.nr === 2);
   store.loesche("v-b");
   const idNeu2 = store.speichere("egal", buildWall("egal", 2000, 2600, []));
   store.verorteWand(idNeu2, "gs-eg", { lage: null });
-  t("Wandnummer: nach Loeschen der 2 rueckt nichts nach, die naechste ist 5",
-    store.holeElement("v-a").name === "Wand_EG-01" && store.holeElement("v-c").name === "Wand_OG-03"
-    && store.holeElement(idNeu2).name === "Wand_EG-05" && store.holeMappe().gebaeude[0].wand_nr_max === 5);
+  t("Wandnummer: nach Loeschen der EG-2 rueckt nichts nach, die naechste im EG ist 3",
+    store.holeElement("v-a").name === "Wand_EG-01" && store.holeElement("v-c").name === "Wand_OG-01"
+    && store.holeElement(idNeu2).name === "Wand_EG-03" && zl("gs-eg") === 3);
   const idKopie = store.dupliziere("v-a");
   t("Wandnummer: die Kopie traegt kein „(Kopie)“", !/Kopie/.test(store.holeElement(idKopie).name));
   store.verorteWand(idKopie, "gs-eg", { lage: null });
-  t("Wandnummer: die eingetragene Kopie bekommt die naechste Nummer (6)",
-    store.holeElement(idKopie).name === "Wand_EG-06" && store.holeElement(idKopie).wandelement.name === "Wand_EG-06"
+  t("Wandnummer: die eingetragene Kopie bekommt die naechste Nummer (4)",
+    store.holeElement(idKopie).name === "Wand_EG-04" && store.holeElement(idKopie).wandelement.name === "Wand_EG-04"
     && store.holeElement("v-a").name === "Wand_EG-01");
 
-  // (d) Verschieben: im Gebaeude bleibt die Nummer, in ein anderes Projekt die naechste dort
+  // (d) Verschieben: in ein anderes Geschoss/Projekt gilt dessen Zaehler
   store.verorteWand("v-a", "gs-og", { lage: null });
-  t("Wandnummer: Verschieben ins OG behaelt die Nummer, nur das Kuerzel wechselt",
-    store.holeElement("v-a").name === "Wand_OG-01" && store.wandVerortung("v-a").wand.nr === 1);
+  t("Wandnummer: Verschieben ins OG gibt die naechste OG-Nummer (3), im EG rueckt nichts nach",
+    store.holeElement("v-a").name === "Wand_OG-03" && store.wandVerortung("v-a").wand.nr === 3
+    && store.holeElement(idKopie).name === "Wand_EG-04");
   const p2 = store.fuegeProjektHinzu("Zweites Projekt", { geschoss: "EG" });
   const gsP2 = PM.alleGeschosse(p2)[0].geschoss.id;
   store.verorteWand("v-c", gsP2, { lage: null });
   t("Wandnummer: in ein anderes Projekt verschoben gilt dessen Zaehler (1)",
-    store.holeElement("v-c").name === "Wand_EG-01" && store.projektMappe("p-v6").gebaeude[0].wand_nr_max === 6);
+    store.holeElement("v-c").name === "Wand_EG-01" && zl("gs-og") === 3);
   store.setzeAktivesProjekt("p-v6");
 
   // (e) Ein aelterer Mappenstand (Rueckgaengig, ueberschreibender Import) senkt den Zaehler nicht
   const alt = JSON.parse(JSON.stringify(store.projektMappe("p-v6")));
   const idNeu3 = store.speichere("egal", buildWall("egal", 2000, 2600, []));
   store.verorteWand(idNeu3, "gs-eg", { lage: null });
-  t("Wandnummer: Vorbedingung — die neue Wand ist die 7", store.wandVerortung(idNeu3).wand.nr === 7);
+  t("Wandnummer: Vorbedingung — die neue Wand ist die EG-5", store.wandVerortung(idNeu3).wand.nr === 5);
   store.loesche(idNeu3);
-  store.setzeMappe(alt);                                   // Stand mit Zaehler 6
-  t("Wandnummer: ein aelterer Stand setzt den Zaehler nicht zurueck",
-    store.projektMappe("p-v6").gebaeude[0].wand_nr_max === 7);
+  store.setzeMappe(alt);                                   // Stand mit EG-Zaehler 4
+  t("Wandnummer: ein aelterer Stand setzt den Zaehler nicht zurueck", zl("gs-eg") === 5);
   const idNeu4 = store.speichere("egal", buildWall("egal", 2000, 2600, []));
   store.verorteWand(idNeu4, "gs-eg", { lage: null });
-  t("Wandnummer: die einmal vergebene 7 kommt nie wieder — die naechste ist 8",
-    store.holeElement(idNeu4).name === "Wand_EG-08");
+  t("Wandnummer: die einmal vergebene 5 kommt nie wieder — die naechste ist 6",
+    store.holeElement(idNeu4).name === "Wand_EG-06");
 
   // (f) Kuerzel aendern ueber den Speicher: Namen im Wandspeicher folgen
   store.setzeMappe(PM.setzeGeschossKuerzel(store.projektMappe("p-v6"), "gs-eg", "E0"));
   t("Wandnummer: Kuerzelaenderung benennt alle Waende des Geschosses im Wandspeicher um",
-    store.holeElement(idNeu2).name === "Wand_E0-05" && store.holeElement(idNeu2).wandelement.name === "Wand_E0-05"
-    && store.holeElement(idKopie).name === "Wand_E0-06" && store.holeElement("v-a").name === "Wand_OG-01");
+    store.holeElement(idNeu2).name === "Wand_E0-03" && store.holeElement(idNeu2).wandelement.name === "Wand_E0-03"
+    && store.holeElement(idKopie).name === "Wand_E0-04" && store.holeElement("v-a").name === "Wand_OG-03");
 
-  // (g) Neu berechnen — die einzige Stelle, an der der Zaehler sinken darf
-  const reihenfolge = PM.alleWaende(store.projektMappe("p-v6")).map((e) => e.wand.id);
+  // (g) Neu berechnen — neben „Neu nummerieren“ (Modul 9) die einzige Stelle, an der ein
+  // Zaehler sinken darf. Unverortete Waende folgen ihrer alten Nummer; jedes Geschoss ab 01.
+  const vorNeu = store.projektMappe("p-v6");
+  const reihen = PM.alleGeschosse(vorNeu).map((t2) => PM.waendeNachNr(t2.geschoss.waende).map((w) => w.id));
   const neu = store.nummeriereWaendeNeu("g-v6");
-  t("Wandnummer: neu berechnen nummeriert lueckenlos in Mappenreihenfolge und setzt den Zaehler",
-    PM.alleWaende(neu).map((e) => e.wand.nr).join(",") === reihenfolge.map((_, i) => i + 1).join(",")
-    && neu.gebaeude[0].wand_nr_max === reihenfolge.length);
+  t("Wandnummer: neu berechnen nummeriert je Geschoss lueckenlos ab 1 und setzt die Zaehler",
+    reihen.every((ids) => ids.every((id, i) => PM.findeWand(neu, id).wand.nr === i + 1))
+    && PM.alleGeschosse(neu).map((t2) => t2.geschoss.wand_nr_max).join(",") === reihen.map((r) => r.length).join(","));
   t("Wandnummer: neu berechnen zieht die Namen in den Wandspeicher",
-    reihenfolge.every((id, i) => store.holeElement(id).name.endsWith("-" + String(i + 1).padStart(2, "0"))));
+    reihen.every((ids) => ids.every((id, i) => store.holeElement(id).name.endsWith("-" + String(i + 1).padStart(2, "0")))));
+  // (h) Sperre und Exportdatum (13.12.2026) ueber den Speicher
+  store.merkeExportDatum("p-v6", ["gs-eg"], "2026-12-14");
+  store.setzeNummernSperre("gs-eg", true);
+  const gesp = store.projektMappe("p-v6");
+  t("Wandnummer: Exportdatum und Sperre stehen am Geschoss, gesperrt wird nicht neu nummeriert",
+    PM.findeGeschoss(gesp, "gs-eg").geschoss.export_datum === "2026-12-14"
+    && PM.findeGeschoss(gesp, "gs-eg").geschoss.nummern_gesperrt === true
+    && (() => { try { store.nummeriereGeschossNeu("gs-eg"); return false; } catch (e) { return /gesperrt/.test(e.message); } })()
+    && (() => { const nrs = (m) => PM.alleWaende(m).map((e) => e.wand.id + ":" + e.wand.nr).join();
+      const vor = nrs(gesp); return nrs(store.nummeriereWaendeNeu("g-v6")) === vor; })());
+  store.setzeNummernSperre("gs-eg", false);
+  t("Wandnummer: Sperre aufgehoben — Neu nummerieren laeuft wieder",
+    !PM.findeGeschoss(store.projektMappe("p-v6"), "gs-eg").geschoss.nummern_gesperrt
+    && !!store.nummeriereGeschossNeu("gs-eg"));
   t("Wandnummer: neu berechnen fuer ein unbekanntes Gebaeude wird benannt abgewiesen",
     (() => { try { store.nummeriereWaendeNeu("g-gibtsnicht"); return false; }
              catch (e) { return /Unbekanntes Gebäude/.test(e.message); } })());
@@ -1572,7 +1589,7 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
   t("Wandnummer v8: Migration setzt die Version auf 8, Nummern und Zaehler bleiben",
     localStorage.getItem("sembla:version") === "8"
     && roh8.gebaeude[0].geschosse[0].waende.map((w) => w.nr).join(",") === "3,100"
-    && roh8.gebaeude[0].wand_nr_max === 100);
+    && roh8.gebaeude[0].geschosse[0].wand_nr_max === 100);
   t("Wandnummer v8: Mappe, Eintrag UND wandelement.name zweistellig (ab 100 dreistellig)",
     roh8.gebaeude[0].geschosse[0].waende.map((w) => w.name).join(",") === "Wand_EG-03,Wand_EG-100"
     && store.holeElement("v8-a").name === "Wand_EG-03" && store.holeElement("v8-a").wandelement.name === "Wand_EG-03"

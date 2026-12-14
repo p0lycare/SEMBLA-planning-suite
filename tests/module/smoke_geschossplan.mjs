@@ -2862,16 +2862,16 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   // Mass A–B, ihre gespeicherte Rohlage ist deshalb nicht zwangslaeufig die
   // gezeichnete ([K-3]-Fassung C4b(c)). Der Test liest dieselbe Quelle wie der Editor.
   const posA74 = GP.loesen().positionen[idA74];
-  // Wandnummer (Entscheid 03.11.2026): die Kopie bekommt die NAECHSTE Nummer des Gebaeudes.
+  // Wandnummer (Entscheid 03.11.2026): die Kopie bekommt die NAECHSTE Nummer des Geschosses (seit 13.12.2026).
   const ort74 = MAPPE.findeGeschoss(store.holeMappe(), gs74);
-  const kopieName74 = MAPPE.wandName(ort74.geschoss.kuerzel, ort74.gebaeude.wand_nr_max + 1);
+  const kopieName74 = MAPPE.wandName(ort74.geschoss.kuerzel, ort74.geschoss.wand_nr_max + 1);
   $('gp-dupl').dispatch('click');
   await warte();
   const kopie74 = store.listeElemente().find(e => !idsVor74.has(e.id)) || null;
   const kopieEintrag = kopie74 ? MAPPE.findeWand(store.holeMappe(), kopie74.id) : null;
   ok('#74 Duplizieren legt GENAU EINE Kopie mit neuer id und der naechsten Wandnummer an (kein „(Kopie)“)',
     !!kopie74 && kopie74.id !== idA74 && kopie74.name === kopieName74 && kopie74.name !== nameA74
-    && !/Kopie/.test(kopie74.name) && kopieEintrag?.wand.nr === ort74.gebaeude.wand_nr_max + 1
+    && !/Kopie/.test(kopie74.name) && kopieEintrag?.wand.nr === ort74.geschoss.wand_nr_max + 1
     && store.listeElemente().length === idsVor74.size + 1);
   ok('#74 die Kopie traegt Wandelement UND Eingaben der Ausgangswand (nur der Name ist ihr eigener)',
     !!kopie74 && JSON.stringify({ ...kopie74.wandelement, name: null })

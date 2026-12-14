@@ -664,6 +664,24 @@ function titelZurueck(){
   if(_titelVorDruck===null) return;
   document.title=_titelVorDruck; _titelVorDruck=null;
 }
+/**
+ * Export-Schutz der Wandnummern (Felix/Tibor 13.12.2026): ein gedrucktes Wandblatt (PDF) trägt
+ * den Wandnamen — das Geschoss der Wand merkt sich den Tag, „Neu nummerieren“ in Modul 9 warnt
+ * danach damit. Erst NACH dem Druckdialog, damit der Schreibvorgang die Vorschau nicht neu lädt.
+ */
+function merkeExport(){
+  try{
+    const id=store&&store.aktivId?store.aktivId():null;
+    const ort=id&&store.wandVerortung?store.wandVerortung(id):null;
+    if(ort&&store.merkeExportDatum){
+      const d=new Date(), iso=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+      _selfSave=true;                            // kein Neuladen des Blatts deswegen
+      store.merkeExportDatum(ort.mappe.projekt.id,[ort.geschoss.id],iso);
+    }
+  }catch(e){ /* Merken ist Zusatz — gedruckt ist gedruckt */ }
+  finally{ _selfSave=false; }
+}
+
 function drucken(){
   if(!WALL){ alert('Kein aktives Wandelement — in „Start“ anlegen oder wählen.'); return; }
   // [L-12.1] Vor jeder Ausgabe: fehlende Katalogprodukte umstellen. Wurde etwas umgestellt,
@@ -674,7 +692,7 @@ function drucken(){
   // Der zuletzt ECHTE Titel bleibt gemerkt, auch wenn erneut gedruckt wird, bevor er zurück ist.
   if(_titelVorDruck===null) _titelVorDruck=document.title;
   document.title=druckTitel(WALL.name, druckProjekt(), _titelVorDruck);
-  try{ window.print(); }
+  try{ window.print(); merkeExport(); }
   finally{
     if(_titelVorDruck!==null){
       if(_titelTimer!==null) clearTimeout(_titelTimer);

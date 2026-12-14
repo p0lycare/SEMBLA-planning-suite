@@ -5094,7 +5094,7 @@ function naechsterName(){
   const t = store.aktivesGeschoss();
   const m = store.holeMappe();
   if (!t || !m) return 'Wand';
-  try { return MAPPE.wandName(t.geschoss.kuerzel, MAPPE.naechsteWandNr(m, t.gebaeude.id)); }
+  try { return MAPPE.wandName(t.geschoss.kuerzel, MAPPE.naechsteWandNr(m, t.geschoss.id)); }
   catch { return 'Wand'; }
 }
 

@@ -744,16 +744,22 @@ t("norm: unsinnige Lage wird NICHT repariert (faellt in der Validierung auf)",
   t("Kuerzel: Anlegen mit unzulaessigem Kuerzel wird benannt abgewiesen",
     wirft(() => M.fuegeGeschossHinzu(w, geb, "DG", 2600, "DGX"), /unzulässig/));
 
-  // Vergabe: neue Waende bekommen die naechste Nummer, je Gebaeude durchgezaehlt
+  // Vergabe: neue Waende bekommen die naechste Nummer, je GESCHOSS gezaehlt (seit 13.12.2026)
   w = M.setzeWand(w, eg, { id: "n-1", name: "frei gewaehlt", lage: null });
   w = M.setzeWand(w, eg, { id: "n-2", lage: null });
   w = M.setzeWand(w, og.id, { id: "n-3", lage: null });
   const nr = (m2, id) => M.findeWand(m2, id).wand.nr;
   const nm = (m2, id) => M.findeWand(m2, id).wand.name;
-  t("Vergabe: 1, 2 im EG und 3 im OG — die Nummer gilt je Gebaeude, nicht je Geschoss",
-    nr(w, "n-1") === 1 && nr(w, "n-2") === 2 && nr(w, "n-3") === 3 && w.gebaeude[0].wand_nr_max === 3);
+  const zl = (m2, gsId) => M.findeGeschoss(m2, gsId).geschoss.wand_nr_max;
+  t("Vergabe: 1, 2 im EG und 1 im OG — die Nummer gilt je Geschoss, jedes beginnt bei 01",
+    nr(w, "n-1") === 1 && nr(w, "n-2") === 2 && nr(w, "n-3") === 1 && zl(w, eg) === 2 && zl(w, og.id) === 1
+    && w.gebaeude[0].wand_nr_max === undefined);
   t("Name: immer Wand_<Kuerzel>-<Nr>, ein mitgegebener Name wird nicht uebernommen",
-    nm(w, "n-1") === "Wand_EG-01" && nm(w, "n-3") === "Wand_OG-03" && M.wandName("EG", 12) === "Wand_EG-12");
+    nm(w, "n-1") === "Wand_EG-01" && nm(w, "n-3") === "Wand_OG-01" && M.wandName("EG", 12) === "Wand_EG-12");
+  t("Validierung: dieselbe Nummer in zwei Geschossen ist gueltig, doppelt im Geschoss nicht",
+    M.validiereMappe(w).length === 0
+    && (() => { const d = JSON.parse(JSON.stringify(w)); d.gebaeude[0].geschosse[0].waende[1].nr = 1;
+      return M.validiereMappe(d).some((f) => /Wandnummer 1 ist mehrfach vergeben/.test(f)); })());
   t("Name: freies Umbenennen einer Wand wird benannt abgewiesen",
     wirft(() => M.benenneUm(w, "n-1", "Treppenhaus"), /nicht frei änderbar/));
   t("Vergabe: setzeWand mit nachgereichtem Namen aendert Nummer und Namen nicht",
@@ -763,39 +769,39 @@ t("norm: unsinnige Lage wird NICHT repariert (faellt in der Validierung auf)",
   // Loeschen ohne Nachruecken
   let ohne2 = M.entferneWand(w, "n-2");
   t("Loeschen: die Nummer 2 bleibt eine Luecke, nichts rueckt nach",
-    nr(ohne2, "n-1") === 1 && nr(ohne2, "n-3") === 3 && ohne2.gebaeude[0].wand_nr_max === 3);
+    nr(ohne2, "n-1") === 1 && nr(ohne2, "n-3") === 1 && zl(ohne2, eg) === 2);
   ohne2 = M.setzeWand(ohne2, eg, { id: "n-4", lage: null });
-  t("Loeschen: die naechste Wand bekommt 4 — die geloeschte 2 wird nie wieder vergeben",
-    nr(ohne2, "n-4") === 4 && nm(ohne2, "n-4") === "Wand_EG-04");
+  t("Loeschen: die naechste Wand bekommt 3 — die geloeschte 2 wird nie wieder vergeben",
+    nr(ohne2, "n-4") === 3 && nm(ohne2, "n-4") === "Wand_EG-03");
   const alles = M.entferneWand(M.entferneWand(M.entferneWand(ohne2, "n-1"), "n-3"), "n-4");
-  t("Loeschen: auch nach dem Loeschen ALLER Waende bleibt der Zaehler stehen",
-    alles.gebaeude[0].wand_nr_max === 4
-    && nr(M.setzeWand(alles, og.id, { id: "n-5", lage: null }), "n-5") === 5);
+  t("Loeschen: auch nach dem Loeschen ALLER Waende bleiben die Zaehler stehen",
+    zl(alles, eg) === 3 && zl(alles, og.id) === 1
+    && nr(M.setzeWand(alles, og.id, { id: "n-5", lage: null }), "n-5") === 2);
 
   // Kopie (die Mappe sieht nur eine neue Kennung) bekommt die naechste Nummer
   t("Kopie: eine neu eingetragene Kennung bekommt die naechste Nummer",
-    nr(M.setzeWand(ohne2, eg, { id: "n-1-kopie", name: "Wand_EG-01 (Kopie)", lage: null }), "n-1-kopie") === 5
+    nr(M.setzeWand(ohne2, eg, { id: "n-1-kopie", name: "Wand_EG-01 (Kopie)", lage: null }), "n-1-kopie") === 4
     && !/Kopie/.test(nm(M.setzeWand(ohne2, eg, { id: "n-1-kopie", lage: null }), "n-1-kopie")));
 
   // Verschieben
   const verschoben = M.setzeWand(ohne2, og.id, { id: "n-1" });
-  t("Verschieben ins andere Geschoss desselben Gebaeudes: Nummer bleibt, nur das Kuerzel wechselt",
-    nr(verschoben, "n-1") === 1 && nm(verschoben, "n-1") === "Wand_OG-01"
-    && verschoben.gebaeude[0].wand_nr_max === 4);
+  t("Verschieben ins andere Geschoss: dort die naechste Nummer, im alten rueckt nichts nach",
+    nr(verschoben, "n-1") === 2 && nm(verschoben, "n-1") === "Wand_OG-02"
+    && zl(verschoben, og.id) === 2 && zl(verschoben, eg) === 3 && nr(verschoben, "n-4") === 3);
   const geb2 = M.fuegeGebaeudeHinzu(verschoben, "Haus 2");
   const gs2 = M.fuegeGeschossHinzu(geb2.mappe, geb2.id, "EG", 2600, "EG");
   const fremd = M.setzeWand(M.setzeWand(gs2.mappe, gs2.id, { id: "h2-1", lage: null }), gs2.id, { id: "n-1" });
   t("Verschieben in ein anderes Gebaeude: dort die naechste Nummer (Haus 2 zaehlt fuer sich)",
     nr(fremd, "h2-1") === 1 && nr(fremd, "n-1") === 2 && nm(fremd, "n-1") === "Wand_EG-02"
-    && M.findeGebaeude(fremd, geb).wand_nr_max === 4);
+    && zl(fremd, og.id) === 2);
   t("Kuerzel: dasselbe Kuerzel in einem ANDEREN Gebaeude ist zulaessig",
     M.validiereMappe(fremd).length === 0);
 
   // Kuerzel aendern: alle Waende des Geschosses heissen danach anders, Nummern bleiben
   const k2 = M.setzeGeschossKuerzel(ohne2, eg, "E0");
   t("Kuerzel aendern: Namen folgen, Nummern bleiben",
-    nm(k2, "n-1") === "Wand_E0-01" && nm(k2, "n-4") === "Wand_E0-04" && nr(k2, "n-4") === 4
-    && nm(k2, "n-3") === "Wand_OG-03");
+    nm(k2, "n-1") === "Wand_E0-01" && nm(k2, "n-4") === "Wand_E0-03" && nr(k2, "n-4") === 3
+    && nm(k2, "n-3") === "Wand_OG-01");
   t("Kuerzel aendern: doppelt bzw. leer wird benannt abgewiesen",
     wirft(() => M.setzeGeschossKuerzel(ohne2, eg, "OG"), /schon vergeben/)
     && wirft(() => M.setzeGeschossKuerzel(ohne2, eg, ""), /fehlt/));
@@ -811,13 +817,23 @@ t("norm: unsinnige Lage wird NICHT repariert (faellt in der Validierung auf)",
     ] }],
   };
   const mig = M.normMappe(roh);
-  t("Migration: Geschoss fuer Geschoss, Waende in Mappenreihenfolge durchnummeriert",
-    ["a1", "a2", "b1", "c1"].map((id) => nr(mig, id)).join(",") === "1,2,3,4"
-    && mig.gebaeude[0].wand_nr_max === 4);
+  t("Migration: je Geschoss, Waende in Mappenreihenfolge durchnummeriert",
+    ["a1", "a2", "b1", "c1"].map((id) => nr(mig, id)).join(",") === "1,2,1,1"
+    && mig.gebaeude[0].geschosse.map((g) => g.wand_nr_max).join(",") === "2,1,1");
   t("Migration: Kuerzel aus der Bezeichnung, im Gebaeude eindeutig gemacht",
     mig.gebaeude[0].geschosse.map((g) => g.kuerzel).join(",") === "EG,O1,E1");
   t("Migration: Namen erzeugt, Kennungen unberuehrt",
-    nm(mig, "a1") === "Wand_EG-01" && nm(mig, "b1") === "Wand_O1-03" && nm(mig, "c1") === "Wand_E1-04");
+    nm(mig, "a1") === "Wand_EG-01" && nm(mig, "b1") === "Wand_O1-01" && nm(mig, "c1") === "Wand_E1-01");
+  // Altbestand mit Nummern je GEBAEUDE (vor 13.12.2026): nichts wird umnummeriert.
+  const altGeb = M.normMappe({ format: "SEMBLA-Projektmappe", version: 2, projekt: { id: "prj-g", name: "G" },
+    gebaeude: [{ id: "geb-g", name: "Haus", wand_nr_max: 9, geschosse: [
+      { id: "g-eg", name: "EG", kuerzel: "EG", waende: [{ id: "x1", nr: 1 }, { id: "x2", nr: 5 }] },
+      { id: "g-og", name: "OG", kuerzel: "OG", waende: [{ id: "y1", nr: 2 }, { id: "y2", nr: 7 }] }] }] });
+  t("Migration Gebaeude → Geschoss: bestehende Nummern bleiben, Zaehler je Geschoss = hoechste Nummer",
+    ["x1", "x2", "y1", "y2"].map((id) => nr(altGeb, id)).join(",") === "1,5,2,7"
+    && altGeb.gebaeude[0].geschosse.map((g) => g.wand_nr_max).join(",") === "5,7"
+    && nm(altGeb, "y2") === "Wand_OG-07" && M.validiereMappe(altGeb).length === 0
+    && M.naechsteWandNr(altGeb, "g-eg") === 6 && !("wand_nr_max" in altGeb.gebaeude[0]));
   t("Migration: idempotent — eine zweite Normalisierung ist wertgleich",
     JSON.stringify(M.normMappe(mig)) === JSON.stringify(mig));
   t("Migration: gueltig und weiter Formatversion 2", M.validiereMappe(mig).length === 0 && mig.version === 2);
@@ -826,11 +842,11 @@ t("norm: unsinnige Lage wird NICHT repariert (faellt in der Validierung auf)",
   const kaputt = JSON.parse(JSON.stringify(mig));
   kaputt.gebaeude[0].geschosse[0].waende[1].nr = 1;          // a2 doppelt zu a1
   kaputt.gebaeude[0].geschosse[1].waende[0].nr = null;       // b1 fehlt
-  kaputt.gebaeude[0].wand_nr_max = 7;                        // Luecken 5…7 gab es schon
+  kaputt.gebaeude[0].geschosse[0].wand_nr_max = 7;           // Luecken 3…7 gab es im EG schon
   const rep = M.normMappe(kaputt);
   t("Reparatur: die gueltige Nummer bleibt, doppelte/fehlende bekommen die naechsten nach dem Zaehler",
-    nr(rep, "a1") === 1 && nr(rep, "a2") === 8 && nr(rep, "b1") === 9 && nr(rep, "c1") === 4
-    && rep.gebaeude[0].wand_nr_max === 9);
+    nr(rep, "a1") === 1 && nr(rep, "a2") === 8 && nr(rep, "b1") === 2 && nr(rep, "c1") === 1
+    && rep.gebaeude[0].geschosse.map((g) => g.wand_nr_max).join(",") === "8,2,1");
   const unzul = JSON.parse(JSON.stringify(mig));
   unzul.gebaeude[0].geschosse[1].kuerzel = "OGX";
   t("Datei mit unzulaessigem Kuerzel wird beim Import benannt abgewiesen",
@@ -842,15 +858,34 @@ t("norm: unsinnige Lage wird NICHT repariert (faellt in der Validierung auf)",
 
   // Neu berechnen
   const neu = M.nummeriereWaendeNeu(ohne2, geb);
-  t("Neu berechnen: lueckenlos 1…n in Mappenreihenfolge, Zaehler = n",
-    ["n-1", "n-4", "n-3"].map((id) => nr(neu, id)).join(",") === "1,2,3"
-    && neu.gebaeude[0].wand_nr_max === 3 && nm(neu, "n-4") === "Wand_EG-02");
+  t("Neu berechnen: je Geschoss lueckenlos ab 1 (unverortet: nach alter Nummer), Zaehler = n",
+    ["n-1", "n-4", "n-3"].map((id) => nr(neu, id)).join(",") === "1,2,1"
+    && zl(neu, eg) === 2 && zl(neu, og.id) === 1 && nm(neu, "n-4") === "Wand_EG-02");
   t("Neu berechnen: rein — die Ausgangsmappe bleibt unveraendert",
-    nr(ohne2, "n-4") === 4 && ohne2.gebaeude[0].wand_nr_max === 4);
+    nr(ohne2, "n-4") === 3 && zl(ohne2, eg) === 3);
   t("Neu berechnen: nur das genannte Gebaeude",
-    M.findeGebaeude(M.nummeriereWaendeNeu(fremd, geb), geb2.id).wand_nr_max === 2
+    zl(M.nummeriereWaendeNeu(fremd, geb), gs2.id) === 2
     && wirft(() => M.nummeriereWaendeNeu(ohne2, "geb-gibtsnicht"), /Unbekanntes Gebäude/));
-  t("naechsteWandNr = Zaehler + 1", M.naechsteWandNr(ohne2, geb) === 5);
+  t("naechsteWandNr = Zaehler des Geschosses + 1",
+    M.naechsteWandNr(ohne2, eg) === 4 && M.naechsteWandNr(ohne2, og.id) === 2
+    && wirft(() => M.naechsteWandNr(ohne2, geb), /Unbekanntes Geschoss/));
+
+  // Export-Schutz und Sperre (13.12.2026)
+  const ex = M.merkeExportDatum(ohne2, [eg], "2026-12-14");
+  t("Exportdatum: am Geschoss gemerkt, Vorschau nennt es, andere Geschosse unberuehrt",
+    M.findeGeschoss(ex, eg).geschoss.export_datum === "2026-12-14"
+    && M.findeGeschoss(ex, og.id).geschoss.export_datum === undefined
+    && M.nummernVorschau(ex, eg).export_datum === "2026-12-14" && M.datumText("2026-12-14") === "14.12.2026"
+    && wirft(() => M.merkeExportDatum(ohne2, [eg], "gestern"), /Ungültiges Exportdatum/));
+  const gesp = M.setzeNummernSperre(ex, eg, true);
+  t("Sperre: Neu nummerieren wird benannt abgewiesen, Modul-0-Aktion laesst das Geschoss aus",
+    M.findeGeschoss(gesp, eg).geschoss.nummern_gesperrt === true
+    && wirft(() => M.nummeriereGeschossNeu(gesp, eg), /gesperrt/)
+    && nr(M.nummeriereWaendeNeu(gesp, geb), "n-4") === 3
+    && M.findeGeschoss(M.setzeNummernSperre(gesp, eg, false), eg).geschoss.nummern_gesperrt === undefined);
+  t("Sperre/Exportdatum: reisen durch normMappe (Archiv) und sind optional",
+    JSON.stringify(M.normMappe(JSON.parse(JSON.stringify(gesp)))) === JSON.stringify(gesp)
+    && !("export_datum" in M.findeGeschoss(ohne2, eg).geschoss) && !("nummern_gesperrt" in M.findeGeschoss(ohne2, eg).geschoss));
 }
 
 // --- Anzeige-Reihenfolge nach Wandnummer (Felix 06.12.2026) ---------------

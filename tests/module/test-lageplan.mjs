@@ -121,8 +121,8 @@ t("[Wandnummer] die Nummer ist die FESTE Wandnummer der Mappe (`wand.nr`), nicht
   daten.waende.map((w) => w.nr).join(",") === "1,2,3,4"
   && daten.waende.every((w) => w.nr === MAPPE.findeWand(MAPPE0, w.id).wand.nr)
   && daten.waende.map((w) => w.id).join(",") === "w-a,w-b,w-c,w-d");
-t("[Wandnummer] die Nummer gilt je GEBAEUDE — die einzige OG-Wand traegt 5, nicht 1",
-  datenOG.waende[0].nr === 5 && datenOG.waende[0].name === "Wand_OG-05");
+t("[Wandnummer] die Nummer gilt je GESCHOSS (seit 13.12.2026) — die einzige OG-Wand traegt 01",
+  datenOG.waende[0].nr === 1 && datenOG.waende[0].name === "Wand_OG-01");
 t("Laenge kommt aus der Lage, Hoehe und Wandtyp aus dem Wandelement ([P-1])",
   wA.laenge_mm === 2000 && wA.hoehe_mm === 2600 && wA.wandtyp === "mit_wind");
 const wD = daten.waende.find((w) => w.id === "w-d");
@@ -363,7 +363,7 @@ t("[#73] der Block „Darstellung“ mit der Legende bleibt auf dem Blatt besteh
     (() => {
       const roh = JSON.parse(JSON.stringify(m));
       roh.gebaeude[0].geschosse[0].waende.forEach((w, i) => { w.nr = 1 + 3 * i; });
-      roh.gebaeude[0].wand_nr_max = 7;
+      roh.gebaeude[0].geschosse[0].wand_nr_max = 7;
       const mL = MAPPE.normMappe(roh);
       const d = LP.lageplanDaten({ mappe: mL, geschossId: gs, elemente: elF });
       return blasen(LP.blattHtml(d).svg) === "f1:01,f2:04,f3:07"

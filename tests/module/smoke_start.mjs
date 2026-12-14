@@ -314,7 +314,7 @@ function wandAnlegen(geschossId, { name, laenge = 2000, hoehe = 2600, wandtyp = 
   // dann, wenn das Geschoss unbekannt ist (die Mappe vergaebe ohnehin den erzeugten Namen).
   const m = store.listeProjekte().find(p => MAPPE.findeGeschoss(p, geschossId));
   const t = m ? MAPPE.findeGeschoss(m, geschossId) : null;
-  if (t) name = MAPPE.wandName(t.geschoss.kuerzel, MAPPE.naechsteWandNr(m, t.gebaeude.id));
+  if (t) name = MAPPE.wandName(t.geschoss.kuerzel, MAPPE.naechsteWandNr(m, t.geschoss.id));
   const anlage = WA.legeWandAn(store, { name, laenge_mm: laenge, hoehe_mm: hoehe, wandtyp });
   store.verorteWand(anlage.id, geschossId, { name, lage: null });
   try { store.setzeAktiv(anlage.id); } catch { /* nicht aktivierbar: Zeiger bleibt */ }
@@ -840,7 +840,7 @@ function v2Projekt(patch){
 function impZielName(geschossId = store.aktivesGeschoss().geschoss.id){
   const m = store.holeMappe();
   const t = MAPPE.findeGeschoss(m, geschossId);
-  return MAPPE.wandName(t.geschoss.kuerzel, MAPPE.naechsteWandNr(m, t.gebaeude.id));
+  return MAPPE.wandName(t.geschoss.kuerzel, MAPPE.naechsteWandNr(m, t.geschoss.id));
 }
 /**
  * Der freie Namensvorschlag (Projektname, Elementname, Dateiname) gilt nur noch, wenn
@@ -2304,13 +2304,13 @@ globalThis.fetch = echtesFetch;
       breite_px: datei._w, hoehe_px: datei._h,
       mm_je_pixel: null, versatz_x_mm: 0, versatz_y_mm: 0 });
   }
-  // Die Wandnamen sind erzeugt (Entscheid 03.11.2026): je Gebaeude fortlaufend, das Kuerzel
+  // Die Wandnamen sind erzeugt (Entscheid 03.11.2026): je Geschoss ab 01 (seit 13.12.2026), das Kuerzel
   // vom Geschoss — die beim Anlegen mitgegebenen „EG-W01“/„OG-W01“ zaehlen nicht.
   const nameEg = MAPPE.findeWand(store.holeMappe(), wEg).wand.name;
   const nameOg = MAPPE.findeWand(store.holeMappe(), wOg).wand.name;
-  ok('[L-13] die Archivwaende tragen die erzeugten Namen (Kuerzel + Gebaeudenummer)',
+  ok('[L-13] die Archivwaende tragen die erzeugten Namen (Kuerzel + Geschossnummer)',
     nameEg === MAPPE.wandName(MAPPE.findeGeschoss(store.holeMappe(), gsEg).geschoss.kuerzel, 1)
-    && nameOg === 'Wand_OG-02' && store.holeElement(wEg).name === nameEg
+    && nameOg === 'Wand_OG-01' && store.holeElement(wEg).name === nameEg
     && store.holeElement(wOg).wandelement.name === nameOg);
   ok('[L-13] Ausgangsstand steht: 2 Geschosse, 2 Waende, 2 Planbilder',
     MAPPE.alleWaende(store.holeMappe()).length === 2
@@ -3703,11 +3703,16 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
         && fremd.length === 0;
     }));
 
-  // (c) Der Lauf ist rein lesend.
+  // (c) Der Lauf ist rein lesend — bis auf den Export-Schutz der Wandnummern (13.12.2026):
+  // die ausgegebenen Geschosse merken sich den Exporttag (`export_datum`).
+  const ohneExportTag = (m) => JSON.stringify(m).replace(/"export_datum":"[0-9-]+",/g, '')
+    .replace(/"geaendert":"[^"]*"/g, '"geaendert":"-"');
+  ok('Wandnr: der Zeichnungsexport merkt den Exporttag an jedem ausgegebenen Geschoss',
+    MAPPE.alleGeschosse(store.projektMappe(zpdfPrjId)).every(t => t.geschoss.export_datum === MAPPE.heuteIso()));
   ok('#98 kein Zeiger wurde umgesetzt ([L-10])',
     [store.aktivesProjektId(), store.aktivesGeschossId(), store.aktivId()].join('|') === zeigerVor);
   ok('#98 Projektmappe und Wandelemente sind unveraendert ([P-1])',
-    JSON.stringify(store.projektMappe(zpdfPrjId)) === mappeVor
+    ohneExportTag(store.projektMappe(zpdfPrjId)) === ohneExportTag(JSON.parse(mappeVor))
     && JSON.stringify(store.listeElemente()) === elementeVor);
 
   // (d) Scheitert ein Blatt, wird der ganze Lauf benannt abgebrochen — es gibt kein
@@ -3958,15 +3963,15 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     nachHand === 'eg' && $('gp-overlay').hidden === true && gsAnzahl() === gsVor + 1
     && !!gsE && gsE.kuerzel === 'EG' && /Kürzel EG/.test(trMsgTxt()));
 
-  // (b) Waende bekommen Wand_<Kuerzel>-<Nr> mit der Nummer des GEBAEUDES.
+  // (b) Waende bekommen Wand_<Kuerzel>-<Nr> mit der Nummer des GESCHOSSES (seit 13.12.2026).
   const k1 = wandAnlegen(gsE.id, { name: 'egal 1' });
   const k2 = wandAnlegen(gsE.id, { name: 'egal 2' });
   store.setzeAktivesGeschoss(gsG1);
   const k3 = wandAnlegen(gsG1, { name: 'egal 3' });
   const kName = (id) => store.holeElement(id).name;
-  ok('Wandnummer: je Gebaeude fortlaufend, das Kuerzel vom Geschoss',
-    kName(k1) === 'Wand_EG-01' && kName(k2) === 'Wand_EG-02' && kName(k3) === 'Wand_G1-03'
-    && MAPPE.findeGebaeude(kM(), kGeb).wand_nr_max === 3);
+  ok('Wandnummer: je Geschoss fortlaufend ab 01, das Kuerzel vom Geschoss',
+    kName(k1) === 'Wand_EG-01' && kName(k2) === 'Wand_EG-02' && kName(k3) === 'Wand_G1-01'
+    && kGs(gsE.id).wand_nr_max === 2 && kGs(gsG1).wand_nr_max === 1);
 
   // (c) Kuerzelaenderung am echten Dialog: die Waende heissen um, ihre Nummern bleiben.
   baum('gs-bearbeiten', gsE.id);
@@ -3983,21 +3988,22 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     && kName(k1) === 'Wand_E1-01' && kName(k2) === 'Wand_E1-02'
     && store.holeElement(k2).wandelement.name === 'Wand_E1-02'
     && MAPPE.findeWand(kM(), k1).wand.nr === 1 && MAPPE.findeWand(kM(), k2).wand.nr === 2
-    && kName(k3) === 'Wand_G1-03' && /heißen jetzt Wand_E1-/.test(trMsgTxt()));
+    && kName(k3) === 'Wand_G1-01' && /heißen jetzt Wand_E1-/.test(trMsgTxt()));
 
   // (d) Eine geloeschte Nummer bleibt eine Luecke — nichts rueckt nach.
   confirmFolge = [];
   store.loesche(k1);
-  ok('Wandnummer: nach dem Loeschen rueckt nichts nach, die naechste Nummer ist 4',
-    kName(k2) === 'Wand_E1-02' && kName(k3) === 'Wand_G1-03'
-    && MAPPE.naechsteWandNr(kM(), kGeb) === 4);
+  ok('Wandnummer: nach dem Loeschen rueckt nichts nach, die naechste Nummer im Geschoss ist 3',
+    kName(k2) === 'Wand_E1-02' && kName(k3) === 'Wand_G1-01'
+    && MAPPE.naechsteWandNr(kM(), gsE.id) === 3);
 
   // (e) „Wandnummern neu berechnen…" im Projektdialog — nur nach Bestaetigung.
   baum('prj-bearbeiten', kPid);
-  ok('Wandnummern: der Projektdialog zeigt Zaehler und Aktion je Gebaeude',
+  ok('Wandnummern: der Projektdialog zeigt die Zaehler je Geschoss und die Aktion je Gebaeude',
     $('pp-nummern').hidden === false
     && $('pp-nummern-liste').innerHTML.includes(`data-pp-nummern="${kGeb}"`)
-    && /höchste vergebene Nummer 3/.test($('pp-nummern-liste').innerHTML));
+    && /E1: höchste vergebene Nummer 2/.test($('pp-nummern-liste').innerHTML)
+    && /G1: höchste vergebene Nummer 1/.test($('pp-nummern-liste').innerHTML));
   const klickNummern = () => $('pp-nummern-liste').dispatch('click', { target: { closest:
     (sel) => sel === 'button[data-pp-nummern]' ? { dataset: { ppNummern: kGeb } } : null } });
   const kStand = () => JSON.stringify([kM(), store.listeElemente()]);
@@ -4007,16 +4013,17 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
   klickNummern();
   ok('Wandnummern: „Nein" in der Rueckfrage aendert nichts und sagt das',
     confirmFolge.length === 0 && confirmTexte.length === 1 && /ACHTUNG/.test(confirmTexte[0])
+    && /Geschoss E1: Wand_E1-02 → 01/.test(confirmTexte[0])
     && kStand() === vorNein && /Abgebrochen/.test($('pp-msg').textContent));
   confirmFolge = [true];
   klickNummern();
-  ok('Wandnummern: „Ja" nummeriert lueckenlos neu (Geschoss fuer Geschoss), Zaehler gesetzt, Namen folgen',
+  ok('Wandnummern: „Ja" nummeriert je Geschoss lueckenlos ab 01 neu, Zaehler gesetzt, Namen folgen',
     confirmFolge.length === 0
-    && MAPPE.findeWand(kM(), k3).wand.nr === 1 && MAPPE.findeWand(kM(), k2).wand.nr === 2
-    && kName(k3) === 'Wand_G1-01' && kName(k2) === 'Wand_E1-02'
-    && store.holeElement(k3).wandelement.name === 'Wand_G1-01'
-    && MAPPE.findeGebaeude(kM(), kGeb).wand_nr_max === 2 && MAPPE.naechsteWandNr(kM(), kGeb) === 3
-    && /höchste vergebene Nummer 2/.test($('pp-nummern-liste').innerHTML)
+    && MAPPE.findeWand(kM(), k3).wand.nr === 1 && MAPPE.findeWand(kM(), k2).wand.nr === 1
+    && kName(k3) === 'Wand_G1-01' && kName(k2) === 'Wand_E1-01'
+    && store.holeElement(k2).wandelement.name === 'Wand_E1-01'
+    && kGs(gsE.id).wand_nr_max === 1 && MAPPE.naechsteWandNr(kM(), gsE.id) === 2
+    && /E1: höchste vergebene Nummer 1/.test($('pp-nummern-liste').innerHTML)
     && /neu berechnet/.test($('pp-msg').textContent));
   $('pp-cancel').dispatch('click');
   confirmFolge = []; confirmAntwort = false;

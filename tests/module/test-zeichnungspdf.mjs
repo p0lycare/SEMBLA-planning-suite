@@ -145,8 +145,8 @@ s = MAPPE.setzeWand(s, gsS_EG, { id: "s-b", name: "Wand B", nr: 4, lage: lageS(2
 s = MAPPE.setzeWand(s, gsS_EG, { id: "s-weg", name: "Wand ohne Element", nr: 7, lage: null });
 
 // Zweites Geschoss: zwei Waende mit IDENTISCHEM mitgegebenem Namen. Gleiche Mappennamen
-// gibt es seit dem Entscheid nicht mehr (die Nummer ist je Gebaeude eindeutig) — die
-// Mappe vergibt Wand_OG-08 und Wand_OG-09. Sichtbar wird die Folge am Blatt-Titel, der
+// gibt es seit dem Entscheid nicht mehr (die Nummer ist je Geschoss eindeutig) — die
+// Mappe vergibt Wand_OG-01 und Wand_OG-02. Sichtbar wird die Folge am Blatt-Titel, der
 // aus dem Wandelement kommt; deshalb tragen die beiden dort unterscheidbare Namen.
 const zweitS = MAPPE.fuegeGeschossHinzu(s, s.gebaeude[0].id, "OG", 2600);
 s = zweitS.mappe;
@@ -167,7 +167,7 @@ const nameS = (id) => MAPPE.findeWand(s, id).wand.name;
 ok("#107 Pruefaufbau: die Mappennamen sind die festen Wandnamen — Mappenfolge ≠ Namensfolge",
   MAPPE.findeGeschoss(s, gsS_EG).geschoss.waende.map((w) => w.name).join(",")
     === "Wand_EG-06,Wand_EG-03,Wand_EG-04,Wand_EG-07"
-  && ["s-d1", "s-d2"].map(nameS).join(",") === "Wand_OG-08,Wand_OG-09"
+  && ["s-d1", "s-d2"].map(nameS).join(",") === "Wand_OG-01,Wand_OG-02"
   && ["s-2", "s-leer", "s-10"].map(nameS).join(",") === "Wand_UG-02,Wand_UG-01,Wand_UG-10");
 
 const ELEMENTE_S = [
@@ -1386,7 +1386,7 @@ ok("ein nicht darstellbares Blatt bricht den Lauf mit Blattnamen ab",
   const roh = JSON.parse(JSON.stringify(n));
   const nr = { "n-100": 100, "n-99": 99, "n-7": 7 };
   roh.gebaeude[0].geschosse[0].waende.forEach((w) => { w.nr = nr[w.id]; });
-  roh.gebaeude[0].wand_nr_max = 100;
+  roh.gebaeude[0].geschosse[0].wand_nr_max = 100;
   n = MAPPE.normMappe(roh);
   const el = Object.keys(nr).map((id) => ({ id, name: "x", wandelement: buildWall("x", 2000, 2600, []) }));
   const b = PDF.blaetterFuerGeschoss({ mappe: n, geschossId: gs, elemente: el, leseEingaben });

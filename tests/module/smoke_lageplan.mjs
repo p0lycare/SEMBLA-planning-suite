@@ -108,6 +108,13 @@ function fakeIndexedDB(){
 PLAN.setzeIndexedDB(fakeIndexedDB());
 
 const checks = []; const ok = (n, c) => checks.push([n, !!c]);
+// Export-Schutz der Wandnummern (13.12.2026): Drucken und Exportieren merken den Exporttag am
+// Geschoss (`export_datum`) — der einzige gewollte Schreibvorgang dabei. Für die Prüfungen
+// „schreibt sonst nichts“ wird er (samt Zeitstempel `geaendert` der Mappe) herausgerechnet.
+const ohneExportDatum = (eintraege) => eintraege.map(([k, v]) =>
+  [k, typeof v === 'string' && k === 'sembla:projekte'
+    ? v.replace(/"export_datum":"[0-9-]+",/g, '').replace(/"geaendert":"[^"]*"/g, '"geaendert":"-"') : v]);
+const speicherStand = () => JSON.stringify(ohneExportDatum([...localStorage.m.entries()]).sort());
 const $ = id => document.getElementById(id);
 const warte = () => new Promise(r => setTimeout(r, 0));
 
@@ -236,11 +243,13 @@ $('lp-print').dispatch('click');
 await warte();
 // Seit 08.12.2026 (Felix) merkt Modul 9 seine Darstellung als Bedienvorliebe
 // (`sembla:ui:lp-darstellung`, gemeinsam mit dem Exportdialog in Modul 0) — sonst nichts.
-const ohneLpd = (eintraege) => JSON.stringify(eintraege.filter(([k]) => k !== 'sembla:ui:lp-darstellung').sort());
+const ohneLpd = (eintraege) => JSON.stringify(ohneExportDatum(eintraege.filter(([k]) => k !== 'sembla:ui:lp-darstellung')).sort());
 ok('[N-3] Anzeigen, Optionen und Drucken schreiben keine Planungsdaten — nur die gemerkte Darstellung',
   ohneLpd([...localStorage.m.entries()]) === ohneLpd(JSON.parse(standVor))
   && store.positionsplanDarstellung().format === 'a4' && store.positionsplanDarstellung().masse === true);
 ok('Drucken laeuft ueber den Browserdruck (PDF via „Als PDF speichern")', gedruckt === 1);
+ok('[Wandnr] Drucken merkt den Exporttag am Geschoss (Export-Schutz)',
+  /^\d{4}-\d{2}-\d{2}$/.test(MAPPE.findeGeschoss(store.projektMappe(lp.daten.projekt.id), lp.daten.geschoss.id).geschoss.export_datum || ''));
 ok('[N-3] Darstellungsoptionen landen nicht in den Planungsdaten (keine Eingaben, keine Mappe)',
   !/mergeEingaben/.test(html));
 $('lp-fmt').value = 'a3'; $('lp-fmt').dispatch('change');
@@ -546,11 +555,11 @@ ok('[#73] auch der unvollstaendige Stand listet die Punkte nicht mehr auf dem Bl
   && !blockSpuren.test(LP.lageplanSvgDatei(lp.daten, lp.optionen)));
 // [#59] Muss 5: unverortete und verwaiste Eintraege zaehlen mit und bleiben in der
 // Liste — es wird weder eine Lage noch eine Ersatzkennung erfunden.
-// Die Wandnummer gilt je GEBAEUDE: die OG-Wand hat die 4 bekommen, die drei spaeter
-// im EG eingetragenen Eintraege also 5, 6, 7 — die 4 fehlt im EG-Blatt als Luecke.
+// Die Wandnummer gilt seit 13.12.2026 je GESCHOSS: die OG-Wand traegt dort die 1, die drei
+// spaeter im EG eingetragenen Eintraege also 4, 5, 6 — ohne Luecke.
 ok('[#59] unverortete und verwaiste Eintraege tragen ebenfalls eine (feste) Nummer',
-  lp.daten.waende.map(w => w.nr).join(',') === '1,2,3,5,6,7'
-  && MAPPE.findeWand(mappeA(), idOG).wand.nr === 4
+  lp.daten.waende.map(w => w.nr).join(',') === '1,2,3,4,5,6'
+  && MAPPE.findeWand(mappeA(), idOG).wand.nr === 1
   && lp.daten.waende.map(w => w.id).join(',') === [idA, idB, idC, idFrei, 'verwaist-1', idKoll].join(','));
 ok('[#59] alle sechs Eintraege tragen den Namen `Wand_EG-<Nr>` ihrer festen Nummer',
   lp.daten.waende.every(w => w.name === 'Wand_EG-' + MAPPE.wandNrText(w.nr) && w.name === nameIn(w.id))
@@ -560,7 +569,7 @@ ok('[#59] alle sechs Eintraege tragen den Namen `Wand_EG-<Nr>` ihrer festen Numm
     && m.text.includes(nameIn(idFrei))));
 ok('[#59]/[#73] die unverortete Wand bleibt ungezeichnet und bekommt keinen Marker',
   !lp.blatt.svg.includes(`data-wand="${idFrei}"`)
-  && markerVon(lp.blatt.svg).map(g => g.text).join(',') === '01,02,03,06,07'
+  && markerVon(lp.blatt.svg).map(g => g.text).join(',') === '01,02,03,05,06'
   && !markerVon(lp.blatt.svg).some(g => g.id === idFrei));
 ok('Muss 8: die Wandkennungen der Ausgabe sind die des Wandspeichers',
   lp.daten.waende.filter(w => !w.verwaist).every(w => !!store.holeElement(w.id)));
@@ -812,7 +821,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     && !lp.blatt.html.includes('Wände im Geschoss'));
 
   // Muss: die exportierten BYTES zeigen dieselbe Kennzeichnung wie die Vorschau.
-  const standVorBk = JSON.stringify([...localStorage.m.entries()].sort());
+  const standVorBk = speicherStand();
   letzterBlob = null;
   $('lp-export').dispatch('click');
   await warte();
@@ -834,7 +843,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     && !/>F30</.test(bkText[bkRumpf + '.svg'])
     && !/>F0</.test(bkText[bkRumpf + '.svg']));
   ok('[#79] Anzeigen und Exportieren schreiben nichts — die Klassifikation bleibt Modul 1',
-    JSON.stringify([...localStorage.m.entries()].sort()) === standVorBk
+    speicherStand() === standVorBk
     && store.holeElement(idF30).wandelement.brandklasse === 'F30'
     && store.holeElement(idF0).wandelement.brandklasse === 'F0');
   ok('[#79] die Seite bietet kein Bedienelement fuer die Klassifikation',
@@ -882,7 +891,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     // das Kuerzel ist mit dem Buchstaben am Blatt entfallen — es verwiese ins Leere
     && !/<b>V<\/b>/.test(lp.blatt.html) && !/<b>R<\/b>/.test(lp.blatt.html));
 
-  const standVorSeiten = JSON.stringify([...localStorage.m.entries()].sort());
+  const standVorSeiten = speicherStand();
   letzterBlob = null;
   $('lp-export').dispatch('click');
   await warte();
@@ -898,7 +907,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     && [CON.SEITEN.vorder.farbe, CON.SEITEN.rueck.farbe]
       .every(f => seText[seRumpf + '.svg'].includes(f)));
   ok('[#89] Anzeigen und Exportieren schreiben nichts',
-    JSON.stringify([...localStorage.m.entries()].sort()) === standVorSeiten);
+    speicherStand() === standVorSeiten);
 }
 
 // --- 11) [#59] Nummernblasen ueberdeckungsfrei am ECHTEN Pfad -------------
@@ -992,7 +1001,7 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     }));
 
   // Muss 9: an den ENTPACKTEN Exportbytes — HTML und SVG tragen dieselbe Platzierung.
-  const standVorBlase = JSON.stringify([...localStorage.m.entries()].sort());
+  const standVorBlase = speicherStand();
   letzterBlob = null;
   $('lp-export').dispatch('click');
   await warte();
@@ -1008,15 +1017,14 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     && sigBlase(nahText[nahRumpf + '.html']) === sigBlase(lp.blatt.svg)
     && sigBlase(nahText[nahRumpf + '.svg']) === sigBlase(lp.blatt.svg));
   ok('[#59] die Ausweichlage ist fluechtig — Anzeigen und Exportieren schreiben nichts',
-    JSON.stringify([...localStorage.m.entries()].sort()) === standVorBlase
+    speicherStand() === standVorBlase
     && !/"cx"|"blase"|"marker"/.test(JSON.stringify([...localStorage.m.entries()])));
   ok('[#59] Masswert und gespeicherter Darstellungsversatz bleiben unveraendert',
     MAPPE.bemassungen(store.projektMappe(prjA.projekt.id), gsN)
       .find(b => b.id === 'bm-quer').linie_mm === -2175
     && massTexte(lp.blatt.svg).join(',') === '1875');
-  // Die Blasen tragen die FESTE Wandnummer (je Gebaeude, Entscheid 03.11.2026): im
-  // neu angelegten Geschoss beginnt die Zaehlung NICHT wieder bei 1, sondern setzt den
-  // Zaehler des Gebaeudes fort. Die Wandliste ist entfallen.
+  // Die Blasen tragen die FESTE Wandnummer — seit 13.12.2026 je GESCHOSS: im neu angelegten
+  // Geschoss beginnt die Zaehlung bei 01. Die Wandliste ist entfallen.
   ok('[#59]/[Wandnummer] die Blasen tragen unberuehrt die festen Wandnummern',
     (() => {
       const mp = store.projektMappe(prjA.projekt.id);
@@ -1024,10 +1032,10 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
       const nrs = lp.daten.waende.map(w => w.nr);
       return nrs.length === 5
         && lp.daten.waende.every(w => w.nr === MAPPE.findeWand(mp, w.id).wand.nr
-          && w.name === `Wand_${kz}-${w.nr}`)
-        && nrs.every((n, i) => i === 0 || n > nrs[i - 1]) && nrs[0] > 1
+          && w.name === `Wand_${kz}-${MAPPE.wandNrText(w.nr)}`)
+        && nrs.every((n, i) => i === 0 || n > nrs[i - 1]) && nrs[0] === 1
         && nahMarker.map(g => g.id + ':' + g.text).join(',')
-           === lp.daten.waende.map(w => w.id + ':' + w.nr).join(',')
+           === lp.daten.waende.map(w => w.id + ':' + MAPPE.wandNrText(w.nr)).join(',')
         && !/lptab|Wände im Geschoss/.test(lp.blatt.html);
     })());
   ok('[K-5] gleicher Stand ⇒ bitgenau dieselbe Platzierung',
@@ -1371,6 +1379,71 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
   $('lp-wm').checked = false; $('lp-wm').dispatch('change');
   ok('Darstellung: eine Änderung in Modul 9 landet im gemeinsamen Stand',
     store.positionsplanDarstellung().wasserzeichen === false);
+}
+
+// --- Wandnummern nach Lage: „Neu nummerieren“, Vorschau, Export-Schutz, Sperre ---------
+// (Felix/Tibor 13.12.2026). Ein Raum aus vier Waenden, in der Reihenfolge unten, links, rechts,
+// oben eingetragen (Nummern 01–04), dazu eine freistehende Innenwand (05). Nach Lage gilt:
+// oben, rechts, unten, links (Uhrzeigersinn ab links oben), dann die Innenwand.
+{
+  const r = MAPPE.fuegeGeschossHinzu(store.projektMappe(prjA.projekt.id),
+    store.projektMappe(prjA.projekt.id).gebaeude[0].id, 'Nummerngeschoss', 2600, 'NG');
+  store.setzeMappe(r.mappe);
+  const gsNr = r.id;
+  const wand = (nm, lage) => {
+    const id = store.speichere(nm, buildWall(nm, lage.laenge_grid * 125, 2600, []));
+    store.verorteWand(id, gsNr, { lage });
+    return id;
+  };
+  const L = (x, y, ri, n) => ({ start_mm: { x, y }, richtung: ri, laenge_grid: n });
+  const u = wand('unten', L(0, 4000, 'x', 40)), l = wand('links', L(0, 0, 'y', 32)),
+    re = wand('rechts', L(5000, 0, 'y', 32)), o = wand('oben', L(0, 0, 'x', 40)),
+    innen = wand('innen', L(1000, 2000, 'x', 16));
+  await warte();
+  lp.waehleGeschoss(gsNr);
+  const nrVon = (id) => MAPPE.findeWand(store.projektMappe(prjA.projekt.id), id).wand.nr;
+  const vorNr = [u, l, re, o, innen].map(nrVon).join();
+  ok('[Wandnr] Modul 9: Hinweis „Nummern nicht fortlaufend“, wenn die Reihenfolge nicht der Lage folgt',
+    vorNr === '1,2,3,4,5' && $('lp-nr-hinweis').hidden === false
+    && /Nummern nicht fortlaufend/.test($('lp-nr-hinweis').innerHTML)
+    && /nächste Nummer 06/.test($('lp-nr-stand').textContent) && $('lp-nr-neu').disabled === false);
+  const standV = speicherStand();
+  const v = lp.nummernVorschau();
+  ok('[Wandnr] „Neu nummerieren…“ zeigt die Vorschau alt → neu und schreibt nichts',
+    v && v.aenderungen === 4 && $('lp-nr-vorschau').hidden === false
+    && $('lp-nr-vorschau').innerHTML.includes('Wand_NG-04</td><td>→</td><td><b>Wand_NG-01')
+    && !/exportiert/.test($('lp-nr-vorschau').innerHTML) && speicherStand() === standV);
+  $('lp-nr-abbruch').dispatch('click');
+  ok('[Wandnr] Abbrechen schliesst die Vorschau, die Nummern bleiben',
+    $('lp-nr-vorschau').hidden === true && !lp.nrVorschau && [u, l, re, o, innen].map(nrVon).join() === vorNr);
+  lp.exportiere();
+  const datum = MAPPE.findeGeschoss(store.projektMappe(prjA.projekt.id), gsNr).geschoss.export_datum;
+  ok('[Wandnr] Exportieren merkt den Exporttag am Geschoss', /^\d{4}-\d{2}-\d{2}$/.test(datum || '')
+    && new RegExp('zuletzt exportiert am ' + MAPPE.datumText(datum)).test($('lp-nr-stand').textContent));
+  lp.nummernVorschau();
+  ok('[Wandnr] nach dem Export warnt die Vorschau mit dem Exportdatum',
+    $('lp-nr-vorschau').innerHTML.includes('exportiert. Ausgegebene Pläne')
+    && $('lp-nr-vorschau').innerHTML.includes(MAPPE.datumText(datum)));
+  ok('[Wandnr] Übernehmen nummeriert nach Lage: oben, rechts, unten, links, dann die Innenwand',
+    lp.nummernUebernehmen() === true
+    && [o, re, u, l, innen].map(nrVon).join() === '1,2,3,4,5'
+    && store.holeElement(o).name === 'Wand_NG-01' && store.holeElement(o).wandelement.name === 'Wand_NG-01'
+    && store.holeElement(l).name === 'Wand_NG-04'
+    && lp.daten.waende.find(w => w.id === o).nr === 1
+    && $('lp-nr-hinweis').hidden === true && /Neu nummeriert/.test($('lp-msg').textContent));
+  $('lp-nr-sperre').checked = true; $('lp-nr-sperre').dispatch('change');
+  ok('[Wandnr] „Nummern sperren“ schaltet „Neu nummerieren“ ab',
+    MAPPE.findeGeschoss(store.projektMappe(prjA.projekt.id), gsNr).geschoss.nummern_gesperrt === true
+    && $('lp-nr-neu').disabled === true && lp.nummernVorschau() === null && $('lp-nr-vorschau').hidden === true);
+  $('lp-nr-sperre').checked = false; $('lp-nr-sperre').dispatch('change');
+  ok('[Wandnr] Sperre aufheben: der Knopf geht wieder, die Nummern folgen schon der Lage',
+    $('lp-nr-neu').disabled === false && lp.nummernVorschau().aenderungen === 0);
+  lp.nrVorschauZu();
+  // Eine neue Wand bekommt die naechste Nummer am Ende — nummeriert wird nur auf Knopfdruck.
+  const neu = wand('neu', L(6000, 0, 'y', 8));
+  await warte();
+  ok('[Wandnr] neue Wand: naechste Nummer am Ende, keine automatische Umnummerierung',
+    nrVon(neu) === 6 && nrVon(o) === 1);
 }
 
 // --- Bericht -------------------------------------------------------------

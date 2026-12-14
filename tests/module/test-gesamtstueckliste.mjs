@@ -106,10 +106,10 @@ for (const { wand } of alleWaende(M)) {
     ELEMENTE[wand.id].wandelement.name = wand.name;
   }
 }
-ok("Wandnamen: Wand_<Kuerzel>-<Nr>, je Gebaeude ab 1 gezaehlt",
-  NAME("w-a") === "Wand_EG-01" && NAME("w-b") === "Wand_EG-02" && NAME("w-c") === "Wand_OG-03"
+ok("Wandnamen: Wand_<Kuerzel>-<Nr>, je Geschoss ab 1 gezaehlt",
+  NAME("w-a") === "Wand_EG-01" && NAME("w-b") === "Wand_EG-02" && NAME("w-c") === "Wand_OG-01"
   && NAME("w-d") === "Wand_EG-01" && ELEMENTE["w-a"].name === "Wand_EG-01"
-  && ELEMENTE["w-c"].wandelement.name === "Wand_OG-03");
+  && ELEMENTE["w-c"].wandelement.name === "Wand_OG-01");
 
 /** Erwartete Summe einer Wandmenge — genau der bestehende kanonische Pfad. */
 function erwartet(ids) {
@@ -269,9 +269,9 @@ const Z = { wandId: "w-a", geschossId: EG, gebaeudeId: GEB1 };
   // Auch der verwaiste Eintrag traegt den erzeugten Namen (naechste Nummer im Gebaeude:
   // w-a/w-b/w-c haben 1–3, also 4) — benannt wird er unter genau diesem Namen.
   ok("Lücke nennt Wand und Projektpfad",
-    NAME("w-verwaist", ML) === "Wand_EG-04"
-    && d.luecken.every(l => l.grund) && d.luecken.some(l => l.wand === "Wand_EG-04"
-      && /Projekt #44 › Haus Nord › EG › Wand_EG-04$/.test(l.pfad)));
+    NAME("w-verwaist", ML) === "Wand_EG-03"
+    && d.luecken.every(l => l.grund) && d.luecken.some(l => l.wand === "Wand_EG-03"
+      && /Projekt #44 › Haus Nord › EG › Wand_EG-03$/.test(l.pfad)));
   ok("Ausgabe ist sichtbar unvollständig", !d.vollstaendig && /UNVOLLSTÄNDIG/.test(standText(d)));
   ok("Stand nennt enthaltene und erwartete Wandzahl", /2 von 4 Wänden/.test(standText(d)));
   ok("keine Nullposition und kein Ersatzpreis für die fehlenden Wände",
@@ -372,8 +372,8 @@ const Z = { wandId: "w-a", geschossId: EG, gebaeudeId: GEB1 };
   const csvL = gesamtstuecklisteCsv(gesamtDaten(umfang(ML, "geschoss", Z), leser()), { datum: "01.01.2026" });
   ok("unvollständige CSV ist als solche gekennzeichnet", /UNVOLLSTÄNDIG – 2 von 3/.test(csvL));
   ok("unvollständige CSV nennt Lücke mit Pfad und Ursache",
-    NAME("w-verwaist", ML) === "Wand_EG-04"
-    && /Lücke;Projekt #44 › Haus Nord › EG › Wand_EG-04;.*verwaister Eintrag/.test(csvL));
+    NAME("w-verwaist", ML) === "Wand_EG-03"
+    && /Lücke;Projekt #44 › Haus Nord › EG › Wand_EG-03;.*verwaister Eintrag/.test(csvL));
   ok("unvollständige CSV erfindet keine Nullzeile", !/;0;;;;;;$/m.test(csvL));
 }
 
@@ -522,11 +522,11 @@ const P = (ueber = {}) => ({
   ok("#67 fehlendes Wandelement: Datei fehlt, Luecke nennt Wand und [L-4]",
     ev.dateien.length === 2
     && !ev.dateien.some((x) => x.name.includes("w-verwaist"))
-    && NAME("w-verwaist", ML) === "Wand_EG-04"
-    && ev.luecken.length === 1 && /„Wand_EG-04“/.test(ev.luecken[0]) && /L-4/.test(ev.luecken[0]));
+    && NAME("w-verwaist", ML) === "Wand_EG-03"
+    && ev.luecken.length === 1 && /„Wand_EG-03“/.test(ev.luecken[0]) && /L-4/.test(ev.luecken[0]));
   const eg2 = hierarchieExport(["gesamt"], P({ mappe: ML, ebene: "geschoss" }));
   ok("#67 die Gesamtstueckliste meldet ihre Luecken in den Exportluecken mit",
-    eg2.luecken.some((l) => /Gesamtstückliste/.test(l) && /Wand_EG-04/.test(l)));
+    eg2.luecken.some((l) => /Gesamtstückliste/.test(l) && /Wand_EG-03/.test(l)));
   const ohneRef = hierarchieExport(["katalog"], P({ mappe: M, katalog: null }));
   ok("#67 kein zugeordneter Katalog: keine Datei, benannter Grund ([L-12])",
     ohneRef.dateien.length === 0 && /kein Bauteilkatalog zugeordnet/.test(ohneRef.luecken[0]));
@@ -589,7 +589,7 @@ const P = (ueber = {}) => ({
   const ev = hierarchieExport(["ifc"], P({ mappe: ML, ebene: "geschoss" }));
   ok("#67-IFC fehlendes Wandelement: keine Datei, Luecke nennt Wand, IFC und [L-4]",
     ev.dateien.length === 2 && !ev.dateien.some((d) => d.name.includes("w-verwaist"))
-    && ev.luecken.length === 1 && /„Wand_EG-04“/.test(ev.luecken[0])
+    && ev.luecken.length === 1 && /„Wand_EG-03“/.test(ev.luecken[0])
     && /keine IFC-Datei/.test(ev.luecken[0]) && /L-4/.test(ev.luecken[0]));
   // Ein Wandelement, das wandelementToIfc ablehnt: benannt, der Lauf bricht nicht ab.
   const kaputt = hierarchieExport(["ifc"], P({ ebene: "geschoss",
@@ -1528,16 +1528,16 @@ const P = (ueber = {}) => ({
   const zwischen = koerper.filter((r) => String(r[2]).startsWith(MATRIX_ZWISCHENSUMME));
   const gesamtZeile = koerper[koerper.length - 1];
   ok("#132 je Wand eine Zeile mit Geschoss und Name, in Mappenreihenfolge",
-    wandZeilen.map((r) => r[2]).join() === "Wand_EG-01,Wand_EG-02,Wand_OG-03,Wand_EG-01"
+    wandZeilen.map((r) => r[2]).join() === "Wand_EG-01,Wand_EG-02,Wand_OG-01,Wand_EG-01"
     && wandZeilen.map((r) => r[1]).join() === "EG,EG,OG,EG Süd"
     && wandZeilen.map((r) => r[0]).join() === "Haus Nord,Haus Nord,Haus Nord,Haus Süd");
   // „Nr. (Lageplan)“ ist die Nummer, die die Blase im Lageplan zeigt — seit dem Entscheid
-  // 03.11.2026 die Wandnummer `wand.nr` je GEBAEUDE (nicht mehr die laufende Nummer je
+  // 03.11.2026 die Wandnummer `wand.nr` (seit 13.12.2026 je GESCHOSS; nicht die laufende Nummer je
   // Geschoss). Erwartet wird sie aus der Mappe, nicht hart gezaehlt.
   ok("#132 die Lageplan-Nummer jeder Wandzeile ist ihre Wandnummer aus der Mappe",
     wandZeilen.map((r) => r[3]).join()
       === ["w-a", "w-b", "w-c", "w-d"].map((id) => findeWand(M, id).wand.nr).join()
-    && wandZeilen.map((r) => r[3]).join() === "1,2,3,1");
+    && wandZeilen.map((r) => r[3]).join() === "1,2,1,1");
   ok("#132 nach jedem Geschoss eine klar benannte Zwischensumme, am Ende die Gesamtsumme",
     zwischen.length === 3
     && zwischen.map((r) => r[2]).join("|") === `${MATRIX_ZWISCHENSUMME} „EG“|${MATRIX_ZWISCHENSUMME} „OG“|${MATRIX_ZWISCHENSUMME} „EG Süd“`
@@ -1596,8 +1596,8 @@ const P = (ueber = {}) => ({
   ok("#132 fehlende Wandstückliste: benannte LÜCKE-Zeile mit leeren Zellen, Lücke im Kopf",
     !!zeileL && String(zeileL[4]).startsWith("LÜCKE – ")
     && zeileL.slice(nLead).every((v) => v === "")
-    && NAME("w-verwaist", ML) === "Wand_EG-04"
-    && aoaL.some((r) => r[0] === "Lücke" && /› Wand_EG-04$/.test(String(r[1])))
+    && NAME("w-verwaist", ML) === "Wand_EG-03"
+    && aoaL.some((r) => r[0] === "Lücke" && /› Wand_EG-03$/.test(String(r[1])))
     && /UNVOLLSTÄNDIG/.test(matrixStuecklisteCsv(dL, { datum: "01.01.2026" })));
   ok("#132 die Lücke geht NICHT als Null in die Zwischensumme ein",
     !!zwEGL && !!zwEG && JSON.stringify(zwEGL.slice(nLead)) === JSON.stringify(zwEG.slice(nLead)));
