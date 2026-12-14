@@ -23,6 +23,7 @@ import { PLANSTIL } from "../../docs/shared/sembla-planstil.js";
 import { bomZeilen } from "../../docs/shared/sembla-zeichnung.js";
 import { semblaBomItems } from "../../docs/shared/sembla-bom.js";
 import { testprojekt } from "./planlayout-testprojekt.mjs";
+import { anschlussEnden } from "../../docs/shared/sembla-anschluss.js";
 
 const checks = []; const ok = (n, c) => checks.push([n, !!c]);
 const text = (s) => [...s.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]
@@ -148,8 +149,8 @@ ok("Runde 4 Stueckliste: „Spannblech unten“ statt „Fuß“ in Plan und Too
 const achsNr = [...w1.inhalt.matchAll(/<g class="pl-achsleiste">([\s\S]*?)<\/g>/g)][0][1];
 ok("Achsleiste: eine Nummer je Rasterachse (1 … N)",
   text(achsNr).length === W1.N_grid && text(achsNr)[0] === "1" && text(achsNr)[W1.N_grid - 1] === String(W1.N_grid));
-ok("Wandenden: Fugen und angrenzendes Bauteil, Verzahnung mit Partnerwand",
-  t1.includes("Fuge 15mm") && t1.includes("Fuge 7,5mm") && t1.includes("ANGRENZENDES BAUTEIL")
+ok("Wandenden: Fugen und angrenzendes Bauteil (K4: Rohbau benannt), Verzahnung mit Partnerwand",
+  t1.includes("Fuge 15mm") && t1.includes("Fuge 7,5mm") && t1.includes("ANGRENZENDES BAUTEIL: ROHBAU")
   && t1.includes("Verzahnung Wand_EG-02"));
 ok("Hinweise: Nenn-Vorspannung aus dem Wandelement", t1.includes("Nenn-Vorspannung 20 kN."));
 const pp = neu.seiten[0].inhalt;
@@ -248,12 +249,37 @@ ok("K2 Positionsplan: Legende „Verzahnter Stoß“, „Nicht für Einmaß verw
 {
   const e = { fuge: "stoss", bauteil: "sembla", partner_name: "Wand_EG-41", text: "Fuge 7,5 mm · SEMBLA-Wand Wand_EG-41" };
   ok("K3 angrenzende SEMBLA-Wand: nur ihr Name", PL.bauteilKurz(e) === "Wand_EG-41"
-    && PL.bauteilKurz({ bauteil: "rohbau", text: "Fuge 7,5 mm · Rohbau" }) === ""
+    && PL.bauteilKurz({ bauteil: "rohbau", text: "Fuge 7,5 mm · Rohbau" }) === "Rohbau"
     && PL.bauteilKurz({ bauteil: "tuer", text: "Fuge 7,5 mm · Tür" }) === "Tür");
   const w = buildWall("x", 2000, 2000, [], null, { rod_lengths_mm: [1050, 820], rod_rest_mm: 100 });
   const sv = PL.wandAnsichtSvg({ ...w, anschluss_enden: { links: null, rechts: e } }, 0, 300);
   ok("K3 „ANGRENZENDES BAUTEIL: WAND_EG-41“ ohne „SEMBLA-WAND“",
     text(sv).includes("ANGRENZENDES BAUTEIL: WAND_EG-41") && !text(sv).some((z) => /SEMBLA-WAND/.test(z)));
+}
+{
+  // K4 (Felix 14.12.2026): alle Anschlussarten aus Modul 1 an den Wandenden beschriftet
+  const w = buildWall("x", 2000, 2000, [], null, { rod_lengths_mm: [1050, 820], rod_rest_mm: 100 });
+  const fall = (bauteile, fugen) => {
+    const ae = anschlussEnden({ ...w, anschlussbauteile: bauteile, anschlussfugen: fugen }, null);
+    return text(PL.wandAnsichtSvg({ ...w, anschluss_enden: ae }, 0, 300));
+  };
+  const t1 = fall({ links: "rohbau", rechts: "frei" }, { links: "stoss" });
+  ok("K4 Rohbau mit Fuge → „ANGRENZENDES BAUTEIL: ROHBAU“, frei → „FREIES WANDENDE“",
+    t1.includes("ANGRENZENDES BAUTEIL: ROHBAU") && t1.includes("FREIES WANDENDE") && t1.includes("Fuge 7,5mm"));
+  const t2 = fall({ links: "rohbau", rechts: "tuer" }, {});
+  ok("K4 Rohbau/Tür ohne Fuge: ausdrückliche Angabe gilt im Plan (nicht „freies Wandende“)",
+    t2.includes("ANGRENZENDES BAUTEIL: ROHBAU") && t2.includes("ANGRENZENDES BAUTEIL: TÜR") && !t2.includes("FREIES WANDENDE"));
+  const t3 = fall({ rechts: "sembla" }, { links: "brandschutz" });
+  ok("K4 nur Fuge → „ANGRENZENDES BAUTEIL“, SEMBLA-Wand ohne Nummer → „…: SEMBLA-WAND“",
+    t3.includes("ANGRENZENDES BAUTEIL") && t3.includes("ANGRENZENDES BAUTEIL: SEMBLA-WAND") && t3.includes("Fuge 15mm"));
+  const t4 = fall({}, {});
+  ok("K4 keine Angabe → keine Wandenden-Beschriftung (Altbestand)",
+    !t4.some((z) => /ANGRENZENDES|FREIES/.test(z)));
+  ok("K4 wandendeText deckt alle Bauteile ab",
+    PL.wandendeText({ bauteil: "frei" }) === "FREIES WANDENDE"
+    && PL.wandendeText({ bauteil: "frei", bauteil_angabe: "rohbau" }) === "ANGRENZENDES BAUTEIL: ROHBAU"
+    && PL.wandendeText({ bauteil: "sembla", verzahnt: true, partner_name: "Wand_EG-07" }) === "ANGRENZENDES BAUTEIL: WAND_EG-07"
+    && PL.wandendeText(null) === "");
 }
 {
   const fs = 2.82;   // 8 pt in Papier-mm

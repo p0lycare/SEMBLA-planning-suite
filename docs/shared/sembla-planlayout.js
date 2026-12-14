@@ -681,14 +681,38 @@ export function ansichtRand(w) {
  */
 /**
  * Bauteilname in „ANGRENZENDES BAUTEIL: …“ (K3, Felix 14.12.2026): bei einer SEMBLA-Wand nur
- * ihr Name (ohne „SEMBLA-Wand“), sonst der letzte Teil der Wandenden-Beschriftung; Rohbau ohne
- * Zusatz. @param {any} e Eintrag aus `anschluss_enden`
+ * ihr Name (ohne „SEMBLA-Wand“), sonst der Anzeigename des Bauteils (K4: auch „Rohbau“).
+ * @param {any} e Eintrag aus `anschluss_enden`
  */
 export function bauteilKurz(e) {
   if (!e) return "";
   if (e.bauteil === "sembla" && e.partner_name) return String(e.partner_name);
-  const teil = String(e.text || "").split(" · ").slice(-1)[0] || "";
-  return /^Rohbau$/i.test(teil) ? "" : teil;
+  if (e.bauteil === "rohbau") return "Rohbau";
+  if (e.bauteil === "tuer") return "Tür";
+  return String(e.text || "").split(" · ").slice(-1)[0] || "";
+}
+
+/**
+ * Seitenbeschriftung eines Wandendes im Wandmontageplan (K4, Felix 14.12.2026) — deckt alle
+ * Anschlussarten aus Modul 1 ab (`anschlussEnden`, sembla-anschluss.js):
+ *  - SEMBLA-Wand (verzahnt oder stumpf) → „ANGRENZENDES BAUTEIL: WAND_EG-41“ (ohne Nummer:
+ *    „…: SEMBLA-WAND“);
+ *  - Rohbau / Tür (mit oder ohne Fuge) → „ANGRENZENDES BAUTEIL: ROHBAU“ / „…: TÜR“ — die
+ *    ausdrückliche Angabe gilt im Plan auch ohne Fuge (`bauteil_angabe`);
+ *  - freies Wandende → „FREIES WANDENDE“;
+ *  - nur Fuge, kein Bauteil → „ANGRENZENDES BAUTEIL“;
+ *  - keine Angabe (`null`) → "" (keine Beschriftung, Altbestand bleibt gleich).
+ * @param {any} e Eintrag aus `anschluss_enden` @returns {string} in Versalien
+ */
+export function wandendeText(e) {
+  if (!e) return "";
+  if (e.bauteil === "frei") {
+    const a = e.bauteil_angabe;
+    if (a === "rohbau" || a === "tuer") return wandendeText({ ...e, bauteil: a });
+    return "FREIES WANDENDE";
+  }
+  const teil = e.bauteil ? bauteilKurz(e) : "";
+  return ("Angrenzendes Bauteil" + (teil ? ": " + teil : "")).toUpperCase();
 }
 
 /**
@@ -950,10 +974,10 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
       const txt = fuge === "brandschutz" ? "Fuge 15mm" : "Fuge 7,5mm";
       kopfText.push({ x: xw + dir * fb / 2, dir: -dir, text: txt, farbe: fc });
     }
-    if (e && e.bauteil && e.bauteil !== "frei") {
-      // K3 (Felix 14.12.2026): bei einer SEMBLA-Wand nur deren Name („…: WAND_EG-41“)
-      const teil = bauteilKurz(e);
-      const txt = ("Angrenzendes Bauteil" + (teil ? ": " + teil : "")).toUpperCase();
+    // K3/K4 (Felix 14.12.2026): angrenzendes Bauteil (SEMBLA-Wand nur mit Namen, Rohbau, Tür)
+    // bzw. „FREIES WANDENDE“ — alle Anschlussarten aus Modul 1, s. `wandendeText`.
+    const txt = wandendeText(e);
+    if (txt) {
       // K2: mehr Luft zwischen Fugenstreifen und Text (gedreht: die Schrift liegt links der Grundlinie)
       const xt = seite === "links" ? X(0) - HK.bauteil + FS(ST.schrift.grund) * 0.8
         : X(L) + fb + A.bauteil_text_luft + FS(ST.schrift.grund) * VERSAL;
