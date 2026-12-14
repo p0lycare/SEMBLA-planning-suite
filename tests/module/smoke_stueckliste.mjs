@@ -320,8 +320,8 @@ ok('Gewindestangen Standard+Sonderlänge = bom', rodStd+rodSonder===W.bom.gewind
 // und werden nie bepreist (aus welcher Lagerlaenge geschnitten wird, entscheidet der Einkauf).
 ok('[P-18] Sonderzuschnitte nennen nur das Fertigmaß, keine Herkunft',
   rs.filter(r=>r.rolle==='rod_sonder'&&r.menge>0).length>0
-  // T10: Baugruppe „Gewindestange oben 41,5 cm Sonderzuschnitt“ — Fertigmass vor dem Wort.
-  && rs.filter(r=>r.rolle==='rod_sonder').every(r=>/\d cm Sonderzuschnitt/.test(r.label) && !/\(aus /.test(r.label)));
+  // T10: Baugruppe „Gewindestange oben 415 mm Sonderzuschnitt“ — Fertigmass vor dem Wort (K5: mm).
+  && rs.filter(r=>r.rolle==='rod_sonder').every(r=>/\d mm Sonderzuschnitt/.test(r.label) && !/\(aus /.test(r.label)));
 ok('[P-18] Sonderzuschnitte sind nicht bepreisbar und melden Beschaffung',
   rs.filter(r=>r.rolle==='rod_sonder').every(r=>r.bepreisbar===false && r.ep===null && r.status==='beschaffung'));
 // [P-18] (2026-10): dasselbe Produkt, aber ZWEI Positionen nach Einbaustelle — Stangenstoß
@@ -948,7 +948,7 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
     return rest && rest.art==='standard' && rest.art_label==='Standardteil'
       && rest.art_symbol==='■' && !/class="art rest"/.test(tb) && !/▲/.test(tb); })());
   ok('[P-19] Oberfläche: Fertigmaß je Sonderzuschnitt sichtbar',
-    sonderLaengen.every(mm=>tb.includes(fmtDe(mm/10)+' cm')));
+    sonderLaengen.every(mm=>tb.includes(mm.toLocaleString('de-DE',{minimumFractionDigits:0,maximumFractionDigits:0})+' mm')));   // K5: mm
   // R1 (#62): Die Liste ist immer genau EINE Wand — die Wandreferenz steht einmal im Blattkopf
   // statt in jeder Zeile. Die CSV behaelt ihre Zeilen-Spalte unveraendert (s. u.).
   ok('[P-19]/#62 Wandreferenz einmal im Blattkopf statt je Zeile',
@@ -1021,7 +1021,7 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
     /Einbauteile Gewindestangen – IDs je Spannachse/.test(blatt)
     && /Einbauteil-ID GS-k&lt;Spannachse&gt;/.test(blatt));
   ok('[P-19] Zeichnung: Mengentabelle kennzeichnet Sonderzuschnitt mit Symbol',
-    /◆ Gewindestange (Unten|Mitte|Oben) [\d,]+ cm Sonderzuschnitt/.test(blatt));   // T10/Runde 3: Baugruppe mit Typ
+    /◆ Gewindestange (Unten|Mitte|Oben) [\d.]+ mm Sonderzuschnitt/.test(blatt));   // T10/Runde 3: Baugruppe mit Typ
 }
 
 // ---- #70: Wandbezeichnung im Blattkopf kommt aus dem aktiven WANDEINTRAG ------------------
@@ -2378,7 +2378,7 @@ ok('#70 im gesamten Lauf kein einziger Schreibzugriff auf eingaben.projekt',
       && new Set(g.map(p=>p.fertigmass_mm)).size===g.length);
     if(!mehrfach.length) return false;
     return mehrfach.every(g=>g.every(p=>{
-      const mass=(p.fertigmass_mm/10).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+' cm';
+      const mass=p.fertigmass_mm.toLocaleString('de-DE',{minimumFractionDigits:0,maximumFractionDigits:0})+' mm';   // K5: mm
       return tbody().includes(esc0(p.label)+' ('+mass+'), manuelle Menge in '+p.unit); })); })());
   // Die Erklaerung der WIEDERHOLTEN Felder steht EINMAL im Markup und wird von jeder Zeile
   // verknuepft — ein Erklaertext je Zeile waere derselbe Satz vervielfacht.

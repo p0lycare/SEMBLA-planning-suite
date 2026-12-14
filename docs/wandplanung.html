@@ -890,13 +890,9 @@ function run(){
       const e=ENDEN&&ENDEN[s];
       if(vz[s]) teile.push(name+': '+(e?e.text:'verzahnt · SEMBLA-Wand')+' — an diesem Ende gilt keine Anschlussfuge.');
       else if(e){
-        // [D-11] Nachtrag Felix 06.12.: Rohbau/Tür ohne Fuge und ohne anschließende SEMBLA-Wand
-        // gilt als freies Wandende; mit erkannter SEMBLA-Wand steht deren Nummer.
-        const umgedeutet=e.bauteil_angabe&&e.bauteil_angabe!==e.bauteil&&e.bauteil_angabe!=='sembla';
-        const grund=!umgedeutet?'':e.bauteil==='frei'
-          ?' ('+(e.bauteil_angabe==='tuer'?'Tür':'Rohbau')+' ohne Fuge und ohne anschließende SEMBLA-Wand gilt als freies Wandende)'
-          :' (ohne Fuge stößt hier eine SEMBLA-Wand an)';
-        teile.push(name+': '+e.text+grund+(af[s]!=='keine'?' (Planungsangabe, Wandlänge unverändert).':'.'));
+        // [D-11] Korrekturrunde 5 (Felix 14.12.2026): die Beschriftung folgt allein der Eingabe —
+        // Rohbau/Tür ohne Fuge heißt „Rohbau“/„Tür“, nicht mehr „freies Wandende“.
+        teile.push(name+': '+e.text+(af[s]!=='keine'?' (Planungsangabe, Wandlänge unverändert).':'.'));
       }
     }
     if(['links','rechts'].some(s=>ENDEN&&ENDEN[s]&&ENDEN[s].nummer_fehlt))
@@ -2964,15 +2960,15 @@ const AX_TEXTE = {
     + 'Planungsangabe — erscheint als Beschriftung neben dem Wandende in der Wandansicht und auf '
     + 'dem Zeichnungsblatt. Bei einer SEMBLA-Wand steht deren Nummer dabei, wenn beide Wände im '
     + 'Geschoss platziert sind. Ein verzahntes Ende ist immer SEMBLA-Wand; ein freies Wandende '
-    + 'hat keine Fuge. Rohbau oder Tür ohne Fuge gilt als freies Wandende, außer es schließt '
-    + 'im Geschoss eine SEMBLA-Wand stumpf an.'],
+    + 'hat keine Fuge. Die Beschriftung folgt allein dieser Angabe: Rohbau oder Tür steht auch '
+    + 'ohne Fuge als Rohbau bzw. Tür da.'],
   'bauteilRechts': ['Anschließendes Bauteil, rechtes Wandende',
     'Woran das Wandende stößt: Rohbau, Tür, SEMBLA-Wand oder freies Wandende. Reine '
     + 'Planungsangabe — erscheint als Beschriftung neben dem Wandende in der Wandansicht und auf '
     + 'dem Zeichnungsblatt. Bei einer SEMBLA-Wand steht deren Nummer dabei, wenn beide Wände im '
     + 'Geschoss platziert sind. Ein verzahntes Ende ist immer SEMBLA-Wand; ein freies Wandende '
-    + 'hat keine Fuge. Rohbau oder Tür ohne Fuge gilt als freies Wandende, außer es schließt '
-    + 'im Geschoss eine SEMBLA-Wand stumpf an.'],
+    + 'hat keine Fuge. Die Beschriftung folgt allein dieser Angabe: Rohbau oder Tür steht auch '
+    + 'ohne Fuge als Rohbau bzw. Tür da.'],
   'qk': ['qk in Kilonewton je Quadratmeter',
     'Charakteristische horizontale Flächenlast, mit der ausgelegt wird.'],
   'gammaQ': ['γQ, Teilsicherheitsbeiwert der Last',

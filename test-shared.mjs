@@ -373,7 +373,7 @@ for(const [name,l,h,ops] of cases){
   // Ohne Produktwahl kennt die BOM nur NEUTRALE Bezeichnungen — welches Material in die Fuge
   // kommt, entscheidet allein das Produkt der Rolle `dicht_stk` (s. Block darunter).
   t("A-6 · neutrale Bezeichnungen ohne Produktwahl",
-    iMit.find(it=>it.key==='dicht_stk').label==='Stoßfugen-Abdichtung 20 cm'
+    iMit.find(it=>it.key==='dicht_stk').label==='Stoßfugen-Abdichtung 200 mm'
     && iMit.find(it=>it.key==='dicht').label==='Stoßfugen-Abdichtung – Gesamtlänge');
 }
 // ---- [A-6] Stossfugen-Abdichtung: die Zeile heisst nach dem GEWAEHLTEN Produkt -----------
@@ -396,10 +396,10 @@ for(const [name,l,h,ops] of cases){
     && stk(pG).menge===stk(pD).menge && JSON.stringify(ges(pG))===JSON.stringify(ges(pD))
     && ges(pG).label==="Stoßfugen-Abdichtung – Gesamtlänge" && ges(pG).ep===null);
   t("A-6 · ohne Wahl / mehrdeutig / ohne Katalog: neutrale Bezeichnung, nichts geraten",
-    stk(pos([])).label==="Stoßfugen-Abdichtung 20 cm"
-    && stk(pos(["verbrauch-dichtstreifen-200","verbrauch-gipsfaserstreifen-200"])).label==="Stoßfugen-Abdichtung 20 cm"
+    stk(pos([])).label==="Stoßfugen-Abdichtung 200 mm"
+    && stk(pos(["verbrauch-dichtstreifen-200","verbrauch-gipsfaserstreifen-200"])).label==="Stoßfugen-Abdichtung 200 mm"
     && stk(pos(["verbrauch-dichtstreifen-200","verbrauch-gipsfaserstreifen-200"])).status==="mehrdeutig"
-    && stk(stuecklistePositionen(w,eg(["verbrauch-gipsfaserstreifen-200"]),null)).label==="Stoßfugen-Abdichtung 20 cm");
+    && stk(stuecklistePositionen(w,eg(["verbrauch-gipsfaserstreifen-200"]),null)).label==="Stoßfugen-Abdichtung 200 mm");
   t("A-6 · alle uebrigen Positionen bleiben von der Produktwahl unberuehrt",
     JSON.stringify(pG.filter(p=>p.key!=="dicht_stk"))===JSON.stringify(pD.filter(p=>p.key!=="dicht_stk")));
 }

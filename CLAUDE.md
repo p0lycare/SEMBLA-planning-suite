@@ -246,10 +246,10 @@ gespeichert). Die **Ableitung** liegt in `docs/shared/sembla-anschluss.js` (rein
 `pruefeGeschoss`), `anschlussEnden` (Texte „Fuge 7,5 mm · Rohbau“, „BS-Fuge 15 mm F30 · Tür“,
 „verzahnt · SEMBLA-Wand Wand_EG-12“, „SEMBLA-Wand Wand_EG-3“, „freies Wandende“; `nummer_fehlt`,
 wenn eine Wand in keinem Geschoss liegt). **Ohne Fuge** (Nachtrag Felix 06.12.2026 22:10) gibt es
-keinen Text „ohne Fuge · …“: stumpf anschließende SEMBLA-Wand erkannt ⇒ „SEMBLA-Wand <Name>“ (auch
-bei Rohbau/Tür), ausdrücklich SEMBLA-Wand ohne Erkennung ⇒ „SEMBLA-Wand“, Rohbau/Tür ohne erkannte
-Wand ⇒ **„freies Wandende“** (`bauteil: "frei"`, Angabe in `bauteil_angabe`; Modul 1 nennt den
-Grund im `fugeHinweis`). Weder Bauteil noch Fuge ⇒ keine Kennzeichnung, auch neben einer stumpf
+keinen Text „ohne Fuge · …“. Seit Korrekturrunde 5 (Felix 14.12.2026) folgt die Nennung **allein der
+Eingabe**: Rohbau/Tür ohne Fuge ⇒ „Rohbau“/„Tür“ (nicht mehr „freies Wandende“, auch nicht bei
+stumpf erkannter Wand); SEMBLA-Wand ohne Fuge ⇒ „SEMBLA-Wand <Name>“ der stumpf erkannten Wand,
+sonst „SEMBLA-Wand“ ohne Nummer; „freies Wandende“ nur bei Angabe „frei“. Weder Bauteil noch Fuge ⇒ keine Kennzeichnung, auch neben einer stumpf
 anschließenden Wand (Altbestand bit-gleich); `mitAnschlussEnden` → lesende Sicht `anschluss_enden` (nie gespeichert; ohne
 Kennzeichnung **dasselbe Objekt** ⇒ bit-gleich), `anschlussAusSpeicher` (Modul 1/7) und
 `mitAnschlussAusOrt` (Zeichnungs-PDF je Geschoss in `blaetterFuerGeschoss`). Gezeichnet wird
@@ -1538,6 +1538,15 @@ eine Kette nach außen). Logo im Plankopf (Feld Planverfasser, links im freien P
 Browser (`store.planLogo`/`setzePlanLogo`, Schlüssel `sembla:ui:plan-logo`, PNG/JPEG ≤ 1 MB, nicht im Projekt/Archiv,
 NIE ins Repo), hochladbar in Modul 0 (Popup „Darstellung…“ im Zeichnungsexport) und Modul 9 („Blatt & Darstellung“);
 `blaetterFuerGeschoss/blaetterProjekt({logo})`. Tests: Blöcke „K3“ in `test-planlayout.mjs`, Logo in `smoke_storage.mjs`.
+**Korrekturrunde 5 (T6, Felix Bauroth 14.12.2026).** Ausgleichslage testweise **schwarz** schraffiert (`farbe.ausgleichslage`
+#000, `ansicht.ausgleichslage_deckung` 0,35). **Alle Längen der Stückliste in mm** (eine Quelle `sembla-bom.js`, gilt für
+Tool, Modul 4 und Plan): „Gewindestange Mitte 1.050 mm …“ (`stangenBezeichnung`), „Spannstück 100 mm“, „Stein i3 (375 mm)“,
+„Stein i2 (250 mm)“, „Stoßfugen-Abdichtung 200 mm“, Modul 4 Spalte Fertigmaß in mm. Nur Anzeigenamen — Rollen-IDs,
+Positionskennungen und Mengen-Überschreibungen unverändert; Katalogproduktnamen (eingefrorene Fassungen) unberührt.
+Plan-Stückliste: Steine der Ausgleichslage heißen **„Kimmstein i3/i2 (Höhe 170 mm)“** (`kimmsteinZeile`,
+`KIMMSTEIN_TEXT`; Katalogstein und Sonderzuschnitt gleich, Prüfhinweis [G-18] nur im Tool), Icon = Stein-Icon i3/i2 +
+Schraffur der Ausgleichslage. **Keine Fuge an verzahnten Enden** im Wandmontageplan (`verzahnteEnden`). Wandenden: die
+Nennung folgt allein der Eingabe in Modul 1 (s. [D-11] / `anschlussEnden`). Tests: Blöcke „K5“ in `test-planlayout.mjs`.
 **Umbenennung (nur sichtbare Texte):** Modul 9 „Positionsplan“ (vorher „Lageplan“; Blatt-Planinhalt,
 Titel, `dateiRumpf` `SEMBLA_Positionsplan_…`), Modul 7 „Wandmontageplan“ (Navbar kurz „Wandplan“;
 Standard-Planinhalt `PLANINHALT_STANDARD`, der alte Standard „Wandabwicklung“ in gespeicherten

@@ -159,8 +159,8 @@ const EING = {
   ok("beide Standardlaengen sind eindeutig bepreist",
     new Set(rstd.map(r => r.fertigmass_mm)).size === 2 && rstd.every(r => r.status === "ok" && r.ep != null));
   ok("Preis je Position stammt aus dem passenden Produkt",
-    rstd.find(r => /100 cm/.test(r.label)).produktId === "rod-1000"
-    && rstd.find(r => /60 cm/.test(r.label)).produktId === "rod-600");
+    rstd.find(r => /1\.000 mm/.test(r.label)).produktId === "rod-1000"
+    && rstd.find(r => /600 mm/.test(r.label)).produktId === "rod-600");
   ok("keine Null-/Ersatzpreise", rs.every(r => r.ep === null || r.ep > 0));
   const s = stuecklisteSumme(rs);
   ok("Summe zaehlt bepreiste Positionen aus", s.bepreist > 0 && s.bepreisbar >= s.bepreist);
@@ -171,7 +171,7 @@ const EING = {
   const so = semblaBomItems(w).filter(i => i.rolle === "rod_sonder");
   // [P-18]: Fertigmaß ist das maßgebende Maß der Position, es gibt kein Ausgangsprodukt mehr.
   ok("Sonderposition traegt ihr FERTIGMASS", so.every(i => i.mass_mm === 400));
-  ok("Sonder-Bezeichnung nennt nur das Fertigmaß", /40 cm/.test(so[0].label) && !/\(aus /.test(so[0].label));
+  ok("Sonder-Bezeichnung nennt nur das Fertigmaß", /400 mm/.test(so[0].label) && !/\(aus /.test(so[0].label));
   const rs = stuecklistePositionen(w, EING, KAT);
   ok("Sonderzuschnitt wird nicht bepreist (Beschaffung, [P-18])",
     rs.filter(r => /^gs_/.test(r.key) && r.art === "sonder").every(r =>
@@ -185,7 +185,7 @@ const EING = {
   eng.planung.produkte.rollen.rod_std = ["rod-1000"];
   const rs = stuecklistePositionen(w, eng, KAT);
   const off = rs.filter(r => /^gs_/.test(r.key) && r.art !== "sonder" && r.gp == null);
-  ok("nur die unauflösbare Groesse bleibt ohne Preis", off.length === 1 && /60 cm/.test(off[0].label));
+  ok("nur die unauflösbare Groesse bleibt ohne Preis", off.length === 1 && /600 mm/.test(off[0].label));
   ok("Grund wird benannt", off[0].status === "mass_abweichend" && off[0].statusText.length > 0);
   ok("Menge bleibt unveraendert", off[0].menge > 0);
   ok("Summe ist als unvollstaendig erkennbar", stuecklisteSumme(rs).vollstaendig === false);

@@ -531,7 +531,7 @@ const axZeilenId=(art,kennung)=>AX?`sl-${art}-${kennung}`:null;
  * ohnehin zeigt; gerechnet wird nichts.
  */
 function posBezug(r){
-  return r.fertigmass_mm!=null ? `${r.label} (${fmt(r.fertigmass_mm/10,1)} cm)` : String(r.label||'');
+  return r.fertigmass_mm!=null ? `${r.label} (${fmt(r.fertigmass_mm,0)} mm)` : String(r.label||'');
 }
 function mengenMap(){
   const m=(eg().kosten||{}).mengen;
@@ -803,7 +803,7 @@ function render(){
     const art = r.art
       ? `<td class="art ${r.art}"><span class="sym">${esc(r.art_symbol)}</span>${esc(r.art_label)}</td>`
       : `<td class="art">–</td>`;
-    const mass = r.fertigmass_mm!=null ? fmt(r.fertigmass_mm/10,1)+' cm' : '–';
+    const mass = r.fertigmass_mm!=null ? fmt(r.fertigmass_mm,0)+' mm' : '–';
     const nk=(r.unit==='m²'||r.unit==='m')?2:0;
     // [P-14] Grund knapp und sekundär unter dem Namen — nie in der Preiszelle.
     const grund = (r.gp==null && r.status!=='nicht_erforderlich' && !keinKatalog)

@@ -62,7 +62,7 @@ export const PLANSTIL = Object.freeze({
     // K3 (Felix 14.12.2026): geteilte (passive) Spannachse — Spannplatte und Deckenanschluss grau
     geteilt: "#9aa0a6",
     // K3: Ausgleichslage („besondere Lage“) ganz schraffiert, leicht deckend
-    ausgleichslage: "#ff9d23",
+    ausgleichslage: "#000000",  // K5 (Felix 14.12.2026): testweise schwarz statt orange
     // Positionsplan
     pp_wand: "#d7dbe0", pp_wand_rand: "#000000", pp_blase: "#000000", pp_blase_f0: "#ffffff",
     pp_verzahnung: "#00ff18", pp_schraffur: "#000000",
@@ -81,7 +81,7 @@ export const PLANSTIL = Object.freeze({
     decken_kette_abstand: 12,          // Kette der Deckenanschlussachsen ueber der Wand
     fuge_text_abstand: 23,             // Fugen-/Verzahnungsbeschriftung ueber der Wand
     kopf_text_luft: 1.5,               // K3: Mindestabstand zweier Kopfbeschriftungen
-    ausgleichslage_deckung: 0.55,      // K3: Deckkraft der Schraffur der Ausgleichslage
+    ausgleichslage_deckung: 0.35,      // K3/K5: Deckkraft der (schwarzen) Schraffur der Ausgleichslage
     ausgleichslage_hkette_abstand: 9,  // K3: Kette Ausgleichslage + Rest (links, innen)
     ausgleich_kette_abstand: 6.4,      // K2: Kette der Ausgleichsbleche (Unterlegplatten)
     blech_kette_abstand: 11,           // Kette Spannblech unten unter der Wand

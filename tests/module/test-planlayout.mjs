@@ -15,7 +15,7 @@
 // Aufruf:  node tests/module/test-planlayout.mjs
 
 import { readFileSync } from "node:fs";
-import { buildWall } from "../../docs/shared/sembla-core.js";
+import { buildWall, Opening } from "../../docs/shared/sembla-core.js";
 import * as MAPPE from "../../docs/shared/sembla-projektmappe.js";
 import * as PDF from "../../docs/shared/sembla-zeichnungspdf.js";
 import * as PL from "../../docs/shared/sembla-planlayout.js";
@@ -132,11 +132,11 @@ ok("Ausgleichsblech-Kette: Randmasse 25 mm an beiden Enden",
     return z.length === W1.ausgleichspunkte.length + 1 && z[0] === "25" && z[z.length - 1] === "25"; })());
 const SL = SLZ.map((r) => r.label);
 ok("Stueckliste Runde 3: je Stange eine Zeile mit den vormontierten Teilen (Unten/Mitte/Oben)",
-  SL.includes("Gewindestange Unten 105 cm mit Kopplungsmutter (vormontiert)")
-  && SL.includes("Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)")
-  && SL.includes("Gewindestange Oben 82 cm mit Kopplungsmutter (vormontiert)")
-  && SL.includes("Spannstück 10 cm")
-  && SL.some((l) => /^Gewindestange Oben [\d,]+ cm Sonderzuschnitt mit Kopplungsmutter \(vormontiert\)$/.test(l))
+  SL.includes("Gewindestange Unten 1.050 mm mit Kopplungsmutter (vormontiert)")
+  && SL.includes("Gewindestange Mitte 1.050 mm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)")
+  && SL.includes("Gewindestange Oben 820 mm mit Kopplungsmutter (vormontiert)")
+  && SL.includes("Spannstück 100 mm")
+  && SL.some((l) => /^Gewindestange Oben [\d.]+ mm Sonderzuschnitt mit Kopplungsmutter \(vormontiert\)$/.test(l))
   && !SL.some((l) => /ohne/.test(l)));
 ok("Stueckliste Runde 3: vormontierte Teile nicht doppelt, lose Teile (Kopplungsmutter am Spannblech) eigene Zeile",
   !SL.some((l) => /^Kopplungsmutter Stangenstoß|^Einlegeblech|^Mutter Einlegeblech/.test(l))
@@ -277,7 +277,7 @@ ok("K2 Positionsplan: Legende „Verzahnter Stoß“, „Nicht für Einmaß verw
     !t4.some((z) => /ANGRENZENDES|FREIES/.test(z)));
   ok("K4 wandendeText deckt alle Bauteile ab",
     PL.wandendeText({ bauteil: "frei" }) === "FREIES WANDENDE"
-    && PL.wandendeText({ bauteil: "frei", bauteil_angabe: "rohbau" }) === "ANGRENZENDES BAUTEIL: ROHBAU"
+    && PL.wandendeText({ bauteil: "rohbau", text: "Rohbau" }) === "ANGRENZENDES BAUTEIL: ROHBAU"
     && PL.wandendeText({ bauteil: "sembla", verzahnt: true, partner_name: "Wand_EG-07" }) === "ANGRENZENDES BAUTEIL: WAND_EG-07"
     && PL.wandendeText(null) === "");
 }
@@ -304,6 +304,36 @@ ok("K2 Positionsplan: Legende „Verzahnter Stoß“, „Nicht für Einmaß verw
     /class="pl-ausgleichslage-kette"/.test(sv) && text(sv).includes("2400") && text(sv).includes("170") && text(sv).includes("2570"));
   const normal = PL.wandAnsichtSvg(buildWall("N", 3000, 2600, [], null, PS), 0, 300);
   ok("K3 ohne Ausgleichslage: keine Schraffur, keine Zusatzkette", !/pl-ausgleichslage/.test(normal));
+}
+{
+  // K5 (Felix 14.12.2026): Ausgleichslage schwarz, Stueckliste in mm, Kimmsteine, keine Fuge an Verzahnungen
+  const PS = { rod_lengths_mm: [1050, 820], rod_rest_mm: 100 };
+  // mit Tuer: Kimmsteine i3 UND i2 in der Ausgleichslage
+  const agl = buildWall("AGL", 3000, 2570, [new Opening(4, 11, 0, 11, "tuer")], null, PS, [], null, true);
+  ok("K5 Ausgleichslage schwarz schraffiert, leicht deckend",
+    PLANSTIL.farbe.ausgleichslage === "#000000" && PLANSTIL.ansicht.ausgleichslage_deckung < 0.5
+    && /class="pl-ausgleichslage"><line stroke-opacity="0\.\d+"[^>]*stroke="#000000"/.test(PL.wandAnsichtSvg(agl, 0, 300)));
+  const zl = PL.stuecklistenZeilen(agl).map((r) => r.label);
+  ok("K5 Stueckliste: alle Laengen in mm, keine cm",
+    zl.every((l) => !/\d\s*cm\b/.test(l)) && zl.includes("Stein i3 (375 mm)") && zl.includes("Stein i2 (250 mm)")
+    && zl.includes("Spannstück 100 mm") && zl.some((l) => /^Gewindestange Unten 1\.050 mm/.test(l)));
+  ok("K5 Ausgleichslage-Steine heissen Kimmstein mit Hoehe, ohne Pruefhinweis",
+    zl.includes("Kimmstein i3 (Höhe 170 mm)") && zl.includes("Kimmstein i2 (Höhe 170 mm)")
+    && !zl.some((l) => /Ausgleichsstein|geringe Höhe|Fertigmaß/.test(l)));
+  ok("K5 kimmsteinZeile nur fuer Ausgleichssteine",
+    PL.kimmsteinZeile({ key: "ausgl_i3", mass_mm: 155, fertigmass_mm: 155 }) === "Kimmstein i3 (Höhe 155 mm)"
+    && PL.kimmsteinZeile({ key: "i3" }) === null);
+  const sAgl = PL.wandmontageplanSeite(agl, { name: "Wand_EG-07", kopf: {} }).inhalt;
+  ok("K5 Kimmstein-Icon: Stein-Icon mit Schraffur der Ausgleichslage",
+    (sAgl.match(/class="pl-sl-kimmstein"/g) || []).length === 2);
+  // Verzahnung am rechten Ende mit eingetragener Fuge: keine Fuge im Plan
+  const vz = buildWall("VZ", 3125, 3000, [], null, PS, [], [{ g0: 24, g1: 25, start_parity: 0 }]);
+  const ae = anschlussEnden({ ...vz, anschlussbauteile: { links: "rohbau" }, anschlussfugen: { links: "stoss", rechts: "stoss" } }, null);
+  const tv = text(PL.wandAnsichtSvg({ ...vz, anschlussfugen: { links: "stoss", rechts: "stoss" }, anschluss_enden: ae }, 0, 300));
+  ok("K5 keine Fuge am verzahnten Ende, am anderen Ende bleibt sie",
+    tv.filter((z) => z === "Fuge 7,5mm").length === 1 && tv.includes("ANGRENZENDES BAUTEIL: ROHBAU"));
+  const tv2 = text(PL.wandAnsichtSvg({ ...vz, anschlussfugen: { rechts: "stoss" } }, 0, 300));
+  ok("K5 keine Fuge am verzahnten Ende auch ohne anschluss_enden", !tv2.includes("Fuge 7,5mm"));
 }
 {
   // Logo im Plankopf: nur ein PNG/JPEG-Data-URL, im Feld Planverfasser; ohne Logo wie bisher

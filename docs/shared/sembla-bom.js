@@ -231,8 +231,8 @@ export function stangenTeile(t) {
 /**
  * Bezeichnung einer Gewindestangen-Baugruppe — EIN Wortlaut für die Stückliste im Tool und im
  * Plan (Runde 3, Felix Bauroth 13.12.2026): Typ, Länge, ggf. „Sonderzuschnitt“, dann die
- * vormontierten Teile, die wirklich dran sind: „Gewindestange Mitte 105 cm mit Kopplungsmutter,
- * Einlegeblech und Mutter (vormontiert)“, „Gewindestange Oben 82 cm mit Kopplungsmutter
+ * vormontierten Teile, die wirklich dran sind: „Gewindestange Mitte 1.050 mm mit Kopplungsmutter,
+ * Einlegeblech und Mutter (vormontiert)“, „Gewindestange Oben 820 mm mit Kopplungsmutter
  * (vormontiert)“. Ohne vormontiertes Teil endet der Name nach der Länge — nie „ohne …“.
  * @param {{typ:string,art?:string,len_mm:number,kopplungsmutter:boolean,einlegeblech:number}} e
  */
@@ -242,7 +242,7 @@ export function stangenBezeichnung(e) {
   const liste = teile.length > 1
     ? teile.slice(0, -1).join(", ") + " " + T.und + " " + teile[teile.length - 1]
     : (teile[0] || "");
-  return STANGEN_TYP_LABEL[e.typ] + " " + _semNum(Math.round(e.len_mm) / 10) + " cm"
+  return STANGEN_TYP_LABEL[e.typ] + " " + _semNum(Math.round(e.len_mm)) + " mm"
     + (e.art === "sonder" ? " " + T.sonder : "")
     + (liste ? " " + T.mit + " " + liste + " " + T.vormontiert : "");
 }
@@ -764,7 +764,7 @@ export function seitenanschlussWinkel(w) {
  * Neutrale Bezeichnung der Einbauposition je Stossfuge ([A-6]) — gilt, solange kein Produkt
  * der Rolle `dicht_stk` eindeutig aufgeloest ist (kein Katalog, keine oder mehrdeutige Wahl).
  */
-export const DICHT_STK_LABEL = "Stoßfugen-Abdichtung 20 cm";
+export const DICHT_STK_LABEL = "Stoßfugen-Abdichtung 200 mm";
 
 /** Praefix der Einbauposition mit aufgeloestem Produkt: „Stoßfugen: <Bezeichnung>“ ([A-6]). */
 export const DICHT_STK_PRAEFIX = "Stoßfugen: ";
@@ -821,7 +821,8 @@ function _flachePositionen(w, b) {
     ? _semNum(b.stahlblech_dicke_mm) + " mm" : "Dicke offen";
   const _kbd = w && w.top_plate ? w.top_plate.dicke_mm : null;
   const kbdTxt = (_kbd != null) ? _semNum(_kbd) + " mm" : "Dicke offen";
-  const cm = mm => _semNum(mm / 10);
+  // Korrekturrunde 5 (Felix 14.12.2026): alle Laengen der Stueckliste einheitlich in mm.
+  const mm = (v) => _semNum(Math.round(v));
   // Gewindestangenstücke tragen zusätzlich die Einbauteil-Kennzeichnung ([P-19]): `art`
   // (mit Klartext und Symbol), `fertigmass_mm` und die IDs der aggregierten Einzelteile.
   // `ids.length === menge` ist damit erzwungen, weil beides aus derselben Liste kommt.
@@ -851,7 +852,7 @@ function _flachePositionen(w, b) {
   const rodStdItems = b.stangenBaugruppen.length
     ? b.stangenBaugruppen.map(baugruppe)
     : (b.stangenStd.length ? b.stangenStd : [{ len_mm: b.rod_mm, anzahl: 0, ids: [] }])
-      .map(x => stange("standard", x, "Gewindestange " + cm(x.len_mm) + " cm"));
+      .map(x => stange("standard", x, "Gewindestange " + mm(x.len_mm) + " mm"));
   // Sonderzuschnitte ([P-18]): Die Stückliste ist die BAUSTELLENLISTE — sie nennt das
   // Fertigmaß und die Stückzahl, die verbaut werden. Aus welcher Lagerlänge geschnitten wird,
   // ist Sache des Einkaufs: es gibt kein Ausgangsprodukt, keine Herkunftsangabe im Label und
@@ -863,12 +864,12 @@ function _flachePositionen(w, b) {
   // neben dem echten Standardteil 1000 mm.
   // T10: Sonderzuschnitte stehen seit den Baugruppen in deren Positionen (Typ + „Sonderzuschnitt“).
   const rodSonderItems = b.stangenBaugruppen.length ? [] : b.stangenSonder
-    .map(x => stange("sonder", x, "Gewindestange Sonderzuschnitt " + cm(x.len_mm) + " cm"));
+    .map(x => stange("sonder", x, "Gewindestange Sonderzuschnitt " + mm(x.len_mm) + " mm"));
   // [Z-6] Reststueck am oberen Wandabschluss: eigene Rolle, eigene Position, eigenes Maß.
   // Ohne gewaehltes Reststueck existiert die Position gar nicht (Menge 0 waere eine
   // Behauptung ueber ein Produkt, das niemand gewaehlt hat).
   const rodRestItems = b.stangenRest.map(x =>
-    stange("rest", x, STANGEN_TYP_LABEL.spannstueck + " " + cm(x.len_mm) + " cm (oberer Abschluss)"));
+    stange("rest", x, STANGEN_TYP_LABEL.spannstueck + " " + mm(x.len_mm) + " mm (oberer Abschluss)"));
   // Steintypen wie Standardlaengen ([Z-4], #134): je VERWENDETEM Typ eine Position. Eine
   // Wand im reinen i2-Verband fuehrt keine i3-Zeile mit Menge 0 (und umgekehrt) — ein nicht
   // verwendeter Typ spannt keine Zeile auf. BEWUSST anders bleiben die festen Einbaustellen
@@ -908,8 +909,8 @@ function _flachePositionen(w, b) {
   const agItems = agH > 0
     ? [agPos("i3", false), agPos("i2", false), agPos("i3", true), agPos("i2", true)] : [];
   const steinItems = [
-    { key: "i3",          label: "Stein i3 (37,5 cm)",                unit: "Stk", menge: b.i3 },
-    { key: "i2",          label: "Stein i2 (25 cm)",                  unit: "Stk", menge: b.i2 },
+    { key: "i3",          label: "Stein i3 (375 mm)",                 unit: "Stk", menge: b.i3 },
+    { key: "i2",          label: "Stein i2 (250 mm)",                  unit: "Stk", menge: b.i2 },
     ...agItems,
   ].filter((s) => s.menge > 0);
   // Jede Zeile nennt die Wand, an der sie verbaut wird ([P-19]) — auch die Mengenpositionen
@@ -1067,7 +1068,7 @@ function _flachePositionen(w, b) {
             + _semNum(t.bauteil_mm) + " mm)",
         unit: "Stk", menge: ABDECKBLECH_GIPSFASER_JE_BLECH * t.anzahl,
         mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm, bestandteil_abdeckblech: true })),
-      { key: "bohrschraube_gipsfaser", label: "Bohrschraube Gipsfaserstreifen (alle 37,5 cm je Seite)",
+      { key: "bohrschraube_gipsfaser", label: "Bohrschraube Gipsfaserstreifen (alle 375 mm je Seite)",
         unit: "Stk", menge: b.abdeckbleche.reduce((a, t) => a + t.anzahl * schraubenJeAbdeckblech(t.raster_mm), 0),
         bestandteil_abdeckblech: true },
     ].filter((x) => x.menge > 0) : []),

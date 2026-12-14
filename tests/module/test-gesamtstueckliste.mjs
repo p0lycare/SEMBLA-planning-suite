@@ -1068,7 +1068,7 @@ const P = (ueber = {}) => ({
 
   // (b) Ein vollstaendig gepflegtes Produkt steht WORTGLEICH zum Katalog in der Zeile.
   const labelI3 = datenvon(wandMit).map((z) => z[0]).find((l) => /i3/i.test(String(l)));
-  const labelRod = datenvon(wandMit).map((z) => z[0]).find((l) => /^(\S+ )?Gewindestange (unten |Mitte |oben )?100 cm/.test(String(l)));   // T10: Baugruppe mit Typ
+  const labelRod = datenvon(wandMit).map((z) => z[0]).find((l) => /^(\S+ )?Gewindestange (unten |Mitte |oben )?1\.000 mm/.test(String(l)));   // T10: Baugruppe mit Typ
   ok("#113 Testvoraussetzung: die Zeilen der gepflegten Produkte sind auffindbar",
     !!labelI3 && !!labelRod);
   ok("#113 ein vollständig gepflegtes Produkt steht wortgleich zum Katalog in der Zeile",

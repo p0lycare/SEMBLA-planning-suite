@@ -37,6 +37,7 @@ import {
 import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
 import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung } from "./sembla-bom.js";
 import { standardOptionen as lpStandard } from "./sembla-lageplan.js";
+import { verzahnteEnden } from "./sembla-automass.js";
 
 // ------------------------------------------------------------------ Grundlagen
 
@@ -325,13 +326,13 @@ export const STANGEN_ZEILE_TEXT = Object.freeze({
 /**
  * Bezeichnung einer Gewindestangen-Position im Plan: dieselbe wie in der Stueckliste des Tools
  * (`stangenBezeichnung`: Typ, Laenge, die vormontierten Teile, die WIRKLICH dran sind — nie
- * „ohne …“), das Spannstueck nur mit Laenge („Spannstück 10 cm“). Andere Positionen: `null`.
+ * „ohne …“), das Spannstueck nur mit Laenge („Spannstück 100 mm“; K5: alle Laengen in mm). Andere Positionen: `null`.
  * @param {any} it Position aus `semblaBomItems`
  * @returns {string|null}
  */
 export function stangenZeile(it) {
   if (!it || !Number.isFinite(+it.mass_mm)) return null;
-  if (it.art === "rest") return `${STANGEN_TYP_LABEL.spannstueck} ${String(Math.round(it.mass_mm) / 10).replace(".", ",")} cm`;
+  if (it.art === "rest") return `${STANGEN_TYP_LABEL.spannstueck} ${Math.round(it.mass_mm).toLocaleString("de-DE")} mm`;
   if (!it.typ || !STANGEN_TYP_LABEL[it.typ] || !it.baugruppe) return null;
   return stangenBezeichnung({ typ: it.typ, art: it.art, len_mm: +it.mass_mm,
     kopplungsmutter: it.baugruppe.kopplungsmutter, einlegeblech: it.baugruppe.einlegeblech });
@@ -369,7 +370,7 @@ export function stuecklistenZeilen(w) {
     // Runde 4: Gipsfaserstreifen gleicher Laenge stehen in der Zeile ihres Abdeckblechs.
     if (_GIPS_ZU_BLECH[it.key] && items.some((b) => b.key === _GIPS_ZU_BLECH[it.key]
       && _abdeckLaenge(b) === _abdeckLaenge(it))) return;
-    let label = stangenZeile(it) || _abdeckZeile(it) || r.label;
+    let label = stangenZeile(it) || _abdeckZeile(it) || kimmsteinZeile(it) || r.label;
     const gipsKey = Object.keys(_GIPS_ZU_BLECH).find((k) => _GIPS_ZU_BLECH[k] === it.key);
     const gips = gipsKey && items.find((g) => g.key === gipsKey && _abdeckLaenge(g) === _abdeckLaenge(it));
     if (gips) {
@@ -420,6 +421,26 @@ function _abdeckZeile(it) {
   return null;
 }
 
+/**
+ * Korrekturrunde 5 (Felix 14.12.2026): die Steine der Ausgleichslage heissen im Plan
+ * „Kimmstein i3/i2“ mit ihrer Hoehe in mm — fuer Katalogstein und Sonderzuschnitt gleich; der
+ * Pruefhinweis „geringe Höhe/konstruktive Ausführung prüfen (Fertigmaß …)“ steht nur im Tool.
+ */
+export const KIMMSTEIN_TEXT = Object.freeze({ i3: "Kimmstein i3", i2: "Kimmstein i2", hoehe: "Höhe {mm} mm" });
+const _KIMM_KEY = /^ausgl_(i[23])(?:_sonder)?$/;
+/**
+ * Wortlaut einer Ausgleichsstein-Position im Plan: „Kimmstein i3 (Höhe 170 mm)“. Sonst `null`.
+ * @param {any} it Position aus `semblaBomItems`
+ */
+export function kimmsteinZeile(it) {
+  const m = it && _KIMM_KEY.exec(it.key || "");
+  if (!m) return null;
+  const h = +it.fertigmass_mm || +it.mass_mm;
+  return Number.isFinite(h) && h > 0
+    ? `${KIMMSTEIN_TEXT[m[1]]} (${KIMMSTEIN_TEXT.hoehe.replace("{mm}", Math.round(h).toLocaleString("de-DE"))})`
+    : KIMMSTEIN_TEXT[m[1]];
+}
+
 /** Zeile einer Gewindestange bzw. eines Spannstuecks (Wortlaut beginnt damit, ggf. nach ■/◆). */
 const _IST_STANGE = /^(?:\S\s+)?(?:Gewindestange|Spannstück)/;
 
@@ -427,6 +448,12 @@ const _IST_STANGE = /^(?:\S\s+)?(?:Gewindestange|Spannstück)/;
 function _slSymbol(label, x, y, w, folge, it) {
   const q = 2.1, sq = (fill, stroke) => _rect(x - q / 2, y - q / 2, q, q,
     { fill, stroke, sw: stroke ? LW(ST.linie.mittel) : 0 });
+  // K5: Kimmstein = Icon des regulaeren Steins + Schraffur der Ausgleichslage
+  const kimm = it && _KIMM_KEY.exec(it.key || "");
+  if (kimm) return sq(kimm[1] === "i3" ? F.stein_i3 : F.stein_i2, F.stein_rand)
+    + `<g class="pl-sl-kimmstein">` + _schraffur(x - q / 2, y - q / 2, q, q, F.ausgleichslage,
+      Math.max(0.35, q / 4), LW(ST.linie.fein), -1).replace(/<line /g, `<line stroke-opacity="${A.ausgleichslage_deckung}" `)
+    + `</g>`;
   if (/^Stein i3/.test(label)) return sq(F.stein_i3, F.stein_rand);
   if (/^Stein i2/.test(label)) return sq(F.stein_i2, F.stein_rand);
   if (it && stangenZeile(it)) {
@@ -441,9 +468,9 @@ function _slSymbol(label, x, y, w, folge, it) {
   if (_IST_STANGE.test(label)) {
     if (/Sonderzuschnitt/.test(label)) return sq(F.stange_sonder);
     if (/Reststück|Spannstück/.test(label)) return sq(F.stange_rest);
-    // T10: die Baugruppen tragen den Typ vor der Laenge („Gewindestange Mitte 105 cm …“).
-    const m = /Gewindestange\s+(?:(?:Unten|Mitte|Oben)\s+)?([\d,]+)\s*cm/.exec(label);
-    const len = m ? Math.round(parseFloat(m[1].replace(",", ".")) * 10) : null;
+    // T10: die Baugruppen tragen den Typ vor der Laenge („Gewindestange Mitte 1.050 mm …“, K5 mm).
+    const m = /Gewindestange\s+(?:(?:Unten|Mitte|Oben)\s+)?([\d.]+)\s*mm/.exec(label);
+    const len = m ? parseInt(m[1].replace(/\./g, ""), 10) : null;
     return sq(len ? stueckFarbe("standard", len, folge) : F.mass);
   }
   if (/^Kopplungsmutter/.test(label)) return SYMBOL.kupplung(x, y);
@@ -510,7 +537,7 @@ function _slGruppe(r) {
   if (k && _SL_BODEN.has(k)) return "boden";
   if (k && _SL_ABDECK.has(k)) return "abdeck";
   if (k && _SL_STANGE.has(k)) return "stange";
-  return /^(?:\S\s+)?Stein/.test(l) || /^Stoßfug/.test(l) ? "stein" : _IST_STANGE.test(l) ? "stange"
+  return /^(?:\S\s+)?(?:Kimm)?[Ss]tein/.test(l) || /^Stoßfug/.test(l) ? "stein" : _IST_STANGE.test(l) ? "stange"
     : /^(Spannmutter|Spannplatte|Spannblech oben)/.test(l) ? "spann" : /^Deckenanschluss/.test(l) ? "decke"
     : /^Spannblech unten/.test(l) ? "boden" : /Seitenanschluss/.test(l) ? "seite" : "rest";
 }
@@ -697,8 +724,8 @@ export function bauteilKurz(e) {
  * Anschlussarten aus Modul 1 ab (`anschlussEnden`, sembla-anschluss.js):
  *  - SEMBLA-Wand (verzahnt oder stumpf) → „ANGRENZENDES BAUTEIL: WAND_EG-41“ (ohne Nummer:
  *    „…: SEMBLA-WAND“);
- *  - Rohbau / Tür (mit oder ohne Fuge) → „ANGRENZENDES BAUTEIL: ROHBAU“ / „…: TÜR“ — die
- *    ausdrückliche Angabe gilt im Plan auch ohne Fuge (`bauteil_angabe`);
+ *  - Rohbau / Tür (mit oder ohne Fuge) → „ANGRENZENDES BAUTEIL: ROHBAU“ / „…: TÜR“ (K5: so
+ *    auch in Modul 1, die Nennung folgt allein der Eingabe im Wandmodul);
  *  - freies Wandende → „FREIES WANDENDE“;
  *  - nur Fuge, kein Bauteil → „ANGRENZENDES BAUTEIL“;
  *  - keine Angabe (`null`) → "" (keine Beschriftung, Altbestand bleibt gleich).
@@ -706,11 +733,7 @@ export function bauteilKurz(e) {
  */
 export function wandendeText(e) {
   if (!e) return "";
-  if (e.bauteil === "frei") {
-    const a = e.bauteil_angabe;
-    if (a === "rohbau" || a === "tuer") return wandendeText({ ...e, bauteil: a });
-    return "FREIES WANDENDE";
-  }
+  if (e.bauteil === "frei") return "FREIES WANDENDE";
   const teil = e.bauteil ? bauteilKurz(e) : "";
   return ("Angrenzendes Bauteil" + (teil ? ": " + teil : "")).toUpperCase();
 }
@@ -960,9 +983,12 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
   const yTop = Y(H) - A.fuge_text_abstand;
   /** Kopfbeschriftungen ueber der Wand (Fugen, Verzahnungen): `dir` +1 Text nach rechts. */
   const kopfText = [];
+  // K5 (Felix 14.12.2026): an einem verzahnten Ende keine Fuge — auch wenn eine eingetragen ist.
+  const vzEnde = verzahnteEnden(w);
   for (const seite of ["links", "rechts"]) {
     const e = enden[seite] || null;
-    const fuge = (e && e.fuge) || (fugen[seite] && fugen[seite] !== "keine" ? fugen[seite] : null);
+    const fuge = vzEnde[seite] || (e && e.verzahnt) ? null
+      : (e && e.fuge) || (fugen[seite] && fugen[seite] !== "keine" ? fugen[seite] : null);
     const xw = seite === "links" ? X(0) : X(L);
     const dir = seite === "links" ? -1 : 1;
     if (fuge === "brandschutz" || fuge === "stoss") {

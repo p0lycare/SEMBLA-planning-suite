@@ -47,11 +47,11 @@ ok("Regelaufbau ohne Abweichung -> reiner Typschluessel; Abweichung nur im Schlu
   && stangenBaugruppe({ typ: "oben", kopplungsmutter: false, einlegeblech: 0 }).key === "gs_oben_ohne_km");
 ok("Runde 3: Name nennt nur, was vormontiert ist — nie „ohne …“",
   stangenBezeichnung({ typ: "mitte", len_mm: 1050, kopplungsmutter: true, einlegeblech: 1 })
-    === "Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)"
+    === "Gewindestange Mitte 1.050 mm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)"
   && stangenBezeichnung({ typ: "mitte", len_mm: 1050, kopplungsmutter: true, einlegeblech: 0 })
-    === "Gewindestange Mitte 105 cm mit Kopplungsmutter (vormontiert)"
+    === "Gewindestange Mitte 1.050 mm mit Kopplungsmutter (vormontiert)"
   && stangenBezeichnung({ typ: "oben", art: "sonder", len_mm: 365, kopplungsmutter: false, einlegeblech: 0 })
-    === "Gewindestange Oben 36,5 cm Sonderzuschnitt"
+    === "Gewindestange Oben 365 mm Sonderzuschnitt"
   && !/ohne/.test(stangenBezeichnung({ typ: "oben", len_mm: 820, kopplungsmutter: false, einlegeblech: 0 })));
 
 // --- 2) Regelfall 3,0 m: unten + Mitte (mit Einlegeblech) + oben 820 + Spannstueck ----------
@@ -63,10 +63,10 @@ ok("Runde 3: Name nennt nur, was vormontiert ist — nie „ohne …“",
     keys(w).join() === "gs_unten@1050,gs_mitte@1050,gs_oben@820,rod_rest@100"
     && ["gs_unten", "gs_mitte", "gs_oben", "rod_rest"].every((k) => g(k)[0].menge === n));
   ok("3,0 m: Namen nach Leitfaden mit den vormontierten Teilen",
-    g("gs_unten")[0].label === "Gewindestange Unten 105 cm mit Kopplungsmutter (vormontiert)"
-    && g("gs_mitte")[0].label === "Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)"
-    && g("gs_oben")[0].label === "Gewindestange Oben 82 cm mit Kopplungsmutter (vormontiert)"
-    && /^Spannstück 10 cm/.test(g("rod_rest")[0].label));
+    g("gs_unten")[0].label === "Gewindestange Unten 1.050 mm mit Kopplungsmutter (vormontiert)"
+    && g("gs_mitte")[0].label === "Gewindestange Mitte 1.050 mm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)"
+    && g("gs_oben")[0].label === "Gewindestange Oben 820 mm mit Kopplungsmutter (vormontiert)"
+    && /^Spannstück 100 mm/.test(g("rod_rest")[0].label));
   ok("3,0 m: Bestandteile je Baugruppe (Kopplungsmutter; Mitte + Einlegeblech + Mutter)",
     g("gs_unten")[0].baugruppe.teile.join() === "Kopplungsmutter"
     && g("gs_mitte")[0].baugruppe.teile.join() === "Kopplungsmutter,Einlegeblech,Mutter"
@@ -110,11 +110,11 @@ ok("Stangenzahl bleibt die des Kerns (Baugruppen + Spannstueck = Einbauteile)",
 ok("2,0 m: kein Mitte-Stab — Einlegeblech sitzt auf der unteren Stange (genannt)",
   keys(wand(2000)).join() === "gs_unten_eb@1050,gs_oben@865,rod_rest@100"
   && semblaBomItems(wand(2000), V8).find((i) => i.key === "gs_unten_eb").label
-    === "Gewindestange Unten 105 cm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)");
+    === "Gewindestange Unten 1.050 mm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)");
 ok("3,6 m: zweite Mitte-Stange ohne Einlegeblech — eigene Position, kein „ohne“ im Namen",
   keys(wand(3600)).join() === "gs_unten@1050,gs_mitte@1050,gs_mitte_ohne_eb@1050,gs_oben@365,rod_rest@100"
   && semblaBomItems(wand(3600), V8).find((i) => i.key === "gs_mitte_ohne_eb").label
-    === "Gewindestange Mitte 105 cm mit Kopplungsmutter (vormontiert)"
+    === "Gewindestange Mitte 1.050 mm mit Kopplungsmutter (vormontiert)"
   && !semblaBomItems(wand(3600), V8).some((i) => /ohne (Einlegeblech|Kopplungsmutter)/.test(i.label)));
 ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   keys(wand(1000)).join() === "gs_oben_eb@915,rod_rest@100");
@@ -193,10 +193,10 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   // Plan: je Stange eine Zeile mit den vormontierten Teilen; vormontierte Teile nicht doppelt.
   const pl = stuecklistenZeilen(w).map((r) => r.label);
   ok("Plan-Stueckliste: je Stange eine Zeile, vormontierte Teile nicht noch einmal",
-    pl.some((l) => /Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter \(vormontiert\)$/.test(l))
+    pl.some((l) => /Gewindestange Mitte 1\.050 mm mit Kopplungsmutter, Einlegeblech und Mutter \(vormontiert\)$/.test(l))
     && !pl.some((l) => /^Kopplungsmutter Stangenstoß|^Einlegeblech|^Mutter Einlegeblech/.test(l))
     && pl.includes("Kopplungsmutter (Spannblech unten)")  // Runde 4: „Spannblech unten“ statt „Fuß“
-    && pl.some((l) => /^Spannstück 10 cm$/.test(l.replace(/^\S\s+/, "")))
+    && pl.some((l) => /^Spannstück 100 mm$/.test(l.replace(/^\S\s+/, "")))
     && pl.some((l) => /^Abdeckblech 1\.250 mm/.test(l)));
 }
 

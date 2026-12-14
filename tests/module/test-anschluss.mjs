@@ -40,8 +40,8 @@ const we = (x) => ({ length_mm: 2000, height_mm: 2400, ...x });
 {
   const e = AN.anschlussEnden(we({ anschlussbauteile: { links: "rohbau", rechts: "frei" },
     anschlussfugen: { rechts: "stoss" } }), null);
-  t("Rohbau ohne Fuge, keine Wand erkannt: „freies Wandende“; freies Ende: „freies Wandende“, Fuge ignoriert",
-    e.links.text === "freies Wandende" && e.links.bauteil === "frei" && e.links.bauteil_angabe === "rohbau"
+  t("K5 Rohbau ohne Fuge: „Rohbau“ (folgt der Eingabe); freies Ende: „freies Wandende“, Fuge ignoriert",
+    e.links.text === "Rohbau" && e.links.bauteil === "rohbau" && e.links.fuge === null
     && e.rechts.text === "freies Wandende" && e.rechts.fuge === null);
 }
 {
@@ -126,22 +126,23 @@ const ort = (id) => ({ geschoss: gs, wand: waende.find((w) => w.id === id) });
   t("Verzahnung mitten in der Wand: keine Kennzeichnung", e.links === null && e.rechts === null);
 }
 
-// --- Nachtrag Felix 06.12.2026 22:10: freies Wandende statt „ohne Fuge · …“ ---------------
+// --- Nachtrag Felix 06.12.2026 22:10 („ohne Fuge · …“ entfällt), seit K5 (Felix 14.12.2026):
+// die Nennung folgt allein der Eingabe — Rohbau/Tür ohne Fuge heißt „Rohbau“/„Tür“ ----------
 {
   const e = AN.anschlussEnden(we({ anschlussbauteile: { links: "tuer" } }), null);
-  t("(a) Tür ohne Fuge, ohne Geschoss: „freies Wandende“, rechts ohne Angabe leer",
-    e.links.text === "freies Wandende" && e.links.fuge === null && e.rechts === null);
+  t("(a) K5 Tür ohne Fuge, ohne Geschoss: „Tür“, rechts ohne Angabe leer",
+    e.links.text === "Tür" && e.links.bauteil === "tuer" && e.links.fuge === null && e.rechts === null);
 }
 {
   // (a) im Geschoss: C mit Rohbau links/Tür rechts, D > 20 mm entfernt, links aber A stumpf.
   const gs2 = { ...gs, waende: waende.map((w) => w.id === "D" ? { ...w, lage: { ...w.lage, start_mm: { x: 3030, y: 1062.5 } } } : w) };
   const weC = { length_mm: 1000, anschlussbauteile: { links: "rohbau", rechts: "tuer" } };
   const w = AN.mitAnschlussAusOrt(weC, { geschoss: gs2, wand: gs2.waende[2] }, "C", hole);
-  t("(b) Rohbau ohne Fuge, SEMBLA-Wand stumpf erkannt: „SEMBLA-Wand Wand_EG-01“",
-    w.anschluss_enden.links.text === "SEMBLA-Wand Wand_EG-01" && w.anschluss_enden.links.partner_id === "A"
-    && w.anschluss_enden.links.bauteil === "sembla" && w.anschluss_enden.links.bauteil_angabe === "rohbau");
-  t("(a) Tür ohne Fuge, nächste Wand > 20 mm: „freies Wandende“",
-    w.anschluss_enden.rechts.text === "freies Wandende" && w.anschluss_enden.rechts.bauteil === "frei");
+  t("(b) K5 Rohbau ohne Fuge, SEMBLA-Wand stumpf erkannt: trotzdem „Rohbau“ (folgt der Eingabe)",
+    w.anschluss_enden.links.text === "Rohbau" && w.anschluss_enden.links.bauteil === "rohbau"
+    && w.anschluss_enden.links.partner_id === null);
+  t("(a) K5 Tür ohne Fuge, nächste Wand > 20 mm: „Tür“",
+    w.anschluss_enden.rechts.text === "Tür" && w.anschluss_enden.rechts.bauteil === "tuer");
 }
 {
   // (d) Altbestand ohne Angaben neben stumpf anschließender Wand: bit-gleich, keine Kennzeichnung.

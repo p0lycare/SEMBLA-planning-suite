@@ -2412,9 +2412,11 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // hat, entfaellt die Baugruppe Abdeckblech — gegen den Stand davor verglichen; SVG unveraendert.
     // 2026-12-13 (Runde 4, „Spannblech unten“) die zwei Blatt-HTML-Hashes neu eingefroren: allein
     // der Wortlaut „Bodenblech“ -> „Spannblech unten“ (Mengentabelle, Legende) — verglichen.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "7df1d80b69a07a10"
+    // 2026-12-14 (K5, Felix: Stueckliste einheitlich in mm) die zwei Blatt-HTML-Hashes neu
+    // eingefroren: alter Text mit cm -> mm in den Bezeichnungen = neuer Text; SVG unveraendert.
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "da3ef3ff11c29532"
     && kurz(Z.zeichnungSvg(W136r, {}).svg) === "c1cdab4aade72c8c"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "e3e8d8808814ca67");
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "4da8cf23890a6fc6");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 
