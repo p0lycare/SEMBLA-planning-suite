@@ -399,7 +399,7 @@ ok("die bedingten Legendeneintraege haengen an denselben Abfragen ([D-4])",
 }
 // [A-20]…[A-24]/#97: der Wortlaut des Ausgleichspunkt-Eintrags — er steht in BEIDEN Legenden
 // unmittelbar NACH dem Deckenanschluss und vor „i3".
-const AG_TEXT = `${MONT.AUSGLEICHSPUNKT.label} — unter dem Spannblech unten`;
+const AG_TEXT = `${MONT.AUSGLEICHSPUNKT.label}`;
 
 // [P-24]/[D-10]/#95: derselbe Nachweis fuer den Deckenanschluss — der Eintrag haengt an der vom
 // Rechenkern gerechneten Punktliste, in beiden Legenden an derselben Abfrage. Eine Wand ohne

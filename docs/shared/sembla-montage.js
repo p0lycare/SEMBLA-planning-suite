@@ -385,7 +385,7 @@ export function angedeuteteAchseSvg(x, y0, y1, sw, o = {}) {
  * der EDITORGRIFFE in Modul 1 und lag dem Reststueck damit zu nahe; die Griffe nehmen ihre Farbe
  * seither aus diesem Schluessel.
  */
-export const AUSGLEICHSPUNKT = { farbe: "#b5179e", label: "Ausgleichsblech (Ausgleichspunkt)" };
+export const AUSGLEICHSPUNKT = { farbe: "#b5179e", label: "Ausgleichsblech" };
 
 /**
  * Darstellungsschluessel der Spannkomponenten ([D-4], #110/#106) — Kennfarben und Symbolmasse

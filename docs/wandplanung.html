@@ -265,7 +265,7 @@
       <div class="btnrow"><button class="mini" id="asTool" aria-pressed="false">Spannblech unten aussparen</button><button class="mini" id="asClear">Alle zurücksetzen</button></div>
       <div id="asHinweis" style="color:var(--sb-muted);font-size:12.5px;margin-top:6px"></div>
     </div>
-    <div class="grp"><h3>Ausgleichspunkte (unter dem Spannblech unten)</h3>
+    <div class="grp"><h3>Ausgleichspunkte</h3>
       <!-- [A-20]…[A-24]/#96: Punkte längs der Wand am Fuß. Ohne eigene Auswahl verteilt der
            Rechenkern sie deterministisch aus Wandlänge, Stößen Spannblech unten und Spannachsen
            ([A-20]…[A-23]); dieses Ergebnis wird NICHT gespeichert. Erst eine hier getroffene
@@ -1620,7 +1620,7 @@ function renderZLegende(w){
   // Punkt führt, mit dem Klartext aus sembla-montage.js. Das Legendenfeld trägt die Dreiecksform
   // der Marke (ihr nicht farbliches Merkmal) und nennt die Lage in Worten ([D-4]/#15).
   const agEintrag = (w && (w.ausgleichspunkte||[]).length)
-    ? `<span><i class="agp" style="color:${AUSGLEICHSPUNKT.farbe}"></i>${AUSGLEICHSPUNKT.label} — unter dem Spannblech unten</span>` : '';
+    ? `<span><i class="agp" style="color:${AUSGLEICHSPUNKT.farbe}"></i>${AUSGLEICHSPUNKT.label}</span>` : '';
   // Bodenblech (#91/#97): Stossmarke und Sonderzuschnitt zeichnet `bodenblechSvg()` in die
   // Wandansicht — die Legende nennt sie GENAU DANN, wenn sie dort auch stehen ([D-4]), mit
   // demselben Wortlaut wie legendeHtml() in Modul 7. Ein Alt-Wandelement ohne

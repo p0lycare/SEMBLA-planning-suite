@@ -2387,7 +2387,7 @@ ok('Panel 06.12.: Gruppen in Bereich 1 in der abgestimmten Reihenfolge', (()=>{
   const soll=['Öffnungen','Deckenanschluss (obere Spannachse)','Anschlussfugen (Wandenden)',
     'Verzahnung (Mauerwerksanschluss)','Stoßfugen (Abdichtung)','Brandschutz',
     'Ausgleichslage (oberste Lage)','Seiten (Funktion)','Aussparungen Spannblech unten (125-mm-Raster)',
-    'Ausgleichspunkte (unter dem Spannblech unten)','Zwischenspannpunkte (Einlegeblech)',
+    'Ausgleichspunkte','Zwischenspannpunkte (Einlegeblech)',
     'Staffelung (getreppter Aufbau)'];
   const h3=[...w.matchAll(/<h3>([^<]*)<\/h3>/g)].map(m=>m[1]);
   // Grunddaten (Länge/Höhe) stehen vor der ersten Überschrift.

@@ -748,7 +748,7 @@ export function legendeWand(w, opts = {}) {
     // und derselben Kennfarbe. Eine Wand ohne Punkt bekommt ihn in KEINER der beiden.
     ...((el.ausgleichspunkte || []).length
       ? [{ form: "dreieck", marke_farbe: AUSGLEICHSPUNKT.farbe,
-        text: `${AUSGLEICHSPUNKT.label} — unter dem Spannblech unten` }] : []),
+        text: `${AUSGLEICHSPUNKT.label}` }] : []),
     { form: "plate", marke_farbe: FARBE_Z.i3, text: "i3 (37,5 cm)" },
     { form: "plate", marke_farbe: FARBE_Z.i2, text: "i2 (25 cm)" },
     { form: "kuerzel", kuerzel: BRAND_Z.F0.kuerzel, marke_farbe: BRAND_Z.F0.farbe,

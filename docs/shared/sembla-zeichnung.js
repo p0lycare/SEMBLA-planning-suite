@@ -1695,7 +1695,7 @@ export function legendeHtml(w, opts = {}) {
     // Worten, damit sie im Schwarz-Weiss-Ausdruck aufloesbar bleibt.
     + ((w && (w.ausgleichspunkte || []).length)
         ? `<span><i class="agp" style="border-bottom-color:${AUSGLEICHSPUNKT.farbe}"></i>`
-          + `${AUSGLEICHSPUNKT.label} — unter dem Spannblech unten</span>` : "")
+          + `${AUSGLEICHSPUNKT.label}</span>` : "")
     + `<span>${i(FARBE.i3, "plate")}i3 (37,5 cm)</span>`
     + `<span>${i(FARBE.i2, "plate")}i2 (25 cm)</span>`
     // Brandschutzklassifikation (#79): BEIDE Klassen stehen hier, jede mit ihrer

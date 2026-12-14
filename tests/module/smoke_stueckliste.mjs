@@ -445,7 +445,7 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
   ok('#96 3,25-m-Wand: GENAU EINE Position Ausgleichsblech mit Menge 10', (()=>
     ag.length===1 && ag[0].unit==='Stk' && ag[0].menge===10
     && ag[0].menge===W325.ausgleichspunkte.length
-    && ag[0].label==='Ausgleichsblech (unter dem Spannblech unten)')());
+    && ag[0].label==='Ausgleichsblech')());
   ok('#96 die Menge ist die Punktanzahl — fuer mehrere Laengen', (()=>
     [1000,2000,3250,4500].every(L=>{
       const w=buildWall('L'+L, L, 2600, []);

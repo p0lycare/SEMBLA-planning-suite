@@ -948,7 +948,7 @@ function _flachePositionen(w, b) {
     // ↔ Modullaenge oder Stange ↔ Stangenlaenge) — ein Maß hier waere ein erfundener Bezug.
     // Auch NICHT `nachrichtlich`: das ist eine echte Einbauposition und keine zweite
     // Ausdrucksform einer schon gezaehlten Ware ([A-6]) — sie wird regulaer bepreist ([P-14]).
-    { key: "ausgleichsblech", label: "Ausgleichsblech (unter dem Spannblech unten)", unit: "Stk",
+    { key: "ausgleichsblech", label: "Ausgleichsblech", unit: "Stk",
       menge: b.ausgleichspunkte },
     { key: "senkkopf",    label: "Sechskantschraube M10×25 (Spannblech unten)",     unit: "Stk", menge: b.senkkopfschrauben },
     // Runde 3: die Kopplungsmutter am Fuß ist ein LOSES Teil des Bodenanschlusses (keiner

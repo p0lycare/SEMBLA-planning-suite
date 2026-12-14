@@ -2143,7 +2143,7 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
   const legAg = Z.legendeHtml(W97);
   ok("[#97] die Legende nennt den Ausgleichspunkt mit Klartext, Form und Kennfarbe",
     legAg.includes(AUSGLEICHSPUNKT.label) && legAg.includes('class="agp"')
-    && legAg.includes(AUSGLEICHSPUNKT.farbe) && /unter dem Spannblech unten/.test(legAg)
+    && legAg.includes(AUSGLEICHSPUNKT.farbe)
     && /\.zlegende i\.agp\{/.test(Z.ZEICHNUNG_CSS)
     && Z.blattHtml(W97, eingaben, { format: "a3" }).html.includes(AUSGLEICHSPUNKT.label));
   // Ohne Punkte: keine Marke, kein Legendeneintrag, keine leere Gruppe — und die Ausgabe ist
@@ -2389,6 +2389,8 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // 2026-12-11 erneut ([V-7] entfallen, [V-15] keine Nachbarachsen): alle vier neu eingefroren —
     // allein die Achslage (0,2,3,5,7,9,11,12,15,17,18,20,21,23 -> 1,3,5,7,10,12,15,17,19,21,23);
     // der alte Kern mit den neuen Achsen als manuelle Achsen liefert dasselbe Wandelement.
+    // 2026-12-14 (Felix: nur noch „Ausgleichsblech“) Blatt neu eingefroren: allein Legende und
+    // Stueckliste ohne Zusatz — alter Text mit diesen Ersetzungen = neuer Text; SVG unveraendert.
     kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "69e75f99edb002fd"
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
@@ -2407,9 +2409,9 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // hat, entfaellt die Baugruppe Abdeckblech — gegen den Stand davor verglichen; SVG unveraendert.
     // 2026-12-13 (Runde 4, „Spannblech unten“) die zwei Blatt-HTML-Hashes neu eingefroren: allein
     // der Wortlaut „Bodenblech“ -> „Spannblech unten“ (Mengentabelle, Legende) — verglichen.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "d45adda25d464da5"
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "932f73a39a9f08c0"
     && kurz(Z.zeichnungSvg(W136r, {}).svg) === "f896c2d6c1f70eb9"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "a3d1cd8b86474082");
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "ac0d386c5203f283");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 

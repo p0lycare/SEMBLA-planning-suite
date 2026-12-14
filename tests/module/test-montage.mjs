@@ -1844,7 +1844,9 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
     // 2026-12-13 (Runde 4, „Spannblech unten“ statt „Bodenblech“/„Fuß“) neu eingefroren: allein
     // dieser Wortlaut und die Breite des weissen Textschilds dahinter (folgt der Textlaenge) —
     // gegen den Stand davor Zeile fuer Zeile verglichen.
-    && kurz(JSON.stringify(montageSeiten(W200))) === "1ec56f817a088700");
+    // 2026-12-14 (Felix: „Ausgleichsblech“ ohne Zusatz „(unter dem Spannblech unten)“) neu
+    // eingefroren: alter Text mit dieser einen Ersetzung = neuer Text; Kontur und Bilder gleich.
+    && kurz(JSON.stringify(montageSeiten(W200))) === "e56d81b72020d7c2");
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand nennt keine Ausgleichslage",
     !/Ausgleichslage/.test(montageSeiten(W200).map(s => s.html).join("")));
 }
