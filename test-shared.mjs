@@ -233,9 +233,10 @@ for(const [name,l,h,ops] of cases){
   const alt=JSON.parse(JSON.stringify(w)); delete alt.ausgleichspunkte;
   const iVoll=semblaBomItems(w), iAlt=semblaBomItems(alt);
   const ag=iAlt.find(it=>it.key==='ausgleichsblech');
-  t("A-18 · 3,25-m-Wand: zehn Punkte, zehn Bleche",
-    w.ausgleichspunkte.length===10
-    && iVoll.find(it=>it.key==='ausgleichsblech').menge===10);
+  // Fassung 14.12.2026 (Felix): Randplatten 25 mm innen, Abstand <= 350 mm -> 13 Punkte (vorher 10).
+  t("A-18 · 3,25-m-Wand: 13 Punkte, 13 Bleche",
+    w.ausgleichspunkte.length===13
+    && iVoll.find(it=>it.key==='ausgleichsblech').menge===13);
   t("A-18 · ohne Feld `ausgleichspunkte`: Menge 0 statt geratener Zahl",
     !!ag && ag.menge===0 && semblaBom(alt).ausgleichspunkte===0);
   t("A-18 · uebrige Positionen bitgenau gleich (rein additiv)", (()=>{

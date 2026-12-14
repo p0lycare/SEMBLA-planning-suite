@@ -46,6 +46,8 @@ export const HINWEIS_ARTEN = Object.freeze([
   { art: "z9_stangenfolge", regel: "Z-9", daten: v => v.stangenschema_rueckfall || [] },
   { art: "a17_zwischenpunkt", regel: "A-17", daten: v => v.zwischenpunkt_fehler || [] },
   { art: "a24_ausgleichspunkt", regel: "A-24", daten: v => v.ausgleich_fehler || [] },
+  // [A-24] Manuelle Ausgleichspunkte gegen Hoechstabstand 350 mm / Achsmass 25 mm (Felix 14.12.2026).
+  { art: "a24_ausgleich_abstand", regel: "A-24", daten: v => v.ausgleich_abstand || [] },
   { art: "a27_deckenanschluss_fehler", regel: "A-27", daten: v => v.deckenanschluss_fehler || [] },
   { art: "a26_deckenanschluss_rand", regel: "A-26", daten: v => v.deckenanschluss_rand || [] },
   // [A-26] Kurze Wand unter 3 Feldern (Fassung 2026-11-10): genau ein Anschluss in Feld 1.
@@ -261,7 +263,8 @@ export function vermerkText(v) { return `geprüft von ${v.kuerzel} am ${datumTex
 const KURZ = {
   z5_zuschnitt: "Stangenzuschnitt", z7_stoss_zwischenpunkt: "Stangenstoß am Zwischenspannpunkt",
   z9_stangenfolge: "Stangenfolge", a17_zwischenpunkt: "Zwischenspannpunkt",
-  a24_ausgleichspunkt: "Ausgleichspunkt", a27_deckenanschluss_fehler: "Deckenanschluss",
+  a24_ausgleichspunkt: "Ausgleichspunkt", a24_ausgleich_abstand: "Ausgleichspunkt Abstand",
+  a27_deckenanschluss_fehler: "Deckenanschluss",
   a26_deckenanschluss_rand: "Deckenanschluss Randfeld", a26_deckenanschluss_kurzwand: "Deckenanschluss kurze Wand",
   a26_deckenanschluss_luecken: "Deckenanschluss Abstand", a26_deckenanschluss_abstand: "Deckenanschluss Abstand",
   a34_deckenanschluss_durchbruch: "Deckenanschluss am Durchbruch", a30_aussparung: "Aussparung Spannblech unten",

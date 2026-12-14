@@ -70,7 +70,7 @@ export const KATALOG_FORMAT = "SEMBLA-Bauteilkatalog";
  * Diese Konstante bleibt der EINE Vorgabewert (Autoload beim Anlegen einer Wand,
  * [P-18]); WELCHE Fassungen es gibt, steht im Manifest (VORLAGEN_MANIFEST_PFAD).
  */
-export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v11.json";
+export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v12.json";
 
 /** Pfad des Vorlagenverzeichnisses (relativ zu `docs/`). */
 export const VORLAGEN_MANIFEST_PFAD = "./vorlagen/kataloge.json";
@@ -1052,8 +1052,10 @@ export const ROLLEN = [
       + "gewählt und keine Zuschnitt-/Verschnittplanung gerechnet ([P-18])." },
   // #96 Bodenausgleich: Unter das Bodenblech werden kleine Ausgleichsbleche gelegt (der
   // Bodenanschluss wird mit Laser nivelliert). Das BAUTEIL ist fachlich festgelegt, seine Masse
-  // sind vorlaeufig (20 mm in Wandrichtung x 100 mm quer x 8 mm dick — Orientierung nach der
-  // Feststellung von Tibor vom 2026-09-07) und stehen ausschliesslich im Katalog. Die EINBAUMENGE
+  // sind 30 mm in Wandrichtung x 100 mm quer x 8 mm dick (Orientierung nach der Feststellung von
+  // Tibor vom 2026-09-07; 30 statt 20 mm seit Katalog v12, Felix Bauroth 14.12.2026) und stehen
+  // im Katalog. Die Plattenbreite bestimmt das Achsmass der Verteilung (25 mm = 10 + 30/2); der
+  // Rechenkern fuehrt sie als Konstante AUSGLEICH_PLATTE_B (ein Test haelt beide gleich). Die EINBAUMENGE
   // ist die Zahl der gerechneten Ausgleichspunkte ([A-20]…[A-23]) und kommt allein aus dem
   // Wandelement; der Katalog liefert nur Bauteil und Preis. Ein Maß-Diskriminator gibt es
   // trotzdem bewusst NICHT: es existiert kein maßgebender WANDwert, an dem sich das Blech messen
@@ -1063,8 +1065,8 @@ export const ROLLEN = [
   { id: "ausgleichsblech", label: "Ausgleichsblech", kategorie: "blech_platte", modul: 1,
     gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
     hinweis: "Ausgleichsbleche liegen UNTER dem Spannblech unten und richten den Bodenanschluss aus "
-      + "(Laser-Nivellement). Bauteil und Maße kommen allein aus dem Katalog; vorläufig gilt ein "
-      + "Blech mit 20 mm in Wandrichtung, 100 mm quer zur Wand und 8 mm Dicke. Die Menge in der "
+      + "(Laser-Nivellement). Bauteil und Maße kommen allein aus dem Katalog; es gilt ein "
+      + "Blech mit 30 mm in Wandrichtung, 100 mm quer zur Wand und 8 mm Dicke. Die Menge in der "
       + "Stückliste ist die Zahl der gerechneten Ausgleichspunkte der Wand — genau ein Blech je "
       + "Punkt ([A-18]); ohne Punkte (Altbestand) bleibt sie 0." },
   { id: "blech_kopf", label: "Spannblech oben", kategorie: "blech_platte", modul: 1,

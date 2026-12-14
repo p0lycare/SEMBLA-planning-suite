@@ -1107,8 +1107,10 @@ document.getElementById('modus').value='auto'; WP.setZpEdit(false); WP.setAxisEd
   const xs=()=>WP.ausgleichspunkte.map(p=>p.x_mm);
   // Ausgangslage: verteilt nach [A-20]…[A-23], nichts davon gespeichert.
   const auto=xs();
-  ok('[#96] Auto: die Verteilung liefert Punkte (2,0 m -> ceil(3*2) = 6)',
-    auto.length===6 && auto[0]===0 && auto[auto.length-1]===1875);
+  // Fassung 14.12.2026 (Felix): Randplatten 25 mm innen, Abstand <= 350 mm -> 7 Punkte.
+  ok('[#96] Auto: die Verteilung liefert Punkte (1,875 m -> 25 … 1850, Abstand <= 350)',
+    auto.length===7 && auto[0]===25 && auto[auto.length-1]===1850
+    && auto.every((x,i)=>i===0||x-auto[i-1]<=350));
   ok('[#96] Auto wird NICHT gespeichert (kein Feld im Wandelement)',
     !('ausgleich_override_mm' in ps()) && WP.manualAg===null
     && WP.ausgleichspunkte.every(p=>p.art!=='manuell'));
@@ -1154,9 +1156,9 @@ document.getElementById('modus').value='auto'; WP.setZpEdit(false); WP.setAxisEd
   ok('[#96] Punkt loeschen laesst genau die anderen stehen',
     JSON.stringify(ps().ausgleich_override_mm)===JSON.stringify(auto));
   // Ein Wandende darf weg — es wird KEIN Pflichtpunkt nachgeschoben ([A-24] sperrt [A-21]).
-  WP.selAg(0); WP.delAg(0); WP.run();
+  WP.selAg(25); WP.delAg(25); WP.run();
   ok('[#96] geloeschtes Wandende wird nicht nachgeschoben',
-    !xs().includes(0) && xs().length===auto.length-1
+    !xs().includes(25) && xs().length===auto.length-1
     && JSON.stringify(xs())===JSON.stringify(ps().ausgleich_override_mm));
   // [A-24] Ausdrueckliche LEERE Auswahl ist „keine Punkte" und faellt NICHT auf Auto zurueck.
   WP.setManualAg([]);
@@ -1871,12 +1873,13 @@ WP.asClear(); WP.run();
   const ohne=JSON.stringify(xs());
   const ohneBom=BOM.semblaBom(we()).ausgleichspunkte;
   ok('[A-31] Ausgangslage: ohne Aussparung ein Stosspunkt bei 2500 mm',
-    art(2500)==='blechstoss' && art(0)==='wandende' && art(5000)==='wandende');
+    art(2500)==='blechstoss' && art(25)==='wandende' && art(4975)==='wandende');
 
   // (1) MITTIGE Aussparung: Felder 19+20 -> 2375 mm … 2625 mm.
   WP.setAsEdit(true); klick(19); klick(20); WP.run();
+  // Fassung 14.12.2026: Randplatte 25 mm innerhalb der Aussparungskante.
   ok('[A-31] mittige Aussparung: Pflichtauflager an beiden neuen Segmentenden',
-    art(2375)==='bereichsende' && art(2625)==='bereichsende');
+    art(2350)==='bereichsende' && art(2650)==='bereichsende');
   ok('[A-31] kein Ausgleichspunkt IN der Aussparung',
     !xs().some(x=>x>2375 && x<2625));
   ok('[A-31] kein verwaister Punkt am ueberholten frueheren Stoss (2500 mm)',
@@ -1893,13 +1896,14 @@ WP.asClear(); WP.run();
   WP.setManualAs([0,1,19,20,38,39]); WP.run();
   ok('[A-31] mehrere Aussparungen: jeder belegte Bereich traegt Anfang und Ende',
     (()=>{ const g=new Set(xs());
-      return bereiche().every(([a,b])=>g.has(a)&&g.has(b)); })());
+      return bereiche().every(([a,b])=>g.has(a+25)&&g.has(b-25)); })());
   ok('[A-31] randseitige Aussparung: das ausgesparte Wandende traegt keinen Punkt',
-    !xs().includes(0) && xs()[0]===250);
+    !xs().includes(25) && xs()[0]===275);
   ok('[A-31] in keiner Aussparung liegt ein Punkt',
     !punkte().some(p=>luecken().some(lu=>p.x_mm>lu.x0_mm && p.x_mm<lu.x1_mm)));
-  ok('[A-31] Zieldichte gilt je Bereich (mindestens 3 je Meter im Bereich)',
-    bereiche().every(([a,b])=>xs().filter(x=>x>=a&&x<=b).length>=Math.ceil(3*(b-a)/1000)));
+  ok('[A-31] Hoechstabstand 350 mm gilt je Bereich (Felix 14.12.2026)',
+    bereiche().every(([a,b])=>{ const v=xs().filter(x=>x>=a&&x<=b);
+      return v.length>=2 && v.every((x,i)=>i===0||x-v[i-1]<=350); }));
   ok('[A-31] auch hier speisen Ansicht und Stueckliste dieselbe Liste',
     marken()===punkte().length && BOM.semblaBom(we()).ausgleichspunkte===punkte().length);
 
@@ -5034,7 +5038,9 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
       // 0,2,3,5,7,10,12,14,15,17,19,22 -> 1,3,5,7,10,12,14,16,19,22 (gegen 3338355c6cf31dd1).
       // 2026-12-13 (Runde 4) neu eingefroren: allein die Dickenbeschriftung „Bodenblech – Dicke offen“
       // -> „Spannblech unten – Dicke offen“ (gegen den Stand davor verglichen).
-      hash140(svg140())==='ecd50db1273f2e0a');
+      // 2026-12-14 (Felix, Ausgleichsplatten 30 x 100, Hoechstabstand 350 mm): allein die
+      // Ausgleichspunkt-Marken (7 statt 6, Rand 25 mm innen); Element fuer Element gegen ecd50db1273f2e0a verglichen.
+      hash140(svg140())==='67c95f9a756cdeeb');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.

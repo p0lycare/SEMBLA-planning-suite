@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import * as KAT from "../../docs/shared/sembla-katalog.js";
+import * as CORE from "../../docs/shared/sembla-core.js";
 
 const checks = [];
 const ok = (n, c) => checks.push([n, !!c]);
@@ -913,8 +914,8 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // Auch die Rollenbeschreibung darf keine zweite, gedrehte Aussage fuehren.
   ok("Rolle ausgleichsblech: der Hinweis nennt dieselbe Orientierung (#96)", (() => {
     const h = String((KAT.rolle("ausgleichsblech") || {}).hinweis || "");
-    return /20 mm in Wandrichtung/.test(h) && /100 mm quer/.test(h)
-      && !/100 mm in Wandrichtung/.test(h) && !/20 mm quer/.test(h);
+    return /30 mm in Wandrichtung/.test(h) && /100 mm quer/.test(h)
+      && !/100 mm in Wandrichtung/.test(h) && !/30 mm quer/.test(h);
   })());
   // #96 Die Menge ist abgeleitet ([A-18]): der Hinweis darf nicht mehr behaupten, aus der Rolle
   // entstehe keine Menge und keine Stuecklistenposition — er muss die Menge als Zahl der
@@ -1113,12 +1114,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // Fassung von selbst eine eigene, unveraenderliche Identitaet und tritt neben die
   // anderen statt sie zu ersetzen.
   ok("#118 der Vorlagenpfad zeigt auf eine VERSIONIERTE Repo-Datei",
-    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v11.json");
+    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v12.json");
   const id = KAT.vorlageKatalogId(PFAD);
   ok("#102 die Kennung ist deterministisch und pfadabgeleitet",
-    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v11"
+    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v12"
     && KAT.vorlageKatalogId(PFAD) === id
-    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v11.json") === id);
+    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v12.json") === id);
   ok("#118 jede Fassung ergibt eine EIGENE Kennung — keine ersetzt eine andere",
     KAT.vorlageKatalogId("./vorlagen/SEMBLA_Standardkatalog-v1.json") !== id);
   ok("#102 ein anderer Pfad ergibt eine andere Kennung",
@@ -1237,12 +1238,31 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // Wand als Variante, Winkel/Schraube Seitenanschluss) ist die aktuell empfohlene Fassung;
   // v1…v6 bleiben unveraendert erhalten (Freeze-Test). v8 (T10: Spannstueck, Halterung
   // Seitenverkleidung) folgt; v9 (Runde 3: Baugruppe Abdeckblech) folgt; v10 (Runde 4: Spannblech
-  // oben, Abdeckblech 0,5 mm) folgt; v11 (Runde 4: Spannblech unten) ist seit 13.12.2026 aktuell.
-  ok("#97/#130/#103/T10/Runde 4 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v11",
-    man.fassungen.length === 11
-    && man.fassungen.map((f) => f.version).join() === "v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1"
-    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v11.json"
+  // oben, Abdeckblech 0,5 mm) folgt; v11 (Runde 4: Spannblech unten) folgt; v12 (Ausgleichsblech
+  // 30 x 100 mm, Felix 14.12.2026) ist seit 14.12.2026 aktuell.
+  ok("#97/#130/#103/T10/Runde 4 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v12",
+    man.fassungen.length === 12
+    && man.fassungen.map((f) => f.version).join() === "v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1"
+    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v12.json"
     && man.aktuell === KAT.VORLAGE_KATALOG_PFAD);
+  // v12 (Felix Bauroth 14.12.2026): Ausgleichsblech 30 x 100 mm statt 20 x 100 mm, sonst wie v11.
+  // Die Plattenbreite ist dieselbe, mit der der Rechenkern verteilt (Achsmass 10 + B/2 = 25 mm).
+  {
+    const v11 = KAT.parseKatalog(lies("SEMBLA_Standardkatalog-v11.json"));
+    const v12 = KAT.parseKatalog(lies("SEMBLA_Standardkatalog-v12.json"));
+    const ag = (k) => KAT.produkt(k, "blech-ausgleich-100");
+    ok("v12: Ausgleichsblech 30 mm laengs \u00d7 100 mm quer \u00d7 8 mm, Text nennt 30 mm in Wandrichtung",
+      +ag(v12).breite_mm === 30 && +ag(v12).hoehe_mm === 100 && +ag(v12).dicke_mm === 8
+      && /30\u00d7100 mm/.test(ag(v12).bezeichnung) && /30 mm in Wandrichtung/.test(ag(v12).hinweis)
+      && KAT.validiereKatalog(v12).length === 0);
+    ok("v12: Plattenbreite == AUSGLEICH_PLATTE_B des Rechenkerns",
+      +ag(v12).breite_mm === CORE.AUSGLEICH_PLATTE_B);
+    ok("v12: ausser dem Ausgleichsblech (und dem Namen) inhaltsgleich mit v11, gleiche Kennungen und Preise",
+      JSON.stringify(v12.produkte.filter((p) => p.id !== "blech-ausgleich-100"))
+        === JSON.stringify(v11.produkte.filter((p) => p.id !== "blech-ausgleich-100"))
+      && JSON.stringify(v12.sets) === JSON.stringify(v11.sets)
+      && ag(v12).preis === ag(v11).preis);
+  }
   ok("#130 v3 ist inhaltsgleich mit v2 (gleiche Produkte, Baugruppen und Kennungen)",
     (() => {
       const v3 = KAT.parseKatalog(lies("SEMBLA_Standardkatalog-v3.json"));

@@ -116,12 +116,19 @@ ok("Runde 4 Stueckliste: keine Dicht-Gesamtlaenge, Abdeckblech + 2 Gipsfaserstre
 ok("Runde 4 Stueckliste: passt normal auf A3, wird eng erst kompakt, sonst waechst das Blatt",
   (() => { const a = PL.stuecklistePlatz(W1, 221.8), b = PL.stuecklistePlatz(W1, 120);
     return !a.kompakt && a.mehr_mm === 0 && b.kompakt && b.mehr_mm > 0; })());
-// Runde 4 (Felix 13.12.2026): Kette der Ausgleichsbleche nur bei 1:20, ab 1:25/1:30 nicht mehr.
-ok("Runde 4: Ausgleichsblech-Kette bei 1:20 ja, bei 1:25/1:30/1:40 (Auf A3 einpassen) nein",
-  W1.ausgleichspunkte.length > 0
-  && PL.wandAnsichtSvg(W1, 0, 0, { masstab: 20 }).includes("pl-ausgleich-kette")
-  && [25, 30, 40].every((m) => !PL.wandAnsichtSvg(W1, 0, 0, { masstab: m }).includes("pl-ausgleich-kette"))
-  && !sEin.inhalt.includes("pl-ausgleich-kette") && sEin.masstab > 20);
+// Runde 4 (Felix 13.12.2026): Kette der Ausgleichsbleche nur bei grossem Massstab; seit 14.12.2026
+// bis 1:30 (AUSGLEICH_KETTE_BIS_MASSTAB), ab 1:40 nicht mehr.
+ok("Ausgleichsblech-Kette bis 1:30 ja (20/25/30), ab 1:40 (Auf A3 einpassen) nein",
+  W1.ausgleichspunkte.length > 0 && PL.AUSGLEICH_KETTE_BIS_MASSTAB === 30
+  && [20, 25, 30].every((m) => PL.wandAnsichtSvg(W1, 0, 0, { masstab: m }).includes("pl-ausgleich-kette"))
+  && [40, 50].every((m) => !PL.wandAnsichtSvg(W1, 0, 0, { masstab: m }).includes("pl-ausgleich-kette"))
+  && sEin.inhalt.includes("pl-ausgleich-kette") === (sEin.masstab <= 30) && sEin.masstab > 20);
+// Fassung 14.12.2026: bemasst wird auf die Plattenachse, die Randplatte liegt 25 mm innen — die
+// Kette beginnt mit 0 → 25 und endet mit L−25 → L.
+ok("Ausgleichsblech-Kette: Randmasse 25 mm an beiden Enden",
+  (() => { const g = (PL.wandAnsichtSvg(W1, 0, 0, { masstab: 20 }).match(/<g class="pl-ausgleich-kette">([\s\S]*?)<\/g>/) || [])[1] || "";
+    const z = [...g.matchAll(/>([0-9.]+)<\/text>/g)].map((m) => m[1]);
+    return z.length === W1.ausgleichspunkte.length + 1 && z[0] === "25" && z[z.length - 1] === "25"; })());
 const SL = SLZ.map((r) => r.label);
 ok("Stueckliste Runde 3: je Stange eine Zeile mit den vormontierten Teilen (Unten/Mitte/Oben)",
   SL.includes("Gewindestange Unten 105 cm mit Kopplungsmutter (vormontiert)")

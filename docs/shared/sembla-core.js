@@ -44,11 +44,15 @@ export const ROD_OVERHANG = 10;         // Ueberstand des Reststuecks ueber die 
 // ungeschnittene 820 statt eines Zuschnitts). Der Wert steht GENAU HIER und im Python-Orakel.
 export const STANGE_UNGESCHNITTEN_TOLERANZ_MM = 10;
 // Ausgleichspunkte unter dem Bodenblech ([A-20]…[A-23]): der Bodenanschluss wird mit Laser
-// nivelliert, unter die Bodenbleche kommen kleine Ausgleichsbleche. Beide Parameter stehen
-// GENAU HIER — der Achsversatz ist ausdruecklich variabel gehalten ([A-23]).
-export const AUSGLEICH_DICHTE_JE_M = 3;   // Zielpunktzahl je Meter Wandlaenge ([A-20])
-export const AUSGLEICH_ACHSVERSATZ = 20;  // Abstand einer Auffuellung zur Spannachse ([A-23])
-export const AUSGLEICH_MIN_ABSTAND = 250; // Mindestabstand zweier Ausgleichsplatten ([A-22], Felix 08.12.2026)
+// nivelliert, unter die Bodenbleche kommen kleine Ausgleichsplatten. Alle Parameter stehen
+// GENAU HIER (und im Python-Orakel). Fassung 14.12.2026 (Karl/Imke, entschieden Felix):
+// Hoechstabstand statt Dichte, Platte 30 x 100 mm, Achsmass 25 mm zum Blechrand und zur Spannachse.
+export const AUSGLEICH_PLATTE_B = 30;         // Plattenbreite LAENGS der Wand (mm), Katalog blech-ausgleich-100 ab v12
+export const AUSGLEICH_KANTENABSTAND = 10;    // lichter Abstand Plattenkante – Blechrand bzw. – Bohrungsmitte (mm)
+/** Achsmass der Platte: Plattenachse zum Blechrand und zur Spannachse = 10 + B/2 = 25 mm. */
+export const AUSGLEICH_ACHSMASS = AUSGLEICH_KANTENABSTAND + AUSGLEICH_PLATTE_B / 2;
+export const AUSGLEICH_ACHSVERSATZ = AUSGLEICH_ACHSMASS; // Mindestabstand Plattenachse – Spannachse ([A-23])
+export const AUSGLEICH_MAX_ABSTAND = 350;     // hoechster Abstand Plattenachse – Plattenachse ([A-20]/[A-22])
 export const DECKENANSCHLUSS_MAX_MM = 1125;  // groesster Abstand benachbarter Deckenanschluesse ([A-26])
 export const DECKENANSCHLUSS_RANDFELD = 3;   // spaetestens in diesem Feld vom Wandende, nie in Feld 1 ([A-26])
 export const DECKENANSCHLUSS_DA3_AB_FELDERN = 3;   // DA 3 (nie Feld 1) gilt erst ab dieser Rasterbreite ([A-26])
@@ -1001,17 +1005,22 @@ export function zerlegeBodenblech(lengthMm, laengenMm, stossGrid = [], aussparun
 
 // ---------- Ausgleichspunkte unter dem Bodenblech ([A-20]…[A-23]) ----------
 // Der Bodenanschluss wird mit Laser nivelliert; unter die Bodenbleche werden kleine
-// Ausgleichsbleche gelegt. WO die liegen, ist hier gerechnet — deterministisch aus Wandlaenge,
+// Ausgleichsplatten gelegt. WO die liegen, ist hier gerechnet — deterministisch aus Wandlaenge,
 // Bodenblech-Stoessen und Spannachsen, ohne Zufall und ohne Startwert.
 //
-// [A-21] Pflichtpunkte sind beide Wandenden und jede Bodenblech-Stossmitte; sie zaehlen in die
-// Dichte hinein und werden NIE verschoben. [A-20] Zielpunktzahl ist ceil(3 je Meter), wobei
-// mehr Pflichtpunkte ihre eigene Anzahl setzen. [A-22] Der Rest wird nach LAENGENANTEIL auf die
-// Luecken verteilt und darin gleichmaessig gesetzt. [A-23] Eine Auffuellung haelt mindestens den
-// Achsversatz zur naechsten Spannachse; liegt sie naeher, wird sie auf diesen Abstand gesetzt
-// (auf ganze Millimeter von der Achse weg gerundet) — ohne Konfliktmeldung und ohne Validierungseintrag, weil es den Konfliktfall nach
-// fachlicher Festlegung nicht gibt (ein Bodenblechstoss liegt per Definition nie in einer
-// Spannachse, siehe [A-21]).
+// Fassung 14.12.2026 (Karl/Imke, entschieden von Felix Bauroth), ersetzt „3 je Meter“ und den
+// Mindestabstand 250 mm (Fassung 08.12.2026):
+// [A-21] Pflichtpunkte sind Anfang und Ende jedes belegten Bereichs — die Plattenachse liegt
+// AUSGLEICH_ACHSMASS (25 mm = 10 mm Kantenabstand + halbe Plattenbreite 30 mm) vom Blechrand nach
+// innen — und jede Bodenblech-Stossmitte (Platte mittig ueber dem Stoss, nicht gedreht). Sie
+// werden NIE verschoben. [A-20]/[A-22] Je Luecke zwischen zwei Pflichtpunkten die KLEINSTE Zahl
+// gleichmaessig verteilter Auffuellungen, bei der Plattenachse zu Plattenachse hoechstens
+// AUSGLEICH_MAX_ABSTAND (350 mm) liegt — geprueft nach dem Achsversatz. Keine zu enge
+// Platzierung: ein 250er Blech hat keine Platte in der Mitte. [A-23] Eine Auffuellung haelt
+// mindestens AUSGLEICH_ACHSVERSATZ (25 mm) zur naechsten Spannachse (Bohrungsmitte); liegt sie
+// naeher, wird sie auf diesen Abstand gesetzt (auf ganze Millimeter von der Achse weg gerundet).
+// Pflichtpunkte brauchen keinen Versatz: Blechraender und Stoesse liegen auf dem 125-mm-Raster,
+// die Spannachsen auf 62,5 + 125k — der kleinste Abstand ist also 62,5 − 25 = 37,5 mm.
 
 /**
  * [A-23] Eine Auffuellung mindestens `versatzMm` neben der naechsten Spannachse halten.
@@ -1030,9 +1039,9 @@ function achsversatz(xMm, achsenXMm, versatzMm) {
   // unmoeglich (die Achse liegt auf 62,5 + 125k, der Punkt auf einem ganzen Millimeter); die
   // Plusseite ist deshalb nur die ausgesprochene Festlegung und kein erreichter Zweig.
   // Eine Kaskade gibt es nicht: der Achsabstand ist >= 125 mm, ein auf den Versatz gesetzter
-  // Punkt ist von jeder Nachbarachse >= 105 mm entfernt.
+  // Punkt ist von jeder Nachbarachse >= 99 mm entfernt.
   // Auf GANZE Millimeter, von der Achse weg (Felix Bauroth 08.12.2026): die Achse liegt auf
-  // 62,5 + 125k, Achse ± Versatz also auf einem halben Millimeter (z. B. 207,5 mm) — der waere
+  // 62,5 + 125k, Achse ± Versatz also auf einem halben Millimeter (z. B. 212,5 mm) — der waere
   // als manueller Punkt nach [A-24] „nicht ganzzahlig" und liesse sich nicht uebernehmen.
   return d < 0 ? Math.floor(nah - versatzMm) : Math.ceil(nah + versatzMm);
 }
@@ -1040,76 +1049,29 @@ function achsversatz(xMm, achsenXMm, versatzMm) {
 /**
  * Ausgleichspunkte EINES belegten Bodenblechbereichs verteilen ([A-20]…[A-23] je Bereich,
  * [A-31]). Reine Funktion; der Bereich ist die Rechenlaenge, nicht die Wandlaenge.
- * @param {number} x0Mm Bereichsanfang @param {number} x1Mm Bereichsende
+ * @param {number} x0Mm Bereichsanfang (Blechkante) @param {number} x1Mm Bereichsende (Blechkante)
  * @param {number} lengthMm Wandlaenge (nur zur Unterscheidung Wandende/Bereichsende)
  * @param {number[]} stossXMm INNERE Blechstoesse des Bodenblechs in mm (ganze Wand)
  * @param {number[]} achsenXMm Spannachsen in mm @param {number} versatzMm Achsversatz
  * @returns {Array<{x_mm:number,art:string}>}
  */
 function bereichsAusgleichspunkte(x0Mm, x1Mm, lengthMm, stossXMm, achsenXMm, versatzMm) {
-  const laengeMm = x1Mm - x0Mm;
-  // [A-21]/[A-31] Pflichtpunkte sind ANFANG und ENDE des belegten Bereichs sowie jeder REALE
-  // innere Blechstoss DARIN. Ein Bereichsende, das zugleich ein Wandende ist, heisst weiter
-  // "wandende" — die Kante einer Aussparung ist ein "bereichsende" und kein Stoss ([A-29]).
+  // [A-21]/[A-31] Pflichtpunkte: die Randplatten AUSGLEICH_ACHSMASS innerhalb von Anfang und
+  // Ende des belegten Bereichs sowie jeder REALE innere Blechstoss DARIN. Eine Randplatte an einem
+  // Wandende heisst weiter "wandende" — die an der Kante einer Aussparung "bereichsende" ([A-29]).
+  // Ein Bereich ist mindestens 125 mm lang: die beiden Randplatten fallen nie zusammen.
+  const r = AUSGLEICH_ACHSMASS;
   const pflicht = new Map();
-  pflicht.set(x0Mm, x0Mm === 0 ? "wandende" : "bereichsende");
-  pflicht.set(x1Mm, x1Mm === lengthMm ? "wandende" : "bereichsende");
+  pflicht.set(x0Mm + r, x0Mm === 0 ? "wandende" : "bereichsende");
+  pflicht.set(x1Mm - r, x1Mm === lengthMm ? "wandende" : "bereichsende");
   for (const x of stossXMm) if (x > x0Mm && x < x1Mm && !pflicht.has(x)) pflicht.set(x, "blechstoss");
   const stellen = [...pflicht.keys()].sort((a, b) => a - b);
-
-  // [A-20] Zielpunktzahl DIESES Bereichs. `AUSGLEICH_DICHTE_JE_M * laengeMm` ist ganzzahlig und
-  // laengeMm ein Vielfaches von 125, der Quotient also exakt darstellbar — die Aufrundung ist
-  // damit in beiden Cores dieselbe. Mehr Pflichtpunkte als die Dichte verlangt: dann gilt deren
-  // Anzahl. Ohne Aussparungen ist der einzige Bereich die ganze Wand ⇒ bit-genau der Altstand.
-  const ziel = Math.max(stellen.length, Math.ceil(AUSGLEICH_DICHTE_JE_M * laengeMm / 1000));
-
-  // [A-22] Restpunkte nach Laengenanteil auf die Luecken DIESES Bereichs — groesste-Reste-
-  // Verfahren in REINER Ganzzahlarithmetik. Weil die Luecken den Bereich lueckenlos abdecken,
-  // ist die Summe ihrer Laengen exakt die Bereichslaenge; der Quotient ist damit genau der
-  // Laengenanteil. Bei gleichem Rest gewinnt die KLEINERE Lueckennummer — die Gleichstandsregel
-  // ist ausgesprochen, nicht der Reihenfolge einer Datenstruktur ueberlassen.
-  const luecken = [];
-  for (let i = 0; i < stellen.length - 1; i++)
-    luecken.push({ i, a: stellen[i], b: stellen[i + 1], n: 0, r: 0 });
-  const rest = ziel - stellen.length;
-  if (rest > 0 && luecken.length) {
-    let vergeben = 0;
-    for (const lk of luecken) {
-      const z = rest * (lk.b - lk.a);
-      lk.n = Math.floor(z / laengeMm);
-      lk.r = z % laengeMm;
-      vergeben += lk.n;
-    }
-    const reihe = luecken.slice().sort((p, q) => (q.r - p.r) || (p.i - q.i));
-    for (let j = 0; j < rest - vergeben; j++) reihe[j].n++;
-    // [A-22] Mindestabstand (Felix Bauroth 08.12.2026): zwischen zwei Platten liegen mindestens
-    // AUSGLEICH_MIN_ABSTAND — auch NACH dem Achsversatz [A-23]. Jede Luecke traegt hoechstens
-    // `cap` Auffuellungen (ein Blech unter 500 mm also nur seine beiden Stossplatten). Was eine
-    // Luecke abgeben muss, wandert je Platte auf die Luecke mit freier Kapazitaet und dem
-    // GROESSTEN Plattenabstand (b-a)/(n+1) — Gleichstand: kleinere Lueckennummer —, damit die
-    // Gesamtzahl erhalten bleibt, soweit es der Abstand zulaesst (Ganzzahlvergleich, kein Runden).
-    let ueber = 0;
-    for (const lk of luecken) {
-      lk.cap = auffuellKapazitaet(lk.a, lk.b, achsenXMm, versatzMm);
-      if (lk.n > lk.cap) { ueber += lk.n - lk.cap; lk.n = lk.cap; }
-    }
-    for (; ueber > 0; ueber--) {
-      let best = null;
-      for (const lk of luecken) {
-        if (lk.n >= lk.cap) continue;
-        if (!best || (lk.b - lk.a) * (best.n + 1) > (best.b - best.a) * (lk.n + 1)) best = lk;
-      }
-      if (!best) break;
-      best.n++;
-    }
-  }
 
   const out = [];
   for (let i = 0; i < stellen.length; i++) {
     out.push({ x_mm: stellen[i], art: pflicht.get(stellen[i]) });
-    const lk = luecken[i];
-    if (!lk || lk.n <= 0) continue;
-    for (const x of auffuellLagen(lk.a, lk.b, lk.n, achsenXMm, versatzMm))
+    if (i + 1 >= stellen.length) continue;
+    for (const x of auffuellung(stellen[i], stellen[i + 1], achsenXMm, versatzMm))
       out.push({ x_mm: x, art: "auffuellung" });
   }
   return out;
@@ -1125,17 +1087,19 @@ function auffuellLagen(a, b, n, achsenXMm, versatzMm) {
   return out;
 }
 
-/** [A-22] Hoechstzahl der Auffuellungen in der Luecke [a, b], bei der zwei benachbarte Platten
- *  (Pflichtpunkte eingeschlossen) nach dem Achsversatz mindestens AUSGLEICH_MIN_ABSTAND
- *  auseinanderliegen. */
-function auffuellKapazitaet(a, b, achsenXMm, versatzMm) {
-  for (let n = Math.floor((b - a) / AUSGLEICH_MIN_ABSTAND) - 1; n > 0; n--) {
-    const x = [a, ...auffuellLagen(a, b, n, achsenXMm, versatzMm), b];
+/** [A-20]/[A-22] Auffuellungen der Luecke [a, b] zwischen zwei Pflichtpunkten: die KLEINSTE
+ *  Zahl n >= 0, bei der benachbarte Plattenachsen (Pflichtpunkte eingeschlossen) nach dem
+ *  Achsversatz hoechstens AUSGLEICH_MAX_ABSTAND auseinanderliegen. Die Suche endet sicher:
+ *  Runden (<= 0,5) und Versatz (< versatzMm + 1) verschieben einen Punkt um weniger als
+ *  versatzMm + 1,5; ab einer Teilung (b-a)/(n+1) <= 350 − 2·(versatzMm + 1,5) passt jede Lage. */
+function auffuellung(a, b, achsenXMm, versatzMm) {
+  for (let n = 0; ; n++) {
+    const lagen = auffuellLagen(a, b, n, achsenXMm, versatzMm);
+    const x = [a, ...lagen, b];
     let ok = true;
-    for (let i = 1; i < x.length; i++) if (x[i] - x[i - 1] < AUSGLEICH_MIN_ABSTAND) { ok = false; break; }
-    if (ok) return n;
+    for (let i = 1; i < x.length; i++) if (x[i] - x[i - 1] > AUSGLEICH_MAX_ABSTAND) { ok = false; break; }
+    if (ok || n > b - a) return lagen;
   }
-  return 0;
 }
 
 /**
@@ -1145,7 +1109,7 @@ function auffuellKapazitaet(a, b, achsenXMm, versatzMm) {
  * [A-31] Gerechnet wird JE REAL BELEGTEM Bodenblechbereich ([A-29]) und nie ueber die ganze
  * Wandlaenge hinweg: in einer Aussparung liegt kein Ausgleichspunkt, und ein durch die
  * Aussparung ueberholter frueherer Stoss traegt keinen. Ohne Aussparungen ist der einzige
- * Bereich die ganze Wand — das Ergebnis ist dann bit-genau das bisherige.
+ * Bereich die ganze Wand.
  * @param {number} lengthMm Wandlaenge (Vielfaches von 125 mm)
  * @param {number[]} [stossXMm] INNERE Blechstoesse des Bodenblechs in mm
  * @param {number[]} [achsenXMm] Spannachsen in mm (62,5 + 125k), aufsteigend
@@ -1163,6 +1127,40 @@ export function verteileAusgleichspunkte(lengthMm, stossXMm = [], achsenXMm = []
     for (const p of bereichsAusgleichspunkte(b.x0_mm, b.x1_mm, lengthMm,
                                              stossXMm || [], achsenXMm || [], versatzMm))
       out.push(p);
+  return out;
+}
+
+/**
+ * [A-24] Pruefhinweise zu MANUELL gesetzten Ausgleichspunkten (Fassung 14.12.2026): die Punkte
+ * gelten wie gesetzt — nichts wird verworfen oder verschoben —, benannt wird nur, was die
+ * Verteilregeln verletzt: zwei benachbarte Punkte im selben belegten Bereich weiter als
+ * AUSGLEICH_MAX_ABSTAND auseinander (`abstand_gross`), ein Punkt naeher als AUSGLEICH_ACHSMASS
+ * an einer Spannachse (`achse_nah`) oder an einem Blechrand bzw. in einer Aussparung
+ * (`rand_nah`). Reine Funktion; ohne Befund die leere Liste.
+ * @param {number[]} punkte normalisierte manuelle Punkte (aufsteigend, ganzzahlig)
+ * @param {number[]} achsenXMm Spannachsen @param {number} lengthMm Wandlaenge
+ * @param {Array<{x0_mm:number,x1_mm:number}>|null} bereiche belegte Bodenblechbereiche
+ * @returns {Array<{grund:string,x_mm:number,bis_mm?:number,abstand_mm:number}>}
+ */
+export function ausgleichAbstandBefunde(punkte, achsenXMm, lengthMm, bereiche = null) {
+  const B = (Array.isArray(bereiche) && bereiche.length)
+    ? bereiche : [{ x0_mm: 0, x1_mm: lengthMm }];
+  const out = [];
+  const bereichVon = (x) => B.findIndex((b) => x >= b.x0_mm && x <= b.x1_mm);
+  for (let i = 0; i < punkte.length; i++) {
+    const x = punkte[i];
+    const bi = bereichVon(x);
+    if (bi < 0) { out.push({ grund: "rand_nah", x_mm: x, abstand_mm: 0 }); continue; }
+    const rand = Math.min(x - B[bi].x0_mm, B[bi].x1_mm - x);
+    if (rand < AUSGLEICH_ACHSMASS) out.push({ grund: "rand_nah", x_mm: x, abstand_mm: rand });
+    if ((achsenXMm || []).length) {
+      const d = Math.min(...achsenXMm.map((xa) => Math.abs(xa - x)));
+      if (d < AUSGLEICH_ACHSMASS) out.push({ grund: "achse_nah", x_mm: x, abstand_mm: d });
+    }
+    if (i + 1 < punkte.length && bereichVon(punkte[i + 1]) === bi
+        && punkte[i + 1] - x > AUSGLEICH_MAX_ABSTAND)
+      out.push({ grund: "abstand_gross", x_mm: x, bis_mm: punkte[i + 1], abstand_mm: punkte[i + 1] - x });
+  }
   return out;
 }
 
@@ -3062,6 +3060,11 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
     ? AG.punkte.map((x) => ({ x_mm: x, art: "manuell" }))
     : verteileAusgleichspunkte(lengthMm, bodenStoesse, columns.map((c) => c.x_mm),
                                AUSGLEICH_ACHSVERSATZ, bodenZerlegung.bereiche);
+  // [A-24] (Fassung 14.12.2026) Manuelle Punkte gelten wie gesetzt; was gegen den Hoechstabstand
+  // 350 mm oder das Achsmass 25 mm (Blechrand, Spannachse) verstoesst, wird nur benannt.
+  const agAbstand = AG.punkte
+    ? ausgleichAbstandBefunde(AG.punkte, columns.map((c) => c.x_mm), lengthMm, bodenZerlegung.bereiche)
+    : [];
 
   // [A-26]/[A-27] Deckenanschlusspunkte auf den Spannachsen. Gelesen werden ausschliesslich
   // FERTIGE Werte — Wandlaenge und die eben gebildeten Spannachsen; geschrieben wird in keine
@@ -3225,6 +3228,9 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
       // [A-24] Abgewiesene manuelle Ausgleichspunkte — benannt, nicht angewandt, nie gerundet.
       // Der Schluessel entsteht auch hier NUR im Fehlerfall.
       ...(AG.fehler.length ? { ausgleich_fehler: AG.fehler } : {}),
+      // [A-24] Pruefhinweis zu manuellen Ausgleichspunkten (Abstand > 350 mm, Achsmass < 25 mm) —
+      // die Punkte gelten trotzdem. Der Schluessel entsteht NUR im Befundfall.
+      ...(agAbstand.length ? { ausgleich_abstand: agAbstand } : {}),
       // [A-27] Abgewiesene manuelle Deckenanschlusspunkte — benannt, nicht angewandt, nie auf
       // eine Nachbarachse geschoben. Der Schluessel entsteht auch hier NUR im Fehlerfall.
       ...(DC.fehler.length ? { deckenanschluss_fehler: DC.fehler } : {}),

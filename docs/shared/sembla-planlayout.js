@@ -724,8 +724,9 @@ export function ausgleichslageKante(w, kanten = wandLagenKanten(w)) {
   return k && k.hoehe_mm > 0 ? k : null;
 }
 
-/** Bis zu diesem Massstab (1:n) steht die Kette der Ausgleichsbleche im Plan (Runde 4). */
-export const AUSGLEICH_KETTE_BIS_MASSTAB = 20;
+/** Bis zu diesem Massstab (1:n) steht die Kette der Ausgleichsbleche im Plan (Runde 4; 1:30 statt
+ *  1:20 seit Felix Bauroth 14.12.2026, z. B. „Auf A3 einpassen“ bis 1:30). */
+export const AUSGLEICH_KETTE_BIS_MASSTAB = 30;
 
 export function wandAnsichtSvg(w, x0, yb, o = {}) {
   const sc = 1 / (o.masstab || A.masstab), G = w.grid_mm || 125, L = w.length_mm, H = w.height_mm;
@@ -889,11 +890,13 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
   }
 
   // 10) Bemassung
-  //  unten: Ausgleichsbleche (Unterlegplatten, K2 Felix 13.12.2026), Bodenblechkette, Gesamtlaenge
+  //  unten: Ausgleichsbleche (Unterlegplatten, K2 Felix 13.12.2026), Bodenblechkette, Gesamtlaenge.
+  //  Bemasst wird auf die Plattenachse; seit 14.12.2026 liegt die Randplatte 25 mm innerhalb der
+  //  Blechkante, die Kette beginnt/endet deshalb mit dem 25-mm-Randmass (0 und L bleiben Bezug).
   const ausgl = [...new Set([0, L, ...(w.ausgleichspunkte || [])
     .map((p) => Math.min(Math.max(+p.x_mm, 0), L)).filter(Number.isFinite)])].sort((a, b) => a - b);
-  // Runde 4 (Felix 13.12.2026): die Kette der Ausgleichsbleche nur bei 1:20 — bei kleineren
-  // Massstaeben (ab 1:30, z. B. „Auf A3 einpassen“ 1:40) wird sie zu eng und entfaellt.
+  // Runde 4 (Felix 13.12.2026): die Kette der Ausgleichsbleche nur bis 1:30 (14.12.2026, vorher
+  // 1:20) — bei kleineren Massstaeben (z. B. „Auf A3 einpassen“ 1:40) wird sie zu eng und entfaellt.
   const mitAusglKette = (o.masstab || A.masstab) <= AUSGLEICH_KETTE_BIS_MASSTAB;
   if (mitAusglKette && (w.ausgleichspunkte || []).length && ausgl.length > 1) {
     s += `<g class="pl-ausgleich-kette">${_ketteH(ausgl.map(X), yb + A.ausgleich_kette_abstand,

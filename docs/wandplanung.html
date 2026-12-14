@@ -980,6 +980,14 @@ function run(){
   const agf=vv.ausgleich_fehler||[];
   if(agf.length) hinweis('a24_ausgleichspunkt','⚠ Ausgleichspunkte [A-24]: '+agf.length+' Wert(e) abgewiesen ('
     +AG_GRUND[agf[0].grund]+', z. B. '+agf[0].wert+' mm) — nicht angewandt, nichts gerundet.');
+  // [A-24] (Felix 14.12.2026) Manuelle Punkte gelten wie gesetzt; benannt wird, was gegen den
+  // Höchstabstand 350 mm oder das Achsmaß 25 mm (Blechrand, Spannachse) verstößt.
+  const aga=vv.ausgleich_abstand||[];
+  if(aga.length) hinweis('a24_ausgleich_abstand','⚠ Ausgleichspunkte [A-24] (manuell): '+aga.map(b=>
+    b.grund==='abstand_gross'?('Abstand '+b.x_mm+'–'+b.bis_mm+' mm = '+b.abstand_mm+' mm > 350 mm')
+    :b.grund==='achse_nah'?(b.x_mm+' mm liegt '+fmt(b.abstand_mm,1)+' mm neben einer Spannachse (mind. 25 mm)')
+    :(b.x_mm+' mm liegt '+(b.abstand_mm>0?b.abstand_mm+' mm':'nicht')+' innerhalb des Spannblechs unten (mind. 25 mm vom Rand)')
+  ).join('; ')+' — Punkte gelten wie gesetzt, bitte prüfen oder „Zurück zu Auto“.');
   // [A-27] Abgewiesene manuelle Deckenanschlusspunkte: ebenso benannt, nie auf die Nachbarachse
   // geschoben.
   const dcf=vv.deckenanschluss_fehler||[];

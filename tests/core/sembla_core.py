@@ -30,8 +30,9 @@ __all__ = [
     "norm_ausgleich_hoehen", "ausgleich_pruefhinweis",
     "lagen_oberkanten_innen", "auto_zwischenpunkt", "norm_zwischenpunkte",
     "zwischenpunkte_segment", "wirksame_zwischenpunkte", "vorgabe_zwischenpunkt",
-    "AUSGLEICH_DICHTE_JE_M", "AUSGLEICH_ACHSVERSATZ", "verteile_ausgleichspunkte",
-    "norm_ausgleichspunkte",
+    "AUSGLEICH_PLATTE_B", "AUSGLEICH_KANTENABSTAND", "AUSGLEICH_ACHSMASS",
+    "AUSGLEICH_ACHSVERSATZ", "AUSGLEICH_MAX_ABSTAND", "verteile_ausgleichspunkte",
+    "norm_ausgleichspunkte", "ausgleich_abstand_befunde",
     "DECKENANSCHLUSS_MAX_MM", "verteile_deckenanschluss", "norm_deckenanschluss",
     "deckenanschluss_luecken", "deckenanschluss_rand", "DECKENANSCHLUSS_RANDFELD",
     "deckenanschluss_abstand",
@@ -64,11 +65,14 @@ ROD_OVERHANG  = 10     # mm Ueberstand des Reststuecks ueber die Wandoberkante (
 # ANNAHME KIRA 07.12.2026, von Felix Bauroth zu bestaetigen. Wertgleich zum JS-Core.
 STANGE_UNGESCHNITTEN_TOLERANZ_MM = 10
 # Ausgleichspunkte unter dem Bodenblech ([A-20]…[A-23]): der Bodenanschluss wird mit Laser
-# nivelliert, unter die Bodenbleche kommen kleine Ausgleichsbleche. Beide Parameter stehen
-# GENAU HIER — der Achsversatz ist ausdruecklich variabel gehalten ([A-23]).
-AUSGLEICH_DICHTE_JE_M = 3   # Zielpunktzahl je Meter Wandlaenge ([A-20])
-AUSGLEICH_ACHSVERSATZ = 20  # mm Abstand einer Auffuellung zur Spannachse ([A-23])
-AUSGLEICH_MIN_ABSTAND = 250  # mm Mindestabstand zweier Ausgleichsplatten ([A-22], 08.12.2026)
+# nivelliert, unter die Bodenbleche kommen kleine Ausgleichsplatten. Wertgleich zum JS-Core.
+# Fassung 14.12.2026 (Karl/Imke, entschieden Felix): Hoechstabstand statt Dichte, Platte
+# 30 x 100 mm, Achsmass 25 mm zum Blechrand und zur Spannachse.
+AUSGLEICH_PLATTE_B = 30        # mm Plattenbreite LAENGS der Wand (Katalog blech-ausgleich-100 ab v12)
+AUSGLEICH_KANTENABSTAND = 10   # mm lichter Abstand Plattenkante – Blechrand bzw. – Bohrungsmitte
+AUSGLEICH_ACHSMASS = AUSGLEICH_KANTENABSTAND + AUSGLEICH_PLATTE_B // 2   # 25 mm
+AUSGLEICH_ACHSVERSATZ = AUSGLEICH_ACHSMASS  # mm Mindestabstand Plattenachse – Spannachse ([A-23])
+AUSGLEICH_MAX_ABSTAND = 350    # mm hoechster Abstand Plattenachse – Plattenachse ([A-20]/[A-22])
 DECKENANSCHLUSS_MAX_MM = 1125  # groesster Abstand benachbarter Deckenanschluesse ([A-26])
 DECKENANSCHLUSS_RANDFELD = 3   # spaetestens in diesem Feld vom Wandende, nie in Feld 1 ([A-26])
 DECKENANSCHLUSS_DA3_AB_FELDERN = 3   # DA 3 (nie Feld 1) gilt erst ab dieser Rasterbreite ([A-26])
@@ -624,25 +628,21 @@ class Opening:
 # docs/shared/sembla-core.js.
 #
 # Der Bodenanschluss wird mit Laser nivelliert; unter die Bodenbleche werden kleine
-# Ausgleichsbleche gelegt. WO die liegen, ist hier gerechnet — deterministisch aus Wandlaenge,
+# Ausgleichsplatten gelegt. WO die liegen, ist hier gerechnet — deterministisch aus Wandlaenge,
 # Bodenblech-Stoessen und Spannachsen, ohne Zufall und ohne Startwert.
 #
-# [A-21] Pflichtpunkte sind beide Wandenden und jede Bodenblech-Stossmitte; sie zaehlen in die
-# Dichte hinein und werden NIE verschoben. [A-20] Zielpunktzahl ist ceil(3 je Meter), wobei mehr
-# Pflichtpunkte ihre eigene Anzahl setzen. [A-22] Der Rest wird nach LAENGENANTEIL auf die
-# Luecken verteilt und darin gleichmaessig gesetzt. [A-23] Eine Auffuellung haelt mindestens den
-# Achsversatz zur naechsten Spannachse; liegt sie naeher, wird sie auf GENAU diesen Abstand
-# gesetzt — ohne Konfliktmeldung und ohne Validierungseintrag, weil es den Konfliktfall nach
-# fachlicher Festlegung nicht gibt (ein Bodenblechstoss liegt per Definition nie in einer
-# Spannachse, siehe [A-21]).
+# Fassung 14.12.2026 (Karl/Imke, entschieden von Felix Bauroth), ersetzt „3 je Meter“ und den
+# Mindestabstand 250 mm: [A-21] Pflichtpunkte sind die Randplatten 25 mm (AUSGLEICH_ACHSMASS)
+# innerhalb von Anfang und Ende jedes belegten Bereichs und jede Bodenblech-Stossmitte; sie werden
+# NIE verschoben. [A-20]/[A-22] Je Luecke die KLEINSTE Zahl gleichmaessig verteilter
+# Auffuellungen mit Plattenabstand <= 350 mm (nach dem Achsversatz). [A-23] Eine Auffuellung
+# haelt mindestens 25 mm zur naechsten Spannachse (ganze Millimeter, von der Achse weg).
 
 def _achsversatz(x_mm, achsen_x_mm, versatz_mm):
     """[A-23] Eine Auffuellung mindestens `versatz_mm` neben der naechsten Spannachse halten."""
     if not versatz_mm > 0 or not achsen_x_mm:
         return x_mm
     # Naechste Achse; bei genau gleichem Abstand gewinnt die zuerst gelistete (kleinste x).
-    # Ein solcher Gleichstand liegt zwangslaeufig 62,5 mm neben beiden Achsen und damit weit
-    # ausserhalb des Versatzes — er kann das Ergebnis also gar nicht erreichen.
     nah = achsen_x_mm[0]
     for xa in achsen_x_mm:
         if abs(xa - x_mm) < abs(nah - x_mm):
@@ -650,78 +650,27 @@ def _achsversatz(x_mm, achsen_x_mm, versatz_mm):
     d = x_mm - nah
     if abs(d) >= versatz_mm:
         return x_mm
-    # Geschoben wird auf die Seite, auf der der Punkt schon liegt. `d == 0` ist arithmetisch
-    # unmoeglich (die Achse liegt auf 62,5 + 125k, der Punkt auf einem ganzen Millimeter); die
-    # Plusseite ist deshalb nur die ausgesprochene Festlegung und kein erreichter Zweig.
-    # Eine Kaskade gibt es nicht: der Achsabstand ist >= 125 mm, ein auf den Versatz gesetzter
-    # Punkt ist von jeder Nachbarachse >= 105 mm entfernt.
-    # Auf GANZE Millimeter, von der Achse weg (Felix Bauroth 08.12.2026) — bit-gleich zum JS-Core.
+    # Geschoben wird auf die Seite, auf der der Punkt schon liegt; auf GANZE Millimeter, von der
+    # Achse weg (Felix Bauroth 08.12.2026) — bit-gleich zum JS-Core.
     return math.floor(nah - versatz_mm) if d < 0 else math.ceil(nah + versatz_mm)
 
 
 def _bereichs_ausgleichspunkte(x0_mm, x1_mm, length_mm, stoss_x_mm, achsen_x_mm, versatz_mm):
     """Ausgleichspunkte EINES belegten Bodenblechbereichs ([A-20]…[A-23] je Bereich, [A-31]).
     Bit-genaues Gegenstueck zu bereichsAusgleichspunkte() in docs/shared/sembla-core.js."""
-    laenge_mm = x1_mm - x0_mm
-    # [A-21]/[A-31] Pflichtpunkte sind ANFANG und ENDE des belegten Bereichs sowie jeder REALE
-    # innere Blechstoss DARIN. Ein Bereichsende, das zugleich ein Wandende ist, heisst weiter
-    # "wandende"; die Kante einer Aussparung ist ein "bereichsende" und kein Stoss ([A-29]).
-    pflicht = {x0_mm: "wandende" if x0_mm == 0 else "bereichsende",
-               x1_mm: "wandende" if x1_mm == length_mm else "bereichsende"}
+    r = AUSGLEICH_ACHSMASS
+    pflicht = {x0_mm + r: "wandende" if x0_mm == 0 else "bereichsende",
+               x1_mm - r: "wandende" if x1_mm == length_mm else "bereichsende"}
     for x in stoss_x_mm:
         if x0_mm < x < x1_mm and x not in pflicht:
             pflicht[x] = "blechstoss"
     stellen = sorted(pflicht)
-
-    # [A-20] Zielpunktzahl DIESES Bereichs. `AUSGLEICH_DICHTE_JE_M * laenge_mm` ist ganzzahlig
-    # und laenge_mm ein Vielfaches von 125, der Quotient also exakt darstellbar. Mehr
-    # Pflichtpunkte als die Dichte verlangt: dann gilt deren Anzahl.
-    ziel = max(len(stellen), math.ceil(AUSGLEICH_DICHTE_JE_M * laenge_mm / 1000))
-
-    # [A-22] Restpunkte nach Laengenanteil auf die Luecken DIESES Bereichs — groesste-Reste-
-    # Verfahren in REINER Ganzzahlarithmetik. Bei gleichem Rest gewinnt die KLEINERE
-    # Lueckennummer.
-    luecken = [{"i": i, "a": stellen[i], "b": stellen[i + 1], "n": 0, "r": 0}
-               for i in range(len(stellen) - 1)]
-    rest = ziel - len(stellen)
-    if rest > 0 and luecken:
-        vergeben = 0
-        for lk in luecken:
-            z = rest * (lk["b"] - lk["a"])
-            lk["n"] = z // laenge_mm
-            lk["r"] = z % laenge_mm
-            vergeben += lk["n"]
-        reihe = sorted(luecken, key=lambda lk: (-lk["r"], lk["i"]))
-        for j in range(rest - vergeben):
-            reihe[j]["n"] += 1
-        # [A-22] Mindestabstand 250 mm auch nach dem Achsversatz; Ueberschuss wandert je Platte
-        # auf die Luecke mit freier Kapazitaet und dem groessten Plattenabstand (Gleichstand:
-        # kleinere Lueckennummer) — bit-gleich zum JS-Core.
-        ueber = 0
-        for lk in luecken:
-            lk["cap"] = _auffuell_kapazitaet(lk["a"], lk["b"], achsen_x_mm, versatz_mm)
-            if lk["n"] > lk["cap"]:
-                ueber += lk["n"] - lk["cap"]
-                lk["n"] = lk["cap"]
-        while ueber > 0:
-            best = None
-            for lk in luecken:
-                if lk["n"] >= lk["cap"]:
-                    continue
-                if best is None or (lk["b"] - lk["a"]) * (best["n"] + 1) > (best["b"] - best["a"]) * (lk["n"] + 1):
-                    best = lk
-            if best is None:
-                break
-            best["n"] += 1
-            ueber -= 1
-
     out = []
     for i, x0 in enumerate(stellen):
         out.append({"x_mm": x0, "art": pflicht[x0]})
-        lk = luecken[i] if i < len(luecken) else None
-        if not lk or lk["n"] <= 0:
+        if i + 1 >= len(stellen):
             continue
-        for x in _auffuell_lagen(lk["a"], lk["b"], lk["n"], achsen_x_mm, versatz_mm):
+        for x in _auffuellung(x0, stellen[i + 1], achsen_x_mm, versatz_mm):
             out.append({"x_mm": x, "art": "auffuellung"})
     return out
 
@@ -732,13 +681,15 @@ def _auffuell_lagen(a, b, n, achsen_x_mm, versatz_mm):
             for j in range(1, n + 1)]
 
 
-def _auffuell_kapazitaet(a, b, achsen_x_mm, versatz_mm):
-    """[A-22] Hoechstzahl der Auffuellungen in [a, b] mit Plattenabstand >= 250 mm."""
-    for n in range((b - a) // AUSGLEICH_MIN_ABSTAND - 1, 0, -1):
-        x = [a] + _auffuell_lagen(a, b, n, achsen_x_mm, versatz_mm) + [b]
-        if all(x[i] - x[i - 1] >= AUSGLEICH_MIN_ABSTAND for i in range(1, len(x))):
-            return n
-    return 0
+def _auffuellung(a, b, achsen_x_mm, versatz_mm):
+    """[A-20]/[A-22] Kleinste Zahl Auffuellungen in [a, b] mit Plattenabstand <= 350 mm."""
+    n = 0
+    while True:
+        lagen = _auffuell_lagen(a, b, n, achsen_x_mm, versatz_mm)
+        x = [a] + lagen + [b]
+        if all(x[i] - x[i - 1] <= AUSGLEICH_MAX_ABSTAND for i in range(1, len(x))) or n > b - a:
+            return lagen
+        n += 1
 
 
 def verteile_ausgleichspunkte(length_mm, stoss_x_mm=(), achsen_x_mm=(),
@@ -755,6 +706,42 @@ def verteile_ausgleichspunkte(length_mm, stoss_x_mm=(), achsen_x_mm=(),
     for b in B:
         out.extend(_bereichs_ausgleichspunkte(b["x0_mm"], b["x1_mm"], length_mm,
                                               list(stoss_x_mm or ()), achsen_x_mm, versatz_mm))
+    return out
+
+
+def ausgleich_abstand_befunde(punkte, achsen_x_mm, length_mm, bereiche=None):
+    """[A-24] Pruefhinweise zu MANUELLEN Ausgleichspunkten (Fassung 14.12.2026).
+
+    Bit-genaues Gegenstueck zu ausgleichAbstandBefunde() in docs/shared/sembla-core.js: die
+    Punkte gelten wie gesetzt, benannt wird `abstand_gross` (> 350 mm im selben Bereich),
+    `achse_nah` (< 25 mm zur Spannachse) und `rand_nah` (< 25 mm zum Blechrand oder in einer
+    Aussparung).
+    """
+    B = list(bereiche) if bereiche else [{"x0_mm": 0, "x1_mm": length_mm}]
+
+    def bereich_von(x):
+        for i, b in enumerate(B):
+            if b["x0_mm"] <= x <= b["x1_mm"]:
+                return i
+        return -1
+
+    out = []
+    for i, x in enumerate(punkte):
+        bi = bereich_von(x)
+        if bi < 0:
+            out.append({"grund": "rand_nah", "x_mm": x, "abstand_mm": 0})
+            continue
+        rand = min(x - B[bi]["x0_mm"], B[bi]["x1_mm"] - x)
+        if rand < AUSGLEICH_ACHSMASS:
+            out.append({"grund": "rand_nah", "x_mm": x, "abstand_mm": rand})
+        if achsen_x_mm:
+            d = min(abs(xa - x) for xa in achsen_x_mm)
+            if d < AUSGLEICH_ACHSMASS:
+                out.append({"grund": "achse_nah", "x_mm": x, "abstand_mm": d})
+        if (i + 1 < len(punkte) and bereich_von(punkte[i + 1]) == bi
+                and punkte[i + 1] - x > AUSGLEICH_MAX_ABSTAND):
+            out.append({"grund": "abstand_gross", "x_mm": x, "bis_mm": punkte[i + 1],
+                        "abstand_mm": punkte[i + 1] - x})
     return out
 
 
@@ -2747,6 +2734,11 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                                                        [c["x_mm"] for c in columns],
                                                        AUSGLEICH_ACHSVERSATZ,
                                                        boden_zerlegung["bereiche"]))
+    # [A-24] (Fassung 14.12.2026) Manuelle Punkte gelten wie gesetzt; Verstoesse gegen 350 mm
+    # Hoechstabstand bzw. 25 mm Achsmass werden nur benannt.
+    _ag_abstand = (ausgleich_abstand_befunde(_AG, [c["x_mm"] for c in columns], length_mm,
+                                             boden_zerlegung["bereiche"])
+                   if _AG is not None else [])
 
     # [A-26]/[A-27] Deckenanschlusspunkte auf den Spannachsen. Gelesen werden ausschliesslich
     # FERTIGE Werte — Wandlaenge und die eben gebildeten Spannachsen. Der Kern rechnet allein die
@@ -2890,6 +2882,7 @@ def build_wall(name: str, length_mm: int, height_mm: int,
                        # [A-24] Abgewiesene manuelle Ausgleichspunkte — benannt, nie gerundet;
                        # der Schluessel entsteht auch hier nur im Fehlerfall.
                        **({"ausgleich_fehler": _AG_fehler} if _AG_fehler else {}),
+                       **({"ausgleich_abstand": _ag_abstand} if _ag_abstand else {}),
                        # [A-27] Abgewiesene manuelle Deckenanschlusspunkte — benannt, nie auf
                        # eine Nachbarachse geschoben; der Schluessel entsteht nur im Fehlerfall.
                        **({"deckenanschluss_fehler": _DC_fehler} if _DC_fehler else {}),

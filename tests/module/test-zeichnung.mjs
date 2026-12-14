@@ -2391,7 +2391,10 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // der alte Kern mit den neuen Achsen als manuelle Achsen liefert dasselbe Wandelement.
     // 2026-12-14 (Felix: nur noch „Ausgleichsblech“) Blatt neu eingefroren: allein Legende und
     // Stueckliste ohne Zusatz — alter Text mit diesen Ersetzungen = neuer Text; SVG unveraendert.
-    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "69e75f99edb002fd"
+    // 2026-12-14 (Felix, Ausgleichsplatten 30 x 100, Hoechstabstand 350 mm) alle vier neu
+    // eingefroren: allein die Ausgleichspunkt-Marken (9 -> 11, Rand 25 mm innen) und im Blatt die
+    // Menge „Ausgleichsblech 9× -> 11×“ — gegen den Stand davor Element fuer Element verglichen.
+    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "e6c191259f8c62f4"
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
     // kein Reststueck-Eintrag mehr, weil diese Wand keines hat). Das SVG ist unveraendert.
@@ -2409,9 +2412,9 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // hat, entfaellt die Baugruppe Abdeckblech — gegen den Stand davor verglichen; SVG unveraendert.
     // 2026-12-13 (Runde 4, „Spannblech unten“) die zwei Blatt-HTML-Hashes neu eingefroren: allein
     // der Wortlaut „Bodenblech“ -> „Spannblech unten“ (Mengentabelle, Legende) — verglichen.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "932f73a39a9f08c0"
-    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "f896c2d6c1f70eb9"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "ac0d386c5203f283");
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "7df1d80b69a07a10"
+    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "c1cdab4aade72c8c"
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "e3e8d8808814ca67");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 

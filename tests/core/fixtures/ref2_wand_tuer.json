@@ -87,7 +87,7 @@
   },
   "ausgleichspunkte": [
     {
-      "x_mm": 0,
+      "x_mm": 25,
       "art": "wandende"
     },
     {
@@ -95,19 +95,27 @@
       "art": "blechstoss"
     },
     {
+      "x_mm": 537,
+      "art": "auffuellung"
+    },
+    {
       "x_mm": 750,
       "art": "blechstoss"
     },
     {
-      "x_mm": 1167,
+      "x_mm": 1037,
       "art": "auffuellung"
     },
     {
-      "x_mm": 1583,
+      "x_mm": 1362,
       "art": "auffuellung"
     },
     {
-      "x_mm": 2000,
+      "x_mm": 1662,
+      "art": "auffuellung"
+    },
+    {
+      "x_mm": 1975,
       "art": "wandende"
     }
   ],

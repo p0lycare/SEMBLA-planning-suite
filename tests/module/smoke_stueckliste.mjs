@@ -437,13 +437,14 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
 // Katalog, der die Rolle belegt. Geprueft werden Menge, Nullfall, Bepreisung und — als Kern der
 // Additivitaet — die Wertgleichheit ALLER uebrigen Positionen in Menge und Einzelpreis.
 {
-  // 3250 mm: der Abnahmefall des Pakets. ceil(3 x 3,25) = 10 Punkte ([A-20]).
+  // 3250 mm: der Abnahmefall des Pakets. Seit 14.12.2026 (Felix: Randplatten 25 mm innen,
+  // Abstand <= 350 mm) 13 Punkte statt ceil(3 x 3,25) = 10.
   const W325=Object.assign(buildWall('Ausgleich 3,25 m', 3250, 2600, [], null,
     {top_connection:'blech'}), { abdichtung:'abgedichtet' });
   const p325=stuecklistePositionen(W325, egVoll(), KATALOG);
   const ag=p325.filter(r=>r.key==='ausgleichsblech');
-  ok('#96 3,25-m-Wand: GENAU EINE Position Ausgleichsblech mit Menge 10', (()=>
-    ag.length===1 && ag[0].unit==='Stk' && ag[0].menge===10
+  ok('#96 3,25-m-Wand: GENAU EINE Position Ausgleichsblech mit Menge 13', (()=>
+    ag.length===1 && ag[0].unit==='Stk' && ag[0].menge===13
     && ag[0].menge===W325.ausgleichspunkte.length
     && ag[0].label==='Ausgleichsblech')());
   ok('#96 die Menge ist die Punktanzahl — fuer mehrere Laengen', (()=>
@@ -453,12 +454,12 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
       return r.length===1 && r[0].menge===w.ausgleichspunkte.length && r[0].menge>0; }))());
   ok('#96 Bepreisung ueber die bestehende Rolle ([P-14])',
     ag[0].status==='ok' && ag[0].ep===0.45 && ag[0].produktId==='blech-ausgleich'
-    && Math.abs(ag[0].gp - 10*0.45)<1e-9 && ag[0].bepreisbar===true);
+    && Math.abs(ag[0].gp - 13*0.45)<1e-9 && ag[0].bepreisbar===true);
   // Ohne Auswahl: kein Preis, aber ein BENANNTER Grund — nie ein Nullpreis, nie ein Ersatzprodukt.
   ok('#96 ohne Auswahl: kein Preis mit benanntem Grund', (()=>{
     const e=egVoll(); e.planung.produkte.rollen.ausgleichsblech=[];
     const r=stuecklistePositionen(W325, e, KATALOG).find(x=>x.key==='ausgleichsblech');
-    return r.menge===10 && r.ep===null && r.gp===null && r.produktId===null
+    return r.menge===13 && r.ep===null && r.gp===null && r.produktId===null
       && r.status==='keine_auswahl' && r.statusText==='kein Produkt gewählt'
       && r.bepreisbar===true; })());
   // Zwei gewaehlte Produkte derselben Rolle sind ohne Maß-Diskriminator echt mehrdeutig.

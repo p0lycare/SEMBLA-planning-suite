@@ -620,7 +620,9 @@ class Bodenblech(unittest.TestCase):
                          [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 30, 32, 34, 37, 39, 41])
         self.assertNotIn("achsen_nebeneinander", w["validation"])
         ag = [p["x_mm"] for p in w["ausgleichspunkte"]]
-        self.assertEqual(len(ag), 16)
+        # Fassung 14.12.2026 (Felix): Randplatten 25 mm innen, Abstand <= 350 mm.
+        self.assertEqual(ag, [25, 331, 638, 963, 1250, 1562, 1875, 2188, 2500, 2750, 3062, 3375,
+                              3688, 4000, 4287, 4612, 4912, 5225])
         self.assertFalse([x for x in ag if 2500 < x < 2750])
 
     def test_alte_auswahl_mit_1125_und_875_wird_gefiltert(self):
@@ -1293,12 +1295,14 @@ class TestLagenkanten(unittest.TestCase):
     # statt unter 750 mm. Geaendert hat sich GEWOLLT nur `validation.deckenanschluss_abstand`
     # (entfaellt an ref1/ref2/ref3/zuschnitt); die Punkte selbst sind gleich geblieben.
     # Neu eingefroren 11.12.2026: [V-7] entfallen, [V-15] keine Nachbarachsen.
+    # Fortgeschrieben 14.12.2026 (Felix, Ausgleichsplatten 30 x 100): gewollt geaendert sind NUR
+    # die `ausgleichspunkte` (Randplatten 25 mm innen, Abstand <= 350 mm, 25 mm zur Spannachse).
     STRUKTUR_VOR_136 = {
-        "ref1_glatte_wand": "fd88ed1f1a976547ea0081332bdc9212c882e77c6409cbe19870d9694814b162",
-        "ref2_wand_tuer": "955eb37b2418133b465fbc2552c69761f5adeea3afda0a920b25b752067673d0",
-        "ref3_wand_fenster": "5ffcfc8816062a64cb84e47bf2844c73c4cdd5e2dce393321128031ba8cbd0f3",
-        "staffel": "aabcb78f26d2e88f9ca7995f0b63a87e088d0166225fd4bfe2ad3fe87c59894e",
-        "zuschnitt": "e1db2082d314a47de76536fba97db67eb2237fd7ea27a35bbdc0414eee7eca0b",
+        "ref1_glatte_wand": "2d618aca992e85ef0669945ee10b248671aebb05839b42905d6b317136604cd6",
+        "ref2_wand_tuer": "3802d5c9dd75a1e72648df6658b665c9708b17226dcd7c29e20e4dd7da22c75d",
+        "ref3_wand_fenster": "6cd79840d971e30568bf379dab0b93bc2f524b548a50af02f4581c23dea36d9a",
+        "staffel": "35c1f3e9aa8eb3e2d1526bd368e368475c45f27cb726ae0cdff732050f7e4017",
+        "zuschnitt": "7af889fae5c63caa7dcb4afe74e7c66966c54d96b173a2633c2293cf340e9007",
     }
 
     @staticmethod
@@ -1611,8 +1615,9 @@ class TestAusgleichspunkteJeBereich(unittest.TestCase):
     def test_mittige_aussparung_setzt_beide_segmentenden(self):
         w = self._wand([19, 20])                      # 2375 mm … 2625 mm ausgespart
         arten = {p["x_mm"]: p["art"] for p in w["ausgleichspunkte"]}
-        self.assertEqual(arten.get(2375), "bereichsende")
-        self.assertEqual(arten.get(2625), "bereichsende")
+        # Fassung 14.12.2026: Randplatte 25 mm innerhalb der Aussparungskante.
+        self.assertEqual(arten.get(2350), "bereichsende")
+        self.assertEqual(arten.get(2650), "bereichsende")
         self.assertFalse([p for p in w["ausgleichspunkte"] if 2375 < p["x_mm"] < 2625])
         # Ohne Aussparung liegt bei 2500 ein Stosspunkt — mit Aussparung ist er ueberholt.
         ohne = {p["x_mm"]: p["art"] for p in self._wand(None)["ausgleichspunkte"]}
@@ -1628,17 +1633,20 @@ class TestAusgleichspunkteJeBereich(unittest.TestCase):
                     self.assertFalse(any(lu["x0_mm"] < p["x_mm"] < lu["x1_mm"] for lu in luecken))
                 gesetzt = {p["x_mm"] for p in w["ausgleichspunkte"]}
                 for a, b in bereiche:
-                    self.assertIn(a, gesetzt)
-                    self.assertIn(b, gesetzt)
+                    self.assertIn(a + sc.AUSGLEICH_ACHSMASS, gesetzt)
+                    self.assertIn(b - sc.AUSGLEICH_ACHSMASS, gesetzt)
                 # Deterministisch: dieselbe Eingabe, dieselbe Liste.
                 self.assertEqual(w["ausgleichspunkte"], self._wand(g)["ausgleichspunkte"])
 
-    def test_zieldichte_gilt_je_bereich(self):
+    def test_hoechstabstand_gilt_je_bereich(self):
+        # Fassung 14.12.2026: Randplatten 25 mm innen, Abstand <= 350 mm je Bereich.
         w = self._wand([8, 9, 25, 26])
         _, bereiche = self._bereiche(w)
         for a, b in bereiche:
-            n = len([p for p in w["ausgleichspunkte"] if a <= p["x_mm"] <= b])
-            self.assertGreaterEqual(n, math.ceil(3 * (b - a) / 1000))
+            xs = [p["x_mm"] for p in w["ausgleichspunkte"] if a <= p["x_mm"] <= b]
+            self.assertEqual(xs[0], a + 25)
+            self.assertEqual(xs[-1], b - 25)
+            self.assertTrue(all(y - x <= 350 for x, y in zip(xs, xs[1:])), xs)
 
     def test_rueckkehr_ohne_aussparung_ist_bit_genau_der_altstand(self):
         ohne = self._wand(None)
@@ -1660,6 +1668,67 @@ class TestAusgleichspunkteJeBereich(unittest.TestCase):
         self.assertEqual(w["ausgleichspunkte"],
                          [{"x_mm": 0, "art": "manuell"}, {"x_mm": 2400, "art": "manuell"},
                           {"x_mm": 5000, "art": "manuell"}])
+        # Pruefhinweis statt Verwerfen: 2400 liegt in der Aussparung, 0/5000 auf der Blechkante.
+        self.assertIn({"grund": "rand_nah", "x_mm": 2400, "abstand_mm": 0},
+                      w["validation"]["ausgleich_abstand"])
+
+
+class TestAusgleichsplatten30x100(unittest.TestCase):
+    """Ausgleichsplatten 30 x 100 mm, Hoechstabstand 350 mm (Karl/Imke, Felix 14.12.2026)."""
+
+    def test_konstanten(self):
+        self.assertEqual(sc.AUSGLEICH_PLATTE_B, 30)
+        self.assertEqual(sc.AUSGLEICH_KANTENABSTAND, 10)
+        self.assertEqual(sc.AUSGLEICH_ACHSMASS, 25)
+        self.assertEqual(sc.AUSGLEICH_ACHSVERSATZ, 25)
+        self.assertEqual(sc.AUSGLEICH_MAX_ABSTAND, 350)
+
+    def test_250er_wand_ohne_mitte(self):
+        w = build_wall("a", 250, 2600, [])
+        self.assertEqual(w["ausgleichspunkte"], [{"x_mm": 25, "art": "wandende"},
+                                                 {"x_mm": 225, "art": "wandende"}])
+        d = build_wall("a", 3000, 2600, [])
+        self.assertEqual([p["x_mm"] for p in d["ausgleichspunkte"] if p["x_mm"] >= 2500],
+                         [2500, 2750, 2975])
+
+    def test_1250er_blech(self):
+        w = build_wall("a", 1250, 2600, [])
+        self.assertEqual([p["x_mm"] for p in w["ausgleichspunkte"]], [25, 325, 625, 912, 1225])
+
+    def test_wand_mit_stoss(self):
+        w = build_wall("a", 1500, 2600, [])
+        self.assertEqual([(p["x_mm"], p["art"]) for p in w["ausgleichspunkte"]],
+                         [(25, "wandende"), (338, "auffuellung"), (638, "auffuellung"),
+                          (963, "auffuellung"), (1250, "blechstoss"), (1475, "wandende")])
+        self.assertEqual([p["x_mm"] for p in sc.verteile_ausgleichspunkte(1500, [1250], [])],
+                         [25, 331, 638, 944, 1250, 1475])
+
+    def test_aussparung(self):
+        w = build_wall("a", 2500, 2600, [], None, {"base_plate_aussparungen_grid": [8, 9]})
+        xs = [p["x_mm"] for p in w["ausgleichspunkte"]]
+        self.assertIn(975, xs)
+        self.assertIn(1275, xs)
+        self.assertFalse([x for x in xs if 975 < x < 1275])
+
+    def test_reihe_abstand_achse_rand(self):
+        for n in range(2, 65):
+            with self.subTest(n=n):
+                w = build_wall("r", n * 125, 2600, [])
+                xs = [p["x_mm"] for p in w["ausgleichspunkte"]]
+                ax = [c["x_mm"] for c in w["tension_columns"]]
+                self.assertEqual(xs[0], 25)
+                self.assertEqual(xs[-1], n * 125 - 25)
+                self.assertTrue(all(0 < y - x <= 350 for x, y in zip(xs, xs[1:])), xs)
+                self.assertTrue(all(min(abs(a - x) for a in ax) >= 25 for x in xs), xs)
+
+    def test_pruefhinweis_manuell(self):
+        self.assertEqual(sc.ausgleich_abstand_befunde([25, 375, 600], [62.5, 437.5], 625), [])
+        self.assertEqual(sc.ausgleich_abstand_befunde([450], [437.5], 625),
+                         [{"grund": "achse_nah", "x_mm": 450, "abstand_mm": 12.5}])
+        B = [{"x0_mm": 0, "x1_mm": 500}, {"x0_mm": 1000, "x1_mm": 1500}]
+        self.assertEqual([b["grund"] + "@" + str(b["x_mm"]) for b in
+                          sc.ausgleich_abstand_befunde([25, 475, 700, 1025, 1475], [], 1500, B)],
+                         ["abstand_gross@25", "rand_nah@700", "abstand_gross@1025"])
 
 
 

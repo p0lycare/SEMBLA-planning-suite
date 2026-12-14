@@ -448,15 +448,27 @@ Kammer des Felds (`verzAchsen` in `buildWall`, geschützt wie [V-8]); Nachbarach
 11.12.2026 die allgemeine Regel [V-15] auf (s. u., der frühere Hinweis `verzahnungsachse_nachbar`
 ist entfallen). Manuelle Achsen ([V-9]) bleiben; Modul 1 nennt bei Wänden mit
 Verzahnung „Automatik setzt Verzahnungsachse jetzt selbst – Zurück zu Auto prüfen“. Orakel gleich.
-**Ausgleichsplatten ≥ 250 mm ([A-22], 08.12.2026):** je Lücke höchstens so viele Auffüllungen, dass
-zwei Platten auch nach dem Achsversatz ≥ `AUSGLEICH_MIN_ABSTAND` auseinanderliegen (Blech < 500 mm:
-nur Stoßplatten); Überschuss wandert auf die Lücke mit dem größten Plattenabstand. Tests: „[V-14] …“,
-„[A-22] …“ in `test-sembla-core.mjs`, EG-27 nachgebaut (auch in `test_sembla_core.py`).
-
-**Ausgleichspunkte auf ganzen Millimetern ([A-23], Felix 08.12.2026).** Eine an den Achsversatz
-geklemmte Auffüllung wird von der Achse weg auf ganze mm gerundet (Achse 62,5 + 125k ± 20 ⇒ z. B. 208
-statt 207,5), sonst lehnt [A-24] sie beim Übernehmen als „nicht ganzzahlig“ ab. Core + Orakel,
-Fixtures ref2/ref3 und Strukturhashes fortgeschrieben.
+**Ausgleichsplatten 30 × 100 mm, Höchstabstand 350 mm ([A-20]…[A-24]/[A-31], Karl/Imke, entschieden
+Felix Bauroth 14.12.2026; ersetzt „3 je Meter“ und den Mindestabstand 250 mm vom 08.12.).**
+`verteileAusgleichspunkte` (Core + Orakel, bit-gleich): Pflichtpunkte sind die **Randplatten 25 mm
+innerhalb** von Anfang/Ende jedes belegten Bereichs (Wandende bzw. Aussparungskante [A-29]/[A-31]) und
+jede Blechstoßmitte (Platte mittig, nicht gedreht). Je Lücke zwischen zwei Pflichtpunkten die
+**kleinste** Zahl gleichmäßiger Auffüllungen mit Abstand Achse–Achse ≤ `AUSGLEICH_MAX_ABSTAND` (350),
+geprüft **nach** dem Achsversatz; ein 250er Blech bekommt so keine Mitte, ein 375er eine. Achsmaß
+`AUSGLEICH_ACHSMASS` = `AUSGLEICH_KANTENABSTAND` (10) + `AUSGLEICH_PLATTE_B` (30) / 2 = 25 mm, zugleich
+`AUSGLEICH_ACHSVERSATZ` zur Spannachse (Bohrungsmitte). Pflichtpunkte brauchen keinen Versatz (Raster
+125 vs. Achsen 62,5 + 125k ⇒ ≥ 37,5 mm). Die Plattenbreite steht im Kern als Konstante; der Katalog
+(**v12**, `blech-ausgleich-100` 30 × 100 × 8) führt dasselbe Maß, `test-katalog.mjs` hält beide gleich.
+Auffüllungen am Achsversatz auf ganzen mm von der Achse weg ([A-23], Felix 08.12.: 62,5 + 125k ± 25 ⇒
+z. B. 213 statt 212,5). **Manuelle Punkte [A-24]** gelten wie gesetzt (nichts verworfen); Verstöße
+(Abstand > 350 im selben Bereich, < 25 mm zur Spannachse, < 25 mm zum Blechrand bzw. in einer
+Aussparung — auch alte Punkte auf der Blechkante) stehen als Prüfhinweis `validation.ausgleich_abstand`
+(`ausgleichAbstandBefunde`, Art `a24_ausgleich_abstand` in `sembla-pruefhinweise.js`, Modul 1).
+Beispiel 3,0-m-Wand (1250+1250+250+250): vorher 0/417/833/1250/1667/2083/2500/2750/3000, jetzt
+25/338/638/963/1250/1562/1875/2188/2500/2750/2975. Fixtures ref1–3 und Strukturhashes (#136) fortgeschrieben
+(nur `ausgleichspunkte` geändert). Tests: Block „AUSGLEICHSPLATTEN Fassung 14.12.2026“ und „[A-20]/[A-22]
+Plattenabstand höchstens 350 mm …“ in `test-sembla-core.mjs`, `TestAusgleichsplatten30x100` in
+`test_sembla_core.py`, EG-27 nachgebaut.
 
 **Bodenblech im Verband ([A-32], Miro R03, bestätigt Felix Bauroth 03.11.2026).** An Ecke und
 T-Anschluss liegt unter der Verzahnung **nur ein** Bodenblech. Liegt ein Verzahnungsbereich am
@@ -673,8 +685,10 @@ Bauteilnamen („Kopplungsmutter (Spannblech unten)“, „Sechskantschraube M10
 Nur Anzeigenamen — Rollen-IDs (`blech_boden`, `kupplung_fuss`, `senkkopf`) und Positionskennungen
 (`key@Fertigmaß`, Mengen-Überschreibungen) bleiben; `PLAN_WORTLAUT` ist leer. Im Code/in dieser Datei
 steht „Bodenblech“ weiter als Fachbegriff in Kommentaren und Bezeichnern. Die **Kette der
-Ausgleichsbleche** im Wandmontageplan steht nur bei **1:20** (`AUSGLEICH_KETTE_BIS_MASSTAB`), bei
-kleineren Maßstäben („Auf A3 einpassen“) entfällt sie.
+Ausgleichsbleche** im Wandmontageplan bleibt schwarz und steht bis **1:30** (`AUSGLEICH_KETTE_BIS_MASSTAB`,
+seit 14.12.2026, vorher 1:20), bei kleineren Maßstäben („Auf A3 einpassen“ ab 1:40) entfällt sie.
+Bemaßt wird auf die Plattenachse; die Kette beginnt/endet mit dem 25-mm-Randmaß (0 → 25, L−25 → L).
+Gezeichnet wird die Platte weiter als Symbol (`SYMBOL.ausgleich`, Dreieck), nicht mit ihrem mm-Maß.
 
 **Feste Stangenfolge (Regel [Z-9], Miro R01 / Felix Bauroth, 28.10.2026).** Unter dem Reststück
 (dem **Spannstück**) liegt je Segment mit Oberkantenbezug eine **feste** Folge: die **größte gewählte

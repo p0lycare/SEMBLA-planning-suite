@@ -2,8 +2,14 @@
   "format": "SEMBLA-Katalogvorlagen",
   "version": 1,
   "hinweis": "Herausgegebene Fassungen des mitgelieferten Standardkatalogs. Eine geaenderte Fassung ERSETZT keine bestehende, sondern tritt als eigene Datei daneben — die Vorlagenidentitaet der Browserressource leitet sich allein aus dem PFAD ab (vorlageKatalogId, #102). Alte Fassungen bleiben deshalb dauerhaft im Repo: ein Projekt, das ihnen zugeordnet ist, muss seinen Katalog auch in einem frischen Browser laden koennen. Neueste Fassung zuerst.",
-  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v11.json",
+  "aktuell": "./vorlagen/SEMBLA_Standardkatalog-v12.json",
   "fassungen": [
+    {
+      "pfad": "./vorlagen/SEMBLA_Standardkatalog-v12.json",
+      "version": "v12",
+      "datum": "2026-12-14",
+      "notiz": "Wie v11, aber das Ausgleichsblech misst 30 x 100 mm statt 20 x 100 mm (30 mm in Wandrichtung, Dicke 8 mm unveraendert; Karl/Imke, entschieden Felix Bauroth 14.12.2026). Bezeichnung und Hinweis entsprechend; Kennung blech-ausgleich-100 und Preis unveraendert, der Umstieg erzeugt keinen Reparaturbefund. Die Verteilung der Ausgleichspunkte (Rechenkern, nicht Katalog) folgt der Plattenbreite: Achsmass 25 mm, hoechstens 350 mm Abstand."
+    },
     {
       "pfad": "./vorlagen/SEMBLA_Standardkatalog-v11.json",
       "version": "v11",

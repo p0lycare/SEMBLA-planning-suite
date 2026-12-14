@@ -80,8 +80,9 @@ console.log("\nL-STOSS (Ecke) [A-32]:");
   ok("[A-32] keine Warnung im sauberen L-Stoss",
     !warnungen(A).length && !("verzahnung_bodenblech" in B.validation));
   ok("[A-31] die gekuerzte Wand hat am neuen Blechanfang ein Pflichtauflager, keines in der Kuerzung",
-    A.ausgleichspunkte.some((p) => p.x_mm === 125 && p.art === "bereichsende")
-    && !A.ausgleichspunkte.some((p) => p.x_mm < 125));
+    // Fassung 14.12.2026 (Felix): die Randplatte liegt 25 mm innerhalb der Blechkante (125 + 25).
+    A.ausgleichspunkte.some((p) => p.x_mm === 150 && p.art === "bereichsende")
+    && !A.ausgleichspunkte.some((p) => p.x_mm < 150));
   bomUndKette(A, "L/A gekuerzt");
   bomUndKette(B, "L/B behaelt");
   // Geschossplan: zulaessige Verzahnung, kein Bodenblech-Befund.

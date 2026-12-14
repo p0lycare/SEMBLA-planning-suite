@@ -1846,7 +1846,9 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
     // gegen den Stand davor Zeile fuer Zeile verglichen.
     // 2026-12-14 (Felix: „Ausgleichsblech“ ohne Zusatz „(unter dem Spannblech unten)“) neu
     // eingefroren: alter Text mit dieser einen Ersetzung = neuer Text; Kontur und Bilder gleich.
-    && kurz(JSON.stringify(montageSeiten(W200))) === "e56d81b72020d7c2");
+    // 2026-12-14 (Felix, Ausgleichsplatten 30 x 100, Hoechstabstand 350 mm) Seiten neu
+    // eingefroren: allein die Menge „Ausgleichsblech 9× -> 11×“ — gegen den Stand davor verglichen.
+    && kurz(JSON.stringify(montageSeiten(W200))) === "1283f8c81300b456");
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand nennt keine Ausgleichslage",
     !/Ausgleichslage/.test(montageSeiten(W200).map(s => s.html).join("")));
 }
