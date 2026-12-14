@@ -94,6 +94,7 @@ const K_UI_TOOLTIPS = "sembla:ui:tooltips";  // Bedienvorliebe (Tooltips an/aus)
 const K_UI_PRUEFKUERZEL = "sembla:ui:pruefkuerzel";  // zuletzt benutztes Prueferkuerzel ([P-25]), Bedienvorliebe
 const K_UI_GP_ANSICHT = "sembla:ui:gp-ansicht";      // Ansichtsschalter des Geschossplans (Modul 0.5), Bedienvorliebe
 const K_UI_WP_PANEL = "sembla:ui:wp-panel";        // auf-/zugeklappte Bereiche im Bedienpanel von Modul 1, Bedienvorliebe
+const K_UI_PLAN_LOGO = "sembla:ui:plan-logo";   // K3 (Felix 14.12.2026): Logo im Plankopf, nur lokal
 const K_UI_LP_DARSTELLUNG = "sembla:ui:lp-darstellung"; // Darstellung des Positionsplans (Modul 9 + Export Modul 0), Bedienvorliebe
 
 /** Aktuelle Schema-Version des INTERNEN localStorage-Stands. Aeltere Staende
@@ -2597,6 +2598,52 @@ export function setzePositionsplanDarstellung(werte) {
   try { localStorage.setItem(K_UI_LP_DARSTELLUNG, JSON.stringify(erg)); }
   catch { /* Vorliebe ist entbehrlich (z. B. gesperrter Speicher) */ }
   return erg;
+}
+
+// --- Logo im Plankopf (K3, Felix Bauroth 14.12.2026) -----------------------------
+// Das Firmenlogo im Feld „Planverfasser“ der Wandmontage- und Positionspläne (neues Planlayout).
+// Es darf NICHT ins öffentliche Repo: jeder lädt es in seinem Browser hoch (Modul 0 „Darstellung…“
+// im Zeichnungsexport oder Modul 9 „Blatt & Darstellung“) — wie die Steingeometrien. Gespeichert
+// als Data-URL nur in diesem Browser; nicht im Projekt, nicht im Archiv.
+
+/** Groesste Logodatei (Bytes) — der Browserspeicher ist knapp. */
+export const PLAN_LOGO_MAX_BYTES = 1024 * 1024;
+
+/** PNG oder JPEG an den ersten Bytes erkennen. @param {Uint8Array} b @returns {"png"|"jpeg"|null} */
+export function logoArt(b) {
+  if (b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "png";
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
+  return null;
+}
+
+/** Das gespeicherte Logo als Data-URL — oder `null`. */
+export function planLogo() {
+  try {
+    const v = localStorage.getItem(K_UI_PLAN_LOGO);
+    return v && /^data:image\/(png|jpeg);base64,/.test(v) ? v : null;
+  } catch { return null; }
+}
+
+/**
+ * Logo speichern (`null` entfernt es). Nur PNG/JPEG bis `PLAN_LOGO_MAX_BYTES`.
+ * @param {Uint8Array|null} bytes @returns {string|null} die gespeicherte Data-URL
+ */
+export function setzePlanLogo(bytes) {
+  if (bytes == null) {
+    try { localStorage.removeItem(K_UI_PLAN_LOGO); } catch { /* ignore */ }
+    _benachrichtige();
+    return null;
+  }
+  const art = logoArt(bytes);
+  if (!art) throw new Error("Das Logo muss eine PNG- oder JPEG-Datei sein.");
+  if (bytes.length > PLAN_LOGO_MAX_BYTES)
+    throw new Error(`Die Logodatei ist zu groß (höchstens ${Math.round(PLAN_LOGO_MAX_BYTES / 1024)} KB).`);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const url = `data:image/${art};base64,` + btoa(bin);
+  localStorage.setItem(K_UI_PLAN_LOGO, url);
+  _benachrichtige();
+  return url;
 }
 
 /** @type {Set<() => void>} */

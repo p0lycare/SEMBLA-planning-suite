@@ -111,6 +111,15 @@
                title="Transparenz des Geschossplans unter der Zeichnung. 0 % = deckend, 100 % = kein Hintergrund. Gespeichert — gilt auch für den Zeichnungsexport in Modul 0.">
       </label>
       <p class="hint" id="lp-planstatus"></p>
+      <!-- K3 (Felix Bauroth 14.12.2026): Logo im Plankopf (Feld „Planverfasser“) — nur lokal in
+           diesem Browser gespeichert (`store.planLogo`), nie im Repo oder Projekt. -->
+      <div class="feld" style="margin-top:8px"><label for="lp-logo">Logo im Plankopf (PNG/JPEG, nur in diesem Browser)</label>
+        <input type="file" id="lp-logo" accept="image/png,image/jpeg">
+        <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
+          <img id="lp-logo-bild" alt="" style="max-height:28px;max-width:90px;display:none">
+          <span id="lp-logo-status" class="hint">kein Logo</span>
+          <button type="button" id="lp-logo-weg" style="flex:0 0 auto;padding:4px 8px" hidden>Logo entfernen</button>
+        </div></div>
     </div>
 
     <div style="margin-top:16px"><h2>Übersicht</h2>
@@ -792,6 +801,14 @@ function drucken(){
   window.print();
 }
 
+/** K3: Stand des Logos im Plankopf anzeigen. */
+function logoZeigen(){
+  const url = store && typeof store.planLogo === 'function' ? store.planLogo() : null;
+  $('lp-logo-bild').src = url || ''; $('lp-logo-bild').style.display = url ? '' : 'none';
+  $('lp-logo-status').textContent = url ? 'Logo hinterlegt (Wandmontage- und Positionspläne im Zeichnungsexport, Modul 0)' : 'kein Logo';
+  $('lp-logo-weg').hidden = !url;
+}
+
 function bindEvents(){
   $('lp-projekt').addEventListener('change', () => waehleProjekt($('lp-projekt').value));
   $('lp-geschoss').addEventListener('change', () => waehleGeschoss($('lp-geschoss').value));
@@ -802,6 +819,17 @@ function bindEvents(){
   // denselben Behandler, gezeichnet wird also in jedem Fall genau derselbe Stand.
   $('lp-trans').addEventListener('input', optionGeaendert);
   $('lp-print').addEventListener('click', drucken);
+  // K3 (Felix 14.12.2026): Logo im Plankopf — derselbe lokale Stand wie in Modul 0
+  $('lp-logo').addEventListener('change', async () => {
+    const f = $('lp-logo').files && $('lp-logo').files[0];
+    if (!f) return;
+    try { store.setzePlanLogo(new Uint8Array(await f.arrayBuffer())); }
+    catch (e) { $('lp-logo-status').textContent = (e && e.message) || String(e); $('lp-logo').value = ''; return; }
+    $('lp-logo').value = '';
+    logoZeigen();
+  });
+  $('lp-logo-weg').addEventListener('click', () => { store.setzePlanLogo(null); logoZeigen(); });
+  logoZeigen();
   $('lp-export').addEventListener('click', exportiere);
   // Zoom/Pan der Vorschau und Nummernblasen (Felix 02.12.2026).
   $('lp-zoom-plus').addEventListener('click', () => zoomeUm(1.3));

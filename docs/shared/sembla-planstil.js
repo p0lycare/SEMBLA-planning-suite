@@ -59,6 +59,10 @@ export const PLANSTIL = Object.freeze({
     // Wandenden / Fugen / Verzahnung
     fuge_brandschutz: "#ff0000", fuge_stoss: "#676767", verzahnung: "#8b5cf6",
     verzahnung_mitte: "#a3a8ad",
+    // K3 (Felix 14.12.2026): geteilte (passive) Spannachse — Spannplatte und Deckenanschluss grau
+    geteilt: "#9aa0a6",
+    // K3: Ausgleichslage („besondere Lage“) ganz schraffiert, leicht deckend
+    ausgleichslage: "#ff9d23",
     // Positionsplan
     pp_wand: "#d7dbe0", pp_wand_rand: "#000000", pp_blase: "#000000", pp_blase_f0: "#ffffff",
     pp_verzahnung: "#00ff18", pp_schraffur: "#000000",
@@ -76,6 +80,9 @@ export const PLANSTIL = Object.freeze({
     oeffnung_bkette_abstand: 7.7,      // Breitenmasse der Oeffnungen ueber der Wand
     decken_kette_abstand: 12,          // Kette der Deckenanschlussachsen ueber der Wand
     fuge_text_abstand: 23,             // Fugen-/Verzahnungsbeschriftung ueber der Wand
+    kopf_text_luft: 1.5,               // K3: Mindestabstand zweier Kopfbeschriftungen
+    ausgleichslage_deckung: 0.55,      // K3: Deckkraft der Schraffur der Ausgleichslage
+    ausgleichslage_hkette_abstand: 9,  // K3: Kette Ausgleichslage + Rest (links, innen)
     ausgleich_kette_abstand: 6.4,      // K2: Kette der Ausgleichsbleche (Unterlegplatten)
     blech_kette_abstand: 11,           // Kette Spannblech unten unter der Wand
     gesamt_kette_abstand: 16.8,        // Gesamtlaenge unter der Wand
@@ -213,10 +220,10 @@ export const SYMBOL = Object.freeze({
       + `stroke-width="${_n(pt(PLANSTIL.linie.fein) * 0.5 * m / M_BEZUG)}"/>`;
   },
   /** Spannplatte am oberen Stangenende (y = Oberkante Wand / Segment). */
-  spannplatte(x, y, m = M_BEZUG) {
+  spannplatte(x, y, m = M_BEZUG, farbe = PLANSTIL.farbe.spannplatte) {
     const S = PLANSTIL.bauteil, b = S.spannplatte_b * m, h = S.spannplatte_h * m;
     return `<rect x="${_n(x - b / 2)}" y="${_n(y - h)}" width="${_n(b)}" `
-      + `height="${_n(h)}" fill="${PLANSTIL.farbe.spannplatte}"/>`;
+      + `height="${_n(h)}" fill="${farbe}"/>`;
   },
   /** Spannplatte unter einem Segment, das auf einer Spannplatte steht (y = Segmentfuss). */
   spannplatteUnten(x, y, m = M_BEZUG) {
@@ -227,8 +234,8 @@ export const SYMBOL = Object.freeze({
    * Kasten ist nur Umriss — das Spannstueck darin bleibt sichtbar wie an jeder Achse (Vorlage
    * Gefuellt_01; Korrekturrunde 1, Felix 13.12.2026).
    */
-  deckenanschluss(x, y, m = M_BEZUG) {
-    const S = PLANSTIL.bauteil, F = PLANSTIL.farbe.deckenanschluss, L = PLANSTIL.linie;
+  deckenanschluss(x, y, m = M_BEZUG, F = PLANSTIL.farbe.deckenanschluss) {
+    const S = PLANSTIL.bauteil, L = PLANSTIL.linie;
     const kb = S.decken_kasten_b * m, kh = S.decken_kasten_h * m, lb = S.decken_linie_b * m;
     const yo = y - kh;
     return `<rect x="${_n(x - kb / 2)}" y="${_n(yo)}" width="${_n(kb)}" `

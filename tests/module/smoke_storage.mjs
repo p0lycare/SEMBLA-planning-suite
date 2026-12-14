@@ -1708,5 +1708,18 @@ t("altbestand: reist im Projekt-Export unveraendert mit (Nachvollziehbarkeit)",
     && KAT.rollenIds(store.holeProdukte(1, b), "blech_boden").join() === "blech-bodenblech-625");
 }
 
+// K3 (Felix 14.12.2026): Logo im Plankopf — nur lokal, PNG/JPEG, entfernbar
+{
+  const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+  t("Logo: anfangs keins", store.planLogo() === null);
+  const url = store.setzePlanLogo(png);
+  t("Logo: PNG gespeichert als Data-URL", url.startsWith("data:image/png;base64,") && store.planLogo() === url);
+  let abgewiesen = false;
+  try { store.setzePlanLogo(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])); } catch { abgewiesen = true; }
+  t("Logo: andere Formate abgewiesen, gespeichertes bleibt", abgewiesen && store.planLogo() === url);
+  store.setzePlanLogo(null);
+  t("Logo: entfernt", store.planLogo() === null);
+}
+
 console.log(`\n${pass} ok, ${fail} fail`);
 process.exit(fail ? 1 : 0);

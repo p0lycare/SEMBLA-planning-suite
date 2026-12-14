@@ -1046,7 +1046,8 @@ export function blaetterFuerGeschoss(p) {
   // Planlayout neu (T6, Felix Bauroth 12.12.2026): dieselbe Blattfolge, die Seiten aber aus
   // `sembla-planlayout.js` (Vorlagen von Viktor). Ohne Schalter bleibt alles beim Alten.
   const neu = p.planlayout === "neu";
-  const kopfNeu = neu ? { ...MAPPE.kopfdaten(p.mappe) } : null;
+  // K3 (Felix 14.12.2026): Logo im Plankopf — lokal hochgeladen, vom Aufrufer hereingereicht.
+  const kopfNeu = neu ? { ...MAPPE.kopfdaten(p.mappe), ...(p.logo ? { logo: p.logo } : {}) } : null;
   const gkNeu = gs.kuerzel || gs.name || "";
   if (neu) {
     const pp = PLANLAYOUT.positionsplanSeite(daten, { kopf: kopfNeu, geschoss_kuerzel: gkNeu,
@@ -1174,7 +1175,7 @@ export function blaetterProjekt(p) {
         mappe: m, geschossId: o.geschoss.id, elemente: p.elemente,
         leseEingaben: p.leseEingaben, format: p.format, darstellung: p.darstellung,
         stangen_laengen_mm: p.stangen_laengen_mm, planlayout: p.planlayout, datum: p.datum,
-        einpassen: p.einpassen,
+        einpassen: p.einpassen, logo: p.logo,
         hintergrund: p.hintergruende ? p.hintergruende.get(o.geschoss.id) : undefined,
       });
     } catch (e) {

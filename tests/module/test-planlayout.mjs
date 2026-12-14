@@ -220,6 +220,71 @@ ok("K2 Positionsplan: Legende „Verzahnter Stoß“, „Nicht für Einmaß verw
     /class="pl-angedeutet"[\s\S]*stroke-dasharray/.test(sv));
 }
 
+// --- K3 (Felix Bauroth 14.12.2026) --------------------------------------------------------
+{
+  const GR = PLANSTIL.farbe.geteilt;
+  const W2 = T.elemente[1].wandelement;
+  const basis = { ...W2, tension_columns: W2.tension_columns.filter((c) => c.k !== 0) };
+  const mit = PL.wandAnsichtSvg({ ...basis, angedeutete_achsen: [{ k: 0, x_mm: 62.5, z0_mm: 0, z1_mm: 3000, decke: true }] }, 0, 300);
+  const ohne = PL.wandAnsichtSvg({ ...basis, angedeutete_achsen: [{ k: 0, x_mm: 62.5, z0_mm: 0, z1_mm: 3000 }] }, 0, 300);
+  const g = (sv) => (sv.match(/<g class="pl-angedeutet">([\s\S]*?)<\/g>/) || [])[1] || "";
+  ok("K3 geteilte Achse: graue Spannplatte oben, Deckenanschluss grau nur mit `decke`",
+    g(ohne).includes(`fill="${GR}"`) && !g(ohne).includes(`stroke="${GR}"`) && g(mit).includes(`stroke="${GR}"`));
+  // Linie endet auf Hoehe Oberkante Spannstueck (wie regulaere Achse)
+  const sc = 1 / 20, zTop = 3000 + PLANSTIL.bauteil.spannplatte_h + PLANSTIL.bauteil.spannstueck_ueber;
+  const y2 = Number((g(ohne).match(/class="achse-angedeutet"[^>]*y2="([-\d.]+)"/) || [])[1]);
+  ok("K3 geteilte Achse endet auf Hoehe der regulaeren Achsen (Oberkante Spannstueck)",
+    Math.abs(y2 - (300 - zTop * sc)) < 0.01);
+  ok("K3 keine Verzahnungs-Mittellinie unter der angedeuteten Achse (ein sauberes Strichmuster)",
+    !ohne.includes(`stroke-dasharray="${PLANSTIL.strich.verzahnung_mitte}"`));
+}
+{
+  const e = { fuge: "stoss", bauteil: "sembla", partner_name: "Wand_EG-41", text: "Fuge 7,5 mm · SEMBLA-Wand Wand_EG-41" };
+  ok("K3 angrenzende SEMBLA-Wand: nur ihr Name", PL.bauteilKurz(e) === "Wand_EG-41"
+    && PL.bauteilKurz({ bauteil: "rohbau", text: "Fuge 7,5 mm · Rohbau" }) === ""
+    && PL.bauteilKurz({ bauteil: "tuer", text: "Fuge 7,5 mm · Tür" }) === "Tür");
+  const w = buildWall("x", 2000, 2000, [], null, { rod_lengths_mm: [1050, 820], rod_rest_mm: 100 });
+  const sv = PL.wandAnsichtSvg({ ...w, anschluss_enden: { links: null, rechts: e } }, 0, 300);
+  ok("K3 „ANGRENZENDES BAUTEIL: WAND_EG-41“ ohne „SEMBLA-WAND“",
+    text(sv).includes("ANGRENZENDES BAUTEIL: WAND_EG-41") && !text(sv).some((z) => /SEMBLA-WAND/.test(z)));
+}
+{
+  const fs = 2.82;   // 8 pt in Papier-mm
+  // Fall Screenshot 3: Verzahnung (Fahne nach rechts) knapp links der Fuge am rechten Ende (Fahne nach links)
+  const lay = PL.kopfLayout([{ x: 100, dir: -1, text: "Fuge 7,5mm" }, { x: 96, dir: 1, text: "Verzahnung Wand_EG-41" }], fs);
+  const vz = lay.find((k) => /Verz/.test(k.text)), fu = lay.find((k) => /Fuge/.test(k.text));
+  ok("K3 Kopfbeschriftungen: bei Kollision zeigt die Verzahnung nach links, die Fuge nach rechts",
+    vz.dir === -1 && fu.dir === 1 && vz.zeile === 0 && fu.zeile === 0 && vz.x1 < fu.x0);
+  const frei = PL.kopfLayout([{ x: 0, dir: 1, text: "Fuge 7,5mm" }, { x: 200, dir: -1, text: "Fuge 7,5mm" }], fs);
+  ok("K3 Kopfbeschriftungen ohne Kollision bleiben, wie sie sind", frei[0].dir === 1 && frei[1].dir === -1);
+  const drei = PL.kopfLayout([{ x: 50, dir: 1, text: "Verzahnung Wand_EG-01" }, { x: 52, dir: 1, text: "Verzahnung Wand_EG-02" },
+    { x: 54, dir: 1, text: "Verzahnung Wand_EG-03" }], fs);
+  const ueber = drei.some((a, i) => drei.some((b, j) => i < j && a.zeile === b.zeile && a.x0 < b.x1 && b.x0 < a.x1));
+  ok("K3 Kopfbeschriftungen ueberlappen nie (notfalls eine Zeile hoeher)", !ueber);
+}
+{
+  const PS = { rod_lengths_mm: [1050, 820], rod_rest_mm: 100 };
+  const agl = buildWall("AGL", 3000, 2570, [], null, PS, [], null, true);
+  const sv = PL.wandAnsichtSvg(agl, 0, 300);
+  ok("K3 Ausgleichslage ganz schraffiert, leicht deckend", /class="pl-ausgleichslage"><line stroke-opacity="0\.\d+"/.test(sv));
+  ok("K3 Hoehenkette unterteilt: Rest 2400 + Ausgleichslage 170 (zusaetzlich zur Gesamthoehe)",
+    /class="pl-ausgleichslage-kette"/.test(sv) && text(sv).includes("2400") && text(sv).includes("170") && text(sv).includes("2570"));
+  const normal = PL.wandAnsichtSvg(buildWall("N", 3000, 2600, [], null, PS), 0, 300);
+  ok("K3 ohne Ausgleichslage: keine Schraffur, keine Zusatzkette", !/pl-ausgleichslage/.test(normal));
+}
+{
+  // Logo im Plankopf: nur ein PNG/JPEG-Data-URL, im Feld Planverfasser; ohne Logo wie bisher
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const mitL = PDF.blaetterFuerGeschoss({ ...T, planlayout: "neu", logo: png });
+  ok("K3 Logo im Plankopf beider Plaene", mitL.seiten.every((s) => s.inhalt.includes('class="pl-logo"')));
+  ok("K3 ohne Logo: kein Bild im Plankopf", neu.seiten.every((s) => !s.inhalt.includes("pl-logo")));
+  let fehlerL = "";
+  for (const s of mitL.seiten.slice(0, 2)) {
+    try { const v = PDF.blattPdfInhalt(s); if (v.nicht_darstellbar.length) fehlerL = v.nicht_darstellbar.join(); } catch (e) { fehlerL = e.message; }
+  }
+  ok("K3 Blatt mit Logo laesst sich ins Vektor-PDF uebersetzen" + (fehlerL ? " — " + fehlerL : ""), !fehlerL);
+}
+
 // --- 4) Vektor-PDF ------------------------------------------------------------------
 let pdfOk = true, fehler = "";
 for (const s of [...neu.seiten, sLang, sHoch, sEin]) {

@@ -1461,6 +1461,18 @@ statt „Fuß“ nur im Plan (`PLAN_WORTLAUT`); Wandart ohne Schallschutzfeld, i
 (`angedeuteteAchseSvg`). Positionsplan: Verzahnungsmarke folgt der Geometrie (`verzahnungsMarke`: Feld + Schenkel je
 weiterlaufender Wand → T/L/+), Legende „Verzahnter Stoß“ mit T-Zeichen, Überschriften wie oben, „Nicht für Einmaß
 verwenden!“ fett. Tests: Blöcke „K2“ in `test-planlayout.mjs`.
+**Korrekturrunde 3 (T6, Felix Bauroth 14.12.2026).** Wandmontageplan: angrenzende SEMBLA-Wand nur mit Namen
+(„ANGRENZENDES BAUTEIL: WAND_EG-41“, `bauteilKurz`); Kopfbeschriftungen (Fugen, Verzahnungen) kollisionsfrei
+(`kopfLayout`: bei Überlappung zeigt die linke nach links, die rechte nach rechts, notfalls eine Zeile höher;
+`ansicht.kopf_text_luft`); geteilte (angedeutete) Achse: keine Verzahnungs-Mittellinie darunter (ein Strichmuster),
+endet auf Höhe Oberkante Spannstück, oben graue Spannplatte, Deckenanschluss grau, wenn der geteilte Spannpunkt einen
+hat (`angedeutete_achsen[].decke` aus `mitGeteiltenSpannpunkten`; Farbe `farbe.geteilt`); Ausgleichslage ganz
+schraffiert, leicht deckend (`farbe.ausgleichslage`, `ansicht.ausgleichslage_deckung`) und Höhenkette „Rest +
+Ausgleichslage“ zusätzlich zur Gesamthöhe (`_hketten`/`ansichtRand`: mit Öffnungen rückt Gesamthöhe und Bauteiltext
+eine Kette nach außen). Logo im Plankopf (Feld Planverfasser, links im freien Platz `blatt.logo_b`): nur lokal im
+Browser (`store.planLogo`/`setzePlanLogo`, Schlüssel `sembla:ui:plan-logo`, PNG/JPEG ≤ 1 MB, nicht im Projekt/Archiv,
+NIE ins Repo), hochladbar in Modul 0 (Popup „Darstellung…“ im Zeichnungsexport) und Modul 9 („Blatt & Darstellung“);
+`blaetterFuerGeschoss/blaetterProjekt({logo})`. Tests: Blöcke „K3“ in `test-planlayout.mjs`, Logo in `smoke_storage.mjs`.
 **Umbenennung (nur sichtbare Texte):** Modul 9 „Positionsplan“ (vorher „Lageplan“; Blatt-Planinhalt,
 Titel, `dateiRumpf` `SEMBLA_Positionsplan_…`), Modul 7 „Wandmontageplan“ (Navbar kurz „Wandplan“;
 Standard-Planinhalt `PLANINHALT_STANDARD`, der alte Standard „Wandabwicklung“ in gespeicherten

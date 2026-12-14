@@ -546,6 +546,15 @@
     <div class="field"><label for="lpd-trans">Planhintergrund — Transparenz <span id="lpd-transv">75 %</span></label>
       <input type="range" id="lpd-trans" min="0" max="100" step="1" value="75"
         title="Transparenz des Geschossplans unter der Zeichnung. 0 % = deckend, 100 % = kein Hintergrund."></div>
+    <!-- K3 (Felix Bauroth 14.12.2026): Logo im Plankopf (Feld „Planverfasser“) — nur lokal in
+         diesem Browser gespeichert (`store.planLogo`), nie im Repo oder Projekt. -->
+    <div class="field"><label for="lpd-logo">Logo im Plankopf (PNG/JPEG, nur in diesem Browser)</label>
+      <input type="file" id="lpd-logo" accept="image/png,image/jpeg">
+      <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
+        <img id="lpd-logo-bild" alt="" style="max-height:28px;max-width:90px;display:none">
+        <span id="lpd-logo-status" class="hint">kein Logo</span>
+        <button type="button" class="btn-s" id="lpd-logo-weg" hidden>Logo entfernen</button>
+      </div></div>
     <div class="modal-actions">
       <button class="btn-p" id="lpd-schliessen">Schließen</button>
     </div>
@@ -2496,8 +2505,25 @@
     const d = store.setzePositionsplanDarstellung(w);
     $('lpd-transv').textContent = d.transparenz + ' %';
   }
+  // K3: Logo im Plankopf hochladen / entfernen (gemeinsamer Stand mit Modul 9)
+  function lpdLogoZeigen(){
+    const url = store.planLogo();
+    $('lpd-logo-bild').src = url || ''; $('lpd-logo-bild').style.display = url ? '' : 'none';
+    $('lpd-logo-status').textContent = url ? 'Logo hinterlegt' : 'kein Logo';
+    $('lpd-logo-weg').hidden = !url;
+  }
+  $('lpd-logo').addEventListener('change', async () => {
+    const f = $('lpd-logo').files && $('lpd-logo').files[0];
+    if (!f) return;
+    try { store.setzePlanLogo(new Uint8Array(await f.arrayBuffer())); }
+    catch (e) { $('lpd-logo-status').textContent = (e && e.message) || String(e); $('lpd-logo').value = ''; return; }
+    $('lpd-logo').value = '';
+    lpdLogoZeigen();
+  });
+  $('lpd-logo-weg').addEventListener('click', () => { store.setzePlanLogo(null); lpdLogoZeigen(); });
   function lpdOeffne(){
     lpdAusSpeicher();
+    lpdLogoZeigen();
     lpdOverlay.hidden = false;
     lpdAX.oeffne($('exp-darstellung'));
   }
@@ -2761,6 +2787,8 @@
       // T6 (12.12.2026): „Planlayout neu“ im Exportdialog — sonst das bisherige Layout.
       planlayout: planlayout || undefined,
       einpassen: !!einpassen,
+      // K3 (Felix 14.12.2026): Logo im Plankopf, lokal hochgeladen (nur neues Planlayout).
+      logo: store.planLogo() || undefined,
     });
   }
 

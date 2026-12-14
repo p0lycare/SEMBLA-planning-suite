@@ -984,15 +984,18 @@ export function mitGeteiltenSpannpunkten(we, geteilt) {
     const i = cols.findIndex((c) => Number(c.k) === st.k);
     let uebernommen = false, angedeutetAus = null;
     if (st.fuehrt === "partner") {
+      // K3 (Felix 14.12.2026): ein Deckenanschluss am geteilten Spannpunkt wird an der
+      // angedeuteten Achse grau mitgezeichnet (`decke`) — eigener oder der der Partnerwand.
+      const eigenDc = !!(dc && dc.some((d) => Number(d.k) === st.k));
       if (i >= 0) {
         const col = cols[i];
         cols = cols.filter((_, j) => j !== i);
         _bomAchse(bom, col, -1);
         if (dc) dc = dc.filter((d) => Number(d.k) !== st.k);
-        angedeutet.push(_andeutung(col, st.k, we, st, "eigen"));
+        angedeutet.push({ ..._andeutung(col, st.k, we, st, "eigen"), decke: eigenDc || !!st.partner_dc });
         angedeutetAus = "eigen";
       } else if (st.partner_spalte) {
-        angedeutet.push(_andeutung(st.partner_spalte, st.k, we, st, "partner"));
+        angedeutet.push({ ..._andeutung(st.partner_spalte, st.k, we, st, "partner"), decke: !!st.partner_dc });
         angedeutetAus = "partner";
       }
     } else if (st.fuehrt === "selbst" && i < 0 && st.partner_spalte) {

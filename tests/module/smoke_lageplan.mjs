@@ -743,7 +743,8 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
     && MAPPE.findeGeschoss(store.projektMappe(prjA.projekt.id), gsEG).geschoss.plan.mm_je_pixel
        === 12.5);
   ok('[N-9] die Seite hat keinen Uploadweg und keinen zweiten Speicherort',
-    !/speicherePlan|loeschePlan|setzePlan|type="file"/.test(html)
+    // (K3, Felix 14.12.2026: das Logo im Plankopf ist der einzige erlaubte Dateiweg — kein Plan)
+    !/speicherePlan|loeschePlan|setzePlan(?!Logo)|type="file"(?! id="lp-logo")/.test(html)
     && /holePlan/.test(html) && /planRahmenMm/.test(html)
     // der vorlaeufige Editorfaktor wird ausdruecklich NICHT benutzt
     && !/planAnsichtRahmen|planVorschauRahmen/.test(html));

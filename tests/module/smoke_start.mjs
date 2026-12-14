@@ -2130,7 +2130,8 @@ globalThis.fetch = echtesFetch;
   // 9b) … und mit #53 auch der Upload.
   ok('#53 Modul 0 hat KEINEN Plan-Upload und kein Plan-Entfernen mehr',
     !/id="gp-plan-import"/.test(html) && !/id="gp-plan-entfernen"/.test(html)
-    && !/type="file"[^>]*image\/png/.test(html));
+    // K3 (Felix 14.12.2026): das Logo im Plankopf (lpd-logo) ist kein Plan-Upload
+    && !/type="file"(?! id="lpd-logo")[^>]*image\/png/.test(html));
   ok('#53 der Hinweis nennt den einen Ort, an dem der Plan verwaltet wird',
     /ausschließlich im Layout-Editor/.test(html) && /„Plan…“/.test(html));
   ok('#53 die unveraenderten Randbedingungen stehen weiterhin dort ([L-8]/[L-9]/[L-1])',
