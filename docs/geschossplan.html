@@ -4436,9 +4436,9 @@ function sammelAnwenden(){
             || (((el.wandelement.prestress || {}).top_connection === 'blech')
                 ? 'blech' : 'spannplatte'))
         : null;
-      // #136 Die Kataloghöhen der Ausgleichssteine ([G-16]) auf demselben Weg: aus der Auswahl,
+      // #136 Die Kataloghöhen der Kimmsteine ([G-16]) auf demselben Weg: aus der Auswahl,
       // wie sie NACH der Übernahme gilt — sonst rechnete die Wand mit der alten Auswahl und
-      // hielte jeden Ausgleichsstein für einen Sonderzuschnitt. Ohne zugeordneten Katalog wird
+      // hielte jeden Kimmstein für einen Sonderzuschnitt. Ohne zugeordneten Katalog wird
       // nichts abgeleitet (leere Listen), nichts erfunden ([P-9]).
       const agh = rechnen ? WA.ausgleichSteinHoehen(eingNach, kat) : undefined;
       // #139 Die neue Punktliste dieser Wand reist in DERSELBEN einen Vorgabe: sie ist ein

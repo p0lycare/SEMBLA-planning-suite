@@ -304,10 +304,10 @@ export const ROLLE_RECHNUNG = {
 };
 
 /**
- * #136 Kataloghoehen der AUSGLEICHSSTEINE einer Wand ([G-16]) — je Steintyp die realen
+ * #136 Kataloghoehen der KIMMSTEINE einer Wand ([G-16]) — je Steintyp die realen
  * Steinhoehen der fuer die Rollen `ausgl_i2`/`ausgl_i3` gewaehlten Produkte.
  *
- * Bewusst KEIN Eintrag in `ROLLE_RECHNUNG`: die Ausgleichssteine gehoeren nicht in den
+ * Bewusst KEIN Eintrag in `ROLLE_RECHNUNG`: die Kimmsteine gehoeren nicht in den
  * Vorspannblock (`prestress`), sondern sind — wie das Aktivierungs-Flag der Ausgleichslage —
  * ein Merkmal der Wand selbst. Gereicht wird deshalb ein eigenes Eingangsfeld
  * (`vorg.ausgleich_stein_hoehen_mm`), und zwar NUR MASSE: Produktkennungen, Preise und
@@ -563,7 +563,7 @@ export function wandelementAktualisiert(wandelement, eingaben, katalog, engine) 
     // diese Zeile fiele das Flag bei jeder Neurechnung weg, der Core rechnete wieder mit dem
     // 200-mm-Zwang und wiese dieselbe Wand ab, die gespeichert ist ([G-14]).
     ausgleichslage_aktiv: we.ausgleichslage_aktiv === true,
-    // #136 Und aus demselben Grund die Kataloghoehen der Ausgleichssteine ([G-16]): sie kommen
+    // #136 Und aus demselben Grund die Kataloghoehen der Kimmsteine ([G-16]): sie kommen
     // aus der aktuellen Produktauswahl dieser Wand — ein Fassungswechsel ([L-12]) wirkt damit
     // sofort, ohne dass die Wand einzeln neu ausgelegt werden muss.
     ausgleich_stein_hoehen_mm: ausgleichSteinHoehen(eingaben, katalog),

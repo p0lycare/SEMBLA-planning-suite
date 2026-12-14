@@ -35,7 +35,7 @@ import {
   angedeuteteAchsen, angedeuteteAchseSvg,
 } from "./sembla-montage.js";
 import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
-import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung } from "./sembla-bom.js";
+import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung, kimmsteinBezeichnung } from "./sembla-bom.js";
 import { standardOptionen as lpStandard } from "./sembla-lageplan.js";
 import { verzahnteEnden } from "./sembla-automass.js";
 
@@ -422,23 +422,20 @@ function _abdeckZeile(it) {
 }
 
 /**
- * Korrekturrunde 5 (Felix 14.12.2026): die Steine der Ausgleichslage heissen im Plan
- * „Kimmstein i3/i2“ mit ihrer Hoehe in mm — fuer Katalogstein und Sonderzuschnitt gleich; der
- * Pruefhinweis „geringe Höhe/konstruktive Ausführung prüfen (Fertigmaß …)“ steht nur im Tool.
+ * Korrekturrunde 5/6 (Felix 14.12.2026): die Steine der Ausgleichslage stehen im Plan mit dem
+ * Katalognamen und ihrer Hoehe — „Kimmstein i3 (Höhe 170 mm)“ (`kimmsteinBezeichnung`, dieselbe
+ * Quelle wie Tool und Modul 4) — fuer Katalogstein und Sonderzuschnitt gleich; der Pruefhinweis
+ * „geringe Höhe/konstruktive Ausführung prüfen (Fertigmaß …)“ steht nur im Tool.
  */
-export const KIMMSTEIN_TEXT = Object.freeze({ i3: "Kimmstein i3", i2: "Kimmstein i2", hoehe: "Höhe {mm} mm" });
 const _KIMM_KEY = /^ausgl_(i[23])(?:_sonder)?$/;
 /**
- * Wortlaut einer Ausgleichsstein-Position im Plan: „Kimmstein i3 (Höhe 170 mm)“. Sonst `null`.
+ * Wortlaut einer Kimmstein-Position im Plan. Sonst `null`.
  * @param {any} it Position aus `semblaBomItems`
  */
 export function kimmsteinZeile(it) {
   const m = it && _KIMM_KEY.exec(it.key || "");
   if (!m) return null;
-  const h = +it.fertigmass_mm || +it.mass_mm;
-  return Number.isFinite(h) && h > 0
-    ? `${KIMMSTEIN_TEXT[m[1]]} (${KIMMSTEIN_TEXT.hoehe.replace("{mm}", Math.round(h).toLocaleString("de-DE"))})`
-    : KIMMSTEIN_TEXT[m[1]];
+  return kimmsteinBezeichnung(/** @type {"i2"|"i3"} */ (m[1]), +it.fertigmass_mm || +it.mass_mm);
 }
 
 /** Zeile einer Gewindestange bzw. eines Spannstuecks (Wortlaut beginnt damit, ggf. nach ■/◆). */

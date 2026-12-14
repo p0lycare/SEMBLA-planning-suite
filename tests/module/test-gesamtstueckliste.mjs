@@ -27,7 +27,7 @@ import {
 import { katalogObjekt, parseKatalog } from "../../docs/shared/sembla-katalog.js";
 // #136 Der kanonische Neuberechnungspfad einer BESTEHENDEN Wand (#120/#130) — genau der Weg,
 // den Modul 4, Modul 7 und der zentrale Export fahren. Er bringt die Kataloghoehen der
-// Ausgleichssteine ([G-16]) in den Rechenkern; ein zweiter Rechenweg entsteht hier nicht.
+// Kimmsteine ([G-16]) in den Rechenkern; ein zweiter Rechenweg entsteht hier nicht.
 import { wandelementAktualisiert } from "../../docs/shared/sembla-wandanlage.js";
 import * as ENGINE from "../../docs/shared/sembla-engine.js";
 import {
@@ -1622,20 +1622,20 @@ const P = (ueber = {}) => ({
 }
 
 // --- #136 Ausgleichslage in der Stueckliste: Katalogstein, Sonderzuschnitt, Dichtstreifen ---
-// Geprueft wird der ECHTE Pfad: Katalogfassung (mit/ohne passendem Ausgleichsstein) ->
+// Geprueft wird der ECHTE Pfad: Katalogfassung (mit/ohne passendem Kimmstein) ->
 // Wandelement mit Produktrolle ([P-13]) -> KANONISCHER Neuberechnungspfad
 // (`wandelementAktualisiert` ueber `sembla-engine.js`) -> Core-Geometrie -> Stueckliste.
 // Kein Fixture und kein Nachbau: die Mengen kommen aus denselben Funktionen wie in Modul 4.
 {
   const AG = { format: "SEMBLA-Bauteilkatalog", version: 1, name: "Testkatalog #136", produkte: [
     ...KATALOG.produkte,
-    { id: "ausgl-i3-170", kategorie: "stein", bezeichnung: "Ausgleichsstein i3 170 mm",
+    { id: "ausgl-i3-170", kategorie: "stein", bezeichnung: "Kimmstein i3 170 mm",
       einheit: "Stk", preis: 8.1, breite_mm: 375, hoehe_mm: 170, dicke_mm: 125 },
-    { id: "ausgl-i2-170", kategorie: "stein", bezeichnung: "Ausgleichsstein i2 170 mm",
+    { id: "ausgl-i2-170", kategorie: "stein", bezeichnung: "Kimmstein i2 170 mm",
       einheit: "Stk", preis: 6.2, breite_mm: 250, hoehe_mm: 170, dicke_mm: 125 },
   ]};
-  // Dieselbe Fassung OHNE die beiden Ausgleichssteine — der zweite geforderte Fall.
-  const OHNE = { ...AG, name: "Testkatalog #136 ohne Ausgleichsstein",
+  // Dieselbe Fassung OHNE die beiden Kimmsteine — der zweite geforderte Fall.
+  const OHNE = { ...AG, name: "Testkatalog #136 ohne Kimmstein",
     produkte: AG.produkte.filter((p) => !/^ausgl-/.test(p.id)) };
 
   const eingabenAG = (mitAusgleich) => {
@@ -1688,7 +1688,7 @@ const P = (ueber = {}) => ({
       && w.courses.every((c) => c.stones.every((st) => st.sonder !== true)));
     // Nichts doppelt: jeder Stein der Wand steht in GENAU EINER Stuecklistenzeile.
     const steineGesamt = w.courses.reduce((a, c) => a + c.stones.length, 0);
-    ok("#136 regulaere Steine und Ausgleichssteine sind ueberschneidungsfrei gezaehlt",
+    ok("#136 regulaere Steine und Kimmsteine sind ueberschneidungsfrei gezaehlt",
       ["i3", "i2", "ausgl_i3", "ausgl_i2"].reduce((a, k) =>
         a + (zeile(posn, k) ? zeile(posn, k).menge : 0), 0) === steineGesamt
       && zeile(posn, "i3").menge

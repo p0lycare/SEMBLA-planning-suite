@@ -206,6 +206,35 @@ export function anschlussEnden(we, nachbarn) {
 }
 
 /**
+ * Korrekturrunde 6 (Felix 14.12.2026): HINWEIS, wenn die Eingabe am Wandende dem Geschoss
+ * widerspricht — angegeben ist Rohbau, Tür oder freies Wandende (mit oder ohne Fuge), im
+ * Geschoss schließt dort aber eine SEMBLA-Wand stumpf an (≤ STUMPF_TOLERANZ_MM). Nur Hinweis in
+ * Modul 1: die Beschriftung folgt weiter allein der Eingabe ([D-11]), nichts wird geändert,
+ * keine Rechenwirkung. Verzahnte Enden sind immer SEMBLA-Wand und widersprechen nie; ohne
+ * Angabe (Altbestand) gibt es keinen Hinweis.
+ * @param {any} we Wandelement
+ * @param {ReturnType<typeof nachbarWaende>|null} [nachbarn]
+ * @returns {{links:string|null, rechts:string|null}} je Ende der Hinweistext oder `null`
+ */
+export function geschossWidersprueche(we, nachbarn) {
+  const out = { links: null, rechts: null };
+  if (!we || !nachbarn) return out;
+  const vz = verzahnteEnden(we);
+  const ab = normAnschlussbauteile(we.anschlussbauteile);
+  for (const s of /** @type {const} */ (["links", "rechts"])) {
+    const nb = nachbarn[s], bt = ab[s];
+    if (vz[s] || !nb || nb.verzahnt || !bt || bt === "sembla") continue;
+    out[s] = WIDERSPRUCH_TEXT.replace("{eingabe}", ANSCHLUSSBAUTEIL_NAME[bt])
+      .replace("{wand}", ANSCHLUSSBAUTEIL_NAME.sembla + " " + nb.name);
+  }
+  return out;
+}
+
+/** Wortlaut des Widerspruchs-Hinweises (Modul 1). */
+export const WIDERSPRUCH_TEXT = "Eingabe „{eingabe}“, im Geschoss schließt hier aber {wand} "
+  + "stumpf an — bitte prüfen";
+
+/**
  * Lesende Sicht: das Wandelement mit `anschluss_enden`. Ohne Kennzeichnung an beiden Enden
  * kommt DASSELBE Objekt zurück — Wände ohne Angabe bleiben bit-gleich. Nie gespeichert.
  * @param {any} we @param {{links:any, rechts:any}} enden
@@ -226,6 +255,21 @@ export function mitAnschlussAusOrt(we, ort, wandId, holeElement) {
   let nb = null;
   try { nb = nachbarWaende(ort, wandId, holeElement, we); } catch { nb = null; }
   return mitAnschlussEnden(we, anschlussEnden(we, nb));
+}
+
+/**
+ * Widerspruchs-Hinweise ([geschossWidersprueche]) aus dem Speicher — derselbe Weg wie
+ * `anschlussAusSpeicher`. Ohne Verortung keine Hinweise.
+ * @param {any} store @param {string|null} wandId @param {any} we
+ */
+export function widerspruecheAusSpeicher(store, wandId, we) {
+  if (!we) return { links: null, rechts: null };
+  let nb = null;
+  try {
+    const ort = store && wandId && store.wandVerortung ? store.wandVerortung(wandId) : null;
+    nb = nachbarWaende(ort, String(wandId || ""), (x) => (store ? store.holeElement(x) : null), we);
+  } catch { nb = null; }
+  return geschossWidersprueche(we, nb);
 }
 
 /**

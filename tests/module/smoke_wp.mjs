@@ -123,7 +123,7 @@ globalThis.window.SEMBLA={ buildWall, Opening, GRID, COURSE, autoAuslegung, nach
   bodenblechLeereLuecken: MONT.bodenblechLeereLuecken, bodenblechVerzahnung: MONT.bodenblechVerzahnung,
   PARTNERBLECH: MONT.PARTNERBLECH,
   // [D-11] Kennzeichnung der Wandenden — dieselbe Ableitung wie Modul 7.
-  anschlussAusSpeicher: AN.anschlussAusSpeicher, HINWEIS_NUMMER: AN.HINWEIS_NUMMER,
+  anschlussAusSpeicher: AN.anschlussAusSpeicher, widerspruecheAusSpeicher: AN.widerspruecheAusSpeicher, HINWEIS_NUMMER: AN.HINWEIS_NUMMER,
   WANDENDE_FUGE: AN.WANDENDE_FUGE,
   // [D-3] Kennfarbe und Hoehenketten der Oeffnungen — dieselbe Quelle wie Modul 7.
   OEFFNUNG_FARBE: OEF.OEFFNUNG_FARBE, oeffnungsKetten: OEF.oeffnungsKetten,
@@ -4727,14 +4727,14 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   const H=document.getElementById('hgt'), AG=document.getElementById('ausgleich');
   const ZL=document.getElementById('zerlegung'), AGH=document.getElementById('ausgleichHinweis');
   const WARN=document.getElementById('warns'), BADGE=document.getElementById('statusBadge');
-  // Eigener Katalog mit Ausgleichssteinen: 170 mm passt zur Resthoehe von 2570 mm EXAKT,
+  // Eigener Katalog mit Kimmsteinen: 170 mm passt zur Resthoehe von 2570 mm EXAKT,
   // 150 mm passt ausdruecklich nicht (Gegenprobe zum Sonderzuschnitt nach [G-17]).
   const KAT136={ ...KATALOG, name:'Testkatalog M1 #136', produkte:[...KATALOG.produkte,
-    { id:'ag-i3-170', kategorie:'stein', bezeichnung:'Ausgleichsstein i3 170', einheit:'Stk',
+    { id:'ag-i3-170', kategorie:'stein', bezeichnung:'Kimmstein i3 170', einheit:'Stk',
       preis:8.1, breite_mm:375, hoehe_mm:170, dicke_mm:125 },
-    { id:'ag-i2-170', kategorie:'stein', bezeichnung:'Ausgleichsstein i2 170', einheit:'Stk',
+    { id:'ag-i2-170', kategorie:'stein', bezeichnung:'Kimmstein i2 170', einheit:'Stk',
       preis:6.3, breite_mm:250, hoehe_mm:170, dicke_mm:125 },
-    { id:'ag-i2-150', kategorie:'stein', bezeichnung:'Ausgleichsstein i2 150', einheit:'Stk',
+    { id:'ag-i2-150', kategorie:'stein', bezeichnung:'Kimmstein i2 150', einheit:'Stk',
       preis:6.0, breite_mm:250, hoehe_mm:150, dicke_mm:125 }] };
   const w136=Object.assign(buildWall('Wand 136',2000,2600,[]),{wandtyp:'ohne_wind'});
   const id136=store.speichere('Wand 136', w136);
@@ -4765,7 +4765,7 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     return el.wandelement.height_mm===2570 && el.wandelement.ausgleichslage_aktiv===true; })());
 
   // --- Muss 8: Sonderzuschnitte der Ausgleichslage sichtbar ----------------
-  // Ohne gewaehltes Ausgleichsstein-Produkt passt keine Kataloghoehe -> jeder Stein der
+  // Ohne gewaehltes Kimmstein-Produkt passt keine Kataloghoehe -> jeder Stein der
   // Ausgleichslage ist ein Sonderzuschnitt ([G-17]); der Pruefhinweis steht im Wortlaut
   // des Rechenkerns ([G-18]) in der bestehenden Konflikt-/Hinweisanzeige.
   ok('[#136] (Muss 8) ohne Auswahl meldet der Kern die Sonderzuschnitte',
@@ -4776,10 +4776,10 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
 
   // --- Muss 2: die Rollen ausgl_i2/ausgl_i3 stehen in Modul 1 zur Wahl -----
   WP.renderProdukte();
-  ok('[#136] (Muss 2) beide Ausgleichsstein-Rollen erscheinen in der Produktauswahl', (()=>{
+  ok('[#136] (Muss 2) beide Kimmstein-Rollen erscheinen in der Produktauswahl', (()=>{
     const s=document.getElementById('prodRollen').innerHTML;
     return s.includes('data-prol="ausgl_i2"') && s.includes('data-prol="ausgl_i3"')
-      && s.includes('Ausgleichsstein i2') && s.includes('Ausgleichsstein i3'); })());
+      && s.includes('Kimmstein i2') && s.includes('Kimmstein i3'); })());
   ok('[#136] (Muss 2) die nicht waehlbaren Beschaffungsrollen erscheinen dort NICHT',
     !document.getElementById('prodRollen').innerHTML.includes('ausgl_i2_sonder'));
   // Getrennt waehlbar: je Steintyp eine eigene Verwendungsstelle, nie zusammengelegt.
@@ -5533,7 +5533,7 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     db(WP.RESULT.wandelement).join('|')===`3,5,${AGL},${AGL+1}` && db(gesp(idAG)).join('|')===`3,5,${AGL},${AGL+1}`);
   ok('[DB-AG] … die Wand bleibt gültig (keine Fehlermeldung)',
     WP.RESULT.wandelement.height_mm===2570 && WP.RESULT.wandelement.lagen===13);
-  ok('[DB-AG] … in der Ausgleichslage entfallen Ausgleichssteine (Stückliste)',
+  ok('[DB-AG] … in der Ausgleichslage entfallen Kimmsteine (Stückliste)',
     agSteine(WP.RESULT.wandelement)<agVorher
     && !WP.RESULT.wandelement.courses[AGL].stones.some(st=>st.x0<5*GRID && st.x1>3*GRID));
   ok('[DB-AG] … reale Höhe des Durchbruchs = Resthöhe 170 mm (Lagenkanten), nicht 200 mm', (()=>{
@@ -5809,6 +5809,31 @@ ok('ohne aktives Element: keine Produktauswahl möglich', (()=>{
   dimEl.checked=false; dimEl.dispatch('change');
   ok('[D-3] untere Ketten: Bemaßung aus ⇒ kein Zusatzrand unten', WP.LASTDRAW.padB===WP.LASTDRAW.pad);
   dimEl.checked=true; dimEl.dispatch('change');
+}
+
+// ---- Korrekturrunde 6 (Felix 14.12.2026): Eingabe am Wandende widerspricht dem Geschoss ----
+// Zwei Wände im Geschoss, P stößt rechts stumpf an Q. P sagt rechts „Rohbau“ → nur Hinweis.
+{
+  const prj=store.fuegeProjektHinzu('Projekt K6', { gebaeude:'Haus K6', geschoss:'EG', hoehe_mm:2600 });
+  const gsK6=prj.gebaeude[0].geschosse[0].id;
+  const idP=store.speichere('K6 P', buildWall('K6 P',2000,2600,[]));
+  const idQ=store.speichere('K6 Q', buildWall('K6 Q',1000,2600,[]));
+  store.verorteWand(idP, gsK6, { lage:{ start_mm:{ x:0, y:62.5 }, richtung:'x', laenge_grid:16 } });
+  store.verorteWand(idQ, gsK6, { lage:{ start_mm:{ x:2000, y:62.5 }, richtung:'x', laenge_grid:8 } });
+  store.setzeAktiv(idP); globalThis.window.__wpInit();
+  const $$=id=>document.getElementById(id);
+  ok('K6 ohne Angabe am Wandende: kein Widerspruchs-Hinweis', !/Eingabe „/.test($$('fugeHinweis').textContent));
+  const vorher=JSON.stringify(store.aktivesWandelement().bom);
+  $$('bauteilRechts').value='rohbau'; $$('bauteilRechts').dispatch('change');
+  ok('K6 „Rohbau“, im Geschoss stumpf SEMBLA-Wand: Hinweis in Modul 1',
+    /⚠ Rechts: Eingabe „Rohbau“, im Geschoss schließt hier aber SEMBLA-Wand \S+ stumpf an — bitte prüfen\./.test($$('fugeHinweis').textContent));
+  ok('K6 nur Hinweis: Eingabe bleibt „Rohbau“, Beschriftung „Rohbau“, Stückliste unverändert',
+    store.aktivesWandelement().anschlussbauteile.rechts==='rohbau'
+    && /data-seite="rechts"[^>]*>Rohbau</.test($$('plan').innerHTML)
+    && JSON.stringify(store.aktivesWandelement().bom)===vorher);
+  $$('bauteilRechts').value='sembla'; $$('bauteilRechts').dispatch('change');
+  ok('K6 Eingabe SEMBLA-Wand: kein Widerspruch', !/Eingabe „/.test($$('fugeHinweis').textContent));
+  $$('bauteilRechts').value=''; $$('bauteilRechts').dispatch('change');
 }
 
 let fail=0; for(const [n,c] of checks){ console.log((c?'  ok  ':'FAIL  ')+n); if(!c)fail++; }

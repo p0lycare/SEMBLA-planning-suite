@@ -24,6 +24,7 @@ import { bomZeilen } from "../../docs/shared/sembla-zeichnung.js";
 import { semblaBomItems } from "../../docs/shared/sembla-bom.js";
 import { testprojekt } from "./planlayout-testprojekt.mjs";
 import { anschlussEnden } from "../../docs/shared/sembla-anschluss.js";
+import * as KAT from "../../docs/shared/sembla-katalog.js";
 
 const checks = []; const ok = (n, c) => checks.push([n, !!c]);
 const text = (s) => [...s.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]
@@ -319,10 +320,16 @@ ok("K2 Positionsplan: Legende „Verzahnter Stoß“, „Nicht für Einmaß verw
     && zl.includes("Spannstück 100 mm") && zl.some((l) => /^Gewindestange Unten 1\.050 mm/.test(l)));
   ok("K5 Ausgleichslage-Steine heissen Kimmstein mit Hoehe, ohne Pruefhinweis",
     zl.includes("Kimmstein i3 (Höhe 170 mm)") && zl.includes("Kimmstein i2 (Höhe 170 mm)")
-    && !zl.some((l) => /Ausgleichsstein|geringe Höhe|Fertigmaß/.test(l)));
-  ok("K5 kimmsteinZeile nur fuer Ausgleichssteine",
+    && !zl.some((l) => /Ausgleichsstein|Kimmstein . Sonderzuschnitt|geringe Höhe|Fertigmaß/.test(l)));
+  ok("K5 kimmsteinZeile nur fuer Kimmsteine",
     PL.kimmsteinZeile({ key: "ausgl_i3", mass_mm: 155, fertigmass_mm: 155 }) === "Kimmstein i3 (Höhe 155 mm)"
     && PL.kimmsteinZeile({ key: "i3" }) === null);
+  // K6: Katalogname statt eigenem Text — die Plan-Zeile folgt dem Rollenlabel, Tool/Modul 4 ebenso
+  ok("K6 Kimmstein: Katalogname der Rolle in Plan und Tool-Stueckliste",
+    KAT.rolle("ausgl_i3").label === "Kimmstein i3" && KAT.rolle("ausgl_i2").label === "Kimmstein i2"
+    && KAT.rolle("ausgl_i3_sonder").label === "Kimmstein i3 – Sonderzuschnitt"
+    && PL.kimmsteinZeile({ key: "ausgl_i2_sonder", mass_mm: 90, fertigmass_mm: 90 }) === "Kimmstein i2 (Höhe 90 mm)"
+    && semblaBomItems(agl).filter((it) => /^ausgl_i[23]$/.test(it.key)).every((it) => it.label === PL.kimmsteinZeile(it)));
   const sAgl = PL.wandmontageplanSeite(agl, { name: "Wand_EG-07", kopf: {} }).inhalt;
   ok("K5 Kimmstein-Icon: Stein-Icon mit Schraffur der Ausgleichslage",
     (sAgl.match(/class="pl-sl-kimmstein"/g) || []).length === 2);

@@ -416,7 +416,7 @@ def hoehen_zerlegung(height_mm, ausgleich_aktiv=False, course_mm=COURSE):
             "regulaer_hoehe_mm": n * course_mm}
 
 
-# ---- Ausgleichssteine: Kataloghoehen und Sonderzuschnitt (#136, [G-16]…[G-18]) ----
+# ---- Kimmsteine: Kataloghoehen und Sonderzuschnitt (#136, [G-16]…[G-18]) ----
 # Der Rechenkern kennt KEINE Produkte, keine Preise und keine Kennungen — er bekommt allein die
 # MASSE, die der zugeordnete Katalog fuer die Ausgleichslage fuehrt (je Steintyp die realen
 # Steinhoehen der gewaehlten Produkte). Daraus entsteht genau EINE Aussage je Stein der
@@ -426,7 +426,7 @@ def hoehen_zerlegung(height_mm, ausgleich_aktiv=False, course_mm=COURSE):
 
 
 def norm_ausgleich_hoehen(v):
-    """Kataloghoehen der Ausgleichssteine je Steintyp (positiv, eindeutig, sortiert)."""
+    """Kataloghoehen der Kimmsteine je Steintyp (positiv, eindeutig, sortiert)."""
     def eine(a):
         out = []
         for x in (a or []):
@@ -444,7 +444,7 @@ def norm_ausgleich_hoehen(v):
 def ausgleich_pruefhinweis(typ, hoehe_mm):
     """[G-18] Sichtbarer Pruefhinweis mit dem TATSAECHLICHEN Mass — ohne Warnschwelle."""
     h = int(hoehe_mm) if float(hoehe_mm).is_integer() else hoehe_mm
-    return (f"Ausgleichsstein {typ} Sonderzuschnitt {h} mm – geringe Höhe/konstruktive "
+    return (f"Kimmstein {typ} Sonderzuschnitt {h} mm – geringe Höhe/konstruktive "
             f"Ausführung prüfen")
 
 
@@ -2205,7 +2205,7 @@ def build_wall(name: str, length_mm: int, height_mm: int,
             versatz_ok = False
             viol.append({"zwischen_lagen": [li, li + 1], "fugen_grid": sorted(bad)})
 
-    # ---- Ausgleichssteine: Katalogstein oder Sonderzuschnitt ([G-16]/[G-17]/[G-18]) ----
+    # ---- Kimmsteine: Katalogstein oder Sonderzuschnitt ([G-16]/[G-17]/[G-18]) ----
     # Erst HIER, nach BEIDEN Tiling-Durchgaengen: der Verzahnungsdurchgang oben ersetzt die
     # Steinliste einer Lage vollstaendig. Gekennzeichnet wird NUR die Ausgleichslage und dort
     # NUR der Sonderfall — jede reine 200-mm-Wand bleibt unveraendert.

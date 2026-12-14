@@ -1310,7 +1310,7 @@ ok('#103 die aktuelle Fassung fuehrt genau die Standardlaengen 1050 und 820 mm',
   && KAT.produkt(kat(), 'gewindestange-m10-850') === null);
 // [P-18] Der Standardkatalog macht die Suite startklar: Standardlaengen 1050/820, EIN Reststueck
 // 100 mm, EINE Kopplungsmutter fuer Stoß und Fuß, und jede waehlbare Rolle ist vorbelegt.
-// #136 Einzige Ausnahme sind die beiden Ausgleichsstein-Rollen ([G-16]): fuer sie ist noch
+// #136 Einzige Ausnahme sind die beiden Kimmstein-Rollen ([G-16]): fuer sie ist noch
 // kein Produkt freigegeben (keine Steinhoehe, kein Preis fachlich genannt), und erfunden wird
 // keines ([P-9]). Bis eine Fassung sie fuehrt, erscheinen die Steine der Ausgleichslage als
 // Sonderzuschnitt mit Fertigmass und Pruefhinweis ([G-17]/[G-18]).

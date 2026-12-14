@@ -163,5 +163,32 @@ const ort = (id) => ({ geschoss: gs, wand: waende.find((w) => w.id === id) });
   t("kein Text „ohne Fuge“ in keiner Kombination", texte.length > 0 && !texte.some((x) => /ohne Fuge/.test(x)));
 }
 
+// --- Korrekturrunde 6 (Felix 14.12.2026): Hinweis, wenn die Eingabe dem Geschoss widerspricht ---
+{
+  const store = { wandVerortung: (id) => ort(id), holeElement: hole };
+  // C: links stößt A stumpf an (Abstand 0), rechts D im 15-mm-Abstand.
+  const w1 = { length_mm: 1000, anschlussbauteile: { links: "rohbau", rechts: "frei" } };
+  const h1 = AN.widerspruecheAusSpeicher(store, "C", w1);
+  t("K6 Rohbau bzw. freies Wandende, dort stumpf SEMBLA-Wand: Hinweis je Ende",
+    h1.links === "Eingabe „Rohbau“, im Geschoss schließt hier aber SEMBLA-Wand Wand_EG-01 stumpf an — bitte prüfen"
+    && /„freies Wandende“.*SEMBLA-Wand Wand_EG-04/.test(h1.rechts || ""));
+  const w2 = { length_mm: 1000, anschlussbauteile: { links: "tuer" }, anschlussfugen: { links: "stoss" } };
+  t("K6 Tür mit Fuge, SEMBLA-Wand stumpf: Hinweis", /„Tür“/.test(AN.widerspruecheAusSpeicher(store, "C", w2).links || ""));
+  t("K6 Eingabe SEMBLA-Wand bzw. ohne Angabe: kein Hinweis",
+    AN.widerspruecheAusSpeicher(store, "C", elemente.C.wandelement).links === null
+    && AN.widerspruecheAusSpeicher(store, "C", { length_mm: 1000 }).links === null);
+  t("K6 verzahntes Ende (A links, B): nie ein Widerspruch",
+    AN.widerspruecheAusSpeicher(store, "A", { ...elemente.A.wandelement, anschlussbauteile: { links: "rohbau" } }).links === null);
+  t("K6 unverortet bzw. ohne Speicher: kein Hinweis",
+    AN.widerspruecheAusSpeicher(null, "C", w1).links === null
+    && AN.geschossWidersprueche(w1, null).rechts === null);
+  // Gegenprobe: D weiter weg (> 20 mm) — rechts kein Widerspruch mehr; Beschriftung unverändert.
+  const gs2 = { ...gs, waende: waende.map((w) => w.id === "D" ? { ...w, lage: { ...w.lage, start_mm: { x: 3030, y: 1062.5 } } } : w) };
+  const nb2 = AN.nachbarWaende({ geschoss: gs2, wand: gs2.waende[2] }, "C", hole, w1);
+  t("K6 Abstand > 20 mm: kein Hinweis; Beschriftung folgt weiter der Eingabe",
+    AN.geschossWidersprueche(w1, nb2).rechts === null
+    && AN.anschlussEnden(w1, nb2).links.text === "Rohbau" && !("anschluss_enden" in w1));
+}
+
 console.log(`test-anschluss: ${pass} ok, ${fail} fehlgeschlagen`);
 if (fail) process.exit(1);

@@ -90,10 +90,10 @@ function interlocksOf(vorg) { return vorg.interlocks || []; }
 // wiese dieselbe Wand ab, die Modul 1 eben noch gebaut hat. Nur ein ausdrueckliches `true`
 // aktiviert; fehlt das Feld, bleibt alles bit-genau wie zuvor.
 function ausgleichOf(vorg) { return vorg.ausgleichslage_aktiv === true; }
-// #136 Kataloghoehen der Ausgleichssteine ([G-16]). Sie liegen — wie das Aktivierungs-Flag —
+// #136 Kataloghoehen der Kimmsteine ([G-16]). Sie liegen — wie das Aktivierungs-Flag —
 // NICHT im Vorspannblock, sondern sind eine Eigenschaft der Wand aus ihrer Produktauswahl
 // ([P-13]), und sie muessen aus demselben Grund durch JEDE Iteration mitreisen: fielen sie hier
-// weg, haelte der Core ab der ersten Iteration jeden Ausgleichsstein fuer einen Sonderzuschnitt,
+// weg, haelte der Core ab der ersten Iteration jeden Kimmstein fuer einen Sonderzuschnitt,
 // obwohl der Katalog die Hoehe fuehrt. FEHLT das Feld, bleibt es `null`: dann passt keine Hoehe,
 // und es wird keine erfunden ([P-9]).
 function ausgleichHoehenOf(vorg) { return vorg.ausgleich_stein_hoehen_mm || null; }

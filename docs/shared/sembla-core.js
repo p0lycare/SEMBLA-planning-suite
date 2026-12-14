@@ -508,7 +508,7 @@ export function hoehenZerlegung(heightMm, ausgleichAktiv = false, courseMm = COU
     regulaer_hoehe_mm: n * courseMm };
 }
 
-// ---------- Ausgleichssteine: Kataloghoehen und Sonderzuschnitt (#136, [G-16]…[G-18]) ----------
+// ---------- Kimmsteine: Kataloghoehen und Sonderzuschnitt (#136, [G-16]…[G-18]) ----------
 // Der Core kennt KEINE Produkte, keine Preise und keine Kennungen — er bekommt allein die MASSE,
 // die der zugeordnete Katalog fuer die Ausgleichslage fuehrt (je Steintyp die realen Steinhoehen
 // der gewaehlten Produkte), gereicht ueber denselben kanonischen Neuberechnungspfad wie jedes
@@ -518,7 +518,7 @@ export function hoehenZerlegung(heightMm, ausgleichAktiv = false, courseMm = COU
 // aendert sich dadurch NICHT: es bleibt bei genau einer Ausgleichslage mit der Resthoehe.
 
 /**
- * Kataloghoehen der Ausgleichssteine je Steintyp — normalisiert (positiv, eindeutig, sortiert).
+ * Kataloghoehen der Kimmsteine je Steintyp — normalisiert (positiv, eindeutig, sortiert).
  * Fehlt die Angabe (kein Katalog, keine Auswahl), bleibt sie LEER: dann passt keine Hoehe, und
  * jeder Stein der Ausgleichslage ist ein Sonderzuschnitt. Geraten wird nichts ([P-9]).
  * @param {{i2?:number[],i3?:number[]}|null} [v]
@@ -540,7 +540,7 @@ export function normAusgleichHoehen(v) {
  * @param {string} typ Steintyp ("i2"/"i3") @param {number} hoeheMm reales Fertigmass
  */
 export function ausgleichPruefhinweis(typ, hoeheMm) {
-  return `Ausgleichsstein ${typ} Sonderzuschnitt ${hoeheMm} mm – geringe Höhe/konstruktive `
+  return `Kimmstein ${typ} Sonderzuschnitt ${hoeheMm} mm – geringe Höhe/konstruktive `
     + `Ausführung prüfen`;
 }
 
@@ -2240,7 +2240,7 @@ function achsenOhneNachbarn(G, N, maxSpan, steinIv, symI3, nurMittig, fest, symM
  *        gilt unveraendert das bisherige Verhalten — nur Vielfache von COURSE sind zulaessig.
  * @param {{i2?:number[],i3?:number[]}|null} [ausgleichHoehenMm] #136 Steinhoehen, die der
  *        zugeordnete Katalog fuer die Ausgleichslage fuehrt ([G-16]) — NUR MASSE, keine
- *        Produkte. OPTIONAL: ohne Angabe passt keine Hoehe und die Ausgleichssteine sind
+ *        Produkte. OPTIONAL: ohne Angabe passt keine Hoehe und die Kimmsteine sind
  *        Sonderzuschnitte ([G-17]). Auf Geometrie, Verband und Mengen hat das KEINEN Einfluss.
  */
 export function buildWall(name, lengthMm, heightMm, openings = [], sides = null, prestress = null, steps = [], interlocks = null, ausgleichslageAktiv = false, ausgleichHoehenMm = null) {
@@ -2499,7 +2499,7 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
     if (bad.length) { versatzOk = false; viol.push({ zwischen_lagen: [li, li + 1], fugen_grid: bad.slice().sort((p, q) => p - q) }); }
   }
 
-  // ---- Ausgleichssteine: Katalogstein oder Sonderzuschnitt ([G-16]/[G-17]/[G-18]) ----
+  // ---- Kimmsteine: Katalogstein oder Sonderzuschnitt ([G-16]/[G-17]/[G-18]) ----
   // Erst HIER, nach BEIDEN Tiling-Durchgaengen: der Verzahnungsdurchgang oben ersetzt die
   // Steinliste einer Lage vollstaendig — eine frueher gesetzte Kennzeichnung waere verloren.
   // Gekennzeichnet wird NUR die Ausgleichslage und dort NUR der Sonderfall; eine regulaere Lage

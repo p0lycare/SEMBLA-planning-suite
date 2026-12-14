@@ -51,6 +51,21 @@
 // importiert selbst nichts, es entsteht also kein Zyklus.
 import { wirksameZwischenpunkte, ausgleichPruefhinweis, wandLagenKanten, zerlegeBodenblech,
   GRID } from "./sembla-core.js";
+import { rolle } from "./sembla-katalog.js";
+
+/**
+ * Korrekturrunde 6 (Felix 14.12.2026): Bezeichnung eines Steins der Ausgleichslage — der
+ * KATALOGNAME der Rolle (`ausgl_i3`/`ausgl_i2`: „Kimmstein i3/i2“) mit der Hoehe in mm:
+ * „Kimmstein i3 (Höhe 170 mm)“. Eine Quelle fuer Tool, Modul 4 und Plan-Stueckliste (dort auch
+ * fuer den Sonderzuschnitt, ohne Pruefhinweis).
+ * @param {"i2"|"i3"} typ @param {number} hoeheMm
+ */
+export function kimmsteinBezeichnung(typ, hoeheMm) {
+  const r = rolle("ausgl_" + typ);
+  const name = r ? r.label : "Kimmstein " + typ;
+  const h = +hoeheMm;
+  return Number.isFinite(h) && h > 0 ? name + " (Höhe " + _semNum(Math.round(h)) + " mm)" : name;
+}
 
 /** Deutsche Tausendertrennung ohne Nachkommastellen (für Labels). */
 function _semNum(n) { return (isFinite(n) ? n : 0).toLocaleString("de-DE"); }
@@ -337,8 +352,8 @@ export function semblaBom(w) {
   // #136 Die obere AUSGLEICHSLAGE traegt nicht die regulaeren 200-mm-Steine, sondern Steine mit
   // der REALEN Resthoehe ([G-13]/[G-15]) — fachlich andere Bauteile. Gezaehlt wird deshalb
   // GETRENNT, und zwar aus DERSELBEN einen Quelle (den Lagen des Wandelements): reguläre Steine,
-  // katalogisierte Ausgleichssteine ([G-16]) und Sonderzuschnitte ([G-17]). Kein Stein zaehlt in
-  // zwei Toepfe — jeder wird genau einmal betrachtet. Welcher Ausgleichsstein ein
+  // katalogisierte Kimmsteine ([G-16]) und Sonderzuschnitte ([G-17]). Kein Stein zaehlt in
+  // zwei Toepfe — jeder wird genau einmal betrachtet. Welcher Kimmstein ein
   // Sonderzuschnitt ist, entscheidet ALLEIN der Rechenkern (`stones[].sonder`); hier wird das
   // GELESEN und nicht nachgerechnet ([P-6]) — diese Datei kennt den Katalog nicht.
   let i2 = 0, i3 = 0, haveStones = false;
@@ -895,7 +910,7 @@ function _flachePositionen(w, b) {
     key: "ausgl_" + typ + (sonder ? "_sonder" : ""),
     label: sonder
       ? ausgleichPruefhinweis(typ, agH) + " (Fertigmaß " + _semNum(agH) + " mm)"
-      : "Ausgleichsstein " + typ + " (" + _semNum(agH) + " mm hoch)",
+      : kimmsteinBezeichnung(typ, agH),
     unit: "Stk", menge: b["ausgleich_" + typ + (sonder ? "_sonder" : "")] || 0,
     mass_mm: agH, fertigmass_mm: agH,
     // [P-19] Der Sonderzuschnitt ist ein SONDERTEIL — dieselbe Teileart wie beim

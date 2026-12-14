@@ -3588,7 +3588,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
       // entfallen (hebt #92 auf) — am Wandabschluss gibt es am Spannglied keine Scheibe.
       // 22 seit der verbindlichen Bauteilliste des Deckenanschlusses ([P-24], #95): dessen
       // sieben eigene Verwendungsstellen sind in Modul 1 waehlbar und stehen deshalb auch hier.
-      // 24 seit #136: die beiden Ausgleichssteine ([G-16]) sind ebenfalls waehlbare
+      // 24 seit #136: die beiden Kimmsteine ([G-16]) sind ebenfalls waehlbare
       // Modul-1-Rollen. Das Popup baut seine Liste ausschliesslich aus `rollenVonModul(1)` —
       // sie stehen also von selbst darin, ohne dass hier eine Zeile dafuer gebaut waere; die
       // nicht waehlbaren Sonderzuschnitte bleiben wie `rod_sonder` draussen (s. u.).
@@ -6582,7 +6582,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
 //  Issue #136 — Ausgleichslage und freie Wandhoehe im Sammel-Editor
 // ==========================================================================
 // Geprueft wird der ECHTE Pfad: Projekt und Katalog aufsetzen, Waende zeichnen,
-// je Wand ein ANDERES Ausgleichsstein-Produkt waehlen, im Popup einzelne Merkmale
+// je Wand ein ANDERES Kimmstein-Produkt waehlen, im Popup einzelne Merkmale
 // ankreuzen, uebernehmen — und den gespeicherten Wandbestand vor/nach vergleichen.
 // Geprueft werden: gemischt-Anzeige, selektive Uebernahme, freie Zielhoehe ohne
 // Rundung, der benannte Konflikt bei deaktivierter Ausgleichslage, der atomare
@@ -6595,9 +6595,9 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   store.setzeAktivesGeschoss(gs136);
   store.importiereKatalogText(katText136);
   await warte();
-  // Drei Ausgleichssteine mit VERSCHIEDENEN realen Steinhoehen: nur 170 mm passt zur
+  // Drei Kimmsteine mit VERSCHIEDENEN realen Steinhoehen: nur 170 mm passt zur
   // Resthoehe von 2570 mm exakt ([G-16]), 150/120 mm ergeben Sonderzuschnitte ([G-17]).
-  const stein136 = (id, h, b) => ({ id, kategorie: 'stein', bezeichnung: `Ausgleichsstein ${id}`,
+  const stein136 = (id, h, b) => ({ id, kategorie: 'stein', bezeichnung: `Kimmstein ${id}`,
     einheit: 'Stk', preis: 6.3, breite_mm: b, hoehe_mm: h, dicke_mm: 125 });
   const katVor136 = store.holeKatalog();
   store.setzeKatalog({ ...katVor136, produkte: [...(katVor136.produkte || []),
@@ -6620,7 +6620,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   GP.zeichne({ x: 0, y: 4000 }, { x: 2540, y: 4060 });   const c136 = neueste136().id;
   await warte();
   const ids136 = [a136, b136, c136];
-  // Je Wand ein ANDERES Ausgleichsstein-Produkt — Ausgangslage der gemischt-Anzeige.
+  // Je Wand ein ANDERES Kimmstein-Produkt — Ausgangslage der gemischt-Anzeige.
   store.setzeProduktrolle('ausgl_i2', ['ag-i2-170'], a136);
   store.setzeProduktrolle('ausgl_i2', ['ag-i2-150'], b136);
   store.setzeProduktrolle('ausgl_i2', ['ag-i2-120'], c136);
@@ -6628,7 +6628,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   store.setzeProduktrolle('ausgl_i3', ['ag-i3-170'], b136);
   store.setzeProduktrolle('ausgl_i3', ['ag-i3-170'], c136);
   await warte();
-  ok('#136 Pruefaufbau: drei Waende, drei verschiedene Ausgleichsstein-Produkte',
+  ok('#136 Pruefaufbau: drei Waende, drei verschiedene Kimmstein-Produkte',
     ids136.length === 3 && agRolle136(a136) === 'ag-i2-170' && agRolle136(b136) === 'ag-i2-150'
     && agRolle136(c136) === 'ag-i2-120'
     && ids136.every(id => we136(id).height_mm === 2600
@@ -6673,8 +6673,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   ok('#136 (Muss 4) die gemeinsame Wandhoehe bleibt erhalten und nimmt freie Werte an',
     (blatt136.match(/id="gp-sammel-hoehe"/g) || []).length === 1
     && /id="gp-sammel-hoehe" type="number" step="10"/.test(blatt136));
-  // (b) Akzeptanz 2 / Muss 5: verschiedene Ausgleichsstein-Produkte stehen als „gemischt“.
-  ok('#136 (Akzeptanz 2) drei verschiedene Ausgleichsstein-Produkte stehen als gemischt', (()=>{
+  // (b) Akzeptanz 2 / Muss 5: verschiedene Kimmstein-Produkte stehen als „gemischt“.
+  ok('#136 (Akzeptanz 2) drei verschiedene Kimmstein-Produkte stehen als gemischt', (()=>{
     const s = $('gp-sammel-rolle-ausgl_i2-ist').innerHTML;
     return /gemischt/.test(s) && /170/.test(s) && /150/.test(s) && /120/.test(s); })());
   ok('#136 (Muss 5) ein gemischter Ausgangszustand wird nicht vorbelegt',
@@ -6720,7 +6720,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
         && we136(id).courses.length === 13; }));
   // Die Kataloghoehen reisen je Wand aus IHRER Auswahl mit: nur Wand A hat ein Produkt
   // mit exakt 170 mm, B und C bekommen Sonderzuschnitte ([G-16]/[G-17]).
-  ok('#136 (Muss 4) die Ausgleichsstein-Kataloghoehen kommen je Wand aus IHRER Auswahl',
+  ok('#136 (Muss 4) die Kimmstein-Kataloghoehen kommen je Wand aus IHRER Auswahl',
     !(we136(a136).validation.ausgleich_sonderzuschnitte || []).some(s => s.typ === 'i2')
     && (we136(b136).validation.ausgleich_sonderzuschnitte || []).some(s => s.typ === 'i2')
     && (we136(c136).validation.ausgleich_sonderzuschnitte || []).some(s => s.typ === 'i2'));

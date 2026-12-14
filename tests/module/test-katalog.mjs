@@ -863,7 +863,7 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   const roh = readFileSync(new URL("../../docs/vorlagen/SEMBLA_Standardkatalog.json", import.meta.url), "utf8");
   const std = KAT.parseKatalog(roh);
   const v = KAT.produktrollenVorschlag(std);
-  // #136 AUSNAHME und einzige: die beiden Ausgleichsstein-Rollen ([G-16]). Fuer sie gibt es
+  // #136 AUSNAHME und einzige: die beiden Kimmstein-Rollen ([G-16]). Fuer sie gibt es
   // noch KEIN freigegebenes Produkt — weder eine Steinhoehe noch ein Preis ist fachlich
   // genannt —, und eines zu erfinden hiesse zu entscheiden, welche Wandhoehen ohne
   // Sonderzuschnitt auskommen ([P-9]). Bis eine Fassung sie fuehrt, greift genau der dafuer
@@ -1222,7 +1222,7 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
     v2.produkte.map((p) => p.id + ":" + p.preis + ":" + p.einheit).join("|")
       === v1.produkte.map((p) => p.id + ":" + p.preis + ":" + p.einheit).join("|")
     && JSON.stringify(v2.sets) === JSON.stringify(v1.sets));
-  // #136 Auch hier die eine Ausnahme: die Ausgleichsstein-Rollen kamen NACH v1/v2 hinzu und
+  // #136 Auch hier die eine Ausnahme: die Kimmstein-Rollen kamen NACH v1/v2 hinzu und
   // koennen in einer eingefrorenen Fassung gar nicht vorbelegt sein — eine herausgegebene
   // Fassung wird nie nachtraeglich geaendert (#118/#129). Geprueft wird deshalb, dass v2 und v1
   // GLEICH weit tragen und ausser den beiden neuen Rollen nichts offen bleibt.
@@ -1826,12 +1826,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
     JSON.parse(roh).version === 2 && std.version === KAT.KATALOG_VERSION);
 }
 
-// --- 14) Ausgleichssteine i2/i3: Rollen, Massbezug und Sonderzuschnitt (#136) ---------
+// --- 14) Kimmsteine i2/i3: Rollen, Massbezug und Sonderzuschnitt (#136) ---------
 // [G-16]/[G-17]/[G-18]. Geprueft wird am ECHTEN Pfad: Katalogfassung -> Produktauswahl der
 // Wand ([P-13]) -> kanonischer Neuberechnungspfad (Engine/Core) -> Preisaufloesung ([P-14]).
 {
   const R = (id) => KAT.rolle(id);
-  ok("#136 es gibt ZWEI getrennte waehlbare Ausgleichsstein-Rollen (i2 und i3)", (() => {
+  ok("#136 es gibt ZWEI getrennte waehlbare Kimmstein-Rollen (i2 und i3)", (() => {
     const a2 = R("ausgl_i2"), a3 = R("ausgl_i3");
     return a2 && a3 && a2.modul === 1 && a3.modul === 1
       && a2.kategorie === "stein" && a3.kategorie === "stein"
@@ -1871,13 +1871,13 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
     && Number.isNaN(KAT.preisKontext(null).ausgleich_hoehe_mm));
 
   // Eine Fassung MIT passendem Produkt (170 mm) und eine OHNE. Beide nur Fantasiedaten.
-  const P170 = { id: "ausgl-i3-170", kategorie: "stein", bezeichnung: "Ausgleichsstein i3 170",
+  const P170 = { id: "ausgl-i3-170", kategorie: "stein", bezeichnung: "Kimmstein i3 170",
     einheit: "Stk", preis: 8.1, breite_mm: 375, hoehe_mm: 170, dicke_mm: 125,
     rollen: ["ausgl_i3"] };
-  const P120 = { ...P170, id: "ausgl-i3-120", hoehe_mm: 120, bezeichnung: "Ausgleichsstein i3 120" };
+  const P120 = { ...P170, id: "ausgl-i3-120", hoehe_mm: 120, bezeichnung: "Kimmstein i3 120" };
   const fassung = (prod) => ({ format: KAT.KATALOG_FORMAT, version: 2, name: "Fassung #136",
     produkte: [prod] });
-  ok("#136 ein Ausgleichsstein-Produkt ist gueltig und darf seine Rolle benennen ([P-18])",
+  ok("#136 ein Kimmstein-Produkt ist gueltig und darf seine Rolle benennen ([P-18])",
     KAT.validiereProdukt(P170).length === 0
     && KAT.validiereKatalog(fassung(P170)).length === 0
     && (KAT.produktrollenVorschlag(fassung(P170)).ausgl_i3 || []).join() === "ausgl-i3-170");

@@ -599,7 +599,7 @@ t("norm: unsinnige Lage wird NICHT repariert (faellt in der Validierung auf)",
 // ---------------------------------------------------------------------------
 // Die neuen Geometrie- und Wandfelder (`courses[].unterkante_mm/oberkante_mm/hoehe_mm`,
 // `courses[].ausgleich`, `wandelement.ausgleichslage_aktiv`) und die Produktrollen der
-// Ausgleichssteine muessen den Roundtrip Export -> Datei -> Import WERTGLEICH ueberstehen.
+// Kimmsteine muessen den Roundtrip Export -> Datei -> Import WERTGLEICH ueberstehen.
 // Zugleich gilt: KEIN Formatsprung und KEINE stille Migration beim Lesen — eine vor #136
 // erzeugte Datei wird unveraendert gelesen und rechnet wie bisher.
 {
@@ -645,7 +645,7 @@ t("norm: unsinnige Lage wird NICHT repariert (faellt in der Validierung auf)",
     /"unterkante_mm"/.test(datei) && /"oberkante_mm"/.test(datei) && /"hoehe_mm"/.test(datei));
   t("#136 Export: Aktivierung und Ausgleichslage stehen in der Datei",
     /"ausgleichslage_aktiv": true/.test(datei) && /"ausgleich": true/.test(datei));
-  t("#136 Export: die Produktrollen der Ausgleichssteine reisen mit",
+  t("#136 Export: die Produktrollen der Kimmsteine reisen mit",
     p.eingaben.planung.produkte.rollen.ausgl_i2[0] === "ag-i2-170"
     && p.eingaben.planung.produkte.rollen.ausgl_i3[0] === "ag-i3-170");
 

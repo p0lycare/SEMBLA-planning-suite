@@ -99,8 +99,8 @@ console.log("[G-16]…[G-18] Katalogprodukt, Sonderzuschnitt, Pruefhinweis:");
       !/ZIEL – OFFEN/.test(regel(id)));
     inRegel("[" + id + "] Stand: umgesetzt", id, "Stand: **umgesetzt** (#136)");
   }
-  inRegel("Ausgleichsstein ist Katalogprodukt", "G-16", "Bauteilkatalog");
-  inRegel("Ausgleichsstein in i2 und i3", "G-16", "**i2** und **i3**");
+  inRegel("Kimmstein ist Katalogprodukt", "G-16", "Bauteilkatalog");
+  inRegel("Kimmstein in i2 und i3", "G-16", "**i2** und **i3**");
   inRegel("reale Hoehe aus dem Katalog", "G-16", "reale Höhe (hoehe_mm)");
   inRegel("keine Zahl im Handbuch festgeschrieben", "G-16", "**keine Zahl**");
 

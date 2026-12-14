@@ -393,7 +393,7 @@ let GRID, COURSE, Opening, buildWall, autoAuslegung, nachweisPruefen, store, KAT
 // aus sembla-wandanlage.js, nicht lokal wiederholt ([P-6]).
 let ROLLE_RECHNUNG;
 // #136: der benannte Grund der abgewiesenen Höhe (`hoehe_nicht_im_lagenraster`) aus dem
-// Rechenkern und der gemeinsame Baustein der Ausgleichsstein-Kataloghöhen aus
+// Rechenkern und der gemeinsame Baustein der Kimmstein-Kataloghöhen aus
 // sembla-wandanlage.js — beides wird hier NIE nachgebildet ([P-6]).
 let AUSGLEICH_KONFLIKT, AUSGLEICH_HOEHEN;
 // Die Höhenzerlegung des Rechenkerns — Lagenzahl der Durchbrüche inkl. Ausgleichslage.
@@ -469,7 +469,7 @@ let openings=[], stepsArr=[], interlocksArr=[], VIEW='vorne', RESULT=null;
 // [A-33] Lesende Sicht auf RESULT mit den geteilten Spannpunkten an Verzahnungen (aus Geschoss,
 // Verzahnung und Partnerwand abgeleitet). Nur Anzeige — gespeichert wird RESULT, nie die Sicht.
 let SICHT=null;
-let anschlussAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE;
+let anschlussAusSpeicher, widerspruecheAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE;
 // [D-3] Kennfarbe und Höhenketten der Öffnungen (shared/sembla-oeffnung.js, wie Modul 7).
 let OEFFNUNG_FARBE, oeffnungsKetten;
 let geteiltAusSpeicher, ANGEDEUTETE_ACHSE, angedeuteteAchsen, angedeuteteAchseSvg, spannpunktHinweis;
@@ -624,7 +624,7 @@ function leseAusgleich(){ return $('ausgleich').value==='an'; }
  */
 function durchbruchLagen(H,Lg){ try{ return hoehenZerlegung(H, leseAusgleich(), COURSE).lagen; }catch(e){ return Lg; } }
 /**
- * #136 Kataloghöhen der Ausgleichssteine dieser Wand ([G-16]) — je Steintyp die realen
+ * #136 Kataloghöhen der Kimmsteine dieser Wand ([G-16]) — je Steintyp die realen
  * Steinhöhen der für `ausgl_i2`/`ausgl_i3` gewählten Produkte. Gebildet wird das über den
  * GEMEINSAMEN Baustein aus `sembla-wandanlage.js`, denselben, den der Read-only-Frischpfad und
  * der Sammel-Editor benutzen — Modul 1 führt dafür keine eigene Rollen- oder Maßlogik.
@@ -659,7 +659,7 @@ function vorgaben(){
     material:{ fcd_Nmm2:+$('fcd').value, cfd:+$('cfd').value, rho:+$('rho').value } };
   // #136 Die Ausgleichslage ist ein Merkmal DIESER Wand und hängt NICHT am Vorspannblock: sie
   // reist als eigener Eingang derselben Vorgabe durch den Engine-Pfad, genau wie Länge und Höhe
-  // ([G-14]). Die Kataloghöhen der Ausgleichssteine ([G-16]) kommen aus der Produktauswahl
+  // ([G-14]). Die Kataloghöhen der Kimmsteine ([G-16]) kommen aus der Produktauswahl
   // dieser Wand — nur MASSE, keine Kennungen und keine Preise; ohne Auswahl bleiben die Listen
   // leer, dann sind die Steine der Ausgleichslage Sonderzuschnitte ([G-17]).
   v.ausgleichslage_aktiv = leseAusgleich();
@@ -897,6 +897,11 @@ function run(){
     }
     if(['links','rechts'].some(s=>ENDEN&&ENDEN[s]&&ENDEN[s].nummer_fehlt))
       teile.push('Nummer der SEMBLA-Wand: '+(HINWEIS_NUMMER||'Wand im Geschoss platzieren, dann erscheint die Nummer')+'.');
+    // Korrekturrunde 6 (Felix 14.12.2026): Eingabe am Wandende widerspricht dem Geschoss (z. B.
+    // „Rohbau“, dort schließt aber stumpf eine SEMBLA-Wand an) — nur Hinweis, nichts wird geändert.
+    if(widerspruecheAusSpeicher){ try{ const wi=widerspruecheAusSpeicher(store, store&&store.aktivId?store.aktivId():null, RESULT.wandelement);
+      for(const [s,name] of [['links','Links'],['rechts','Rechts']]) if(wi[s]) teile.push('⚠ '+name+': '+wi[s]+'.');
+    }catch(e){} }
     const offen=['links','rechts'].filter(s=>!vz[s]&&af[s]!=='brandschutz');
     if(leseBrandklasse()==='F30'&&offen.length)
       teile.push('⚠ F30: '+offen.map(s=>s==='links'?'linkes':'rechtes').join(' und ')
@@ -3218,7 +3223,7 @@ window.__wpInit=function(){
   bodenblechLeereLuecken=S.bodenblechLeereLuecken; bodenblechVerzahnung=S.bodenblechVerzahnung;
   PARTNERBLECH=S.PARTNERBLECH;
   geteiltAusSpeicher=S.geteiltAusSpeicher; ANGEDEUTETE_ACHSE=S.ANGEDEUTETE_ACHSE;
-  anschlussAusSpeicher=S.anschlussAusSpeicher; HINWEIS_NUMMER=S.HINWEIS_NUMMER; WANDENDE_FUGE=S.WANDENDE_FUGE;
+  anschlussAusSpeicher=S.anschlussAusSpeicher; widerspruecheAusSpeicher=S.widerspruecheAusSpeicher; HINWEIS_NUMMER=S.HINWEIS_NUMMER; WANDENDE_FUGE=S.WANDENDE_FUGE;
   OEFFNUNG_FARBE=S.OEFFNUNG_FARBE; oeffnungsKetten=S.oeffnungsKetten;
   angedeuteteAchsen=S.angedeuteteAchsen; angedeuteteAchseSvg=S.angedeuteteAchseSvg;
   spannpunktHinweis=S.spannpunktHinweis;
@@ -3294,11 +3299,11 @@ window.__wpInit=function(){
   // Dialogsemantik. Stil und Tooltip-Schicht hängt bereits `mountNavbar` ein; beide
   // Funktionen sind ausdrücklich mehrfach aufrufbar und tun dann nichts.
   import * as AX from './shared/sembla-ax.js';
-  // #136 `ausgleichSteinHoehen` ist der gemeinsame Baustein der Ausgleichsstein-Kataloghöhen
+  // #136 `ausgleichSteinHoehen` ist der gemeinsame Baustein der Kimmstein-Kataloghöhen
   // ([G-16]) — dieselbe Ableitung, die der Read-only-Frischpfad und der Sammel-Editor nutzen.
   import { ROLLE_RECHNUNG, ausgleichSteinHoehen, geteiltAusSpeicher } from './shared/sembla-wandanlage.js';
   // [D-11] Kennzeichnung der Wandenden (dieselbe Ableitung wie Modul 7 und Zeichnungs-PDF).
-  import { anschlussAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE } from './shared/sembla-anschluss.js';
+  import { anschlussAusSpeicher, widerspruecheAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE } from './shared/sembla-anschluss.js';
   // [D-3] Kennfarbe und Höhenketten der Öffnungen — dieselbe Quelle wie Modul 7.
   import { OEFFNUNG_FARBE, oeffnungsKetten } from './shared/sembla-oeffnung.js';
   import { mountNavbar } from './shared/navbar.js';
@@ -3314,7 +3319,7 @@ window.__wpInit=function(){
                     bodenblechAussparungen, AUSSPARUNG,
                     bodenblechLeereLuecken, bodenblechVerzahnung, PARTNERBLECH,
                     geteiltAusSpeicher, ANGEDEUTETE_ACHSE, angedeuteteAchsen, angedeuteteAchseSvg,
-                    spannpunktHinweis, anschlussAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE,
+                    spannpunktHinweis, anschlussAusSpeicher, widerspruecheAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE,
                     OEFFNUNG_FARBE, oeffnungsKetten,
                     ZWISCHENPUNKT, zwischenpunktSvg, wirksameZwischenpunkte,
                     DECKENANSCHLUSS, deckenanschlussSvg,

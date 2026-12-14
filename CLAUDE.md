@@ -249,7 +249,10 @@ wenn eine Wand in keinem Geschoss liegt). **Ohne Fuge** (Nachtrag Felix 06.12.20
 keinen Text „ohne Fuge · …“. Seit Korrekturrunde 5 (Felix 14.12.2026) folgt die Nennung **allein der
 Eingabe**: Rohbau/Tür ohne Fuge ⇒ „Rohbau“/„Tür“ (nicht mehr „freies Wandende“, auch nicht bei
 stumpf erkannter Wand); SEMBLA-Wand ohne Fuge ⇒ „SEMBLA-Wand <Name>“ der stumpf erkannten Wand,
-sonst „SEMBLA-Wand“ ohne Nummer; „freies Wandende“ nur bei Angabe „frei“. Weder Bauteil noch Fuge ⇒ keine Kennzeichnung, auch neben einer stumpf
+sonst „SEMBLA-Wand“ ohne Nummer; „freies Wandende“ nur bei Angabe „frei“. Seit Korrekturrunde 6 (Felix
+14.12.2026) meldet Modul 1 einen **Widerspruch zum Geschoss** als Hinweis (`geschossWidersprueche`/
+`widerspruecheAusSpeicher`, Wortlaut `WIDERSPRUCH_TEXT`): Rohbau/Tür/frei angegeben, dort schließt aber eine
+SEMBLA-Wand stumpf an — keine Änderung der Eingabe, keine Rechenwirkung. Weder Bauteil noch Fuge ⇒ keine Kennzeichnung, auch neben einer stumpf
 anschließenden Wand (Altbestand bit-gleich); `mitAnschlussEnden` → lesende Sicht `anschluss_enden` (nie gespeichert; ohne
 Kennzeichnung **dasselbe Objekt** ⇒ bit-gleich), `anschlussAusSpeicher` (Modul 1/7) und
 `mitAnschlussAusOrt` (Zeichnungs-PDF je Geschoss in `blaetterFuerGeschoss`). Gezeichnet wird
@@ -1544,9 +1547,16 @@ Tool, Modul 4 und Plan): „Gewindestange Mitte 1.050 mm …“ (`stangenBezeich
 „Stein i2 (250 mm)“, „Stoßfugen-Abdichtung 200 mm“, Modul 4 Spalte Fertigmaß in mm. Nur Anzeigenamen — Rollen-IDs,
 Positionskennungen und Mengen-Überschreibungen unverändert; Katalogproduktnamen (eingefrorene Fassungen) unberührt.
 Plan-Stückliste: Steine der Ausgleichslage heißen **„Kimmstein i3/i2 (Höhe 170 mm)“** (`kimmsteinZeile`,
-`KIMMSTEIN_TEXT`; Katalogstein und Sonderzuschnitt gleich, Prüfhinweis [G-18] nur im Tool), Icon = Stein-Icon i3/i2 +
+seit Korrekturrunde 6 aus dem Katalognamen der Rolle über `kimmsteinBezeichnung` in `sembla-bom.js`; Katalogstein und
+Sonderzuschnitt gleich, Prüfhinweis [G-18] nur im Tool), Icon = Stein-Icon i3/i2 +
 Schraffur der Ausgleichslage. **Keine Fuge an verzahnten Enden** im Wandmontageplan (`verzahnteEnden`). Wandenden: die
 Nennung folgt allein der Eingabe in Modul 1 (s. [D-11] / `anschlussEnden`). Tests: Blöcke „K5“ in `test-planlayout.mjs`.
+**Korrekturrunde 6 (T6, Felix Bauroth 14.12.2026).** „Ausgleichsstein“ heißt überall **„Kimmstein i3/i2“** (Rollen
+`ausgl_i3`/`ausgl_i2`, Sonderzuschnitte „Kimmstein i3 – Sonderzuschnitt“; Rollen-IDs, Positionskennungen und
+Mengen-Überschreibungen unverändert). Tool, Modul 4 und Plan nennen die Position gleich: „Kimmstein i3 (Höhe 170 mm)“
+(`kimmsteinBezeichnung`); Prüfhinweis [G-18] „Kimmstein i3 Sonderzuschnitt … mm – …“ (Core + Python-Orakel). Keine neue
+Katalogfassung: die Standardkataloge führen kein Kimmstein-Produkt (Rollenname steht im Code). Modul 1: Hinweis bei
+Widerspruch Wandende-Eingabe ↔ Geschoss ([D-11]). Tests: „K6“ in `test-planlayout.mjs`, `test-anschluss.mjs`, `smoke_wp.mjs`.
 **Umbenennung (nur sichtbare Texte):** Modul 9 „Positionsplan“ (vorher „Lageplan“; Blatt-Planinhalt,
 Titel, `dateiRumpf` `SEMBLA_Positionsplan_…`), Modul 7 „Wandmontageplan“ (Navbar kurz „Wandplan“;
 Standard-Planinhalt `PLANINHALT_STANDARD`, der alte Standard „Wandabwicklung“ in gespeicherten
