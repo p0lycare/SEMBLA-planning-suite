@@ -55,6 +55,16 @@
   .nrvorschau td{padding:2px 4px;border-bottom:1px solid #eef1f4}
   .nrvorschau tr.gleich td{color:var(--sb-muted)}
   .nrvorschau .liste{max-height:240px;overflow:auto;margin:6px 0}
+  .nrvorschau tr.offen td{color:var(--sb-muted);font-style:italic}
+  .nrvorschau .startfeld{display:flex;align-items:center;gap:6px;margin:6px 0}
+  .nrvorschau .startfeld input{width:64px;padding:3px 6px}
+  /* Von Hand nummerieren (Felix 13./14.12.2026): leere Blasen hell hinterlegt, vergebene
+     Nummern kräftig; die Blasen sind Klickziele (auch Touch/Stift, Pointer-Events). Nur
+     Vorschau — Druck und Export sind in diesem Modus gesperrt. */
+  #lp-blatt.nrhand{cursor:crosshair}
+  #lp-blatt.nrhand .lpmarker{cursor:pointer}
+  #lp-blatt .lpmarker.nrm-leer circle{fill:#fff4c2}
+  #lp-blatt .lpmarker.nrm-neu text{fill:#0b5d8a;font-weight:700}
   /* Druck: nur das Blatt (dieselbe Ableitung wie der Export). Die Kopfleiste aus
      navbar.js (.sb-nav, sticky) MUSS ausgeblendet werden, sonst schwebt sie über dem PDF.
      Das @page-Format kommt aus druckCss() und wird in #pagestyle eingehängt. */
@@ -152,10 +162,29 @@
       <div id="lp-nr-hinweis" class="nrwarn" hidden></div>
       <p class="hint" id="lp-nr-stand" style="margin:4px 0"></p>
       <label class="f" title="Gesperrt lässt sich dieses Geschoss nicht neu nummerieren — für bereits ausgegebene Pläne."><input type="checkbox" id="lp-nr-sperre"> Nummern sperren</label>
-      <div class="btnrow" style="margin-top:6px">
-        <button id="lp-nr-neu" title="Nummeriert die Wände dieses Geschosses nach ihrer Lage neu (ab 01): Wandzüge ab links oben im Uhrzeigersinn, Abzweige nach dem Zug, unverbundene Wände oben → unten. Erst Vorschau, dann Übernehmen.">Neu nummerieren…</button>
+      <p class="hint" style="margin:8px 0 0">Neu nummerieren — zwei Wege:</p>
+      <div class="btnrow" style="margin-top:4px">
+        <button id="lp-nr-neu" title="Nummeriert die Wände dieses Geschosses nach ihrer Lage neu (ab 01): Wandzüge ab links oben im Uhrzeigersinn, Abzweige nach dem Zug, unverbundene Wände oben → unten. Erst Vorschau, dann Übernehmen.">Automatisch nach Lage…</button>
+        <button id="lp-nr-hand" title="Alle Nummernblasen werden leer; jeder Klick auf eine Blase vergibt die nächste Nummer, Ziehen über mehrere Blasen vergibt sie fortlaufend. Erst Liste alt → neu, dann Übernehmen.">Von Hand…</button>
       </div>
       <div id="lp-nr-vorschau" class="nrvorschau" hidden></div>
+      <!-- Von Hand nummerieren (Felix 13./14.12.2026): feste Bedienelemente, Inhalt aus handPanel(). -->
+      <div id="lp-nr-hand-panel" class="nrvorschau" hidden>
+        <div id="lp-nr-hand-warn"></div>
+        <div id="lp-nr-hand-status"></div>
+        <label class="startfeld" for="lp-nr-start">Startnummer
+          <input type="number" id="lp-nr-start" min="1" step="1" value="1" inputmode="numeric"></label>
+        <div id="lp-nr-hand-hinweis"></div>
+        <div class="liste" id="lp-nr-hand-liste"></div>
+        <div class="btnrow" style="margin-top:6px">
+          <button id="lp-nr-rueck" title="Nimmt den letzten Schritt zurück (ein Klick, eine überfahrene Blase bzw. „Rest automatisch“).">Rückgängig</button>
+          <button id="lp-nr-rest" title="Hängt alle noch leeren Wände in der Reihenfolge der Auto-Nummerierung an.">Rest automatisch</button>
+        </div>
+        <div class="btnrow" style="margin-top:6px">
+          <button class="primary" id="lp-nr-hand-ok">Übernehmen</button>
+          <button id="lp-nr-hand-abbruch">Abbrechen</button>
+        </div>
+      </div>
     </div>
 
     <div class="note"><b>Hinweis.</b> Maßgeblich ist der <b>Blattbezug</b> oben, nicht der aktive
@@ -231,7 +260,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g,
 const fehlerText = e => (e && e.message ? e.message : String(e));
 
 // aus window.SEMBLA (in __lpInit gebunden):
-let store, MAPPE, LP, ZIP, PLAN;
+let store, MAPPE, LP, ZIP, PLAN, WN;
 
 /**
  * Der Blattbezug ([N-2]). Solange hier NICHTS ausdrücklich gewählt wurde, folgt er dem
@@ -537,9 +566,11 @@ function zeigeBlaseBeimZiehen(z, cx, cy){
 
 function zeigerRunter(ev){
   if (ev.button != null && ev.button !== 0 && ev.button !== 1) return;
+  if (NR_HAND && ev.button !== 1 && handZeigerRunter(ev)) return;
   const wrap = $('lp-blatt');
   const t = ev.target;
-  const gruppe = ev.button === 1 ? null : (t && t.closest ? t.closest('g.lpmarker') : null);
+  // Beim Nummerieren von Hand werden Blasen nicht verschoben (Klick = Nummer, sonst Pan).
+  const gruppe = ev.button === 1 || NR_HAND ? null : (t && t.closest ? t.closest('g.lpmarker') : null);
   const id = gruppe && gruppe.getAttribute ? gruppe.getAttribute('data-wand') : null;
   const info = id ? blaseInfo(id) : null;
   if (info) {
@@ -561,6 +592,7 @@ function zeigerRunter(ev){
 function zeigerZieht(ev){
   const z = ZUG;
   if (!z) return;
+  if (z.art === 'nr') { handZeigerZieht(ev); return; }
   const dx = ev.clientX - z.start.x, dy = ev.clientY - z.start.y;
   if (!z.bewegt && Math.hypot(dx, dy) < ZUG_SCHWELLE_PX) return;
   if (!z.bewegt) {
@@ -586,7 +618,7 @@ function zeigerHoch(ev){
   const wrap = $('lp-blatt');
   if (wrap.classList) wrap.classList.remove('zieht');
   if (!z) return;
-  if (z.art === 'pan') return;
+  if (z.art === 'pan' || z.art === 'nr') return;   // Nummern sind schon beim Treffen vergeben
   if (z.bewegt) { legeBlase(z.id, z.lage.x, z.lage.y); return; }
   // Zugloser Tipp: zwei auf dieselbe Blase innerhalb DOPPEL_MS = Doppelklick → zurücksetzen.
   const t = zeigerZeit(ev);
@@ -628,7 +660,8 @@ function nummernSync(){
   const o = nrOrt();
   const hin = $('lp-nr-hinweis');
   if (!o) {
-    hin.hidden = true; $('lp-nr-stand').textContent = ''; $('lp-nr-neu').disabled = true;
+    if (NR_HAND) handZu();
+    hin.hidden = true; $('lp-nr-stand').textContent = ''; $('lp-nr-neu').disabled = true; $('lp-nr-hand').disabled = true;
     $('lp-nr-sperre').checked = false; $('lp-nr-sperre').disabled = true; nrVorschauZu(); return;
   }
   const gs = o.gs;
@@ -638,14 +671,19 @@ function nummernSync(){
     hin.innerHTML = `<b>${esc(MAPPE.HINWEIS_NICHT_FORTLAUFEND)}</b> — `
       + (b.luecken.length ? `Lücken: ${esc(b.luecken.map(MAPPE.wandNrText).join(', '))}. ` : '')
       + (b.aenderungen ? `${b.aenderungen} Wand/Wände stehen nicht in der Reihenfolge nach Lage. ` : '')
-      + (gs.nummern_gesperrt ? 'Die Nummern sind gesperrt.' : '„Neu nummerieren…“ zeigt den Vorschlag.');
+      + (gs.nummern_gesperrt ? 'Die Nummern sind gesperrt.' : '„Neu nummerieren“ zeigt den Vorschlag.');
   } else { hin.hidden = true; hin.innerHTML = ''; }
   $('lp-nr-stand').textContent = `${gs.waende.length} Wand/Wände · nächste Nummer ${MAPPE.wandNrText(gs.wand_nr_max + 1)}`
+    + (gs.nummern_manuell ? ' · von Hand nummeriert' + (gs.nummern_start > 1 ? ` ab ${MAPPE.wandNrText(gs.nummern_start)}` : '') : '')
     + (gs.export_datum ? ` · zuletzt exportiert am ${MAPPE.datumText(gs.export_datum)}` : '');
   $('lp-nr-sperre').disabled = false;
   $('lp-nr-sperre').checked = gs.nummern_gesperrt === true;
   $('lp-nr-neu').disabled = gs.nummern_gesperrt === true || !gs.waende.length;
+  $('lp-nr-hand').disabled = $('lp-nr-neu').disabled;
   if (NR_VORSCHAU && (NR_VORSCHAU.geschossId !== gs.id || gs.nummern_gesperrt)) nrVorschauZu();
+  // Die Sperre (oder ein anderes Geschoss) schaltet auch das Nummerieren von Hand ab.
+  if (NR_HAND && (NR_HAND.geschossId !== gs.id || gs.nummern_gesperrt)) handZu();
+  else if (NR_HAND) handAbgleich(gs);
 }
 
 function nrVorschauZu(){
@@ -661,6 +699,7 @@ function nummernVorschau(){
   try { v = MAPPE.nummernVorschau(o.m, o.gs.id); }
   catch (e) { zeige('Keine Vorschau: ' + fehlerText(e), false); return null; }
   if (v.gesperrt) { zeige('Die Wandnummern dieses Geschosses sind gesperrt — erst „Nummern sperren“ ausschalten.', false); return null; }
+  if (NR_HAND) handZu();                          // ein Weg zur Zeit
   NR_VORSCHAU = { geschossId: o.gs.id, vorschau: v };
   const zeilen = v.liste.map(x => `<tr class="${x.alt === x.neu ? 'gleich' : ''}"><td>${esc(x.altName)}</td>`
     + `<td>→</td><td><b>${esc(x.neuName)}</b></td></tr>`).join('');
@@ -706,6 +745,266 @@ function merkeExport(){
   if (!DATEN) return;
   try { store.merkeExportDatum(DATEN.projekt.id, [DATEN.geschoss.id], MAPPE.heuteIso()); }
   catch (e) { /* Merken ist Zusatz — der Export selbst ist erfolgt */ }
+}
+
+// --- Wandnummern von Hand (Felix Bauroth 13./14.12.2026, Todoist 6j9FqcrG6v9ww3w5) ------
+//
+// Zweiter Weg neben „Automatisch nach Lage…“: alle Blasen leer, jeder Klick auf eine Blase
+// vergibt die nächste Nummer, Ziehen über mehrere Blasen vergibt fortlaufend in Überfahr-
+// Reihenfolge. Zustand, Treffer und Prüfung sind rein (`sembla-wandnummern.js`: handNeu,
+// handVergib, handRest, handRueckgaengig, handPruefung, blaseAmPunkt, blasenAufStrecke); hier
+// lebt nur der flüchtige Zustand. Getroffen wird über die GEZEICHNETEN Blasenlagen
+// (`BLATT.blasen`) — ausgewichene und gezogene Blasen bleiben genau dort klickbar, wo sie
+// stehen. Pointer-Events ⇒ Maus, Touch und Stift. Geschrieben wird erst bei „Übernehmen“
+// (`store.nummeriereGeschossVonHand`); bis dahin sind Druck und Export gesperrt, weil die
+// Vorschau leere Blasen zeigt.
+
+/** Laufendes Nummerieren von Hand: `{ geschossId, z }` (z = HandZustand) oder null. */
+let NR_HAND = null;
+/** Mindest-Trefferradius in Bildschirm-px (Finger/Stift), sonst 1,25 × Blasenradius. */
+const HAND_TREFFER_PX = 14;
+
+const unesc = s => String(s).replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/**
+ * Blatt-HTML für die Vorschau: im Handmodus tragen die Blasen statt der gespeicherten Nummer
+ * die von Hand vergebene (bzw. nichts). Nur der Text und eine Klasse an `g.lpmarker` ändern
+ * sich — Lage und Führungslinie bleiben die des gezeichneten Blatts.
+ */
+function handHtml(html){
+  if (!NR_HAND) return html;
+  const z = NR_HAND.z;
+  const KOPF = '<g class="lpmarker" data-wand="';
+  const teile = String(html).split(KOPF);
+  return teile[0] + teile.slice(1).map(t => {
+    const q = t.indexOf('"');
+    const ende = t.indexOf('</text>');
+    if (q < 0 || ende < 0) return KOPF + t;
+    const auf = t.lastIndexOf('>', ende);
+    const nr = WN.handNummer(z, unesc(t.slice(0, q)));
+    return `<g class="lpmarker ${nr == null ? 'nrm-leer' : 'nrm-neu'}" data-wand="` + t.slice(0, auf + 1)
+      + (nr == null ? '' : esc(MAPPE.wandNrText(nr))) + t.slice(ende);
+  }).join('');
+}
+
+/** Blatt in die Vorschau setzen (im Handmodus mit den von Hand vergebenen Nummern). */
+function blattZeigen(){
+  const wrap = $('lp-blatt');
+  const an = !!(NR_HAND && BLATT && DATEN && NR_HAND.geschossId === DATEN.geschoss.id);
+  wrap.innerHTML = BLATT ? (an ? handHtml(BLATT.html) : BLATT.html) : '';
+  if (wrap.classList) { if (an) wrap.classList.add('nrhand'); else wrap.classList.remove('nrhand'); }
+  $('lp-blatthinweis').textContent = an
+    ? 'Von Hand nummerieren: Blasen der Reihe nach anklicken oder antippen — Ziehen über mehrere '
+      + 'Blasen vergibt fortlaufend. Ein Klick auf eine schon nummerierte Blase ändert nichts '
+      + '(dafür „Rückgängig“). Ziehen auf freier Fläche verschiebt die Ansicht.'
+    : 'Nummernblasen mit der Maus ziehen — die Lage wird gespeichert und gilt für Vorschau, Druck '
+      + 'und Export. Doppelklick auf eine Blase setzt sie zurück. Mausrad zoomt, Ziehen auf freier '
+      + 'Fläche verschiebt die Ansicht.';
+}
+
+/** „Von Hand…“: alle Blasen leer, Startnummer 1. */
+function handStarten(){
+  const o = nrOrt();
+  if (!o) return null;
+  if (o.gs.nummern_gesperrt) { zeige('Die Wandnummern dieses Geschosses sind gesperrt — erst „Nummern sperren“ ausschalten.', false); return null; }
+  if (!o.gs.waende.length) { zeige('Dieses Geschoss hat keine Wände.', false); return null; }
+  nrVorschauZu();                                  // ein Weg zur Zeit
+  NR_HAND = { geschossId: o.gs.id, z: WN.handNeu(o.gs.waende.map(w => w.id), 1) };
+  $('lp-nr-start').value = '1';
+  $('lp-nr-hand-panel').hidden = false;
+  handAnzeigen();
+  zeige('Von Hand nummerieren: Blasen der Reihe nach anklicken — erst „Übernehmen“ speichert.', true);
+  return NR_HAND;
+}
+
+/** Handmodus beenden, ohne zu speichern. */
+function handZu(){
+  const war = !!NR_HAND;
+  NR_HAND = null;
+  $('lp-nr-hand-panel').hidden = true;
+  if (war) blattZeigen();
+  return war;
+}
+
+function handAbbrechen(){
+  handZu();
+  zeige('Abgebrochen — die Wandnummern bleiben unverändert.', true);
+}
+
+/** Wände des Geschosses haben sich geändert (anderer Tab, Import): neu beginnen, benannt. */
+function handAbgleich(gs){
+  const ids = gs.waende.map(w => w.id);
+  const alt = NR_HAND.z.ids;
+  if (ids.length === alt.length && ids.every(id => alt.includes(id))) return;
+  NR_HAND = { geschossId: gs.id, z: WN.handNeu(ids, NR_HAND.z.start) };
+  handAnzeigen();
+  zeige('Die Wände dieses Geschosses haben sich geändert — von Hand nummerieren beginnt neu.', false);
+}
+
+/** Wände nummerieren (Klick bzw. überfahrene Blasen, in dieser Reihenfolge). */
+function handVergib(ids){
+  if (!NR_HAND) return null;
+  const z = WN.handVergibFolge(NR_HAND.z, Array.isArray(ids) ? ids : [ids]);
+  if (z === NR_HAND.z) return z;
+  NR_HAND.z = z;
+  handAnzeigen();
+  return z;
+}
+
+function handStartSetzen(wert){
+  if (!NR_HAND) return null;
+  const roh = String(wert == null ? '' : wert).trim();
+  const s = WN.handStartNorm(roh);
+  if (String(s) !== roh) {
+    zeige('Die Startnummer muss eine ganze Zahl ab 1 sein — es gilt ' + s + '.', false);
+  }
+  $('lp-nr-start').value = String(s);
+  NR_HAND.z = WN.handStart(NR_HAND.z, s);
+  handAnzeigen();
+  return NR_HAND.z.start;
+}
+
+function handRueckgaengig(){
+  if (!NR_HAND) return null;
+  NR_HAND.z = WN.handRueckgaengig(NR_HAND.z);
+  handAnzeigen();
+  return NR_HAND.z;
+}
+
+/** „Rest automatisch“: übrige Wände in der Auto-Reihenfolge anhängen. */
+function handRest(){
+  const o = nrOrt();
+  if (!NR_HAND || !o) return null;
+  let auto;
+  try { auto = MAPPE.autoFolgeGeschoss(o.m, NR_HAND.geschossId); }
+  catch (e) { zeige('Rest nicht angehängt: ' + fehlerText(e), false); return null; }
+  NR_HAND.z = WN.handRest(NR_HAND.z, auto);
+  handAnzeigen();
+  return NR_HAND.z;
+}
+
+/** Vorschau und Bedienfeld neu zeigen. */
+function handAnzeigen(){
+  blattZeigen();
+  handPanel();
+}
+
+/** Bedienfeld: Exportwarnung, Stand, Hinweise, Liste alt → neu, Knöpfe. */
+function handPanel(){
+  const o = nrOrt();
+  if (!NR_HAND || !o) return null;
+  const z = NR_HAND.z;
+  let v;
+  try { v = MAPPE.nummernVorschauVonHand(o.m, NR_HAND.geschossId, z.folge, z.start); }
+  catch (e) { zeige('Keine Vorschau: ' + fehlerText(e), false); return null; }
+  const p = v.pruefung;
+  $('lp-nr-hand-warn').innerHTML = v.export_datum
+    ? `<div class="nrwarn">⚠ Dieses Geschoss wurde am <b>${esc(MAPPE.datumText(v.export_datum))}</b> `
+      + 'exportiert. Ausgegebene Pläne, Stücklisten und Dateinamen passen nach dem Neu-Nummerieren '
+      + 'nicht mehr zu den Wandnamen.</div>' : '';
+  $('lp-nr-hand-status').innerHTML = `<b>Von Hand nummerieren</b> — ${z.folge.length} von ${z.ids.length} `
+    + 'Wand/Wänden nummeriert' + (p.vollstaendig ? ', alle vergeben.'
+      : `; nächste Nummer <b>${esc(MAPPE.wandNrText(WN.handNaechste(z)))}</b>.`);
+  const hinweise = [];
+  if (p.startUeber1) {
+    hinweise.push(`Die Nummern laufen lückenlos von ${MAPPE.wandNrText(p.start)} bis ${MAPPE.wandNrText(p.ende)}; `
+      + (p.start === 2 ? `${MAPPE.wandNrText(1)} kommt` : `${MAPPE.wandNrText(1)}–${MAPPE.wandNrText(p.start - 1)} kommen`)
+      + ' in diesem Geschoss dann nicht vor.');
+  }
+  const mitBlase = new Set((BLATT && BLATT.blasen || []).map(b => b.wand));
+  const ohne = p.fehlend.filter(id => !mitBlase.has(id));
+  if (ohne.length) {
+    hinweise.push(`${ohne.length} Wand/Wände ohne Blase im Plan (nicht verortet): `
+      + ohne.map(id => (o.gs.waende.find(w => w.id === id) || {}).name || id).join(', ')
+      + ' — „Rest automatisch“ hängt sie an.');
+  }
+  if (!p.vollstaendig) hinweise.push('Übernehmen geht, sobald jede Wand eine Nummer hat (oder mit „Rest automatisch“).');
+  for (const f of p.fehler) hinweise.push(f);
+  $('lp-nr-hand-hinweis').innerHTML = hinweise.map(h => `<div class="hint" style="margin:3px 0">${esc(h)}</div>`).join('');
+  $('lp-nr-hand-liste').innerHTML = '<table>' + v.liste.map(x =>
+    `<tr class="${x.neu == null ? 'offen' : (x.alt === x.neu ? 'gleich' : '')}"><td>${esc(x.altName)}</td>`
+    + `<td>→</td><td>${x.neuName == null ? '—' : `<b>${esc(x.neuName)}</b>`}</td></tr>`).join('') + '</table>';
+  $('lp-nr-rueck').disabled = !z.schritte.length;
+  $('lp-nr-rest').disabled = p.vollstaendig;
+  $('lp-nr-hand-ok').disabled = !p.ok;
+  return v;
+}
+
+/** „Übernehmen“: Klickfolge speichern (Nummern Start … Start + n − 1, Namen ziehen mit). */
+function handUebernehmen(){
+  if (!NR_HAND) return false;
+  const h = NR_HAND;
+  const p = WN.handPruefung(h.z);
+  if (!p.ok) {
+    zeige(p.fehler.length ? p.fehler.join(' ') : `Noch ${p.fehlend.length} Wand/Wände ohne Nummer — `
+      + 'erst alle nummerieren oder „Rest automatisch“.', false);
+    return false;
+  }
+  const o = nrOrt();
+  let anz = 0;
+  try { anz = MAPPE.nummernVorschauVonHand(o.m, h.geschossId, h.z.folge, h.z.start).aenderungen; } catch { /* nur für die Meldung */ }
+  handZu();
+  try { store.nummeriereGeschossVonHand(h.geschossId, h.z.folge, h.z.start); }
+  catch (e) {
+    NR_HAND = h; $('lp-nr-hand-panel').hidden = false; handAnzeigen();
+    zeige('Nicht nummeriert: ' + fehlerText(e), false); return false;
+  }
+  zeige(`Von Hand nummeriert: ${anz} Wand/Wände haben eine neue Nummer.`, true);
+  return true;
+}
+
+/** Druck und Export zeigen im Handmodus leere Blasen — erst entscheiden. */
+function handSperrtAusgabe(){
+  if (!NR_HAND) return false;
+  zeige('Erst „Übernehmen“ oder „Abbrechen“ — beim Nummerieren von Hand zeigt die Vorschau leere Blasen.', false);
+  return true;
+}
+
+/** Das gezeichnete SVG (für die Umrechnung Bildschirm → Papier-mm). */
+function handSvg(ev){
+  const t = ev && ev.target;
+  const s = t && t.closest ? t.closest('svg.lpdraw') : null;
+  if (s) return s;
+  const w = $('lp-blatt');
+  return w.querySelector ? w.querySelector('svg.lpdraw') : null;
+}
+
+/** Trefferradius in Papier-mm: 1,25 × Blasenradius, für Finger/Stift mindestens HAND_TREFFER_PX. */
+function handRadius(svg){
+  const m = svg && svg.getScreenCTM ? svg.getScreenCTM() : null;
+  const pxJeMm = m ? Math.hypot(m.a, m.b) : 0;
+  return Math.max(LP.BLASE_R_MM * 1.25, pxJeMm > 0 ? HAND_TREFFER_PX / pxJeMm : 0);
+}
+
+/** Zeiger runter im Handmodus: trifft er eine Blase, beginnt ein Nummernzug (true). */
+function handZeigerRunter(ev){
+  if (!BLATT || !Array.isArray(BLATT.blasen)) return false;
+  const svg = handSvg(ev);
+  const p = papierPunkt(svg, ev.clientX, ev.clientY);
+  if (!p) return false;
+  const r = handRadius(svg);
+  const id = WN.blaseAmPunkt(BLATT.blasen, p, r);
+  if (id == null) return false;
+  ZUG = { art: 'nr', letzter: p, start: { x: ev.clientX, y: ev.clientY }, bewegt: false };
+  TIPP = null;
+  const wrap = $('lp-blatt');
+  if (wrap.setPointerCapture && ev.pointerId != null) {
+    try { wrap.setPointerCapture(ev.pointerId); } catch { /* ohne Capture geht es auch */ }
+  }
+  if (ev.preventDefault) ev.preventDefault();
+  handVergib([id]);
+  return true;
+}
+
+/** Ziehen im Handmodus: die überfahrenen Blasen seit dem letzten Punkt der Reihe nach. */
+function handZeigerZieht(ev){
+  const z = ZUG;
+  const svg = handSvg(ev);
+  const p = papierPunkt(svg, ev.clientX, ev.clientY);
+  if (!p || !BLATT) return;
+  const ids = WN.blasenAufStrecke(BLATT.blasen, z.letzter, p, handRadius(svg));
+  z.letzter = p;
+  if (ids.length) handVergib(ids);
 }
 
 /** Die Mappe des gewählten Projekts — gelesen, nie aktiv gesetzt. */
@@ -795,7 +1094,7 @@ function render(){
   } catch (e) { leeren('Nicht darstellbar: ' + fehlerText(e)); return; }
   BLATT = LP.blattHtml(DATEN, OPT);
   $('lp-hinweis').innerHTML = '';
-  $('lp-blatt').innerHTML = BLATT.html;
+  blattZeigen();
   $('pagestyle').textContent = LP.druckCss(BLATT.format);
   // Vorschaugeometrie und Druck-CSS werden gemeinsam mit dem Blatt gesetzt (#89) —
   // ein Formatwechsel kann die beiden damit nicht auseinanderlaufen lassen.
@@ -905,6 +1204,7 @@ function darstellungAusSpeicher(){
  * Vorschau zeigt; ein zweiter Ausgabeweg gibt es nicht.
  */
 function exportiere(){
+  if (handSperrtAusgabe()) return false;
   if (!DATEN) { zeige('Kein Blatt zum Exportieren — erst Projekt und Geschoss wählen.', false); return false; }
   const dateien = LP.lageplanDateien(DATEN, OPT);
   try {
@@ -917,6 +1217,7 @@ function exportiere(){
 }
 
 function drucken(){
+  if (handSperrtAusgabe()) return;
   if (!DATEN) { zeige('Kein Blatt zum Drucken — erst Projekt und Geschoss wählen.', false); return; }
   window.print();
   // Gedruckt (bzw. als PDF gespeichert) ist ausgegeben: Exporttag merken (Export-Schutz).
@@ -956,6 +1257,12 @@ function bindEvents(){
   // Wandnummern (Felix/Tibor 13.12.2026)
   $('lp-nr-neu').addEventListener('click', nummernVorschau);
   $('lp-nr-sperre').addEventListener('change', () => nummernSperre($('lp-nr-sperre').checked));
+  $('lp-nr-hand').addEventListener('click', handStarten);
+  $('lp-nr-start').addEventListener('change', () => handStartSetzen($('lp-nr-start').value));
+  $('lp-nr-rueck').addEventListener('click', handRueckgaengig);
+  $('lp-nr-rest').addEventListener('click', handRest);
+  $('lp-nr-hand-ok').addEventListener('click', handUebernehmen);
+  $('lp-nr-hand-abbruch').addEventListener('click', handAbbrechen);
   // Zoom/Pan der Vorschau und Nummernblasen (Felix 02.12.2026).
   $('lp-zoom-plus').addEventListener('click', () => zoomeUm(1.3));
   $('lp-zoom-minus').addEventListener('click', () => zoomeUm(1 / 1.3));
@@ -986,6 +1293,9 @@ window.__lp = {
   legeBlase, blaseZuruecksetzen, blasenAutomatisch,
   nummernVorschau, nummernUebernehmen, nummernSperre, nrVorschauZu, drucken,
   get nrVorschau(){ return NR_VORSCHAU; },
+  // Von Hand nummerieren — dieselben Funktionen wie Knöpfe und Zeiger.
+  handStarten, handVergib, handStartSetzen, handRueckgaengig, handRest, handUebernehmen, handAbbrechen,
+  get nrHand(){ return NR_HAND; },
   zeiger: { runter: zeigerRunter, zieht: zeigerZieht, hoch: zeigerHoch, abbruch: zeigerAbbruch },
   get daten(){ return DATEN; }, get blatt(){ return BLATT; }, get optionen(){ return OPT; },
   get auswahl(){ return AUSWAHL; }, get hintergrund(){ return HG; },
@@ -993,7 +1303,7 @@ window.__lp = {
 
 window.__lpInit = function(){
   const S = window.SEMBLA || {};
-  store = S.store; MAPPE = S.MAPPE; LP = S.LP; ZIP = S.ZIP; PLAN = S.PLAN;
+  store = S.store; MAPPE = S.MAPPE; LP = S.LP; ZIP = S.ZIP; PLAN = S.PLAN; WN = S.WN;
   $('lpcss').textContent = LP.LAGEPLAN_CSS;      // Blatt-CSS aus dem gemeinsamen Baustein
   bindEvents();
   // Ein Wechsel im Speicher (andere Seite, andere Wand) frischt die Anzeige auf —
@@ -1015,8 +1325,10 @@ window.__lpInit = function(){
   // #80/[N-9]: der LESENDE Zugang zum Planbild (`holePlan`) und die kanonische
   // Umrechnung des gespeicherten Maßstabs (`planRahmenMm`) — kein Uploadweg.
   import * as PLAN from './shared/sembla-plan.js';
+  // Wandnummern von Hand (Felix 13./14.12.2026): Zustand, Treffer und Prüfung (rein).
+  import * as WN from './shared/sembla-wandnummern.js';
   import { mountNavbar } from './shared/navbar.js';
-  window.SEMBLA = { store, MAPPE, LP, ZIP, PLAN };
+  window.SEMBLA = { store, MAPPE, LP, ZIP, PLAN, WN };
   mountNavbar(9);
   window.__lpInit();
 </script>

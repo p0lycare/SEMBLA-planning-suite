@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261214-02",
+    datum: "2026-12-14",
+    typ: "feature",
+    issue: 87,
+    titel: "Wandnummern von Hand vergeben: im Positionsplan Blasen der Reihe nach anklicken oder überfahren",
+    testbitte: "Modul 9 › Wandnummern › „Von Hand…“: Blasen leer, Klick/Ziehen vergibt fortlaufend; Startnummer, Rückgängig, "
+      + "„Rest automatisch“, Liste alt → neu, Übernehmen erst vollständig; auch per Touch/Stift",
+  },
+  {
     id: "chg-20261214-01",
     datum: "2026-12-14",
     typ: "feature",

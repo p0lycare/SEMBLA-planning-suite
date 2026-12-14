@@ -1772,6 +1772,7 @@
       const gsZeilen = g.geschosse.map(gs => `${esc(gs.kuerzel || gs.name)}: höchste vergebene Nummer `
         + `${gs.wand_nr_max} · nächste Wand bekommt <b>${gs.wand_nr_max + 1}</b>`
         + (gs.nummern_gesperrt ? ' · gesperrt' : '')
+        + (gs.nummern_manuell ? ' · von Hand nummeriert' : '')
         + (gs.export_datum ? ` · exportiert am ${esc(MAPPE.datumText(gs.export_datum))}` : '')).join('<br>');
       return `<div class="row" style="align-items:center;gap:10px">`
         + `<span>${m.gebaeude.length > 1 ? '<b>' + esc(g.name) + '</b> · ' : ''}${anz} Wand/Wände<br>`
@@ -1800,10 +1801,13 @@
     const zeilen = vorschau.map(v => {
       const kopf = `Geschoss ${v.kuerzel}: `;
       if (v.gesperrt) return kopf + 'gesperrt — bleibt unverändert';
+      // Von Hand nummeriert (Modul 9, 14.12.2026): die eigene Reihenfolge geht hier verloren.
+      const hand = MAPPE.findeGeschoss(m, v.geschossId)?.geschoss.nummern_manuell
+        ? '\n   ⚠ von Hand nummeriert — die eigene Reihenfolge geht verloren' : '';
       const aend = v.liste.filter(x => x.alt !== x.neu);
       return kopf + (aend.length ? aend.slice(0, 12).map(x => `${x.altName} → ${MAPPE.wandNrText(x.neu)}`).join(', ')
         + (aend.length > 12 ? ` … (${aend.length} Änderungen)` : '') : 'schon in Lage-Reihenfolge')
-        + (v.export_datum ? `\n   ⚠ exportiert am ${MAPPE.datumText(v.export_datum)}` : '');
+        + (v.export_datum ? `\n   ⚠ exportiert am ${MAPPE.datumText(v.export_datum)}` : '') + hand;
     });
     if (!confirm(`Wandnummern von „${g.name}“ neu berechnen?\n\n`
       + 'Jedes nicht gesperrte Geschoss wird nach Lage neu nummeriert (ab 01, Wandzüge ab links oben im '

@@ -350,15 +350,184 @@ export function autoNummern(geschoss) {
  * Befund für den Hinweis „Nummern nicht fortlaufend“ (Modul 9): Lücken (Nummern nicht 1 … n)
  * und Abweichung von der Reihenfolge der Auto-Nummerierung.
  * @param {any} geschoss
- * @returns {{luecken:number[], abweichend:boolean, fortlaufend:boolean, aenderungen:number}}
+ * Von Hand nummerierte Geschosse (`nummern_manuell`) prüft der Befund nur auf Lücken ab
+ * `nummern_start` — die Reihenfolge nach Lage ist dort ausdrücklich nicht gewollt.
+ * @returns {{luecken:number[], abweichend:boolean, fortlaufend:boolean, aenderungen:number,
+ *            manuell:boolean, start:number}}
  */
 export function nummernBefund(geschoss) {
   const vorschlag = autoNummern(geschoss);
   const nummern = vorschlag.map((v) => v.alt).filter((n) => n != null).sort((a, b) => a - b);
   const max = nummern.length ? nummern[nummern.length - 1] : 0;
   const da = new Set(nummern);
+  // Von Hand nummeriert (14.12.2026): die eigene Reihenfolge gilt, verglichen wird nur noch auf
+  // Lücken — ab der gespeicherten Startnummer (`nummern_start`, Standard 1).
+  const manuell = !!(geschoss && geschoss.nummern_manuell === true);
+  const start = manuell ? handStartNorm(geschoss.nummern_start) : 1;
   const luecken = [];
-  for (let n = 1; n <= max; n++) if (!da.has(n)) luecken.push(n);
+  for (let n = start; n <= max; n++) if (!da.has(n)) luecken.push(n);
+  if (manuell) {
+    return { luecken, abweichend: false, fortlaufend: luecken.length === 0, aenderungen: 0, manuell, start };
+  }
   const aenderungen = vorschlag.filter((v) => v.alt !== v.neu).length;
-  return { luecken, abweichend: aenderungen > 0, fortlaufend: aenderungen === 0, aenderungen };
+  return { luecken, abweichend: aenderungen > 0, fortlaufend: aenderungen === 0, aenderungen, manuell, start };
+}
+
+// --- Von Hand nummerieren (Felix Bauroth 13./14.12.2026, Todoist 6j9FqcrG6v9ww3w5) ----------
+//
+// Zweiter Weg neben der Auto-Nummerierung: im Positionsplan (Modul 9) sind alle Blasen leer,
+// jeder Klick auf eine Blase vergibt die nächste Nummer, Ziehen über mehrere Blasen vergibt
+// fortlaufend in Überfahr-Reihenfolge. Der Zustand ist rein und unveränderlich (jede Funktion
+// liefert einen NEUEN Zustand, bei „nichts zu tun“ denselben): die Oberfläche hält ihn nur.
+//
+//  - Nummer = Start + Stelle in der Klickfolge ⇒ keine Lücken, keine doppelten Nummern.
+//  - Ein Klick auf eine schon nummerierte Blase nimmt NICHTS weg (dafür Rückgängig).
+//  - Rückgängig geht schrittweise: ein Klick und jede beim Ziehen überfahrene Blase sind je ein
+//    Schritt, „Rest automatisch“ ist EIN Schritt.
+//  - „Rest automatisch“ hängt die übrigen Wände in der Auto-Reihenfolge an (`autoReihenfolge`).
+//  - Übernehmen erst, wenn jede Wand genau eine Nummer hat (`handPruefung(z).ok`).
+//  - Startnummer frei (ganze Zahl ab 1, Standard 1); ungültig ⇒ 1. Das Ergebnis ist
+//    lückenlos ab Start (Start … Start + n − 1); geprüft wird das in `handPruefung`.
+
+/**
+ * @typedef {{ids:string[], start:number, folge:string[], schritte:number[]}} HandZustand
+ *   ids = alle Wände des Geschosses, folge = vergebene Wände in Nummernfolge,
+ *   schritte = Anzahl Wände je Bedienschritt (für Rückgängig).
+ */
+
+/** Startnummer normalisieren: ganze Zahl ab 1, sonst 1. @param {any} v @returns {number} */
+export function handStartNorm(v) {
+  const n = typeof v === "number" ? v : (typeof v === "string" && v.trim() !== "" ? +v : NaN);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
+/**
+ * Neuen Zustand anlegen: alle Blasen leer.
+ * @param {ReadonlyArray<string>} ids Kennungen aller Wände des Geschosses
+ * @param {any} [start] Startnummer (Standard 1)
+ * @returns {HandZustand}
+ */
+export function handNeu(ids, start) {
+  const eindeutig = [...new Set((ids || []).map(String))];
+  return { ids: eindeutig, start: handStartNorm(start), folge: [], schritte: [] };
+}
+
+/** Startnummer ändern (die schon vergebenen Wände behalten ihre Stelle). @param {HandZustand} z @param {any} start */
+export function handStart(z, start) {
+  const s = handStartNorm(start);
+  return s === z.start ? z : { ...z, start: s };
+}
+
+/**
+ * Eine Wand nummerieren (Klick auf ihre Blase). Unbekannte oder schon nummerierte Wände
+ * ändern nichts — es kommt derselbe Zustand zurück.
+ * @param {HandZustand} z @param {string} id @returns {HandZustand}
+ */
+export function handVergib(z, id) {
+  const k = String(id);
+  if (!z.ids.includes(k) || z.folge.includes(k)) return z;
+  return { ...z, folge: [...z.folge, k], schritte: [...z.schritte, 1] };
+}
+
+/**
+ * Mehrere Wände in Überfahr-Reihenfolge nummerieren (Ziehen); jede neu nummerierte Wand ist
+ * ein eigener Rückgängig-Schritt. @param {HandZustand} z @param {ReadonlyArray<string>} ids
+ */
+export function handVergibFolge(z, ids) {
+  return (ids || []).reduce((acc, id) => handVergib(acc, id), z);
+}
+
+/**
+ * „Rest automatisch“: alle noch nicht nummerierten Wände in der Auto-Reihenfolge anhängen
+ * (EIN Rückgängig-Schritt). Wände, die in `autoFolge` fehlen, folgen in Mappenreihenfolge.
+ * @param {HandZustand} z @param {ReadonlyArray<string>} autoFolge Reihenfolge aus `autoReihenfolge`
+ */
+export function handRest(z, autoFolge) {
+  const da = new Set(z.folge);
+  const rest = [];
+  for (const id of [...(autoFolge || []).map(String), ...z.ids]) {
+    if (!da.has(id) && z.ids.includes(id)) { da.add(id); rest.push(id); }
+  }
+  if (!rest.length) return z;
+  return { ...z, folge: [...z.folge, ...rest], schritte: [...z.schritte, rest.length] };
+}
+
+/** Letzten Schritt zurücknehmen (nichts vergeben ⇒ derselbe Zustand). @param {HandZustand} z */
+export function handRueckgaengig(z) {
+  if (!z.schritte.length) return z;
+  const n = z.schritte[z.schritte.length - 1];
+  return { ...z, folge: z.folge.slice(0, z.folge.length - n), schritte: z.schritte.slice(0, -1) };
+}
+
+/** Vergebene Nummer einer Wand oder null. @param {HandZustand} z @param {string} id */
+export function handNummer(z, id) {
+  const i = z.folge.indexOf(String(id));
+  return i < 0 ? null : z.start + i;
+}
+
+/** Die Nummer, die der nächste Klick vergibt. @param {HandZustand} z */
+export function handNaechste(z) {
+  return z.start + z.folge.length;
+}
+
+/**
+ * Prüfung vor dem Übernehmen: jede Wand genau einmal, Nummern lückenlos ab Start.
+ * @param {HandZustand} z
+ * @returns {{ok:boolean, vollstaendig:boolean, fehlend:string[], fehler:string[],
+ *            start:number, ende:number, startUeber1:boolean}}
+ */
+export function handPruefung(z) {
+  const fehler = [];
+  if (!(Number.isInteger(z.start) && z.start >= 1)) fehler.push("Die Startnummer muss eine ganze Zahl ab 1 sein.");
+  const gesehen = new Set();
+  const doppelt = [];
+  for (const id of z.folge) { if (gesehen.has(id)) doppelt.push(id); gesehen.add(id); }
+  if (doppelt.length) fehler.push(`Doppelt nummeriert: ${doppelt.join(", ")}.`);
+  const fremd = z.folge.filter((id) => !z.ids.includes(id));
+  if (fremd.length) fehler.push(`Nicht in diesem Geschoss: ${fremd.join(", ")}.`);
+  // Lückenlos ab Start ist strukturell: Nummer = Start + Stelle, also genau Start … Start + n − 1,
+  // sobald jede Wand genau einmal in der Folge steht (vollständig, nicht doppelt, nicht fremd).
+  const fehlend = z.ids.filter((id) => !gesehen.has(id));
+  const vollstaendig = fehlend.length === 0 && z.folge.length === z.ids.length;
+  return { ok: vollstaendig && fehler.length === 0, vollstaendig, fehlend, fehler,
+    start: z.start, ende: z.start + z.ids.length - 1, startUeber1: z.start > 1 };
+}
+
+/**
+ * Nummer der Blase, die ein Punkt trifft (Papier-mm): die nächstliegende Blasenmitte innerhalb
+ * `radius`. Rein; die Lagen kommen aus dem gezeichneten Blatt (`lageplanSvg().blasen`) — so
+ * bleiben auch ausgewichene und gezogene Blasen genau dort klickbar, wo sie stehen.
+ * @param {ReadonlyArray<{wand:string, cx:number, cy:number}>} blasen
+ * @param {{x:number,y:number}} p @param {number} radius
+ * @returns {string|null} Wandkennung
+ */
+export function blaseAmPunkt(blasen, p, radius) {
+  let best = null, bestD = Infinity;
+  for (const b of blasen || []) {
+    const d = Math.hypot(b.cx - p.x, b.cy - p.y);
+    if (d <= radius && d < bestD) { best = b.wand; bestD = d; }
+  }
+  return best;
+}
+
+/**
+ * Blasen entlang einer Zeigerstrecke (Ziehen) in Überfahr-Reihenfolge: die Strecke a → b wird
+ * in Schritten von höchstens `schritt` abgetastet, damit ein schneller Zug keine Blase
+ * überspringt. Jede Blase höchstens einmal.
+ * @param {ReadonlyArray<{wand:string, cx:number, cy:number}>} blasen
+ * @param {{x:number,y:number}} a @param {{x:number,y:number}} b
+ * @param {number} radius @param {number} [schritt]
+ * @returns {string[]}
+ */
+export function blasenAufStrecke(blasen, a, b, radius, schritt) {
+  const s = schritt && schritt > 0 ? schritt : radius / 2;
+  const L = Math.hypot(b.x - a.x, b.y - a.y);
+  const n = Math.max(1, Math.ceil(L / s));
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const id = blaseAmPunkt(blasen, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, radius);
+    if (id != null && !out.includes(id)) out.push(id);
+  }
+  return out;
 }

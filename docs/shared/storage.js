@@ -76,6 +76,7 @@ import { alleGeschosse, alleWaende, bemassungenOhneWand,
          setzeBlase as setzeMappenBlase, setzeBlasenZurueck as setzeMappenBlasenZurueck,
          nummeriereWaendeNeu as nummeriereMappenWaendeNeu, WANDNAME_FEST,
          nummeriereGeschossNeu as nummeriereMappenGeschossNeu,
+         nummeriereGeschossVonHand as nummeriereMappenGeschossVonHand,
          setzeNummernSperre as setzeMappenNummernSperre, merkeExportDatum as merkeMappenExportDatum,
          uebernehmeElemente, validiereMappe } from "./sembla-projektmappe.js";
 
@@ -1344,6 +1345,19 @@ export function nummeriereGeschossNeu(geschossId) {
   const m = listeProjekte().find((x) => findeGeschoss(x, geschossId));
   if (!m) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
   return setzeMappe(nummeriereMappenGeschossNeu(m, geschossId), { zaehlerNeu: String(geschossId) });
+}
+
+/**
+ * „Von Hand nummerieren“ eines Geschosses übernehmen (Modul 9, Felix 13./14.12.2026): Nummern
+ * Start … Start + n − 1 in der Klickfolge, Zaehler neu, Namen ziehen in den Wandspeicher.
+ * Unvollstaendig, doppelt oder gesperrt ⇒ Fehler.
+ * @param {string} geschossId @param {ReadonlyArray<string>} folge @param {number} [start]
+ * @returns {object} die gespeicherte Mappe
+ */
+export function nummeriereGeschossVonHand(geschossId, folge, start) {
+  const m = listeProjekte().find((x) => findeGeschoss(x, geschossId));
+  if (!m) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
+  return setzeMappe(nummeriereMappenGeschossVonHand(m, geschossId, folge, start), { zaehlerNeu: String(geschossId) });
 }
 
 /**

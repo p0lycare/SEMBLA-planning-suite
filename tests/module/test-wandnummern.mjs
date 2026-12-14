@@ -156,5 +156,116 @@ const stabil = (waende, erwartet) => perms(waende).every((p) => folge(p) === erw
     && M.findeWand(v, "o-2").wand.nr === 2 && M.findeGeschoss(v, og).geschoss.wand_nr_max === 2);
 }
 
+// --- Von Hand nummerieren (Felix 13./14.12.2026, Todoist 6j9FqcrG6v9ww3w5) ----------------
+{
+  let z = WN.handNeu(["a", "b", "c", "d"]);
+  t("Hand: neu — alle Blasen leer, Start 1, nächste 1",
+    z.folge.length === 0 && z.start === 1 && WN.handNaechste(z) === 1 && WN.handNummer(z, "a") === null);
+  z = WN.handVergib(z, "c");
+  z = WN.handVergib(z, "a");
+  t("Hand: jeder Klick vergibt n, danach n+1", WN.handNummer(z, "c") === 1 && WN.handNummer(z, "a") === 2
+    && WN.handNaechste(z) === 3);
+  const vorher = z;
+  t("Hand: erneuter Klick auf nummerierte Blase nimmt nichts weg (derselbe Zustand)",
+    WN.handVergib(z, "c") === vorher && WN.handNummer(z, "c") === 1);
+  t("Hand: unbekannte Wand ändert nichts", WN.handVergib(z, "x") === vorher);
+  z = WN.handVergibFolge(z, ["a", "d", "d", "b"]);
+  t("Hand: Ziehen vergibt fortlaufend in Überfahr-Reihenfolge, ohne Doppelte",
+    z.folge.join() === "c,a,d,b" && WN.handNummer(z, "b") === 4 && z.schritte.join() === "1,1,1,1");
+  let p = WN.handPruefung(z);
+  t("Hand: vollständig ⇒ Prüfung ok, Nummern 1…4", p.ok && p.vollstaendig && p.start === 1 && p.ende === 4);
+  z = WN.handRueckgaengig(z);
+  t("Hand: Rückgängig nimmt den letzten Schritt zurück", z.folge.join() === "c,a,d" && WN.handNummer(z, "b") === null);
+  z = WN.handRueckgaengig(WN.handRueckgaengig(WN.handRueckgaengig(z)));
+  t("Hand: Rückgängig schrittweise bis leer", z.folge.length === 0
+    && WN.handRueckgaengig(z) === z);
+  p = WN.handPruefung(WN.handVergib(z, "b"));
+  t("Hand: unvollständig ⇒ nicht ok, fehlende benannt", !p.ok && !p.vollstaendig && p.fehlend.join() === "a,c,d");
+
+  // Rest automatisch: übrige in Auto-Reihenfolge, ein Rückgängig-Schritt.
+  let r = WN.handVergib(WN.handNeu(["a", "b", "c", "d"]), "d");
+  r = WN.handRest(r, ["b", "d", "a"]);
+  t("Hand: Rest automatisch hängt übrige in Auto-Reihenfolge an (Fehlende in Mappenreihenfolge)",
+    r.folge.join() === "d,b,a,c" && r.schritte.join() === "1,3" && WN.handPruefung(r).ok);
+  t("Hand: Rest automatisch ist EIN Rückgängig-Schritt", WN.handRueckgaengig(r).folge.join() === "d");
+  t("Hand: Rest automatisch ohne Rest ändert nichts", WN.handRest(r, ["a"]) === r);
+
+  // Startnummer
+  let s = WN.handVergibFolge(WN.handNeu(["a", "b", "c"], 5), ["b", "a", "c"]);
+  p = WN.handPruefung(s);
+  t("Hand: Startnummer 5 ⇒ lückenlos 5…7", WN.handNummer(s, "b") === 5 && WN.handNummer(s, "c") === 7
+    && p.ok && p.startUeber1 && p.ende === 7);
+  t("Hand: Startnummer ändern verschiebt alle, Reihenfolge bleibt",
+    WN.handNummer(WN.handStart(s, 1), "c") === 3 && WN.handStart(s, 5) === s);
+  t("Hand: ungültige Startnummer ⇒ Standard 1",
+    [0, -3, 2.5, "x", "", null, undefined, NaN].every((v) => WN.handStartNorm(v) === 1)
+    && WN.handStartNorm("12") === 12 && WN.handNeu(["a"], "abc").start === 1);
+  p = WN.handPruefung({ ids: ["a", "b"], start: 1, folge: ["a", "a"], schritte: [1, 1] });
+  t("Hand: Prüfung erkennt doppelte Nummern (defekter Zustand)", !p.ok && p.fehler.some((f) => /Doppelt/.test(f)));
+
+  // Treffer: nächste Blasenmitte im Radius; Strecke tastet fein ab.
+  const bl = [{ wand: "a", cx: 10, cy: 10 }, { wand: "b", cx: 30, cy: 10 }, { wand: "c", cx: 50, cy: 10 },
+    { wand: "d", cx: 31, cy: 12 }];
+  t("Hand: Treffer = nächste Blase im Radius", WN.blaseAmPunkt(bl, { x: 11, y: 10 }, 3) === "a"
+    && WN.blaseAmPunkt(bl, { x: 30.4, y: 10.2 }, 3) === "b" && WN.blaseAmPunkt(bl, { x: 20, y: 10 }, 3) === null);
+  t("Hand: Strecke findet alle überfahrenen Blasen in Reihenfolge (auch bei großem Sprung)",
+    WN.blasenAufStrecke(bl, { x: 52, y: 10 }, { x: 8, y: 10 }, 2.5).join() === "c,b,a");
+}
+
+// --- Projektmappe: von Hand nummerieren, Befund, Auto hebt auf ------------
+{
+  let m = M.leereMappe("Test", { geschoss: "Erdgeschoss", kuerzel: "EG" });
+  const eg = m.gebaeude[0].geschosse[0].id;
+  m = M.setzeWand(m, eg, { id: "o", lage: W("", "x", 0, 0, 5000).lage });
+  m = M.setzeWand(m, eg, { id: "r", lage: W("", "y", 5000, 0, 4000).lage });
+  m = M.setzeWand(m, eg, { id: "u", lage: W("", "x", 0, 4000, 5000).lage });
+  m = M.setzeWand(m, eg, { id: "frei", lage: null });
+  const nr = (mm, id) => M.findeWand(mm, id).wand.nr;
+  const v = M.nummernVorschauVonHand(m, eg, ["u", "o"], 1);
+  t("Mappe Hand: Vorschau alt → neu, nicht vergebene mit neu null am Ende",
+    v.liste.map((x) => `${x.id}:${x.alt}>${x.neu}`).join() === "u:3>1,o:1>2,r:2>null,frei:4>null"
+    && v.liste[0].neuName === "Wand_EG-01" && v.liste[0].altName === "Wand_EG-03" && !v.pruefung.ok);
+  let fehler = "";
+  try { M.nummeriereGeschossVonHand(m, eg, ["u", "o"], 1); } catch (e) { fehler = e.message; }
+  t("Mappe Hand: Übernehmen erst, wenn alle Wände eine Nummer haben", /2 Wand\/Wände ohne Nummer/.test(fehler));
+  try { M.nummeriereGeschossVonHand(m, eg, ["u", "o", "r", "frei", "u"], 1); fehler = ""; } catch (e) { fehler = e.message; }
+  t("Mappe Hand: doppelte Nummer wird abgewiesen", /Doppelt/.test(fehler));
+  const auto = M.autoFolgeGeschoss(m, eg);
+  t("Mappe Hand: Auto-Folge für „Rest automatisch“ (verortete nach Lage, dann unverortete)", auto.join() === "o,r,u,frei");
+  const h = M.nummeriereGeschossVonHand(m, eg, ["u", "o", "r", "frei"], 1);
+  const gs = M.findeGeschoss(h, eg).geschoss;
+  t("Mappe Hand: Nummern in Klickfolge, Name zieht mit, Zähler = n, als von Hand markiert",
+    nr(h, "u") === 1 && nr(h, "o") === 2 && nr(h, "r") === 3 && nr(h, "frei") === 4
+    && M.findeWand(h, "u").wand.name === "Wand_EG-01" && gs.wand_nr_max === 4
+    && gs.nummern_manuell === true && !("nummern_start" in gs) && M.validiereMappe(h).length === 0);
+  const b = M.nummernBefund(gs);
+  t("Befund: von Hand nummeriert ⇒ kein Hinweis wegen Lage-Reihenfolge", b.fortlaufend && !b.abweichend && b.manuell);
+  const h5 = M.nummeriereGeschossVonHand(m, eg, ["r", "o", "u", "frei"], 5);
+  const gs5 = M.findeGeschoss(h5, eg).geschoss;
+  t("Mappe Hand: Startnummer 5 ⇒ 05…08, Start gemerkt, Befund ohne Lücken 01–04",
+    nr(h5, "r") === 5 && nr(h5, "frei") === 8 && gs5.wand_nr_max === 8 && gs5.nummern_start === 5
+    && M.findeWand(h5, "r").wand.name === "Wand_EG-05" && M.nummernBefund(gs5).fortlaufend
+    && M.naechsteWandNr(h5, eg) === 9);
+  // Eine gelöschte Wand hinterlässt auch hier eine Lücke — der Hinweis kommt dann wieder.
+  const gsOhneO = { ...gs5, waende: gs5.waende.filter((w) => w.id !== "o") };
+  const bl = M.nummernBefund(gsOhneO);
+  t("Befund: Lücke nach dem Löschen auch bei Handnummern benannt", !bl.fortlaufend && bl.luecken.join() === "6");
+  t("Mappe Hand: Felder überstehen normMappe/Rundreise",
+    JSON.stringify(M.findeGeschoss(M.normMappe(JSON.parse(JSON.stringify(h5))), eg).geschoss.nummern_start) === "5");
+  const zurueck = M.nummeriereGeschossNeu(h5, eg);
+  const gsA = M.findeGeschoss(zurueck, eg).geschoss;
+  t("Auto-Nummerierung hebt „von Hand“ und Startnummer auf (wieder ab 01)",
+    !gsA.nummern_manuell && !("nummern_start" in gsA) && nr(zurueck, "o") === 1 && gsA.wand_nr_max === 4);
+  const gesperrt = M.setzeNummernSperre(m, eg, true);
+  try { M.nummeriereGeschossVonHand(gesperrt, eg, ["u", "o", "r", "frei"], 1); fehler = ""; } catch (e) { fehler = e.message; }
+  t("Mappe Hand: gesperrtes Geschoss wird abgewiesen", /gesperrt/.test(fehler));
+  // Teilübernahme (Archiv): der Nummernstand reist mit.
+  let ziel = M.leereMappe("Ziel", { geschoss: "EG", kuerzel: "EG" });
+  const zg = ziel.gebaeude[0].geschosse[0].id;
+  ziel = M.uebernimmNummernstand(ziel, zg, gs5);
+  const gz = M.findeGeschoss(ziel, zg).geschoss;
+  t("Archiv: Teilübernahme nimmt „von Hand“ und Startnummer mit", gz.nummern_manuell === true && gz.nummern_start === 5);
+}
+
 console.log(`test-wandnummern: ${pass} ok, ${fail} fehlgeschlagen`);
 if (fail) process.exit(1);

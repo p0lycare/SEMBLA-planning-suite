@@ -65,7 +65,10 @@
  * hoechste Nummer des Geschosses. Neu nummeriert wird nur auf Knopfdruck
  * (`nummeriereGeschossNeu`, Reihenfolge nach Lage aus `sembla-wandnummern.js`). Dazu zwei
  * optionale Geschossfelder: `export_datum` (Tag des letzten Plan-Exports, „JJJJ-MM-TT“) und
- * `nummern_gesperrt` (true = „Neu nummerieren“ abgeschaltet).
+ * `nummern_gesperrt` (true = „Neu nummerieren“ abgeschaltet). Seit 14.12.2026 zweiter Weg
+ * „von Hand“ (`nummeriereGeschossVonHand`, Klickfolge aus Modul 9): danach `nummern_manuell`
+ * (true) und, falls die Startnummer nicht 1 ist, `nummern_start`; die Auto-Nummerierung hebt
+ * beide wieder auf.
  *
  * Nummern werden nie wieder vergeben und nichts rueckt nach: eine neue Wand bekommt
  * `wand_nr_max + 1`, eine geloeschte Nummer bleibt eine Luecke. Beim Verschieben in ein
@@ -88,7 +91,7 @@ import {
   normBemassung, bemassungenFehler,
   normUrsprung, ursprungFehler, ursprungPunkt, URSPRUNG_STANDARD,
 } from "./sembla-constraints.js";
-import { autoNummern } from "./sembla-wandnummern.js";
+import { autoNummern, autoReihenfolge, geschossPositionen, handPruefung, handStartNorm } from "./sembla-wandnummern.js";
 /** Hinweis „Nummern nicht fortlaufend“ (Modul 9) — weitergereicht aus der reinen Ableitung. */
 export { nummernBefund, HINWEIS_NICHT_FORTLAUFEND } from "./sembla-wandnummern.js";
 
@@ -547,6 +550,11 @@ export function normGeschoss(g) {
     // gesetzt — ein Altgeschoss bleibt bitgleich, KEIN Formatbump.
     ...(_normDatum(o.export_datum) ? { export_datum: _normDatum(o.export_datum) } : {}),
     ...(o.nummern_gesperrt === true ? { nummern_gesperrt: true } : {}),
+    // Von Hand nummeriert (14.12.2026): eigene Reihenfolge, ggf. ab einer Startnummer > 1.
+    // Ebenso OPTIONAL, nur vorhanden, wenn gesetzt.
+    ...(o.nummern_manuell === true ? { nummern_manuell: true } : {}),
+    ...(o.nummern_manuell === true && handStartNorm(o.nummern_start) > 1
+      ? { nummern_start: handStartNorm(o.nummern_start) } : {}),
     waende: Array.isArray(o.waende) ? o.waende.map(normWand) : [],
     // Bemassungen leben im GESCHOSS, nie am Wandelement ([K-10]). Fehlt das
     // Feld (Altstand v1), ist es schlicht leer — es wird keines erfunden.
@@ -877,7 +885,77 @@ export function nummeriereGeschossNeu(m, geschossId) {
   const neu = new Map(v.liste.map((x) => [x.id, x.neu]));
   for (const w of gs.waende) w.nr = neu.get(w.id) ?? null;
   gs.wand_nr_max = v.liste.length;
+  delete gs.nummern_manuell; delete gs.nummern_start;     // wieder nach Lage, ab 01
   return normMappe(n);
+}
+
+/**
+ * Vorschau „von Hand nummerieren“ eines Geschosses (Modul 9, Felix 13./14.12.2026): je Wand
+ * alte → neue Nummer aus der Klickfolge (`folge`, Nummer = Start + Stelle), dazu die Prüfung
+ * (`handPruefung`) und der Export-Schutz. Noch nicht nummerierte Wände stehen mit `neu: null`
+ * am Ende. Rein, schreibt nichts.
+ * @param {any} m @param {string} geschossId @param {ReadonlyArray<string>} folge @param {any} [start]
+ * @returns {{geschossId:string, kuerzel:string, gesperrt:boolean, export_datum:string|null,
+ *   start:number, liste:Array<{id:string, alt:number|null, neu:number|null, altName:string, neuName:string|null}>,
+ *   aenderungen:number, pruefung:ReturnType<typeof handPruefung>}}
+ */
+export function nummernVorschauVonHand(m, geschossId, folge, start) {
+  const t = findeGeschoss(m, geschossId);
+  if (!t) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
+  const gs = t.geschoss;
+  const s = handStartNorm(start);
+  const ids = gs.waende.map((w) => w.id);
+  const f = (folge || []).map(String);
+  const pruefung = handPruefung({ ids, start: s, folge: f, schritte: [] });
+  const nach = new Map(gs.waende.map((w) => [w.id, w]));
+  const zeile = (id, neu) => {
+    const w = nach.get(id);
+    const alt = w && w.nr != null ? w.nr : null;
+    return { id, alt, neu, altName: w ? w.name : id, neuName: neu == null ? null : wandName(gs.kuerzel, neu) };
+  };
+  const da = new Set(f);
+  const liste = [...f.filter((id) => nach.has(id)).map((id) => zeile(id, s + f.indexOf(id))),
+    ...ids.filter((id) => !da.has(id)).map((id) => zeile(id, null))];
+  return { geschossId: gs.id, kuerzel: gs.kuerzel, gesperrt: gs.nummern_gesperrt === true,
+    export_datum: gs.export_datum || null, start: s, liste,
+    aenderungen: liste.filter((v) => v.neu != null && v.alt !== v.neu).length, pruefung };
+}
+
+/**
+ * „Von Hand nummerieren“ EINES Geschosses übernehmen (Felix 13./14.12.2026): die Wände bekommen
+ * Start … Start + n − 1 in der Klickfolge; jede Wand genau einmal, sonst benannter Fehler (keine
+ * Lücken, keine doppelten Nummern). Zähler = höchste Nummer, Namen ziehen mit, das Geschoss gilt
+ * danach als von Hand nummeriert (`nummern_manuell`, `nummern_start` bei Start > 1). Gesperrt ⇒
+ * Fehler. Rein.
+ * @param {any} m @param {string} geschossId @param {ReadonlyArray<string>} folge @param {any} [start]
+ * @returns {object} neue Mappe
+ */
+export function nummeriereGeschossVonHand(m, geschossId, folge, start) {
+  const v = nummernVorschauVonHand(m, geschossId, folge, start);
+  if (v.gesperrt) throw new Error(`Die Wandnummern dieses Geschosses sind gesperrt — erst „Nummern sperren“ ausschalten.`);
+  if (v.pruefung.fehler.length) throw new Error(v.pruefung.fehler.join(" "));
+  if (!v.pruefung.vollstaendig) {
+    throw new Error(`Noch ${v.pruefung.fehlend.length} Wand/Wände ohne Nummer — erst alle nummerieren oder „Rest automatisch“.`);
+  }
+  const n = _klon(m);
+  const gs = n.gebaeude.flatMap((g) => g.geschosse).find((x) => x.id === String(geschossId));
+  const neu = new Map(v.liste.map((x) => [x.id, x.neu]));
+  for (const w of gs.waende) w.nr = neu.get(w.id) ?? null;
+  gs.wand_nr_max = v.pruefung.ende;
+  gs.nummern_manuell = true;
+  if (v.start > 1) gs.nummern_start = v.start; else delete gs.nummern_start;
+  return normMappe(n);
+}
+
+/**
+ * Reihenfolge der Auto-Nummerierung eines Geschosses (Kennungen) — für „Rest automatisch“
+ * beim Nummerieren von Hand. Rein.
+ * @param {any} m @param {string} geschossId @returns {string[]}
+ */
+export function autoFolgeGeschoss(m, geschossId) {
+  const t = findeGeschoss(m, geschossId);
+  if (!t) throw new Error(`Unbekanntes Geschoss „${geschossId}“.`);
+  return autoReihenfolge(t.geschoss.waende, geschossPositionen(t.geschoss)).reihenfolge;
 }
 
 /**
@@ -928,7 +1006,8 @@ export function merkeExportDatum(m, geschossIds, datum) {
  * Nummernstand eines Geschosses uebernehmen (Teiluebernahme eines Geschosses aus einem Archiv,
  * `sembla-archiv.js`): Zaehler (steigt nur), Exportdatum und Sperre der Quelle.
  * @param {any} m @param {string} geschossId
- * @param {{wand_nr_max?:number, export_datum?:string|null, nummern_gesperrt?:boolean}} quelle
+ * @param {{wand_nr_max?:number, export_datum?:string|null, nummern_gesperrt?:boolean,
+ *          nummern_manuell?:boolean, nummern_start?:number}} quelle
  * @returns {object} neue Mappe
  */
 export function uebernimmNummernstand(m, geschossId, quelle) {
@@ -939,6 +1018,10 @@ export function uebernimmNummernstand(m, geschossId, quelle) {
   if (Number.isInteger(+q.wand_nr_max) && +q.wand_nr_max > gs.wand_nr_max) gs.wand_nr_max = +q.wand_nr_max;
   if (_normDatum(q.export_datum)) gs.export_datum = _normDatum(q.export_datum);
   if (q.nummern_gesperrt === true) gs.nummern_gesperrt = true;
+  if (q.nummern_manuell === true) {
+    gs.nummern_manuell = true;
+    if (handStartNorm(q.nummern_start) > 1) gs.nummern_start = handStartNorm(q.nummern_start);
+  }
   return normMappe(n);
 }
 
