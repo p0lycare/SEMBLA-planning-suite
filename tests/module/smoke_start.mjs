@@ -3596,8 +3596,12 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     $('exp-zeichnungen-sammel').checked = !!wahl.sammel;
     $('exp-zeichnungen-wand').checked = !!wahl.wand;
     $('exp-zeichnungen-positionsplan').checked = !!wahl.positionsplan;
+    const vor = zipCalls.length;
     $('exp-go').dispatch('click');
     await warte();
+    // Der PDF-Bau braucht je nach Last mehr Takte als `warte()`: auf den Download warten
+    // (hoechstens ~3 s; Laeufe ohne Download, z. B. #98 Abbruch, kosten nur diese Wartezeit).
+    for (let i = 0; i < 300 && zipCalls.length === vor; i++) await new Promise(r => setTimeout(r, 10));
   };
   const heute = ZPDF_ECHT.exportDatum(new Date());
   const ordner = `${heute}-Zeichnungsprojekt`;
