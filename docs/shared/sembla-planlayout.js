@@ -136,26 +136,81 @@ export const STUECKLISTE_FUSS = [
   { t: "support@polycare.de" },
 ];
 
-/** Hinweise des Wandmontageplans (Vorlage); die Vorspannung kommt aus dem Wandelement. */
-export function hinweiseWand(w) {
-  const h = [
-    "Wandmontage darf nur durch vorher geschultes Personal erfolgen.",
-    "Kontrolle der Ausführungsart der Wand durch Auftraggeber.",
-    "Detail zu den einzelnen Bauteilen ist den Systemzeichnungen zu entnehmen.",
-    "Maße sind am Bau zu prüfen.",
-  ];
-  const kn = w && w.prestress && Number.isFinite(+w.prestress.force_kN) && w.prestress.force_kN != null
+/**
+ * Vorlagen der Hinweise-Kaesten (T93, Felix 16.12.2026) als einfaches Markdown: jede Zeile ein
+ * Absatz, `**Text**` fett (auch nur ein Teil der Zeile), eine Leerzeile = Absatzabstand. Das
+ * Projekt kann sie ueberschreiben (`mappe.projekt.hinweise`); ohne eigenen Text gilt die Vorlage
+ * — so wirken spaetere Vorlagenaenderungen auf bestehende Projekte weiter. Die Vorlagen sind so
+ * gewaehlt, dass die Blaetter genau wie vorher aussehen.
+ */
+export const HINWEISE_VORLAGE = Object.freeze({
+  wand: "Wandmontage darf nur durch vorher geschultes Personal erfolgen.\n\n"
+    + "Kontrolle der Ausführungsart der Wand durch Auftraggeber.\n\n"
+    + "Detail zu den einzelnen Bauteilen ist den Systemzeichnungen zu entnehmen.\n\n"
+    + "Maße sind am Bau zu prüfen.",
+  positionsplan: "Nicht maßstabsgerechter Positionsplan der Wände.\n"
+    + "**Nicht für Einmaß verwenden!**\n\n"
+    + "Technischer Support:\nsupport@polycare.de",
+});
+
+/** Die beiden Hinweise-Kaesten (Schluessel in `HINWEISE_VORLAGE` und `mappe.projekt.hinweise`). */
+export const HINWEISE_ARTEN = Object.freeze(["wand", "positionsplan"]);
+
+/** Nenn-Vorspannung der Wand in kN oder null. @param {any} w */
+function _vorspannungKN(w) {
+  return w && w.prestress && w.prestress.force_kN != null && Number.isFinite(+w.prestress.force_kN)
     ? +w.prestress.force_kN : null;
-  if (kn != null) h.push(`Nenn-Vorspannung ${_mm(kn)} kN.`);
-  return h;
 }
 
-/** Hinweise des Positionsplans (Vorlage). */
-export const HINWEISE_POSITIONSPLAN = [
-  { t: "Nicht maßstabsgerechter Positionsplan der Wände.", eng: true },
-  { t: "Nicht für Einmaß verwenden!", fett: true },
-  { t: "Technischer Support:\nsupport@polycare.de" },
-];
+/** Die automatisch angehaengte Vorspannungszeile der Wand (oder null ohne Wert). @param {any} w */
+export function vorspannungZeile(w) {
+  const kn = _vorspannungKN(w);
+  return kn == null ? null : `Nenn-Vorspannung ${_mm(kn)} kN.`;
+}
+
+/**
+ * Wirksamer Hinweistext (Markdown) eines Kastens: eigener Text des Projekts, sonst die Vorlage.
+ * Beim Wandmontageplan haengt — wenn nicht abgeschaltet — die wandabhaengige Vorspannungszeile
+ * als eigener Absatz an.
+ * @param {"wand"|"positionsplan"} art @param {any} [hinweise] `mappe.projekt.hinweise`
+ * @param {any} [w] Wandelement (nur `wand`)
+ */
+export function hinweiseText(art, hinweise, w) {
+  const h = (hinweise && typeof hinweise === "object") ? hinweise : {};
+  let t = typeof h[art] === "string" ? h[art] : HINWEISE_VORLAGE[art];
+  if (art === "wand" && h.vorspannung !== false) {
+    const z = vorspannungZeile(w);
+    if (z) {
+      t = t.replace(/\s+$/, "");
+      t = t ? `${t}\n\n${z}` : z;
+    }
+  }
+  return t;
+}
+
+/**
+ * Einfaches Markdown der Hinweise zerlegen: je Zeile `{leer:true}` (Absatzabstand) oder
+ * `{teile:[{t, fett}]}`. `**` schaltet fett um; ein ungepaartes `**` bleibt als Text stehen.
+ * @param {string} md @returns {Array<{leer?:boolean, teile?:Array<{t:string, fett:boolean}>}>}
+ */
+export function hinweiseZeilen(md) {
+  return String(md == null ? "" : md).replace(/\r\n?/g, "\n").split("\n").map((zeile) => {
+    if (!zeile.trim()) return { leer: true };
+    const stuecke = zeile.split("**");
+    if (stuecke.length % 2 === 0) {           // ungerade Zahl von ** — das letzte ist Text
+      const rest = stuecke.splice(stuecke.length - 2, 2).join("**");
+      stuecke.push(rest);
+    }
+    const teile = [];
+    stuecke.forEach((t, i) => { if (t) teile.push({ t, fett: i % 2 === 1 }); });
+    return { teile };
+  });
+}
+
+/** @deprecated Altes Format der Wandhinweise (Liste), nur noch fuer Leser ausserhalb. */
+export function hinweiseWand(w) {
+  return hinweiseText("wand", null, w).split(/\n\n/).map((x) => x.replace(/\*\*/g, ""));
+}
 
 /** Ueberschriften der Kaesten unten (Korrekturrunde 2, Felix 13.12.2026). */
 export const KASTEN_TITEL = Object.freeze({ legende: "Zeichenerklärung", hinweise: "Hinweise" });
@@ -296,22 +351,94 @@ function _kastenTitel(x, y, titel) {
 }
 
 /**
- * Textkasten (Hinweise) mit Ueberschrift und Absaetzen. Ein Absatz mit `eng` schliesst ohne
- * Leerraum an den naechsten an.
+ * Hinweis-Markdown in Zeilen umbrechen (Woerter mit Fett-Kennung, Helvetica-Breiten). Eine
+ * Zeile ist eine Liste von Laeufen gleicher Schnittart; Leerzeilen werden `{leer:true}`.
+ * @param {string} md @param {number} breite @param {number} fs
  */
-function _textkasten(x, y, w, h, absaetze, titel) {
-  const fs = FS(ST.schrift.grund), zl = fs * ST.schrift.zeile_faktor, pad = B.kasten_innen;
-  let s = _rahmen(x, y, w, h), yy = _kastenErsteZeile(y);
-  if (titel) { const k = _kastenTitel(x, y, titel); s += k.svg; yy = k.weiter; }
-  for (const a of absaetze) {
-    const t = typeof a === "string" ? { t: a } : a;
-    for (const z of _umbruch(t.t, w - 2 * pad, fs, !!t.fett)) {
-      if (yy > y + h - 1.5) break;
-      s += _text(x + pad, yy, z, { fett: t.fett }); yy += zl;
+function _hinweisUmbruch(md, breite, fs) {
+  const out = [];
+  // Laeufe einer Zeile aus Woertern; ein Wort besteht aus Teilen (Fett-Grenze mitten im Wort).
+  const laeufeAus = (woerter) => {
+    const l = [];
+    woerter.forEach((wd, i) => wd.forEach((tl, j) => {
+      const t = (i && !j ? " " : "") + tl.t;
+      const letzt = l[l.length - 1];
+      if (letzt && letzt.fett === tl.fett) letzt.t += t; else l.push({ t, fett: tl.fett });
+    }));
+    return l;
+  };
+  const breiteAus = (woerter) => laeufeAus(woerter).reduce((b, l) => b + _tb(l.t, fs, l.fett), 0);
+  for (const z of hinweiseZeilen(md)) {
+    if (z.leer) { out.push({ leer: true }); continue; }
+    /** @type {Array<Array<{t:string, fett:boolean}>>} */
+    const woerter = [];
+    let klebt = false;
+    for (const teil of z.teile) {
+      for (const st of teil.t.split(/(\s+)/)) {
+        if (!st) continue;
+        if (/^\s+$/.test(st)) { klebt = false; continue; }
+        if (klebt && woerter.length) woerter[woerter.length - 1].push({ t: st, fett: teil.fett });
+        else woerter.push([{ t: st, fett: teil.fett }]);
+        klebt = true;
+      }
     }
-    if (!t.eng) yy += zl * 0.75;
+    // Zeilen fuellen wie `_umbruch`: passt das naechste Wort nicht mehr, beginnt eine neue Zeile.
+    let zeile = [];
+    for (const wd of woerter) {
+      const probe = zeile.concat([wd]);
+      if (zeile.length && breiteAus(probe) > breite) { out.push({ laeufe: laeufeAus(zeile) }); zeile = [wd]; }
+      else zeile = probe;
+    }
+    out.push({ laeufe: laeufeAus(zeile) });
   }
-  return s;
+  return out;
+}
+
+/**
+ * Textkasten (Hinweise) mit Ueberschrift und Markdown-Text (T93, `hinweiseZeilen`): jede Zeile
+ * ein Absatz ohne Zwischenraum, eine Leerzeile gibt Absatzabstand. Passt der Text nicht, wird
+ * abgeschnitten (`abgeschnitten: true`), der Kasten bleibt gleich gross.
+ * @returns {{svg:string, abgeschnitten:boolean}}
+ */
+function _hinweiskasten(x, y, w, h, md, titel) {
+  const fs = FS(ST.schrift.grund), zl = fs * ST.schrift.zeile_faktor, pad = B.kasten_innen;
+  let s = _rahmen(x, y, w, h), yy = _kastenErsteZeile(y), abgeschnitten = false;
+  if (titel) { const k = _kastenTitel(x, y, titel); s += k.svg; yy = k.weiter; }
+  for (const z of _hinweisUmbruch(md, w - 2 * pad, fs)) {
+    if (z.leer) { yy += zl * 0.75; continue; }
+    if (yy > y + h - 1.5) { abgeschnitten = true; break; }
+    if (z.laeufe.length <= 1) {
+      const l = z.laeufe[0] || { t: "", fett: false };
+      s += _text(x + pad, yy, l.t, { fett: l.fett });
+    } else {
+      // gemischte Zeile: je Lauf ein eigenes <text> (der PDF-Wandler kennt kein <tspan>)
+      // Leerzeichen am Laufrand verschluckt SVG — sie ruecken nur die Lage weiter.
+      let xx = x + pad;
+      for (const l of z.laeufe) {
+        const vorn = l.t.length - l.t.trimStart().length, kern = l.t.trim();
+        xx += _tb(" ".repeat(vorn), fs, l.fett);
+        if (kern) s += _text(xx, yy, kern, { fett: l.fett });
+        xx += _tb(l.t.trimStart(), fs, l.fett);
+      }
+    }
+    yy += zl;
+  }
+  return { svg: s, abgeschnitten };
+}
+
+/** Innenmasse der beiden Hinweise-Kaesten (Breite × Hoehe in Papier-mm). */
+function _hinweisKastenMasse(art) {
+  return art === "positionsplan" ? { b: PP.hb, h: PP.uh } : { b: B.hinweise_b, h: B.unten_h };
+}
+
+/**
+ * Passt der Hinweistext in seinen Kasten? Fuer die Warnung im Panel (T93).
+ * @param {"wand"|"positionsplan"} art @param {any} [hinweise] @param {any} [w]
+ * @returns {boolean} true = wird abgeschnitten
+ */
+export function hinweiseAbgeschnitten(art, hinweise, w) {
+  const m = _hinweisKastenMasse(art);
+  return _hinweiskasten(0, 0, m.b, m.h, hinweiseText(art, hinweise, w), KASTEN_TITEL.hinweise).abgeschnitten;
 }
 
 // ------------------------------------------------------------------ Stueckliste
@@ -1537,8 +1664,10 @@ export function wandmontageplanSeite(w, p = {}) {
   lg += _text(lgx + B.kasten_innen, ySt, "*") + _text(txX, ySt,
     "Pfeil im Positionsplan kennzeichnet die Blickrichtung und somit die Vorderseite");
   s += lg;
-  s += _textkasten(lgx + B.legende_b + B.kasten_luecke + 0.5, uy, B.hinweise_b, B.unten_h, hinweiseWand(w),
-    KASTEN_TITEL.hinweise);
+  const hk = _hinweiskasten(lgx + B.legende_b + B.kasten_luecke + 0.5, uy, B.hinweise_b, B.unten_h,
+    hinweiseText("wand", kopf.hinweise, w), KASTEN_TITEL.hinweise);
+  s += hk.svg;
+  if (hk.abgeschnitten) warnungen.push(`${name}: der Hinweistext passt nicht in den Kasten „Hinweise“ — er ist abgeschnitten.`);
   const sfx = breite - B.rand_rechts - B.schriftfeld_b;
   const gk = p.geschoss_kuerzel || "";
   s += _schriftfeld(sfx, uy, {
@@ -1729,7 +1858,10 @@ export function positionsplanSeite(daten, p = {}) {
     lg += _text(tx, y + fs * 0.35, "Verzahnter Stoß");
   }
   s += lg;
-  s += _textkasten(PP.hx, PP.uy, PP.hb, PP.uh, HINWEISE_POSITIONSPLAN, KASTEN_TITEL.hinweise);
+  const hk = _hinweiskasten(PP.hx, PP.uy, PP.hb, PP.uh, hinweiseText("positionsplan", kopf.hinweise),
+    KASTEN_TITEL.hinweise);
+  s += hk.svg;
+  if (hk.abgeschnitten) warnungen.push("Positionsplan: der Hinweistext passt nicht in den Kasten „Hinweise“ — er ist abgeschnitten.");
   s += _schriftfeld(W - B.rand_rechts + 0.4 - B.schriftfeld_b, PP.uy, {
     bauvorhaben: kopf.bauvorhaben || kopf.name || "", bauherr: kopf.bauherr || "",
     planverfasser: kopf.planverfasser || "", logo: kopf.logo || p.logo || null, plantitel: titel, wandart: null,

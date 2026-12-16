@@ -1583,6 +1583,21 @@ eine Kette nach außen). Logo im Plankopf (Feld Planverfasser, links im freien P
 Browser (`store.planLogo`/`setzePlanLogo`, Schlüssel `sembla:ui:plan-logo`, PNG/JPEG ≤ 1 MB, nicht im Projekt/Archiv,
 NIE ins Repo), hochladbar in Modul 0 (Popup „Darstellung…“ im Zeichnungsexport) und Modul 9 („Blatt & Darstellung“);
 `blaetterFuerGeschoss/blaetterProjekt({logo})`. Tests: Blöcke „K3“ in `test-planlayout.mjs`, Logo in `smoke_storage.mjs`.
+**Hinweise-Kästen bearbeitbar (T93, Felix Bauroth 16.12.2026).** Die Texte der Kästen „Hinweise“ im
+Wandmontageplan und im Positionsplan (nur neues Planlayout, also Planmappen-PDF) stehen als **einfaches Markdown**:
+jede Zeile ein Absatz ohne Zwischenraum, `**Text**` fett (auch mitten in der Zeile; je Lauf ein eigenes `<text>`,
+der PDF-Wandler kennt kein `<tspan>`), Leerzeile = 0,75 Zeilen Absatzabstand. Vorlagen `HINWEISE_VORLAGE`
+(`sembla-planlayout.js`) bilden die früheren festen Listen bitgleich ab. Eigener Text lebt am **Projekt**
+(`mappe.projekt.hinweise = {wand?, positionsplan?, vorspannung?}`, `normHinweise`/`setzeHinweise`/`hinweise` in
+`sembla-projektmappe.js`, reist in projekt.json/Archiv mit; ohne Angabe kein Feld): Text fehlt ⇒ Vorlage (spätere
+Vorlagenänderungen wirken weiter), `""` ⇒ leerer Kasten mit Überschrift, `null` im Patch ⇒ zurück zur Vorlage,
+wortgleich mit der Vorlage wird nicht gespeichert. Die Zeile „Nenn-Vorspannung … kN.“ hängt wandabhängig an
+(`hinweiseText`, `vorspannungZeile`), `vorspannung: false` schaltet sie ab. Zu langer Text wird abgeschnitten,
+Kasten bleibt gleich groß, Warnung in `luecken` (`hinweiseAbgeschnitten` für das Panel). Bedienung: gemeinsamer
+Baustein `sembla-hinweise-ui.js` (`hinweisePanel`) in **Modul 7** (unter „Plankopf“, Projekt der aktiven Wand wie
+`kopfdatenZiel`) und **Modul 9** (Projekt des Blattbezugs, ohne es aktiv zu setzen); Speicher
+`store.projektHinweise`/`setzeProjektHinweise(patch, projektId?)`; der PDF-Pfad reicht sie als `kopf.hinweise`
+durch. Tests: `tests/module/test-hinweise.mjs`.
 **Korrekturrunde 5 (T6, Felix Bauroth 14.12.2026).** Ausgleichslage testweise **schwarz** schraffiert (`farbe.ausgleichslage`
 #000, `ansicht.ausgleichslage_deckung` 0,35). **Alle Längen der Stückliste in mm** (eine Quelle `sembla-bom.js`, gilt für
 Tool, Modul 4 und Plan): „Gewindestange Mitte 1.050 mm …“ (`stangenBezeichnung`), „Spannstück 100 mm“, „Stein i3 (375 mm)“,

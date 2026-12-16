@@ -1047,7 +1047,9 @@ export function blaetterFuerGeschoss(p) {
   // `sembla-planlayout.js` (Vorlagen von Viktor). Ohne Schalter bleibt alles beim Alten.
   const neu = p.planlayout === "neu";
   // K3 (Felix 14.12.2026): Logo im Plankopf — lokal hochgeladen, vom Aufrufer hereingereicht.
-  const kopfNeu = neu ? { ...MAPPE.kopfdaten(p.mappe), ...(p.logo ? { logo: p.logo } : {}) } : null;
+  // T93 (Felix 16.12.2026): die Hinweistexte des Projekts reisen im Kopf mit (`kopf.hinweise`).
+  const kopfNeu = neu ? { ...MAPPE.kopfdaten(p.mappe), hinweise: MAPPE.hinweise(p.mappe),
+    ...(p.logo ? { logo: p.logo } : {}) } : null;
   const gkNeu = gs.kuerzel || gs.name || "";
   if (neu) {
     const pp = PLANLAYOUT.positionsplanSeite(daten, { kopf: kopfNeu, geschoss_kuerzel: gkNeu,

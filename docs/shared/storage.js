@@ -65,7 +65,8 @@ import { bodenblechAuswahlBereinigt, istVorlagenKatalog, katalogObjekt, leerePro
          produkt as katalogProdukt, rolle, rollenIds, rollenVonModul, validiereKatalog,
          VORLAGE_FELD, VORLAGE_KATALOG_PFAD, vorlageKatalogId } from "./sembla-katalog.js";
 import { setzeAbdeckblechSchraubenSoll } from "./sembla-bom.js";
-import { abdeckblechSoll as mappeAbdeckblechSoll } from "./sembla-projektmappe.js";
+import { abdeckblechSoll as mappeAbdeckblechSoll, hinweise as mappeHinweise,
+         setzeHinweise as setzeMappenHinweise } from "./sembla-projektmappe.js";
 import { alleGeschosse, alleWaende, bemassungenOhneWand,
          entferneGebaeude as entferneGebaeudeAusMappe,
          entferneGeschoss as entferneGeschossAusMappe,
@@ -1649,6 +1650,27 @@ export function wirksameKopfdaten(id) {
 export function eingabenMitKopfdaten(id) {
   const e = holeEingaben(id);
   return { ...e, projekt: wirksameKopfdaten(id).kopfdaten };
+}
+
+// --- Hinweistexte der Plaene je Projekt (T93, Felix 16.12.2026) -----------
+// Leben am PROJEKT (`mappe.projekt.hinweise`) wie die Kopfdaten ([L-11]). Ohne `projektId`
+// gilt das aktive Projekt (Modul 7, wie `setzeKopfdaten`); Modul 9 reicht das Projekt seines
+// Blattbezugs herein, ohne es aktiv zu setzen ([N-2]).
+
+/** Hinweise eines Projekts (leeres Objekt = Vorlagen). @param {string} [projektId] */
+export function projektHinweise(projektId) {
+  const m = projektId ? projektMappe(projektId) : holeMappe();
+  return mappeHinweise(m);
+}
+
+/**
+ * Hinweise am Projekt setzen (Patch: Text = eigener Text, null = Vorlage; `vorspannung`).
+ * @param {Record<string, any>} patch @param {string} [projektId] @returns {object} gespeicherte Mappe
+ */
+export function setzeProjektHinweise(patch, projektId) {
+  const m = projektId ? _vorhandeneMappe(projektId) : holeMappe();
+  if (!m) throw new Error("Kein aktives Projekt — die Hinweistexte gehören zum Projekt.");
+  return setzeMappe(setzeMappenHinweise(m, patch));
 }
 
 // --- Abdeckblech-Schrauben je Projekt (T81, Felix 16.12.2026) -----------

@@ -146,6 +146,11 @@
         </div></div>
     </div>
 
+    <!-- T93 (Felix Bauroth 16.12.2026): Hinweistexte der Planmappe (Wandmontageplan und
+         Positionsplan) — am Projekt des Blattbezugs gespeichert (ohne es aktiv zu setzen),
+         gemeinsamer Baustein sembla-hinweise-ui.js (auch in Modul 7 unter „Plankopf“). -->
+    <div style="margin-top:16px" id="lp-hw-abschnitt"></div>
+
     <div style="margin-top:16px"><h2>Übersicht</h2>
       <div class="res">
         <div class="k">Wände (verortet)</div><div class="v" id="lp-ovWaende">–</div>
@@ -1035,6 +1040,15 @@ function mappe(){
   return AUSWAHL.projekt ? store.projektMappe(AUSWAHL.projekt) : null;
 }
 
+/* T93: Hinweise der Planmappe — Ziel ist das Projekt des Blattbezugs ([N-2]). */
+let HW = null;
+function hinweiseZiel(){
+  const m = mappe();
+  return m ? { ok: true, projektId: m.projekt.id, projekt: m.projekt.name || m.projekt.id }
+    : { ok: false, grund: 'Kein Projekt gewählt — die Hinweistexte gehören zum Projekt.' };
+}
+function hinweiseSync(){ if (HW) HW.aktualisiere(); }
+
 /**
  * Projektauswahl auffüllen. Vorbelegt wird aus dem aktiven Pfad ([N-2]); eine
  * ausdrücklich getroffene Wahl bleibt erhalten, solange ihr Projekt existiert.
@@ -1097,6 +1111,7 @@ function leeren(text){
   bezugSync();
   planStatusSync();
   nummernSync();
+  hinweiseSync();
   zeige(text, false);
 }
 
@@ -1138,6 +1153,7 @@ function render(){
   bezugSync();
   planStatusSync();
   nummernSync();
+  hinweiseSync();
   // [N-7]: der unvollständige Stand wird benannt — mit Zahl, nicht mit Gefühl.
   // Seit #73 listet das Blatt die Punkte nicht mehr selbst; das Schriftfeld weist
   // den Stand aus, behoben wird im Geschossplaner.
@@ -1322,6 +1338,7 @@ window.__lp = {
   zeiger: { runter: zeigerRunter, zieht: zeigerZieht, hoch: zeigerHoch, abbruch: zeigerAbbruch },
   get daten(){ return DATEN; }, get blatt(){ return BLATT; }, get optionen(){ return OPT; },
   get auswahl(){ return AUSWAHL; }, get hintergrund(){ return HG; },
+  get hinweise(){ return HW; },
 };
 
 window.__lpInit = function(){
@@ -1329,6 +1346,8 @@ window.__lpInit = function(){
   store = S.store; MAPPE = S.MAPPE; LP = S.LP; ZIP = S.ZIP; PLAN = S.PLAN; WN = S.WN;
   $('lpcss').textContent = LP.LAGEPLAN_CSS;      // Blatt-CSS aus dem gemeinsamen Baustein
   bindEvents();
+  if (S.hinweisePanel) HW = S.hinweisePanel($('lp-hw-abschnitt'), { store, praefix: 'lp-hw',
+    ziel: hinweiseZiel, wand: () => null });
   // Ein Wechsel im Speicher (andere Seite, andere Wand) frischt die Anzeige auf —
   // die getroffene Auswahl bleibt dabei stehen, solange sie es noch gibt.
   store.abonniere(() => { darstellungAusSpeicher(); projekteSync(); geschosseSync(); render(); frischeHintergrund(); });
@@ -1351,7 +1370,8 @@ window.__lpInit = function(){
   // Wandnummern von Hand (Felix 13./14.12.2026): Zustand, Treffer und Prüfung (rein).
   import * as WN from './shared/sembla-wandnummern.js';
   import { mountNavbar } from './shared/navbar.js';
-  window.SEMBLA = { store, MAPPE, LP, ZIP, PLAN, WN };
+  import { hinweisePanel } from './shared/sembla-hinweise-ui.js';
+  window.SEMBLA = { store, MAPPE, LP, ZIP, PLAN, WN, hinweisePanel };
   mountNavbar(9);
   window.__lpInit();
 </script>

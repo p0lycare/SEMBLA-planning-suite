@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261216-05",
+    datum: "2026-12-16",
+    typ: "feature",
+    issue: 107,
+    titel: "Hinweise-Kästen im Wandmontage- und Positionsplan bearbeitbar (Markdown, am Projekt, Vorspannung abschaltbar)",
+    testbitte: "Modul 9 oder 7 › Hinweise: Text ändern, **fett** testen, Zurücksetzen; zu langer Text warnt; "
+      + "Zeichnungsexport (neues Layout) zeigt den Text auf allen Blättern; ohne Änderung sieht alles aus wie vorher",
+  },
+  {
     id: "chg-20261216-04",
     datum: "2026-12-16",
     typ: "feature",

@@ -598,7 +598,8 @@ export function normMappe(m) {
       // ganze Projekt (Modul 1 › Auslegung). Nur abweichend von den Startwerten gespeichert —
       // ein Altprojekt ohne Angabe bleibt bitgleich und rechnet mit den Startwerten.
       ...(p.abdeckblech_schrauben && !istAbdeckblechSollStart(p.abdeckblech_schrauben)
-        ? { abdeckblech_schrauben: normAbdeckblechSchraubenSoll(p.abdeckblech_schrauben) } : {}),
+        ? { abdeckblech_schrauben: normAbdeckblechSchraubenSoll(p.abdeckblech_schrauben) } : {}),      // T93 (Felix 16.12.2026): eigene Hinweistexte der Plaene; ohne Angabe kein Feld (bitgleich).
+      ...(Object.keys(normHinweise(p.hinweise)).length ? { hinweise: normHinweise(p.hinweise) } : {}),
     },
     katalog: (o.katalog == null || o.katalog === "") ? null : String(o.katalog),
     gebaeude: (Array.isArray(o.gebaeude) ? o.gebaeude : []).map((g) => {
@@ -1260,6 +1261,53 @@ export function setzeKopfdaten(m, patch) {
     if (s) kd[k] = s; else delete kd[k];
   }
   n.projekt.kopfdaten = kd;
+  return n;
+}
+
+// --- Hinweistexte der Plaene (T93, Felix 16.12.2026) -------------------------
+// `mappe.projekt.hinweise = { wand?, positionsplan?, vorspannung? }`: eigener Markdown-Text je
+// Hinweise-Kasten (Wandmontageplan, Positionsplan) fuer ALLE Waende und Geschosse des Projekts.
+// Fehlt ein Text, gilt die Vorlage (`HINWEISE_VORLAGE` in sembla-planlayout.js); ein LEERER Text
+// ist gewollt (leerer Kasten). `vorspannung: false` schaltet die automatische Zeile
+// „Nenn-Vorspannung … kN.“ ab (Standard an, dann kein Feld).
+
+/** Schluessel der Hinweistexte am Projekt. */
+export const HINWEISE_FELDER = /** @type {ReadonlyArray<string>} */ (["wand", "positionsplan"]);
+
+/** Hinweise glaetten: nur bekannte Felder, Texte als String (Zeilenenden \n), sonst weg. */
+export function normHinweise(h) {
+  const o = (h && typeof h === "object") ? h : {};
+  /** @type {Record<string, any>} */
+  const n = {};
+  for (const k of HINWEISE_FELDER) {
+    if (typeof o[k] === "string") n[k] = o[k].replace(/\r\n?/g, "\n");
+  }
+  if (o.vorspannung === false) n.vorspannung = false;
+  return n;
+}
+
+/** Hinweise eines Projekts (geglaettet; leeres Objekt = alles Vorlage). @param {any} m */
+export function hinweise(m) {
+  return normHinweise(m && m.projekt ? m.projekt.hinweise : null);
+}
+
+/**
+ * Hinweise setzen (Patch). Text-Feld: String = eigener Text (auch leer), `null` = zurueck zur
+ * Vorlage. `vorspannung`: true/false. Unbekannte Felder werden abgewiesen ([P-9]).
+ * @param {any} m @param {Record<string, any>} patch @returns {object} neue Mappe
+ */
+export function setzeHinweise(m, patch) {
+  const p = (patch && typeof patch === "object") ? patch : {};
+  const fremd = Object.keys(p).filter((k) => !HINWEISE_FELDER.includes(k) && k !== "vorspannung");
+  if (fremd.length) throw new Error(`Unbekannte Hinweisfelder: ${fremd.join(", ")}.`);
+  const n = _klon(m);
+  const h = normHinweise(n.projekt.hinweise);
+  for (const k of HINWEISE_FELDER) {
+    if (!(k in p)) continue;
+    if (p[k] == null) delete h[k]; else h[k] = String(p[k]).replace(/\r\n?/g, "\n");
+  }
+  if ("vorspannung" in p) { if (p.vorspannung === false) h.vorspannung = false; else delete h.vorspannung; }
+  if (Object.keys(h).length) n.projekt.hinweise = h; else delete n.projekt.hinweise;
   return n;
 }
 

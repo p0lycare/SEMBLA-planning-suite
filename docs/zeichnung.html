@@ -109,6 +109,11 @@
       <div class="hint" id="kd-msg"></div>
     </div>
 
+    <!-- T93 (Felix Bauroth 16.12.2026): Hinweistexte der Planmappe (Wandmontageplan und
+         Positionsplan) — am PROJEKT gespeichert, gemeinsamer Baustein sembla-hinweise-ui.js
+         (auch in Modul 9). -->
+    <div style="margin-top:16px" id="hw-abschnitt"></div>
+
     <div style="margin-top:16px"><h2>Übersicht</h2>
       <div class="res">
         <div class="k">Maße</div><div class="v" id="ovDim">–</div>
@@ -399,6 +404,12 @@ function optionGeaendert(){
   render();
 }
 
+/* ---- Hinweise der Planmappe (T93) ------------------------------------------------
+   Derselbe Schreibweg wie der Plankopf: nur ins Projekt der aktiven Wand, wenn es das aktive
+   Projekt ist (kopfdatenZiel). Der Baustein liest die Vorspannung aus der gezeichneten Wand. */
+let HW=null;
+function hinweiseSync(){ if(HW) HW.aktualisiere(); }
+
 /* ---- Plankopf: Projekt-Kopfdaten des Schriftfelds ([L-11], #68) ----------------
    Die Kopfdaten leben am PROJEKT und nirgends sonst. Diese Seite ist ein zweiter
    BEDIENORT derselben einen Quelle — keine zweite Quelle: gelesen wird über
@@ -577,6 +588,7 @@ function loadFromStore(we,label){
   // #120: EIN Ladepfad, eine Neurechnung — sie gilt damit beim Öffnen der Seite und bei
   // jeder Speicheränderung über das Abonnement gleichermaßen.
   applyWand(aktuellerStand(we));
+  hinweiseSync();                        // T93: nach applyWand (Vorspannung der Wand)
   // Der Wandelementname ist nutzereingegeben und wird deshalb NIE als Markup gesetzt:
   // Beschriftung als Textknoten, Name als textContent eines <b>-Knotens (kein innerHTML,
   // kein eigener Escaping-Nachbau).
@@ -595,7 +607,7 @@ function clearWall(){
   $('ovVerzahnung').textContent='—'; $('ovStangen').textContent='—';
   $('ovBadge').className='badge'; $('ovBadge').textContent='—';
   $('wandinfo').textContent='Kein aktives Wandelement — in „Start“ anlegen oder wählen.';
-  uiAusKopfdaten({}); kopfdatenUiStand(); kdMelde(''); standMelde('');
+  uiAusKopfdaten({}); kopfdatenUiStand(); kdMelde(''); standMelde(''); hinweiseSync();
 }
 function loadInitial(){
   currentId = store&&store.aktivId ? store.aktivId() : null;
@@ -722,7 +734,7 @@ function bindEvents(){
 window.__z={applyWand,render,optionGeaendert,optionenAusUi,setzeVorschauMassstab,aktuellerStand,
   druckTitel,titelZurueck,DRUCKTITEL_RUECKFALL_MS,
   get wall(){return WALL;}, get opt(){return OPT;}, get masstab(){return MASSSTAB;},
-  get blattgeometrie(){return GEO;}};
+  get blattgeometrie(){return GEO;}, get hinweise(){return HW;}};
 
 window.__zInit=function(){
   const S=window.SEMBLA||{};
@@ -735,6 +747,9 @@ window.__zInit=function(){
   $('zcss').textContent=ZEICHNUNG_CSS;      // Blatt-CSS aus dem gemeinsamen Baustein
   axBenennen();
   bindEvents();
+  if(S.hinweisePanel) HW=S.hinweisePanel($('hw-abschnitt'), { store, praefix:'hw',
+    ziel: ()=>kopfdatenZiel(), wand: ()=>WALL,
+    nachSpeichern: ()=>{} });
   setupStoreSync();
   loadInitial();
 };
@@ -751,11 +766,12 @@ window.__zInit=function(){
   import { autoAuslegung, nachweisPruefen } from './shared/sembla-engine.js';
   import { rollenAutoUmstellung } from './shared/sembla-reparatur.js';
   import { stangenKatalogLaengen } from './shared/sembla-katalog.js';
+  import { hinweisePanel } from './shared/sembla-hinweise-ui.js';
   import { mountNavbar } from './shared/navbar.js';
   // #144/#145: der EINE Accessibility-Baustein der Suite — nichts davon wird hier nachgebaut.
   import * as AX from './shared/sembla-ax.js';
   window.SEMBLA = { store, blattHtml, normOptionen, standardOptionen, druckCss, ZEICHNUNG_CSS, BLATT, blattInnen,
-    wandelementAktualisiert, STAND_GRUND, geteiltAusSpeicher, anschlussAusSpeicher, ENG: { autoAuslegung, nachweisPruefen }, AX, stangenKatalogLaengen };
+    wandelementAktualisiert, STAND_GRUND, geteiltAusSpeicher, anschlussAusSpeicher, ENG: { autoAuslegung, nachweisPruefen }, AX, stangenKatalogLaengen, hinweisePanel };
   AX.stilEinhaengen();
   AX.tooltips();
   mountNavbar(7);
