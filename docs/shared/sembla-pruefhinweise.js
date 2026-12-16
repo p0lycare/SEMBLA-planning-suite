@@ -342,3 +342,76 @@ export function tAnschlussHinweisText(t) {
     + `(mittig ginge eine Restbreite von 1 oder 4 Raster nicht auf) — die Fuge des Brückensteins `
     + `liegt je zwei Lagen über der Fuge neben dem Stein der Partnerwand; prüfen. [G-21]`;
 }
+
+// ---------------------------------------------------------------------------- Sammelprüfung (Modul 0)
+// T87 (Felix Bauroth 16.12.2026): In Modul 0 lassen sich die Prüfhinweise eines Projekts bzw.
+// Geschosses gesammelt ansehen und abhaken. Gespeichert wird dabei NICHTS Neues: an jeder Wand
+// entsteht derselbe Prüfvermerk wie über den Knopf „geprüft" in Modul 1 (gleiche Art, gleicher
+// Fingerabdruck über `abdruckFuerArt`, Kürzel, Datum) — kein Vermerk am Geschoss, kein Schemasprung.
+
+/**
+ * Hinweisarten, die sich je Geschoss „für das ganze Geschoss freigeben" lassen. Vorerst nur die
+ * Ausgleichslage: Kimmstein-Sonderzuschnitt [G-17]/[G-18] und Abstand der Ausgleichspunkte [A-24].
+ * Erweitern = eine Kennung hier ergänzen.
+ */
+export const GESCHOSS_FREIGABE_ARTEN = Object.freeze(["g17_ausgleichslage", "a24_ausgleich_abstand"]);
+
+/** Darf diese Art je Geschoss gesammelt freigegeben werden? */
+export function geschossFreigabe(art) { return GESCHOSS_FREIGABE_ARTEN.includes(art); }
+
+/** Anzeigetext eines Hinweises aus `pruefhinweise(w)`: eigener Wortlaut, sonst Kurzname samt
+ *  den Texten aus den Befunddaten (z. B. der [G-18]-Wortlaut des Rechenkerns). */
+export function hinweisText(h) {
+  if (h && typeof h.text === "string" && h.text) return h.text;
+  const t = [...new Set((h && Array.isArray(h.daten) ? h.daten : [])
+    .map(d => d && typeof d.text === "string" ? d.text : "").filter(Boolean))];
+  return hinweisKurz(h) + (t.length ? ": " + t.join(" · ") : "");
+}
+
+/** Vermerkliste in ein Wandelement schreiben (rein); leer ⇒ Feld entfällt wie in Modul 1. */
+function mitVermerken(w, liste) {
+  const neu = { ...w };
+  if (Array.isArray(liste) && liste.length) neu.pruefvermerke = liste; else delete neu.pruefvermerke;
+  return neu;
+}
+
+/**
+ * Einen Hinweis einer Wand als geprüft markieren (rein) — derselbe Vermerk wie in Modul 1.
+ * Liefert das NEUE Wandelement oder `null`, wenn die Wand keinen Hinweis dieser Art hat oder er
+ * schon mit passendem Vermerk geprüft ist. Wirft bei unzulässigem Kürzel/Datum.
+ */
+export function quittiere(w, art, kuerzel, datum) {
+  const fp = abdruckFuerArt(w, art);
+  if (!fp || vermerkFuer(w, art, fp)) return null;
+  return mitVermerken(w, setzeVermerk(w && w.pruefvermerke, { art, fingerabdruck: fp, kuerzel, datum }));
+}
+
+/** Vermerk einer Art aufheben (rein): neues Wandelement oder `null`, wenn keiner gesetzt war. */
+export function hebeAuf(w, art) {
+  const alt = Array.isArray(w && w.pruefvermerke) ? w.pruefvermerke : [];
+  if (!alt.some(v => v && v.art === art)) return null;
+  return mitVermerken(w, entferneVermerk(alt, art));
+}
+
+/**
+ * Übersicht für den Sammeldialog: je Wand die Hinweise samt Status und die nicht quittierbaren
+ * Baubarkeitsfehler (nur zur Anzeige). Gelesen allein aus den gespeicherten Wandelementen.
+ * @param {{w:any}[]} eintraege beliebige Einträge mit Wandelement `w`, werden durchgereicht
+ * @returns {{zeilen:any[], offen:number, geprueft:number}}
+ */
+export function sammelUebersicht(eintraege) {
+  let offen = 0, geprueft = 0;
+  const zeilen = (eintraege || []).map(e => {
+    const hinweise = e && e.w ? pruefhinweise(e.w).map(h => ({ ...h, text: hinweisText(h) })) : [];
+    for (const h of hinweise) if (h.vermerk) geprueft++; else offen++;
+    return { ...e, hinweise, fehler: e && e.w ? wandBefund(e.w).fehler : [] };
+  });
+  return { zeilen, offen, geprueft };
+}
+
+/** Zahl der offenen (nicht geprüften) Hinweise über mehrere Wandelemente. */
+export function offeneHinweise(waende) {
+  let n = 0;
+  for (const w of waende || []) if (w) n += pruefhinweise(w).filter(h => !h.vermerk).length;
+  return n;
+}

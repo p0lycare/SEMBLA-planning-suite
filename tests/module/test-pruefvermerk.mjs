@@ -253,6 +253,59 @@ console.log("[G-21] T-Anschluss:");
     PH.wandBefund({ validation: { buildable: false } }).rot === true);
 }
 
+// ---- T87 Sammelprüfung in Modul 0 (Felix Bauroth 16.12.2026) ----
+console.log("[T87] Prüfhinweise gesammelt abhaken:");
+{
+  // Wand mit [V-9] und — synthetisch im gespeicherten Befund — einem Kimmstein-Sonderzuschnitt
+  // [G-17]/[G-18] und einem Ausgleichspunkt-Abstand [A-24]. Nur Fantasiewerte.
+  const basis = wandMitHinweis();
+  const w = { ...basis, validation: { ...basis.validation,
+    ausgleich_sonderzuschnitte: [{ text: "Kimmstein i3 Sonderzuschnitt 155 mm – Testtext", anzahl: 2 }],
+    ausgleich_abstand: [{ x_mm: 500, grund: "abstand" }] } };
+  const D = "2026-12-16";
+  const n0 = PH.pruefhinweise(w).length;          // [Z-5], [A-26], [V-9] + die beiden synthetischen
+  // Modul 1 bildet den Vermerk so (wandplanung.html › markiereGeprueft): Art, abdruckFuerArt, Kürzel, Datum.
+  const m1 = PH.setzeVermerk(undefined, { art: ART, fingerabdruck: PH.abdruckFuerArt(w, ART), kuerzel: "FB", datum: D });
+  const q = PH.quittiere(w, ART, " FB ", D);
+  ok("[T87] Sammelvermerk = derselbe Vermerk wie Modul 1", q && JSON.stringify(q.pruefvermerke) === JSON.stringify(m1));
+  ok("[T87] danach geprüft, übrige Hinweise bleiben offen",
+    PH.pruefhinweise(q).filter(h => h.vermerk).map(h => h.art).join() === ART
+    && PH.pruefhinweise(q).filter(h => !h.vermerk).length === n0 - 1);
+  ok("[T87] doppelt markieren ändert nichts (null)", PH.quittiere(q, ART, "XY", D) === null);
+  ok("[T87] Art ohne Befund an der Wand: nichts geschrieben", PH.quittiere(w, "a30_aussparung", "FB", D) === null);
+  let kf = null; try { PH.quittiere(w, ART, "", D); } catch (e) { kf = e.message; }
+  ok("[T87] Kürzel fehlt ⇒ abgewiesen", /Kürzel fehlt/.test(kf || ""));
+  // Geschossfreigabe: genau die Arten der einen Liste.
+  ok("[T87] Freigabe-Arten = Kimmstein-Sonderzuschnitt und Ausgleichspunkt-Abstand",
+    PH.GESCHOSS_FREIGABE_ARTEN.join() === "g17_ausgleichslage,a24_ausgleich_abstand"
+    && PH.GESCHOSS_FREIGABE_ARTEN.every(a => PH.HINWEIS_ARTEN.some(x => x.art === a)));
+  ok("[T87] andere Arten sind nicht geschossweit freigebbar",
+    PH.geschossFreigabe("g17_ausgleichslage") && !PH.geschossFreigabe(ART) && !PH.geschossFreigabe("a24_ausgleichspunkt"));
+  // Zurücknehmen
+  const z = PH.hebeAuf(q, ART);
+  ok("[T87] Zurücknehmen entfernt den Vermerk, leeres Feld entfällt (wie Modul 1)",
+    z && !("pruefvermerke" in z) && PH.pruefhinweise(z).every(h => !h.vermerk));
+  ok("[T87] Zurücknehmen ohne Vermerk: null", PH.hebeAuf(w, ART) === null);
+  const q2 = PH.quittiere(PH.quittiere(q, "g17_ausgleichslage", "FB", D), "a24_ausgleich_abstand", "FB", D);
+  const z2 = PH.hebeAuf(q2, "g17_ausgleichslage");
+  ok("[T87] Zurücknehmen einer Art lässt die anderen Vermerke stehen",
+    z2.pruefvermerke.map(v => v.art).sort().join() === ["a24_ausgleich_abstand", ART].sort().join());
+  // Wandänderung macht wieder offen.
+  const lang = { ...q2, length_mm: q2.length_mm + 125 };
+  ok("[T87] Wandänderung (Länge) ⇒ alle Hinweise wieder offen", PH.pruefhinweise(lang).every(h => !h.vermerk)
+    && PH.offeneHinweise([lang]) === n0);
+  // Übersicht und Zähler
+  const u = PH.sammelUebersicht([{ wandId: "a", w }, { wandId: "b", w: q2 }, { wandId: "c", w: { validation: { buildable: false } } }]);
+  ok("[T87] Übersicht: offen/geprüft gezählt, Einträge durchgereicht",
+    u.offen === n0 + n0 - 3 && u.geprueft === 3 && u.zeilen.map(z => z.wandId).join() === "a,b,c");
+  ok("[T87] Übersicht: [G-18]-Wortlaut im Text, Baubarkeitsfehler nur als Fehler (nicht quittierbar)",
+    u.zeilen[0].hinweise.some(h => h.art === "g17_ausgleichslage" && /Kimmstein i3 Sonderzuschnitt 155 mm/.test(h.text))
+    && u.zeilen[2].hinweise.length === 0 && u.zeilen[2].fehler.length === 1);
+  const alle = PH.pruefhinweise(w).reduce((x, h) => PH.quittiere(x, h.art, "FB", D) || x, w);
+  ok("[T87] alles geprüft ⇒ Wand nicht mehr rot (Geschossplan)", PH.wandBefund(alle).rot === false
+    && PH.wandBefund(q2).rot === true && PH.offeneHinweise([alle]) === 0);
+}
+
 let fail = 0;
 for (const [n, c] of checks) { console.log((c ? "  ok  " : "FAIL  ") + n); if (!c) fail++; }
 console.log(`\n${checks.length - fail}/${checks.length} ok`);

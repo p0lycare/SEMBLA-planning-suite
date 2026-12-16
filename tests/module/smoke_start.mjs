@@ -203,6 +203,8 @@ const REP = await import("../../docs/shared/sembla-reparatur.js");
 // uebrigen Bloecke pruefen den synchronen Exportweg mit Waenden, die bewusst nicht ausgelegt sind.
 // Die Rueckfrage wird vom Test beantwortet (`regelAntwort`) und protokolliert (`regelFragen`).
 const REGEL_ECHT = await import("../../docs/shared/sembla-regelstand.js");
+// T87: Prüfhinweise gesammelt (dieselbe Logik wie Modul 1 und Geschossplan).
+const PH = await import("../../docs/shared/sembla-pruefhinweise.js");
 let regelEcht = false, regelAntwort = 'ohne';
 const regelFragen = [];
 const REGEL = { ...REGEL_ECHT, pruefeRegelstand: (...a) => (regelEcht ? REGEL_ECHT.pruefeRegelstand(...a)
@@ -217,7 +219,7 @@ const modScript = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
 const src = modScript.replace(/^\s*import .*?;\s*$/gm, "");   // Imports -> Funktionsargumente
 const BINDUNGEN = ["mountNavbar","MODULE","store","WA","baueDateien","gesamtstuecklisteDateien",
                    "gesamtUmfang","gesamtDaten","gesamtDateiRumpf","downloadZip",
-                   "entpacke","ARCHIV","KAT","MAPPE","CON","PLAN","ZPDF","ENG","AX","REP","REGEL"];
+                   "entpacke","ARCHIV","KAT","MAPPE","CON","PLAN","ZPDF","ENG","AX","REP","REGEL","PH"];
 const zipCalls = [];                                          // downloadZip-Aufrufe des Produktcodes
 // Der Zeichnungsexport (#98) laeuft als ECHTER Produktcode — Blattfolge, Vektor-Seiteninhalt,
 // PDF-Struktur. Mitgehoert wird der Fortschritt je Blatt: die geschriebenen Blaetter werden
@@ -235,7 +237,7 @@ new Function(...BINDUNGEN, src)(
   () => {}, MODULE, store, WA, baueDateien, gesamtstuecklisteDateien,
   GES.umfang, GES.gesamtDaten, GES.dateiRumpf,
   (name, files) => zipCalls.push({ name, files }),
-  entpacke, ARCHIV, KAT, MAPPE, CON, PLAN, ZPDF, ENG, AX, REP_TEST, REGEL
+  entpacke, ARCHIV, KAT, MAPPE, CON, PLAN, ZPDF, ENG, AX, REP_TEST, REGEL, PH
 );
 
 const checks=[]; const ok=(n,c)=>checks.push([n,!!c]);
@@ -4071,6 +4073,94 @@ ok('Vorlagen werden ausschliesslich in Klick-Handlern geladen',
     ids.every(id => pos(id) > -1) && angezeigt.join(',') === '1,2,3,4,5,6,7,8,9,10');
   ok('[Reihenfolge] die gespeicherte Reihenfolge geschoss.waende bleibt unveraendert',
     vorher === ids.slice().reverse().join(',') && gespeichert().join(',') === vorher);
+}
+
+// ==========================================================================
+//  T87 Prüfhinweise gesammelt abhaken (Todoist 6j9rg6XVmJxXcRq5, Felix 16.12.2026)
+// ==========================================================================
+// Knopf „Prüfhinweise (n offen)“ an Projekt und Geschoss, Popup aus den GESPEICHERTEN
+// Wandelementen, Abhaken schreibt je Wand den normalen Prüfvermerk wie Modul 1.
+{
+  confirmFolge = []; confirmAntwort = false;
+  const pPrj = await projektAnlegen('Pruefprojekt');
+  const pPid = pPrj.projekt.id;
+  const gA = store.aktivesGeschossId();
+  const gB = geschossAnlegen(pPid, 'Obergeschoss', 2600, 'OG');
+  const wA1 = wandAnlegen(gA, { name: 'a1' }), wA2 = wandAnlegen(gA, { name: 'a2' }), wB1 = wandAnlegen(gB, { name: 'b1' });
+  // Befunde synthetisch in den gespeicherten Wandelementen (Fantasiewerte): [V-9] + Kimmstein [G-18].
+  const befund = (id, mitV9) => {
+    const el = store.holeElement(id);
+    store.speichere(el.name, { ...el.wandelement, pruefvermerke: undefined, validation: {
+      ...(el.wandelement.validation || {}), zuschnitt_konflikte: [], deckenanschluss_rand: [],
+      ungehaltene_steine: mitV9 ? [{ lage: 1, g0: 3 }] : [],
+      ausgleich_sonderzuschnitte: [{ text: 'Kimmstein i3 Sonderzuschnitt 155 mm – Test', anzahl: 1 }] } }, id);
+  };
+  befund(wA1, true); befund(wA2, false); befund(wB1, false);
+  const offenAlle = () => PH.offeneHinweise([wA1, wA2, wB1].map(id => store.holeElement(id).wandelement));
+  const n0 = offenAlle();
+  { baum('klapp', pPid); if (!$('tr-baum').innerHTML.includes('data-act="prj-pruef"')) baum('klapp', pPid); }
+  const h0 = $('tr-baum').innerHTML;
+  ok('[T87] Knopf „Prüfhinweise (n offen)“ an Projekt und Geschoss',
+    new RegExp('data-act="prj-pruef" data-id="' + pPid + '"[^>]*>Prüfhinweise \\(' + n0 + ' offen\\)').test(h0)
+    && /data-act="gs-pruef"/.test(h0) && n0 === 4);
+  // Geschoss-Knopf: nur dieses Geschoss
+  baum('gs-pruef', gA);
+  const liste = () => $('ph-liste').innerHTML;
+  ok('[T87] Popup offen, gefiltert auf das Geschoss',
+    $('ph-overlay').hidden === false && /Geschoss Erdgeschoss|Geschoss /.test(liste())
+    && !liste().includes(wB1 + '|') && liste().includes(wA1 + '|v9_ungehaltene_steine'));
+  ok('[T87] Kürzel vorbelegt aus store.pruefKuerzel', $('ph-kuerzel').value === (store.pruefKuerzel() || ''));
+  // Ohne Kürzel: abgewiesen, nichts gespeichert
+  $('ph-kuerzel').value = '';
+  $('ph-liste').dispatch('change', { target: { dataset: { phWahl: wA1 + '|v9_ungehaltene_steine' }, checked: true } });
+  $('ph-markieren').dispatch('click');
+  ok('[T87] ohne Kürzel nichts gespeichert', /Kürzel fehlt/.test($('ph-msg').textContent)
+    && !store.holeElement(wA1).wandelement.pruefvermerke);
+  // Einzeln markieren
+  $('ph-kuerzel').value = 'FB';
+  const vor = store.holeElement(wA1).wandelement;
+  $('ph-markieren').dispatch('click');
+  const nach = store.holeElement(wA1).wandelement;
+  const erwartet = PH.setzeVermerk(undefined, { art: 'v9_ungehaltene_steine',
+    fingerabdruck: PH.abdruckFuerArt(vor, 'v9_ungehaltene_steine'), kuerzel: 'FB', datum: PH.heute() });
+  ok('[T87] ausgewählter Hinweis: derselbe Vermerk wie Modul 1 an der Wand',
+    JSON.stringify(nach.pruefvermerke) === JSON.stringify(erwartet) && store.pruefKuerzel() === 'FB');
+  ok('[T87] Zähler im Knopf aktualisiert', $('tr-baum').innerHTML.includes('Prüfhinweise (' + (n0 - 1) + ' offen)')
+    && /geprüft von FB am/.test(liste()));
+  // Geschossfreigabe Kimmstein: trifft beide Wände des Geschosses, nur diese Art, nicht OG
+  $('ph-liste').dispatch('click', { target: { dataset: { phAct: 'frei', gs: gA, art: 'g17_ausgleichslage' } } });
+  const arten = id => (store.holeElement(id).wandelement.pruefvermerke || []).map(v => v.art).sort().join();
+  ok('[T87] Geschossfreigabe trifft nur die Freigabe-Art im gewählten Geschoss',
+    arten(wA1) === 'g17_ausgleichslage,v9_ungehaltene_steine' && arten(wA2) === 'g17_ausgleichslage' && arten(wB1) === ''
+    && offenAlle() === 1);
+  // Freigabe einer Art außerhalb der Liste wird ignoriert
+  befund(wA2, true);
+  $('ph-liste').dispatch('click', { target: { dataset: { phAct: 'frei', gs: gA, art: 'v9_ungehaltene_steine' } } });
+  ok('[T87] Art außerhalb der Liste: keine Geschossfreigabe', arten(wA2) === '');
+  // Zurücknehmen fürs ganze Geschoss und einzeln
+  $('ph-liste').dispatch('click', { target: { dataset: { phAct: 'zurueck', gs: gA, art: 'g17_ausgleichslage' } } });
+  ok('[T87] Freigabe im Geschoss zurückgenommen', arten(wA1) === 'v9_ungehaltene_steine');
+  $('ph-liste').dispatch('click', { target: { dataset: { phAct: 'auf', wand: wA1, art: 'v9_ungehaltene_steine' } } });
+  ok('[T87] einzeln aufgehoben, Feld entfällt', !('pruefvermerke' in store.holeElement(wA1).wandelement));
+  // Auswahl → Prüfung aufheben
+  $('ph-liste').dispatch('change', { target: { dataset: { phWahl: wA2 + '|g17_ausgleichslage' }, checked: true } });
+  $('ph-markieren').dispatch('click');
+  $('ph-liste').dispatch('change', { target: { dataset: { phWahl: wA2 + '|g17_ausgleichslage' }, checked: true } });
+  $('ph-aufheben').dispatch('click');
+  ok('[T87] Ausgewählte: markieren und wieder aufheben', arten(wA2) === '');
+  // Wandänderung macht wieder offen
+  $('ph-liste').dispatch('change', { target: { dataset: { phWahl: wA2 + '|g17_ausgleichslage' }, checked: true } });
+  $('ph-markieren').dispatch('click');
+  const el2 = store.holeElement(wA2);
+  store.speichere(el2.name, { ...el2.wandelement, length_mm: el2.wandelement.length_mm + 125 }, wA2);
+  ok('[T87] Wandänderung ⇒ Hinweis wieder offen (im Popup)', PH.pruefhinweise(store.holeElement(wA2).wandelement).every(h => !h.vermerk)
+    && !liste().includes('geprüft von'));
+  $('ph-schliessen').dispatch('click');
+  ok('[T87] Popup geschlossen', $('ph-overlay').hidden === true);
+  // Projekt-Knopf: alle Geschosse
+  baum('prj-pruef', pPid);
+  ok('[T87] Projekt-Popup zeigt alle Geschosse', liste().includes(wB1 + '|g17_ausgleichslage') && liste().includes(wA1 + '|'));
+  $('ph-schliessen').dispatch('click');
 }
 
 let fail=0; for(const [n,c] of checks){ console.log((c?'  ok  ':'FAIL  ')+n); if(!c)fail++; }

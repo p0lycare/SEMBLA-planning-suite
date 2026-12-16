@@ -91,6 +91,15 @@
   .modal .zus div{margin:2px 0}
   /* Import-Bestaetigung: neu importierte Wand hervorheben */
   .knoten.wand.neu > .kopf{background:#e6f4ea;box-shadow:inset 3px 0 0 var(--sb-ok)}
+  /* T87 Prüfhinweise gesammelt (Felix Bauroth 16.12.2026) */
+  .ph-tab{width:100%;border-collapse:collapse;font-size:12.5px}
+  .ph-tab th,.ph-tab td{text-align:left;vertical-align:top;padding:5px 6px;border-bottom:1px solid var(--sb-line)}
+  .ph-tab tr.ph-gs td{background:#f4f6f9;font-weight:600}
+  .ph-tab .ph-offen{color:#c0392b;font-weight:600}
+  .ph-tab .ph-ok{color:#6b7785}
+  .ph-tab .ph-fehler{color:#c0392b}
+  .ph-frei{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}
+  .btn-s.ph-n-offen{box-shadow:inset 0 0 0 1px #e3a39b;color:#a5281b}
 </style>
 </head>
 <body>
@@ -562,6 +571,29 @@
   </div>
 </div>
 
+<!-- T87 Prüfhinweise gesammelt abhaken (Felix Bauroth 16.12.2026). Gelesen allein aus den
+     gespeicherten Wandelementen (`PH.sammelUebersicht` → `pruefhinweise(w)`, dieselbe Quelle wie
+     Modul 1 und Geschossplan); geschrieben wird je Wand der normale Prüfvermerk ([P-25]). -->
+<div class="overlay" id="ph-overlay" hidden>
+  <div class="modal breit" id="ph-modal">
+    <h3 id="ph-titel">Prüfhinweise</h3>
+    <p class="sub" id="ph-sub">Prüfhinweise aller Wände. Abgehakt wird je Wand derselbe Prüfvermerk wie in
+      Modul&nbsp;1 (Kürzel und heutiges Datum); ändert sich die Wand, ist der Hinweis wieder offen ([P-25]).
+      Baubarkeitsfehler sind nur zur Information aufgeführt — sie werden behoben, nicht abgehakt.</p>
+    <div class="row">
+      <div class="field"><label for="ph-kuerzel">Prüfkürzel</label>
+        <input id="ph-kuerzel" class="s" type="text" style="width:80px" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <div id="ph-liste"></div>
+    <div class="msg" id="ph-msg" role="status"></div>
+    <div class="modal-actions">
+      <button class="btn-s" id="ph-aufheben">Prüfung der ausgewählten aufheben</button>
+      <button class="btn-p" id="ph-markieren">Ausgewählte als geprüft markieren</button>
+      <button class="btn-s" id="ph-schliessen">Schließen</button>
+    </div>
+  </div>
+</div>
+
 <script type="module">
   import { mountNavbar, MODULE } from './shared/navbar.js';
   import * as store from './shared/storage.js';
@@ -599,6 +631,9 @@
   // ab? Geprüft wird für das AKTIVE Projekt (Hinweis), vor dem Export und nach dem Import; die
   // Rückfrage steht in sembla-reparatur.js (`frageRegelstand`).
   import * as REGEL from './shared/sembla-regelstand.js';
+  // T87 (Felix Bauroth 16.12.2026): Prüfhinweise gesammelt ansehen und abhaken — dieselbe Logik
+  // wie Modul 1 und Geschossplan ([P-25]), kein eigenes Datenfeld.
+  import * as PH from './shared/sembla-pruefhinweise.js';
 
   mountNavbar(0);
   AX.stilEinhaengen();
@@ -759,6 +794,30 @@
       + b.html;
   };
 
+  /**
+   * T87: Wände eines Projekts (bzw. eines Geschosses) samt gespeichertem Wandelement, in der
+   * Reihenfolge Geschoss → Wandnummer. Verwaiste Einträge (ohne Wandelement) fehlen.
+   */
+  function phWaende(m, geschossId){
+    const out = [];
+    for (const { geschoss } of MAPPE.alleGeschosse(m)) {
+      if (geschossId && geschoss.id !== geschossId) continue;
+      for (const wand of MAPPE.waendeNachNr(geschoss.waende)) {
+        const el = store.holeElement(wand.id);
+        if (el && el.wandelement) out.push({ geschossId: geschoss.id, geschossName: geschoss.name,
+          wandId: wand.id, wandName: el.name || wand.name || wand.id, w: el.wandelement });
+      }
+    }
+    return out;
+  }
+  /** Knopf „Prüfhinweise (n offen)“ an Projekt und Geschoss. */
+  function phKnopf(act, id, waende, bezug){
+    const n = PH.offeneHinweise(waende.map(e => e.w));
+    return knopf(act, id, `Prüfhinweise (${n} offen)`, n ? 'btn-s ph-n-offen' : 'btn-s', false, '',
+      { bezug, beschreibung: 'Zeigt alle Prüfhinweise der Wände in einer Tabelle und lässt sie '
+          + 'gesammelt als geprüft markieren — je Wand derselbe Prüfvermerk wie in Modul 1.' });
+  }
+
   function trBaumHtml(){
     const projekte = store.listeProjekte();
     const aktivPrj = store.holeMappe();
@@ -798,6 +857,7 @@
         // Seit #107 fuehrt dieser EINE Knopf auch die Zeichnungs-PDFs (#98): sie sind
         // dort ein Haekchen des Dialogs. Ein zweiter Knopf am Projekt hat sich als nicht
         // praktikabel erwiesen — zwei Ausgaenge fuer denselben Bezug, zwei Downloads.
+        + phKnopf('prj-pruef', m.projekt.id, phWaende(m, null), `Projekt ${m.projekt.name}`)
         + knopf('prj-export', m.projekt.id, 'Exportieren', 'btn-p', false, '',
             { bezug: `Projekt ${m.projekt.name}`,
               beschreibung: 'Öffnet den Exportdialog für dieses Projekt. Aktive Zeiger und '
@@ -843,6 +903,7 @@
               + 'Geschossplan verwalten.' })
       // EIN Exportzugang je Eintrag (#67): Umfang aus dem ANGEKLICKTEN Geschoss,
       // ohne Zeiger umzusetzen ([L-10]) — darum nicht an „aktiv“ gebunden.
+      + phKnopf('gs-pruef', gs.id, phWaende(m, gs.id), `Geschoss ${gs.name}`)
       + knopf('gs-export', gs.id, 'Exportieren', 'btn-s', false, '',
           { bezug: `Geschoss ${gs.name}`,
             beschreibung: 'Öffnet den Exportdialog für genau dieses Geschoss.' })
@@ -1121,6 +1182,8 @@
     }
     if (act === 'prj-bearbeiten') { ppOeffne(id); return; }
     if (act === 'prj-export') { oeffneExport('projekt', id); return; }
+    if (act === 'prj-pruef') { phOeffne(id, null); return; }
+    if (act === 'gs-pruef') { phOeffne(null, id); return; }
     if (act === 'prj-loeschen') { trProjektLoeschen(id); return; }
     if (act === 'gs-neu') { gpOeffne(id, null); return; }
     if (act === 'gs-aktiv') {
@@ -2502,6 +2565,193 @@
       einpassen: $('exp-zeichnungen-planlayout').checked && $('exp-zeichnungen-einpassen').checked };
   }
 
+  // --- Prüfhinweise gesammelt (T87, Felix Bauroth 16.12.2026) ------------------------------
+  // Tabelle Geschoss → Wand → Hinweis aus den GESPEICHERTEN Wandelementen (`PH.sammelUebersicht`
+  // → `pruefhinweise(w)`, dieselbe Quelle wie Modul 1 und Geschossplan). Abhaken schreibt je Wand
+  // den normalen Prüfvermerk ([P-25]) über `PH.quittiere` — gleiche Art, gleicher Fingerabdruck wie
+  // der Knopf „geprüft“ in Modul 1. Kein Vermerk am Geschoss, kein neues Datenfeld. Baubarkeitsfehler
+  // stehen nur zur Information da. Je Geschoss lassen sich die Arten aus
+  // `PH.GESCHOSS_FREIGABE_ARTEN` (Ausgleichslage) für alle Wände freigeben bzw. zurücknehmen.
+  const phOverlay = $('ph-overlay');
+  const phAX = AX.modalDialog({ overlay: phOverlay, dialog: $('ph-modal'), escape: false,
+    titelId: 'ph-titel', abbruch: () => phSchliesse(),
+    erstFokus: () => $('ph-kuerzel'), ersatzFokus: () => $('tr-projekt-neu') });
+  let phProjektId = null, phGeschossId = null;
+  const phAuswahl = new Set();                 // Schlüssel `<wandId>|<art>`
+  const phSchluessel = (wandId, art) => wandId + '|' + art;
+  function phZeige(text, ok){ $('ph-msg').textContent = text; $('ph-msg').className = 'msg ' + (ok ? 'ok' : 'err'); }
+  /** Die Mappe des offenen Dialogs (frisch gelesen) oder null. */
+  function phMappe(){ return phProjektId ? store.projektMappe(phProjektId) : null; }
+  function phOeffne(projektId, geschossId){
+    const ort = geschossId ? trFindeGeschoss(geschossId) : null;
+    const m = ort ? ort.mappe : store.projektMappe(projektId);
+    if (!m) { trZeige('Unbekanntes Projekt.', false); return; }
+    phProjektId = m.projekt.id; phGeschossId = ort ? ort.geschoss.id : null;
+    phAuswahl.clear();
+    $('ph-titel').textContent = 'Prüfhinweise: ' + (ort ? 'Geschoss ' + ort.geschoss.name : 'Projekt ' + m.projekt.name);
+    $('ph-kuerzel').value = (store.pruefKuerzel && store.pruefKuerzel()) || '';
+    phZeige('', true);
+    phRender();
+    phOverlay.hidden = false;
+    phAX.oeffne(letzterAusloeser || $('tr-projekt-neu'));
+  }
+  function phSchliesse(){
+    if (phOverlay.hidden) return;
+    phOverlay.hidden = true;
+    phProjektId = phGeschossId = null;
+    phAuswahl.clear();
+    phAX.schliesse();
+  }
+  /** Übersicht des offenen Dialogs. */
+  function phUebersicht(){
+    const m = phMappe();
+    return PH.sammelUebersicht(m ? phWaende(m, phGeschossId) : []);
+  }
+  function phRender(){
+    const u = phUebersicht();
+    // Auswahl auf noch vorhandene, quittierbare Hinweise beschränken.
+    const da = new Set(u.zeilen.flatMap(z => z.hinweise.map(h => phSchluessel(z.wandId, h.art))));
+    for (const k of [...phAuswahl]) if (!da.has(k)) phAuswahl.delete(k);
+    const gruppen = new Map();
+    for (const z of u.zeilen) {
+      if (!gruppen.has(z.geschossId)) gruppen.set(z.geschossId, { name: z.geschossName, zeilen: [] });
+      gruppen.get(z.geschossId).zeilen.push(z);
+    }
+    let html = '';
+    for (const [gsId, g] of gruppen) {
+      const mitBefund = g.zeilen.filter(z => z.hinweise.length || z.fehler.length);
+      const nOffen = g.zeilen.reduce((s, z) => s + z.hinweise.filter(h => !h.vermerk).length, 0);
+      // Freigabe je Hinweisart für das ganze Geschoss (nur die Arten der einen Liste).
+      const frei = PH.GESCHOSS_FREIGABE_ARTEN.map(art => {
+        const hs = g.zeilen.flatMap(z => z.hinweise.filter(h => h.art === art));
+        if (!hs.length) return '';
+        const off = hs.filter(h => !h.vermerk).length, gep = hs.length - off;
+        const kurz = PH.hinweisKurz(hs[0]);
+        return '<div class="ph-frei"><span>' + esc(kurz) + ':</span>'
+          + (off ? `<button type="button" class="btn-s" data-ph-act="frei" data-gs="${esc(gsId)}" data-art="${esc(art)}">`
+              + `Für das ganze Geschoss freigeben (${off} offen)</button>` : '')
+          + (gep ? `<button type="button" class="btn-s" data-ph-act="zurueck" data-gs="${esc(gsId)}" data-art="${esc(art)}">`
+              + `Freigabe im ganzen Geschoss zurücknehmen (${gep} geprüft)</button>` : '')
+          + '</div>';
+      }).join('');
+      html += `<tr class="ph-gs"><td colspan="4">Geschoss ${esc(g.name)} · ${nOffen} offen${frei}</td></tr>`;
+      if (!mitBefund.length) { html += '<tr><td></td><td colspan="3" class="ph-ok">keine Prüfhinweise</td></tr>'; continue; }
+      for (const z of mitBefund) {
+        for (const h of z.hinweise) {
+          const k = phSchluessel(z.wandId, h.art);
+          const status = h.vermerk
+            ? `<span class="ph-ok">✓ ${esc(PH.vermerkText(h.vermerk))}</span> `
+              + `<button type="button" class="btn-s" data-ph-act="auf" data-wand="${esc(z.wandId)}" data-art="${esc(h.art)}"`
+              + ` aria-label="Prüfung aufheben: ${esc(z.wandName)}">Prüfung aufheben</button>`
+            : '<span class="ph-offen">offen</span>';
+          html += `<tr><td><input type="checkbox" data-ph-wahl="${esc(k)}"${phAuswahl.has(k) ? ' checked' : ''}`
+            + ` aria-label="${esc(z.wandName + ': ' + PH.hinweisKurz(h))} auswählen"></td>`
+            + `<td>${esc(z.wandName)}</td><td>${esc(h.text)}</td><td>${status}</td></tr>`;
+        }
+        for (const f of z.fehler) {
+          html += `<tr><td></td><td>${esc(z.wandName)}</td><td class="ph-fehler">nicht baubar: ${esc(f)}</td>`
+            + '<td class="ph-ok">beheben (nicht abhakbar)</td></tr>';
+        }
+      }
+    }
+    $('ph-liste').innerHTML = u.zeilen.length
+      ? '<table class="ph-tab"><thead><tr><th></th><th>Wand</th><th>Hinweis</th><th>Status</th></tr></thead><tbody>'
+        + html + '</tbody></table>'
+      : '<div class="empty">Keine Wände mit Wandelement.</div>';
+    $('ph-sub').dataset.offen = String(u.offen);
+  }
+  /** Geänderte Wandelemente speichern (je Wand der normale Speicherweg). */
+  function phSpeichere(neu){
+    for (const { wandId, w } of neu) {
+      const el = store.holeElement(wandId);
+      if (el) store.speichere(el.name, w, wandId);
+    }
+  }
+  /** Kürzel aus dem Feld prüfen und merken; null bei Fehler (gemeldet). */
+  function phKuerzel(){
+    const k = String($('ph-kuerzel').value || '');
+    const f = PH.kuerzelFehler(k);
+    if (f) { phZeige(f, false); AX.ungueltig($('ph-kuerzel'), $('ph-msg')); return null; }
+    AX.ungueltig($('ph-kuerzel'), null);
+    if (store.setzePruefKuerzel) store.setzePruefKuerzel(k.trim());
+    return k.trim();
+  }
+  /** Hinweise markieren: `ziele` = [{wandId, art}]. Liefert die Zahl der neuen Vermerke. */
+  function phMarkiere(ziele){
+    const k = phKuerzel(); if (k == null) return 0;
+    const datum = PH.heute();
+    const u = phUebersicht();
+    const nachWand = new Map(u.zeilen.map(z => [z.wandId, z.w]));
+    const neu = new Map();
+    for (const { wandId, art } of ziele) {
+      const w = neu.get(wandId) || nachWand.get(wandId);
+      if (!w) continue;
+      const n = PH.quittiere(w, art, k, datum);
+      if (n) neu.set(wandId, n);
+    }
+    phSpeichere([...neu].map(([wandId, w]) => ({ wandId, w })));
+    return ziele.filter(z => neu.has(z.wandId)).length;
+  }
+  /** Prüfvermerke aufheben: `ziele` = [{wandId, art}]. */
+  function phHebeAuf(ziele){
+    const u = phUebersicht();
+    const nachWand = new Map(u.zeilen.map(z => [z.wandId, z.w]));
+    const neu = new Map();
+    let n = 0;
+    for (const { wandId, art } of ziele) {
+      const w = neu.get(wandId) || nachWand.get(wandId);
+      const x = w ? PH.hebeAuf(w, art) : null;
+      if (x) { neu.set(wandId, x); n++; }
+    }
+    phSpeichere([...neu].map(([wandId, w]) => ({ wandId, w })));
+    return n;
+  }
+  /** Ausgewählte Hinweise, gefiltert nach Status (`offen` = ohne Vermerk). */
+  function phAusgewaehlt(offen){
+    return phUebersicht().zeilen.flatMap(z => z.hinweise
+      .filter(h => phAuswahl.has(phSchluessel(z.wandId, h.art)) && !h.vermerk === offen)
+      .map(h => ({ wandId: z.wandId, art: h.art })));
+  }
+  /** Alle Hinweise einer Freigabe-Art in einem Geschoss (`offen` = ohne Vermerk). */
+  function phGeschossArt(gsId, art, offen){
+    if (!PH.geschossFreigabe(art)) return [];
+    return phUebersicht().zeilen.filter(z => z.geschossId === gsId).flatMap(z => z.hinweise
+      .filter(h => h.art === art && !h.vermerk === offen).map(h => ({ wandId: z.wandId, art })));
+  }
+  function phNachher(text){ phAuswahl.clear(); phRender(); phZeige(text, true); }
+  $('ph-markieren').addEventListener('click', () => {
+    const ziele = phAusgewaehlt(true);
+    if (!ziele.length) { phZeige('Keine offenen Hinweise ausgewählt.', false); return; }
+    const n = phMarkiere(ziele);
+    if (n) phNachher(n + ' Hinweis(e) als geprüft markiert.');
+  });
+  $('ph-aufheben').addEventListener('click', () => {
+    const ziele = phAusgewaehlt(false);
+    if (!ziele.length) { phZeige('Keine geprüften Hinweise ausgewählt.', false); return; }
+    phNachher(phHebeAuf(ziele) + ' Prüfvermerk(e) aufgehoben.');
+  });
+  $('ph-liste').addEventListener('change', (ev) => {
+    const t = ev && ev.target, k = t && t.dataset && t.dataset.phWahl;
+    if (!k) return;
+    if (t.checked) phAuswahl.add(k); else phAuswahl.delete(k);
+  });
+  $('ph-liste').addEventListener('click', (ev) => {
+    let t = ev && ev.target;
+    if (t && typeof t.closest === 'function') t = t.closest('[data-ph-act]') || t;
+    const ds = (t && t.dataset) || {};
+    if (ds.phAct === 'frei') {
+      const n = phMarkiere(phGeschossArt(ds.gs, ds.art, true));
+      if (n) phNachher(n + ' Wand/Wände im Geschoss freigegeben.');
+    } else if (ds.phAct === 'zurueck') {
+      phNachher(phHebeAuf(phGeschossArt(ds.gs, ds.art, false)) + ' Freigabe(n) im Geschoss zurückgenommen.');
+    } else if (ds.phAct === 'auf') {
+      phNachher(phHebeAuf([{ wandId: ds.wand, art: ds.art }]) + ' Prüfvermerk aufgehoben.');
+    }
+  });
+  $('ph-kuerzel').addEventListener('input', () => { phZeige('', true); AX.ungueltig($('ph-kuerzel'), null); });
+  $('ph-schliessen').addEventListener('click', phSchliesse);
+  phOverlay.addEventListener('click', (ev) => { if (ev.target === phOverlay) phSchliesse(); });
+
   // --- Popup „Darstellung“ (Felix Bauroth 08.12.2026) ----------------------------
   // Dieselben Einstellungen wie Modul 9; gelesen und geschrieben wird DERSELBE gemerkte
   // Stand (`store.positionsplanDarstellung`). Jede Änderung wird sofort gemerkt — es gibt
@@ -2563,6 +2813,7 @@
     if (ev.key !== 'Escape') return;
     // Das Popup „Darstellung“ liegt ÜBER dem Exportdialog: Escape schließt zuerst nur es.
     if (!lpdOverlay.hidden) { lpdSchliesse(); return; }
+    if (!phOverlay.hidden) phSchliesse();
     if (!overlay.hidden) schliesseExport();
     if (!arcOverlay.hidden) arcSchliesse();     // Abbruch schreibt nichts ([L-13])
     if (!piOverlay.hidden) piSchliesse();       // dito: der Importdialog schreibt nie selbst
@@ -2820,6 +3071,8 @@
 
   // --- Auffrischen ---------------------------------------------------------
   store.abonniere(trRender);
+  // T87: offener Sammeldialog folgt Änderungen (auch aus anderen Tabs, z. B. Modul 1).
+  store.abonniere(() => { if (!phOverlay.hidden) phRender(); });
   // [L-12.1] Beim Laden: das aktive Projekt auf seinen Katalog umstellen (No-op, wenn alles passt).
   umstellen('beim Laden des Projekts');
   trRender();

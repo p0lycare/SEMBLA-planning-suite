@@ -815,6 +815,17 @@ Mitgeführt in Modul 1 (`aktPruefvermerke`), `rechneWandelement()` im Geschossed
 `wandelementAktualisiert()`; **Modul 7 und das Zeichnungs-PDF lesen das Feld nicht** (bytegleich,
 `tests/module/test-pruefvermerk.mjs`). Das zuletzt benutzte Kürzel ist eine Bedienvorliebe
 (`store.pruefKuerzel`, `sembla:ui:pruefkuerzel`), keine Planungsdaten.
+**Gesammelt abhaken in Modul 0 (T87, Felix Bauroth 16.12.2026).** Knopf „Prüfhinweise (n offen)“ am
+Projekt und an jedem Geschoss der Baumliste öffnet ein Popup (Tabelle Geschoss → Wand → Hinweis, Status
+offen bzw. „geprüft von XY am …“), gelesen allein aus den gespeicherten Wandelementen
+(`sammelUebersicht` → `pruefhinweise(w)`). Häkchen + „Ausgewählte als geprüft markieren“ (Kürzel,
+Vorbelegung `store.pruefKuerzel`, heutiges Datum) bzw. „… aufheben“, je Zeile „Prüfung aufheben“. Je
+Geschoss und Art „für das ganze Geschoss freigeben“/„zurücknehmen“ — nur für
+`GESCHOSS_FREIGABE_ARTEN` (eine Konstante; vorerst Kimmstein-Sonderzuschnitt `g17_ausgleichslage`
+[G-17]/[G-18] und `a24_ausgleich_abstand`). Geschrieben wird je Wand der normale Vermerk über
+`quittiere`/`hebeAuf` (`abdruckFuerArt` wie Modul 1; kein Vermerk am Geschoss, kein neues Feld).
+Baubarkeitsfehler stehen nur zur Information da; Hinweise ohne eigene Art (`textArt`) und [A-33] gibt es
+nur in Modul 1. Tests: Block „T87“ in `test-pruefvermerk.mjs` und `smoke_start.mjs`.
 
 **Linkes Panel von Modul 1 (Felix 06.12.2026).** Bereich 1 „Wand“: Grunddaten (Länge/Höhe) ohne
 Überschrift oben, darunter Öffnungen, Deckenanschluss, Anschlussfugen, Verzahnung, Stoßfugen,
@@ -1054,7 +1065,8 @@ aktives Geschoss bleibt ein Import nicht eingetragen und wird als solcher gemeld
 Standard-Wandhöhe steht als **Vorgabe** am Wandwerkzeug des Editors und bleibt frei änderbar ([L-5]).
 Die Wandliste zeigt je Wand **Geschoss und Lage** (bei Altständen mit gemeldeter
 Längenabweichung nach [L-3]) und lässt sich auf das aktive Geschoss bzw. auf nicht eingetragene
-Wände einschränken — der Filter ändert nur die **Anzeige**. Ein **Umbenennen** der Wand gibt es seit
+Wände einschränken — der Filter ändert nur die **Anzeige**. Projekt und Geschoss tragen den Knopf
+„Prüfhinweise (n offen)“ (Sammelprüfung, T87, s. [P-25]). Ein **Umbenennen** der Wand gibt es seit
 [L-14] nicht mehr (der Dialog „Bearbeiten“ zeigt den Namen nur an); das **Löschen eines Geschosses/Gebäudes**
 entfernt nur die Struktur — die Wandelemente bleiben erhalten und stehen danach als „nicht
 eingetragen“. Das **Einzeichnen der Lage** geschieht seit Etappe C4a im Layout-Editor
@@ -2274,7 +2286,8 @@ werden — in beide Richtungen —, aufzuzählen ist aber nichts, und das Weglas
      hereingereicht. Genutzt von Modul 0; eigene Tests (`tests/module/test-regelstand.mjs`).
    - `sembla-pruefhinweise.js` — **Prüfhinweise und Prüfvermerke** ([P-25]): Hinweisarten aus
      `validation`, Fingerabdruck, Kürzel-/Datumsprüfung, Vermerke setzen/aufheben (rein). Genutzt
-     von Modul 1, lesbar für den Geschossplan; eigene Tests (`tests/module/test-pruefvermerk.mjs`).
+     von Modul 1, lesbar für den Geschossplan; Sammelprüfung in Modul 0 (T87: `sammelUebersicht`,
+     `quittiere`, `hebeAuf`, `GESCHOSS_FREIGABE_ARTEN`); eigene Tests (`tests/module/test-pruefvermerk.mjs`).
    - `storage.js` — localStorage-Schicht (Elemente, aktiv-Zeiger, **`eingaben`-Modell**, OBJ-Geometrie,
      **Katalogspeicher** (`listeKataloge`/`katalogNachId`/`katalogStatus`/`setzeProjektKatalog`;
      seit #108 schreibt `setzeKatalog(kat, {zuordnen})` wahlweise **ohne** Zuordnung, und
