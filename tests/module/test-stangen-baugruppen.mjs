@@ -223,15 +223,18 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt das Einlegeblech",
   ok("Runde 4: das Abdeckblech laeuft ueber die ganze Wandlaenge, auch ueber ausgesparte Felder",
     summe(abdeckblechTeile(ws)) === 5250
     && JSON.stringify(abdeckblechTeile(ws)) === JSON.stringify(abdeckblechTeile(wv)));
-  // Plan: Abdeckblech + Gipsfaserstreifen in einer Zeile, keine Dicht-Gesamtlaenge.
+  // Plan: seit 16.12.2026 (Felix) Gipsfaserstreifen wieder eigene Zeilen mit Laenge und Anzahl,
+  // unter allen Abdeckblechen; keine Dicht-Gesamtlaenge.
   const wd = { ...wv, abdichtung: "abgedichtet" };
   const pl = stuecklistenZeilen(wd);
   const abZ = pl.filter((r) => r.item && r.item.key === "abdeckblech");
-  ok("Runde 4 Plan: Abdeckblech und Gipsfaserstreifen gleicher Laenge in einer Zeile, Menge = Bleche",
-    abZ.length > 0 && abZ.every((r) => / \+ 2 Gipsfaserstreifen$/.test(r.label)
-      && parseInt(r.menge, 10) === r.item.menge)
-    && !pl.some((r) => r.item && r.item.key === "gipsfaser_abdeckblech")
-    && pl.some((r) => /^Abdeckblech 1\.250 mm \+ 2 Gipsfaserstreifen$/.test(r.label)));
+  const gfZ = pl.filter((r) => r.item && r.item.key === "gipsfaser_abdeckblech");
+  ok("16.12. Plan: Abdeckblech und Gipsfaserstreifen je eigene Zeile, Streifen unter allen Blechen",
+    abZ.length > 0 && gfZ.length === abZ.length
+    && abZ.every((r) => /^Abdeckblech [\d.]+ mm$/.test(r.label) && parseInt(r.menge, 10) === r.item.menge)
+    && gfZ.every((r) => /^Gipsfaserstreifen [\d.]+ mm$/.test(r.label) && parseInt(r.menge, 10) === r.item.menge)
+    && pl.indexOf(gfZ[0]) > pl.indexOf(abZ[abZ.length - 1])
+    && pl.some((r) => r.label === "Abdeckblech 1.250 mm") && pl.some((r) => r.label === "Gipsfaserstreifen 1.250 mm"));
   ok("Runde 4 Plan: keine Zeile „Stoßfugen-Abdichtung – Gesamtlänge“ (Tool behaelt sie)",
     !pl.some((r) => /Gesamtlänge/.test(r.label))
     && semblaBomItems(wd, V10).some((i) => i.key === "dicht"));

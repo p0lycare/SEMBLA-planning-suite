@@ -70,7 +70,7 @@ export const KATALOG_FORMAT = "SEMBLA-Bauteilkatalog";
  * Diese Konstante bleibt der EINE Vorgabewert (Autoload beim Anlegen einer Wand,
  * [P-18]); WELCHE Fassungen es gibt, steht im Manifest (VORLAGEN_MANIFEST_PFAD).
  */
-export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v12.json";
+export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v13.json";
 
 /** Pfad des Vorlagenverzeichnisses (relativ zu `docs/`). */
 export const VORLAGEN_MANIFEST_PFAD = "./vorlagen/kataloge.json";
@@ -1062,12 +1062,12 @@ export const ROLLEN = [
   // liesse (anders als Bodenblech ↔ Modullaenge oder Stange ↔ Stangenlaenge) — ein Kontextfeld
   // waere ein erfundener Bezug. Eindeutig wird die Auswahl deshalb allein ueber genau ein
   // gewaehltes Produkt ([P-14]).
-  { id: "ausgleichsblech", label: "Ausgleichsblech", kategorie: "blech_platte", modul: 1,
+  { id: "ausgleichsblech", label: "Ausgleichsplatte", kategorie: "blech_platte", modul: 1,
     gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
-    hinweis: "Ausgleichsbleche liegen UNTER dem Spannblech unten und richten den Bodenanschluss aus "
+    hinweis: "Ausgleichsplatten liegen UNTER dem Spannblech unten und richten den Bodenanschluss aus "
       + "(Laser-Nivellement). Bauteil und Maße kommen allein aus dem Katalog; es gilt ein "
-      + "Blech mit 30 mm in Wandrichtung, 100 mm quer zur Wand und 8 mm Dicke. Die Menge in der "
-      + "Stückliste ist die Zahl der gerechneten Ausgleichspunkte der Wand — genau ein Blech je "
+      + "Platte mit 30 mm in Wandrichtung, 100 mm quer zur Wand und 8 mm Dicke. Die Menge in der "
+      + "Stückliste ist die Zahl der gerechneten Ausgleichspunkte der Wand — genau eine Platte je "
       + "Punkt ([A-18]); ohne Punkte (Altbestand) bleibt sie 0." },
   { id: "blech_kopf", label: "Spannblech oben", kategorie: "blech_platte", modul: 1,
     gruppe: "Anschluss", einheit: "Stk", mass: { felder: ["breite_mm", "hoehe_mm", "laenge_mm"], kontext: "blech_mm" },

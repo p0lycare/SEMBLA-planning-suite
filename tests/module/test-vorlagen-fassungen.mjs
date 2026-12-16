@@ -29,6 +29,8 @@ const lies = (pfad) => readFileSync(new URL("../../docs/vorlagen/" + pfad.replac
 // --- 1) Eingefrorene Fassungen ---------------------------------------------
 // Schluessel = Manifestpfad. NUR ERGAENZEN, NIE AENDERN (s. Kopfkommentar).
 const FREEZE = {
+  "./vorlagen/SEMBLA_Standardkatalog-v13.json":
+    "19bd1fb7495d4e3d42cda1eda78125efbd079e73715c6eb5e95cef45c3021f19",
   "./vorlagen/SEMBLA_Standardkatalog-v12.json":
     "41bb6c9c538c99fb2835f7ffbd94a688edf9ecb7fffe434334dfdb09f4e32d33",
   "./vorlagen/SEMBLA_Standardkatalog-v11.json":

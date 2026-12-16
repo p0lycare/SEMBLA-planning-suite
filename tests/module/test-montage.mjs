@@ -1850,7 +1850,9 @@ ok("Alt-Bundle zeigt KEINE Stueckart-Legende des Stangenzuschnitts (nichts erfin
     // eingefroren: allein die Menge „Ausgleichsblech 9× -> 11×“ — gegen den Stand davor verglichen.
     // 2026-12-14 (K5, Felix: Stueckliste einheitlich in mm) neu eingefroren: alter Text mit
     // cm -> mm in den Bezeichnungen (Gewindestange, Spannstueck, Stein) = neuer Text.
-    && kurz(JSON.stringify(montageSeiten(W200))) === "5c019d5975b5b81d");
+    // 2026-12-16 (Felix: „Ausgleichsplatte“ statt „Ausgleichsblech“) neu eingefroren: alter Text
+    // mit dieser einen Ersetzung = neuer Text.
+    && kurz(JSON.stringify(montageSeiten(W200))) === "a6cf0958afa6fd37");
   ok("[#136] Nicht-Ziel: die 200-mm-Referenzwand nennt keine Ausgleichslage",
     !/Ausgleichslage/.test(montageSeiten(W200).map(s => s.html).join("")));
 }

@@ -923,7 +923,7 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   ok("Rolle ausgleichsblech: der Hinweis benennt die Menge als Zahl der Ausgleichspunkte (#96)", (() => {
     const r = KAT.rolle("ausgleichsblech") || {};
     const h = String(r.hinweis || "");
-    return /Ausgleichspunkte/.test(h) && /ein Blech je\s+Punkt|ein Blech je Punkt/.test(h)
+    return /Ausgleichspunkte/.test(h) && /eine Platte je\s+Punkt/.test(h)
       && !/keine Menge/.test(h) && !/keine Stücklistenposition/.test(h)
       && !/nicht festgelegt/.test(h)
       && r.mass === null && r.bepreist === true;
@@ -1114,12 +1114,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // Fassung von selbst eine eigene, unveraenderliche Identitaet und tritt neben die
   // anderen statt sie zu ersetzen.
   ok("#118 der Vorlagenpfad zeigt auf eine VERSIONIERTE Repo-Datei",
-    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v12.json");
+    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v13.json");
   const id = KAT.vorlageKatalogId(PFAD);
   ok("#102 die Kennung ist deterministisch und pfadabgeleitet",
-    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v12"
+    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v13"
     && KAT.vorlageKatalogId(PFAD) === id
-    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v12.json") === id);
+    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v13.json") === id);
   ok("#118 jede Fassung ergibt eine EIGENE Kennung — keine ersetzt eine andere",
     KAT.vorlageKatalogId("./vorlagen/SEMBLA_Standardkatalog-v1.json") !== id);
   ok("#102 ein anderer Pfad ergibt eine andere Kennung",
@@ -1239,11 +1239,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // v1…v6 bleiben unveraendert erhalten (Freeze-Test). v8 (T10: Spannstueck, Halterung
   // Seitenverkleidung) folgt; v9 (Runde 3: Baugruppe Abdeckblech) folgt; v10 (Runde 4: Spannblech
   // oben, Abdeckblech 0,5 mm) folgt; v11 (Runde 4: Spannblech unten) folgt; v12 (Ausgleichsblech
-  // 30 x 100 mm, Felix 14.12.2026) ist seit 14.12.2026 aktuell.
-  ok("#97/#130/#103/T10/Runde 4 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v12",
-    man.fassungen.length === 12
-    && man.fassungen.map((f) => f.version).join() === "v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1"
-    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v12.json"
+  // 30 x 100 mm, Felix 14.12.2026) folgt; v13 (Ausgleichsplatte statt Ausgleichsblech, Felix
+  // 16.12.2026) ist seit 16.12.2026 aktuell.
+  ok("#97/#130/#103/T10/Runde 4 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v13",
+    man.fassungen.length === 13
+    && man.fassungen.map((f) => f.version).join() === "v13,v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1"
+    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v13.json"
     && man.aktuell === KAT.VORLAGE_KATALOG_PFAD);
   // v12 (Felix Bauroth 14.12.2026): Ausgleichsblech 30 x 100 mm statt 20 x 100 mm, sonst wie v11.
   // Die Plattenbreite ist dieselbe, mit der der Rechenkern verteilt (Achsmass 10 + B/2 = 25 mm).
@@ -1262,6 +1263,17 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
         === JSON.stringify(v11.produkte.filter((p) => p.id !== "blech-ausgleich-100"))
       && JSON.stringify(v12.sets) === JSON.stringify(v11.sets)
       && ag(v12).preis === ag(v11).preis);
+    // v13 (Felix Bauroth 16.12.2026): Ausgleichsblech heisst Ausgleichsplatte; sonst wie v12.
+    const v13 = KAT.parseKatalog(lies("SEMBLA_Standardkatalog-v13.json"));
+    ok("v13: Ausgleichsplatte statt Ausgleichsblech in Bezeichnung und Hinweis, Kennung/Masse/Preis wie v12",
+      /^Ausgleichsplatte 30\u00d7100 mm/.test(ag(v13).bezeichnung) && !/Ausgleichsblech/.test(ag(v13).hinweis)
+      && /Ausgleichsplatten liegen/.test(ag(v13).hinweis) && KAT.validiereKatalog(v13).length === 0
+      && JSON.stringify({ ...ag(v13), bezeichnung: 0, hinweis: 0 }) === JSON.stringify({ ...ag(v12), bezeichnung: 0, hinweis: 0 })
+      && JSON.stringify(v13.produkte.filter((p) => p.id !== "blech-ausgleich-100"))
+        === JSON.stringify(v12.produkte.filter((p) => p.id !== "blech-ausgleich-100"))
+      && JSON.stringify(v13.sets) === JSON.stringify(v12.sets) && /Standardkatalog v13/.test(v13.name));
+    ok("v13: Rolle, Position und Legende heissen Ausgleichsplatte",
+      KAT.rolle("ausgleichsblech").label === "Ausgleichsplatte");
   }
   ok("#130 v3 ist inhaltsgleich mit v2 (gleiche Produkte, Baugruppen und Kennungen)",
     (() => {

@@ -461,7 +461,7 @@ geprüft **nach** dem Achsversatz; ein 250er Blech bekommt so keine Mitte, ein 3
 `AUSGLEICH_ACHSMASS` = `AUSGLEICH_KANTENABSTAND` (10) + `AUSGLEICH_PLATTE_B` (30) / 2 = 25 mm, zugleich
 `AUSGLEICH_ACHSVERSATZ` zur Spannachse (Bohrungsmitte). Pflichtpunkte brauchen keinen Versatz (Raster
 125 vs. Achsen 62,5 + 125k ⇒ ≥ 37,5 mm). Die Plattenbreite steht im Kern als Konstante; der Katalog
-(**v12**, `blech-ausgleich-100` 30 × 100 × 8) führt dasselbe Maß, `test-katalog.mjs` hält beide gleich.
+(**v12**/**v13**, `blech-ausgleich-100` 30 × 100 × 8) führt dasselbe Maß, `test-katalog.mjs` hält beide gleich.
 Auffüllungen am Achsversatz auf ganzen mm von der Achse weg ([A-23], Felix 08.12.: 62,5 + 125k ± 25 ⇒
 z. B. 213 statt 212,5). **Manuelle Punkte [A-24]** gelten wie gesetzt (nichts verworfen); Verstöße
 (Abstand > 350 im selben Bereich, < 25 mm zur Spannachse, < 25 mm zum Blechrand bzw. in einer
@@ -678,8 +678,12 @@ ohne Verzahnungskürzung die ganze Wand decken, sonst `zerlegeBodenblech` mit de
 `ABDECKBLECH_DICKE_MM`), vernachlässigbar: geht in **keine** Rechnung ein, auch nicht in den
 Kopfzuschlag ([Z-8]). **Wandmontageplan** (`stuecklistenZeilen`, `sembla-planlayout.js`): je Stange
 eine Zeile mit den vormontierten Teilen, vormontierte Teile nicht noch einmal (nur ein loser Rest
-als „(lose)“), Abdeckblech-Gruppe in Kurzform, **Abdeckblech und Gipsfaserstreifen gleicher Länge in
-einer Zeile** („Abdeckblech 1.250 mm + 2 Gipsfaserstreifen“, Menge = Abdeckbleche), **ohne** die Zeile
+als „(lose)“), Abdeckblech-Gruppe in Kurzform, **seit 16.12.2026 (Felix)** erst alle Abdeckbleche, dann
+alle **Gipsfaserstreifen als eigene Zeilen** je Länge, dann die Bohrschraube; „Spannblech unten 1.250 mm“
+bzw. „… Sonderzuschnitt <Bauteilmaß> mm“ ohne Klammerzusatz; Trennlinie zwischen allen Teilen
+(`SL_LINIE.teil` = fein, volle Breite, auch im Deckenanschluss), bei Baugruppenwechsel kräftiger
+(`SL_LINIE.gruppe` ≤ Rahmenlinie). Das Bauteil unter dem Spannblech heißt sichtbar überall
+**„Ausgleichsplatte“** (Katalog ab **v13**; Kennungen `ausgleichsblech`/`blech-ausgleich-100` bleiben), **ohne** die Zeile
 „Stoßfugen-Abdichtung – Gesamtlänge“ (die bleibt im Tool). Die Plan-Stückliste **schneidet nie ab**
 (`stuecklistePlatz`): passt sie nicht, rückt sie zusammen (`SL_KOMPAKT`), reicht das nicht, wächst
 das Blatt nach unten (Warnung). **Runde 4, Zusatz (Felix 13.12.2026, 20:53):** das untere Blech heißt überall

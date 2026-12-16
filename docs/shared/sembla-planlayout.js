@@ -367,28 +367,39 @@ export function stuecklistenZeilen(w) {
     }
     // Runde 4: die Gesamtlaenge der Stossfugen-Abdichtung steht nur im Tool (Platz im Plan).
     if (it.key === "dicht") return;
-    // Runde 4: Gipsfaserstreifen gleicher Laenge stehen in der Zeile ihres Abdeckblechs.
-    if (_GIPS_ZU_BLECH[it.key] && items.some((b) => b.key === _GIPS_ZU_BLECH[it.key]
-      && _abdeckLaenge(b) === _abdeckLaenge(it))) return;
-    let label = stangenZeile(it) || _abdeckZeile(it) || kimmsteinZeile(it) || r.label;
-    const gipsKey = Object.keys(_GIPS_ZU_BLECH).find((k) => _GIPS_ZU_BLECH[k] === it.key);
-    const gips = gipsKey && items.find((g) => g.key === gipsKey && _abdeckLaenge(g) === _abdeckLaenge(it));
-    if (gips) {
-      const jeBlech = it.menge > 0 ? Math.round(gips.menge / it.menge) : 0;
-      if (jeBlech > 0 && jeBlech * it.menge === gips.menge)
-        label += ` + ${jeBlech} Gipsfaserstreifen`;
-    }
+    const label = stangenZeile(it) || _abdeckZeile(it) || _spannblechUntenZeile(it)
+      || kimmsteinZeile(it) || r.label;
     out.push({ label: _planWortlaut(label), menge: r.menge, item: it });
   });
-  return out;
+  // Korrektur Stueckliste (Felix 16.12.2026): Gipsfaserstreifen stehen als eigene Zeilen (Laenge,
+  // Anzahl) — in der Baugruppe Abdeckblech erst alle Abdeckbleche, dann alle Gipsfaserstreifen,
+  // dann die Bohrschraube. Die Reihenfolge der uebrigen Zeilen bleibt.
+  const rang = (z) => _ABDECK_RANG[z.item && z.item.key];
+  const abdeck = out.filter((z) => rang(z) != null);
+  if (!abdeck.length) return out;
+  const sortiert = abdeck.map((z, i) => [z, i]).sort((a, b) => rang(a[0]) - rang(b[0]) || a[1] - b[1])
+    .map((p) => p[0]);
+  let k = 0;
+  return out.map((z) => (rang(z) != null ? sortiert[k++] : z));
 }
 
-/** Gipsfaserstreifen → Abdeckblech derselben Art (Runde 4: eine Zeile im Plan). */
-const _GIPS_ZU_BLECH = Object.freeze({ gipsfaser_abdeckblech: "abdeckblech",
-  gipsfaser_abdeckblech_sonder: "abdeckblech_sonder" });
-/** Laenge, unter der Abdeckblech und Gipsfaserstreifen gleich lang sind (Raster bzw. Fertigmass). */
-function _abdeckLaenge(it) {
-  return /_sonder$/.test(it.key) ? Math.round(+it.fertigmass_mm) : Math.round(+it.mass_mm);
+/** Reihenfolge in der Baugruppe Abdeckblech (Felix 16.12.2026). */
+const _ABDECK_RANG = Object.freeze({ abdeckblech: 0, abdeckblech_sonder: 0, gipsfaser_abdeckblech: 1,
+  gipsfaser_abdeckblech_sonder: 1, bohrschraube_gipsfaser: 2 });
+
+/**
+ * Spannblech unten im Plan (Felix 16.12.2026): nur Laenge, ohne Klammerzusatz — Rastermass,
+ * beim Sonderzuschnitt das Bauteilmass. Tool und Modul 4 fuehren weiter Bauteilmass und Dicke.
+ * @param {any} it Position aus `semblaBomItems`
+ */
+function _spannblechUntenZeile(it) {
+  if (!it) return null;
+  const L = (mm) => Math.round(+mm).toLocaleString("de-DE") + " mm";
+  if (it.key === "blech_boden" && Number.isFinite(+it.mass_mm) && it.mass_mm != null)
+    return `Spannblech unten ${L(it.mass_mm)}`;
+  if (it.key === "blech_boden_sonder" && Number.isFinite(+it.fertigmass_mm) && it.fertigmass_mm != null)
+    return `Spannblech unten Sonderzuschnitt ${L(it.fertigmass_mm)}`;
+  return null;
 }
 
 /**
@@ -498,6 +509,12 @@ function _slMasse(kompakt) {
     : { fs, zl: fs * ST.schrift.zeile_faktor, zeile: B.sl_zeile, luft: 1.8, oben: 1.2, trenn: 0.6 };
 }
 
+/**
+ * Linienstaerken der Stueckliste (Felix 16.12.2026): Baugruppenwechsel kraeftiger, hoechstens so
+ * stark wie die Rahmenlinie; zwischen den Teilen die feine graue Linie.
+ */
+export const SL_LINIE = Object.freeze({ gruppe: ST.linie.rahmen, teil: ST.linie.fein });
+
 /** Wie stark die Stueckliste zusammenruecken darf, bevor das Blatt waechst (Runde 4). */
 export const SL_KOMPAKT = Object.freeze({ zeile: 0.84, zeile_faktor: 0.92 });
 
@@ -574,9 +591,14 @@ function _stueckliste(x, y, h, w, laengen, kompakt = false) {
   let yy = y + B.kopf_h + M.oben, deckenKopf = false, letzteGruppe = null;
   for (const r of zeilen) {
     const g = _slGruppe(r);
+    // Korrektur Stueckliste (Felix 16.12.2026): zwischen Baugruppen eine kraeftigere Linie (nie
+    // staerker als die Rahmenlinie), zwischen allen anderen Teilen die feine Linie ueber die volle
+    // Breite — auch im Deckenanschluss (dort keine eingerueckten Linien mehr).
     if (letzteGruppe && g !== letzteGruppe) {
-      s += _linie(x, yy, x + W, yy, F.rahmen, LW(ST.linie.fein));
+      s += `<g class="pl-sl-gruppe">${_linie(x, yy, x + W, yy, F.rahmen, LW(SL_LINIE.gruppe))}</g>`;
       yy += M.trenn;
+    } else if (letzteGruppe) {
+      s += `<g class="pl-sl-teil">${_linie(x, yy, x + W, yy, F.rahmen, LW(SL_LINIE.teil))}</g>`;
     }
     letzteGruppe = g;
     let label = r.label, einzug = 0;
@@ -589,10 +611,10 @@ function _stueckliste(x, y, h, w, laengen, kompakt = false) {
         s += `<g>${_dcSymbolKlein(x + B.sl_symbol_x + 1.4, yy + 1.4 - (B.sl_zeile - M.zeile) / 2)}</g>`;
         s += _text(tx, yy + dy, "Deckenanschluss");
         yy += M.zeile;
+        // Felix 16.12.2026: unter der Kopfzeile dieselbe feine Linie ueber die volle Breite wie
+        // zwischen den Teilen (vorher kurz und eingerueckt).
+        s += `<g class="pl-sl-teil">${_linie(x, yy, x + W, yy, F.rahmen, LW(SL_LINIE.teil))}</g>`;
       }
-      // K2 (Felix 13.12.2026): auch zwischen den Bauteilen einer Baugruppe eine Linie, kuerzer
-      // entsprechend der Einrueckung.
-      s += _linie(tx + einzug, yy, x + W, yy, F.rahmen, LW(ST.linie.fein));
       label = label.replace(/^Deckenanschluss\s*[–-]\s*/, "");
     }
     const z = _umbruch(label, tb - einzug, fs);

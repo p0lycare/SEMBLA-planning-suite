@@ -1333,7 +1333,7 @@ ok('Laden schreibt NICHT ins Wandelement und nicht in die Projektauswahl',
                 'verbrauch-senkkopfschraube-fuss'];
   ok('#97 die vorbelegte Fassung ist die aus VORLAGE_KATALOG_PFAD',
     kat().id === KAT.vorlageKatalogId(KAT.VORLAGE_KATALOG_PFAD)
-    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v12/.test(kat().name));
+    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v13/.test(kat().name));
   // Seit Fassung v5 fuehrt das Einlegeblech sein Mass in Wandrichtung als `breite_mm` (30 mm)
   // und das Mass quer zur Wand als `hoehe_mm` (110 mm) — in v4 waren beide vertauscht.
   ok('v5/v6 die vorbelegte Fassung fuehrt das Einlegeblech mit 30 mm in Wandrichtung',

@@ -98,23 +98,68 @@ const SLZ = PL.stuecklistenZeilen(W1);
 // Teile (Bestandteil einer Stange) stehen nicht noch einmal, nur ihr loser Rest.
 const BZ = bomZeilen(W1), BI = semblaBomItems(W1).filter((it) => it.menge > 0);
 const ohneBestandteil = BZ.filter((r, i) => !BI[i].bestandteil);
-// Runde 4: ohne die Dicht-Gesamtlaenge, Gipsfaserstreifen in der Zeile ihres Abdeckblechs.
-const GIPS = new Set(["gipsfaser_abdeckblech", "gipsfaser_abdeckblech_sonder"]);
+// Runde 4: ohne die Dicht-Gesamtlaenge. Seit 16.12.2026 stehen die Gipsfaserstreifen wieder als
+// eigene Zeilen (Baugruppe Abdeckblech umsortiert: Bleche, Streifen, Bohrschraube).
+const gleichePos = (a, b) => a.key === b.key && a.mass_mm === b.mass_mm && a.fertigmass_mm === b.fertigmass_mm;
 const erwartet = BZ.map((r, i) => ({ r, it: BI[i] }))
-  .filter(({ it }) => !it.bestandteil && it.key !== "dicht" && !GIPS.has(it.key));
+  .filter(({ it }) => !it.bestandteil && it.key !== "dicht");
 ok("Stueckliste: jede Zeile aus bomZeilen mit ihrer Menge, ohne vormontierte Teile",
   BZ.length === BI.length
   && SLZ.length === erwartet.length + BI.filter((it) => it.bestandteil && it.lose > 0).length
-  && erwartet.every(({ r }, i) => SLZ[i] && r.menge === SLZ[i].menge)
+  && erwartet.every(({ r, it }) => SLZ.some((z) => gleichePos(z.item, it) && z.menge === r.menge))
   && SLZ.every((r) => t1.includes(String(r.menge).replace("×", "x"))));
 // Runde 4 (Felix 13.12.2026): die Stueckliste schneidet nie ab — jede Zeile steht auf dem Blatt.
 ok("Runde 4 Stueckliste: keine Zeile abgeschnitten, kein Verweis auf weitere Positionen",
   SLZ.every((r) => { const l = r.label.replace(/^Deckenanschluss\s*–\s*/, "");
     return t1.includes(l) || t1.some((z) => l.startsWith(z) && z.length > 8); })
   && !t1.some((z) => /weitere Positionen/.test(z)));
-ok("Runde 4 Stueckliste: keine Dicht-Gesamtlaenge, Abdeckblech + 2 Gipsfaserstreifen in einer Zeile",
-  !SLZ.some((r) => /Gesamtlänge/.test(r.label)) && !SLZ.some((r) => /^Gipsfaserstreifen/.test(r.label))
-  && SLZ.some((r) => /^Abdeckblech 1\.250 mm \+ 2 Gipsfaserstreifen$/.test(r.label)));
+ok("Runde 4 Stueckliste: keine Dicht-Gesamtlaenge",
+  !SLZ.some((r) => /Gesamtlänge/.test(r.label)));
+// Korrektur Stueckliste (Felix 16.12.2026): Gipsfaserstreifen eigene Zeilen mit Laenge und Anzahl;
+// in der Baugruppe erst alle Abdeckbleche, dann alle Streifen, dann die Bohrschraube.
+{
+  const ab = SLZ.filter((r) => /^(Abdeckblech|Gipsfaserstreifen|Bohrschraube)/.test(r.label)).map((r) => r.label);
+  const art = (l) => /^Abdeckblech/.test(l) ? 0 : /^Gipsfaserstreifen/.test(l) ? 1 : 2;
+  ok("16.12. Stueckliste: Gipsfaserstreifen eigene Zeilen, nicht mehr in der Abdeckblech-Zeile",
+    !SLZ.some((r) => /\+\s*\d+\s*Gipsfaser/.test(r.label))
+    && SLZ.some((r) => r.label === "Abdeckblech 1.250 mm")
+    && SLZ.some((r) => r.label === "Gipsfaserstreifen 1.250 mm" && /\d/.test(String(r.menge))));
+  ok("16.12. Stueckliste: Reihenfolge Abdeckbleche, Gipsfaserstreifen, Bohrschraube",
+    ab.length >= 3 && ab.every((l, i) => i === 0 || art(ab[i - 1]) <= art(l))
+    && art(ab[ab.length - 1]) === 2);
+  // Wand mit Sonderzuschnitt (nur 1.250er Bleche): Bleche beider Arten zuerst, dann beide Streifen
+  const WS = buildWall("Sonder", 2000, 2600, [], null, { blech_lengths_mm: [1250] });
+  const ls = PL.stuecklistenZeilen(WS).map((r) => r.label);
+  const i = (re) => ls.findIndex((l) => re.test(l));
+  ok("16.12. Stueckliste Sonderzuschnitt: Abdeckbleche, dann Gipsfaserstreifen je Laenge, dann Bohrschraube",
+    i(/^Abdeckblech Sonderzuschnitt [\d.]+ mm$/) > i(/^Abdeckblech 1\.250 mm$/)
+    && i(/^Gipsfaserstreifen 1\.250 mm$/) > i(/^Abdeckblech Sonderzuschnitt/)
+    && i(/^Gipsfaserstreifen Sonderzuschnitt [\d.]+ mm$/) > i(/^Gipsfaserstreifen 1\.250 mm$/)
+    && i(/^Bohrschraube Gipsfaserstreifen$/) > i(/^Gipsfaserstreifen Sonderzuschnitt/));
+  const sb = semblaBomItems(WS).find((it) => it.key === "blech_boden_sonder");
+  ok("16.12. Stueckliste: Spannblech unten Sonderzuschnitt nur mit Bauteilmass",
+    !!sb && ls.includes(`Spannblech unten Sonderzuschnitt ${Math.round(sb.fertigmass_mm).toLocaleString("de-DE")} mm`)
+    && !ls.some((l) => /^Spannblech unten.*(Raster|\()/.test(l)));
+  // Trennlinien: Baugruppenwechsel hoechstens rahmenstark, sonst die feine Linie ueber volle Breite
+  const sv = PL.wandmontageplanSeite(WS, { kopf: {} }).inhalt;
+  const breiten = (cls) => [...sv.matchAll(new RegExp(`<g class="${cls}"><line x1="([\\d.]+)"[^>]*x2="([\\d.]+)"[^>]*stroke-width="([\\d.]+)"`, "g"))]
+    .map((m) => ({ b: +m[2] - +m[1], sw: +m[3] }));
+  const gr = breiten("pl-sl-gruppe"), te = breiten("pl-sl-teil");
+  // je Zeile eine Linie darueber, ausser der ersten — plus die unter der Kopfzeile „Deckenanschluss“
+  const nZ = ls.length - 1 + (ls.some((l) => /^Deckenanschluss/.test(l)) ? 1 : 0);
+  ok("16.12. Trennlinien: Gruppenlinie kraeftiger, aber nicht staerker als der Rahmen",
+    PL.SL_LINIE.gruppe > PL.SL_LINIE.teil && PL.SL_LINIE.gruppe <= PLANSTIL.linie.rahmen
+    && PL.SL_LINIE.teil === PLANSTIL.linie.fein && gr.length > 0
+    && gr.every((g) => g.sw > te[0].sw));
+  ok("16.12. Trennlinien: zwischen allen Teilen eine Linie ueber die volle Breite, auch im Deckenanschluss",
+    gr.length + te.length === nZ
+    && [...gr, ...te].every((l) => Math.abs(l.b - gr[0].b) < 1e-6));
+}
+// Korrektur Stueckliste (Felix 16.12.2026): Spannblech unten im Plan ohne Klammerzusatz.
+ok("16.12. Stueckliste: Spannblech unten nur mit Laenge, Sonderzuschnitt mit Bauteilmass",
+  SLZ.some((r) => /^Spannblech unten [\d.]+ mm$/.test(r.label))
+  && !SLZ.some((r) => /^Spannblech unten.*\(/.test(r.label))
+  && bomZeilen(W1).some((r) => /^Spannblech unten [\d.]+ mm \(Bauteilmaß/.test(r.label)));
 ok("Runde 4 Stueckliste: passt normal auf A3, wird eng erst kompakt, sonst waechst das Blatt",
   (() => { const a = PL.stuecklistePlatz(W1, 221.8), b = PL.stuecklistePlatz(W1, 120);
     return !a.kompakt && a.mehr_mm === 0 && b.kompakt && b.mehr_mm > 0; })());

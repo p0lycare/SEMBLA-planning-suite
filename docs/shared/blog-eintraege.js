@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261216-02",
+    datum: "2026-12-16",
+    typ: "fix",
+    issue: 107,
+    titel: "Stückliste Wandmontageplan: Gipsfaserstreifen eigene Zeilen, Spannblech unten nur Länge, Trennlinien; Ausgleichsplatte",
+    testbitte: "Zeichnungsexport (neues Layout): Abdeckbleche, darunter Gipsfaserstreifen je Länge, dann Bohrschraube; "
+      + "Linie zwischen allen Teilen, kräftiger bei Baugruppen; überall „Ausgleichsplatte“ (Katalog v13)",
+  },
+  {
     id: "chg-20261216-01",
     datum: "2026-12-16",
     typ: "feature",

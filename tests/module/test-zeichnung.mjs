@@ -2414,9 +2414,11 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // der Wortlaut „Bodenblech“ -> „Spannblech unten“ (Mengentabelle, Legende) — verglichen.
     // 2026-12-14 (K5, Felix: Stueckliste einheitlich in mm) die zwei Blatt-HTML-Hashes neu
     // eingefroren: alter Text mit cm -> mm in den Bezeichnungen = neuer Text; SVG unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "da3ef3ff11c29532"
+    // 2026-12-16 (Felix: „Ausgleichsplatte“ statt „Ausgleichsblech“) die zwei Blatt-HTML-Hashes neu
+    // eingefroren: alter Text mit dieser einen Ersetzung = neuer Text; SVG unveraendert.
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "32de7039a61a87e1"
     && kurz(Z.zeichnungSvg(W136r, {}).svg) === "c1cdab4aade72c8c"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "4da8cf23890a6fc6");
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "81564a87987e4064");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 
