@@ -2103,7 +2103,7 @@ const axAktion=(aktion,objekt)=>AX?AX.objektAktion(aktion,objekt):`${objekt} ${a
 const axId=praefix=>AX?AX.neueId(praefix):'';
 const PILL={ok:'ok',mehrdeutig:'no',fehlt:'no',kategorie_abweichend:'no',einheit_unpassend:'no',
   mass_abweichend:'no',keine_auswahl:'warn',kein_katalog:'warn',nachrichtlich:'mute',ohne_position:'mute',
-  nicht_erforderlich:'mute',kombiniert:'komb',beschaffung:'mute'};
+  nicht_erforderlich:'mute',kombiniert:'komb',beschaffung:'mute',zuschnitt:'ok'};
 function prodKatalog(){ return (store&&store.holeKatalog)?store.holeKatalog():null; }
 function prodEingaben(){ return ((store&&store.aktiveEingaben)?store.aktiveEingaben():null)||{}; }
 // Produktspezifikation der Wand ([Z-1]): einzige Quelle der Gewindestangen-Standardlängen.

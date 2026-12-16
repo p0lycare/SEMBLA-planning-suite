@@ -70,7 +70,7 @@ export const KATALOG_FORMAT = "SEMBLA-Bauteilkatalog";
  * Diese Konstante bleibt der EINE Vorgabewert (Autoload beim Anlegen einer Wand,
  * [P-18]); WELCHE Fassungen es gibt, steht im Manifest (VORLAGEN_MANIFEST_PFAD).
  */
-export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v13.json";
+export const VORLAGE_KATALOG_PFAD = "./vorlagen/SEMBLA_Standardkatalog-v14.json";
 
 /** Pfad des Vorlagenverzeichnisses (relativ zu `docs/`). */
 export const VORLAGEN_MANIFEST_PFAD = "./vorlagen/kataloge.json";
@@ -864,28 +864,43 @@ export const ROLLEN = [
       + "Steinhoehe des Produkts: sie muss der Resthoehe der Ausgleichslage EXAKT entsprechen "
       + "([G-16]) — es gibt keine Toleranz, keine Rundung und keinen Ersatz durch den regulären "
       + "200-mm-Stein. Passt kein gewähltes Produkt, erscheinen die benötigten Steine als "
-      + "Sonderzuschnitt mit Fertigmaß ([G-17]); die Geometrie bleibt dieselbe eine Lage." },
+      + "Sonderzuschnitt mit Fertigmaß ([G-17]); die Geometrie bleibt dieselbe eine Lage. Seit "
+      + "Katalog v14 (Felix Bauroth 16.12.2026) ist der Kimmstein ein reguläres Produkt: der "
+      + "Sonderzuschnitt wird aus dem hier gewählten Kimmstein geschnitten („Kimmstein i3 – "
+      + "Zuschnitt auf 155 mm“) und mit dessen Preis bepreist." },
   { id: "ausgl_i2", label: "Kimmstein i2", kategorie: "stein", modul: 1,
     gruppe: "Steine", einheit: "Stk",
     mass: { felder: ["hoehe_mm"], kontext: "ausgleich_hoehe_mm" }, bepreist: true,
     hinweis: "Stein der oberen Ausgleichslage ([G-13]) im i2-Verband — im Übrigen wie der "
-      + "Kimmstein i3: die reale Steinhöhe muss der Resthöhe EXAKT entsprechen ([G-16])." },
+      + "Kimmstein i3: die reale Steinhöhe muss der Resthöhe EXAKT entsprechen ([G-16]); "
+      + "der Sonderzuschnitt wird aus dem hier gewählten Kimmstein geschnitten." },
   // [G-17] Sonderzuschnitte der Ausgleichslage — dasselbe Muster wie `rod_sonder` und
   // `blech_boden_sonder`: nicht waehlbar, nicht bepreist, Status `beschaffung`. Es gibt KEINE
   // Mindesthoehe und KEINE harte Sperre; die Stueckliste nennt Fertigmass und Stueckzahl, und
   // der Pruefhinweis mit dem realen Mass steht am Wandelement ([G-18]).
+  //
+  // Korrekturrunde 7 (Felix Bauroth 16.12.2026): der Kimmstein ist ein REGULAERES Katalogprodukt
+  // (ab v14) und der Sonderzuschnitt wird AUS IHM geschnitten. `zuschnitt_aus` nennt die Rolle,
+  // deren gewaehltes Produkt das Ausgangsprodukt ist: die Position bleibt `ausgl_i3_sonder`
+  // (Rollen-ID, Positionskennung `key@Fertigmass`, Mengen-Ueberschreibungen unveraendert), das
+  // Produkt ist der Kimmstein, das Sondermass ist das Fertigmass der Position. Aufgeloest wird
+  // in `loesePreis` (`_loeseZuschnitt`): genau EIN gewaehltes Kimmstein-Produkt, das hoch genug
+  // ist -> Produkt und Preis; sonst (kein Katalog, keine Wahl, Altbestand ohne Kimmstein) bleibt
+  // es beim unbepreisten Beschaffungsbedarf wie bisher — Bestandsprojekte aendern sich nicht.
   { id: "ausgl_i3_sonder", label: "Kimmstein i3 – Sonderzuschnitt", kategorie: "stein",
     modul: 1, gruppe: "Steine", einheit: "Stk", mass: null, bepreist: false,
-    waehlbar: false, status_frei: "beschaffung",
+    waehlbar: false, status_frei: "beschaffung", zuschnitt_aus: "ausgl_i3",
     hinweis: "Deckt keine gewählte Kataloghöhe die Resthöhe der Ausgleichslage exakt, werden die "
-      + "benötigten i3-Steine als Sonderzuschnitt mit ihrem Fertigmaß ausgewiesen ([G-17]). WORAUS "
-      + "sie zugeschnitten werden, ist Sache der Beschaffung — dazu wird hier kein Produkt "
-      + "gewählt, kein Preis gebildet und keine Verschnittrechnung geführt ([P-18]). Jeder "
+      + "benötigten i3-Steine als Sonderzuschnitt mit ihrem Fertigmaß ausgewiesen ([G-17]). "
+      + "Ausgangsprodukt ist der für „Kimmstein i3“ gewählte Kimmstein (Katalog ab v14): die "
+      + "Stückliste nennt „Kimmstein i3 – Zuschnitt auf <Fertigmaß> mm“ mit dessen Preis. Ohne "
+      + "eindeutig gewählten Kimmstein bleibt es Sache der Beschaffung — kein Preis, keine "
+      + "Verschnittrechnung ([P-18]). Jeder "
       + "Sonderzuschnitt trägt einen sichtbaren Prüfhinweis mit dem realen Maß ([G-18]); eine "
       + "Mindesthöhe gibt es ausdrücklich nicht." },
   { id: "ausgl_i2_sonder", label: "Kimmstein i2 – Sonderzuschnitt", kategorie: "stein",
     modul: 1, gruppe: "Steine", einheit: "Stk", mass: null, bepreist: false,
-    waehlbar: false, status_frei: "beschaffung",
+    waehlbar: false, status_frei: "beschaffung", zuschnitt_aus: "ausgl_i2",
     hinweis: "Wie der Sonderzuschnitt i3, für den i2-Verband ([G-17]/[G-18])." },
   { id: "rod_std", label: "Gewindestange", kategorie: "gewindestange", modul: 1, einheit: "Stk",
     gruppe: "Vorspannung", mass: { felder: ["laenge_mm"], kontext: "rod_mm" }, bepreist: true,
@@ -1545,7 +1560,41 @@ export const STATUS_TEXT = {
   nachrichtlich: "nachrichtliche Menge – nicht bepreist",
   ohne_position: "keine Mengenposition – nur vorgemerkt",
   beschaffung: "Bedarf der Baustelle – Zuschnitt/Beschaffung, nicht bepreist",
+  zuschnitt: "Zuschnitt aus dem gewählten Produkt auf die Höhe der Ausgleichslage",
 };
+
+/**
+ * Korrekturrunde 7 (Felix Bauroth 16.12.2026): AUSGANGSPRODUKT eines Sonderzuschnitts, dessen
+ * Rolle `zuschnitt_aus` traegt (Kimmstein i3/i2). Kandidaten sind die fuer die Ausgangsrolle
+ * gewaehlten Produkte gleicher Kategorie und passender Preisbasis, die HOCH GENUG fuer das
+ * Fertigmass sind (`hoehe_mm` >= Fertigmass; ein Produkt ohne Hoehe gilt als passend — es
+ * wird nichts ausgeschlossen, was der Katalog nicht ausschliesst). Genau EIN Kandidat ->
+ * Produkt; keiner oder mehrere -> `null` mit Grund (es wird keiner bevorzugt, [P-14]).
+ * @param {{key:string,rolle?:string,unit:string,mass_mm?:number,fertigmass_mm?:number}} item
+ * @param {any} r Rolle der Position @param {Record<string,string[]>} rollenIdsMap
+ * @param {any} katalog
+ * @returns {{produkt:any|null,grund:string,kandidaten:any[]}}
+ */
+export function zuschnittProdukt(item, r, rollenIdsMap, katalog) {
+  const basis = r && r.zuschnitt_aus ? rolle(r.zuschnitt_aus) : null;
+  if (!basis) return { produkt: null, grund: "ohne_position", kandidaten: [] };
+  if (!katalog || !Array.isArray(katalog.produkte)) return { produkt: null, grund: "kein_katalog", kandidaten: [] };
+  const ids = (rollenIdsMap && rollenIdsMap[basis.id]) || [];
+  if (!ids.length) return { produkt: null, grund: "keine_auswahl", kandidaten: [] };
+  const eb = _EINHEIT_ZU_BASIS[item.unit];
+  const fm = +(item.fertigmass_mm != null ? item.fertigmass_mm : item.mass_mm);
+  const kand = [];
+  for (const id of ids) {
+    const p = produkt(katalog, id);
+    if (!p) return { produkt: null, grund: "fehlt", kandidaten: [] };
+    if (p.kategorie !== basis.kategorie || p.einheit !== eb) continue;
+    const h = +p.hoehe_mm;
+    if (Number.isFinite(fm) && fm > 0 && Number.isFinite(h) && h > 0 && h + 1e-9 < fm) continue;
+    kand.push(p);
+  }
+  if (kand.length !== 1) return { produkt: null, grund: kand.length ? "mehrdeutig" : "mass_abweichend", kandidaten: kand };
+  return { produkt: kand[0], grund: "ok", kandidaten: kand };
+}
 
 /**
  * Preis EINER Stücklistenposition deterministisch auflösen ([P-14]).
@@ -1571,6 +1620,17 @@ export function loesePreis(item, rollenIdsMap, katalog, kontext = {}) {
   const res = { status: "ok", text: "", ep: null, produkt: null, kandidaten: [], fehlend: [],
                 vorgemerkt: [], hinweis: (r && r.hinweis) || null, bepreisbar: true };
   const fertig = (status) => { res.status = status; res.text = STATUS_TEXT[status] || status; return res; };
+
+  // 0) Korrekturrunde 7 (Felix Bauroth 16.12.2026): Sonderzuschnitt AUS einem gewaehlten
+  //    Produkt (Kimmstein, `zuschnitt_aus`). Eindeutig aufloesbar -> Produkt und Preis des
+  //    Ausgangsprodukts; sonst weiter unten der bisherige unbepreiste Beschaffungsbedarf.
+  if (r && r.zuschnitt_aus && !item.nachrichtlich && +item.menge > 0) {
+    const z = zuschnittProdukt(item, r, rollenIdsMap, katalog);
+    if (z.produkt) {
+      res.produkt = z.produkt; res.ep = +z.produkt.preis; res.kandidaten = [z.produkt];
+      return fertig("ok");
+    }
+  }
 
   // 1) Rollen ohne Kostenzeile (nachrichtliche Menge / keine Mengenposition)
   if (item.nachrichtlich || (r && !r.bepreist)) {
@@ -1653,6 +1713,19 @@ export function rollenStatus(rolleId, eingaben, katalog, kontext = {}) {
              kandidaten: auf.produkte, fehlend: auf.fehlend, vorgemerkt: [], hinweis: r.hinweis || null };
   }
   const res = loesePreis({ key: rolleId, unit: r.einheit || "Stk", menge: 1 }, { [rolleId]: ids }, katalog, kontext);
+  // Korrekturrunde 7: Ausgangsrolle eines Sonderzuschnitts (Kimmstein). Passt die Hoehe des
+  // gewaehlten Kimmsteins nicht exakt zur Ausgleichslage, ist das KEIN Konflikt, sondern der
+  // Regelfall: der Stein wird aus ihm zugeschnitten. Gemeldet wird dann „zuschnitt“ mit Produkt.
+  if (res.status === "mass_abweichend") {
+    const sonder = ROLLEN.find((x) => x.zuschnitt_aus === rolleId);
+    const z = sonder ? zuschnittProdukt({ key: sonder.id, unit: r.einheit || "Stk",
+      fertigmass_mm: +kontext[r.mass.kontext] }, sonder, { [rolleId]: ids }, katalog) : null;
+    if (z && z.produkt) {
+      return { rolle: rolleId, ids, status: "zuschnitt", text: STATUS_TEXT.zuschnitt,
+               produkt: z.produkt, kandidaten: z.kandidaten, fehlend: [], vorgemerkt: [],
+               hinweis: r.hinweis || null };
+    }
+  }
   // [Z-2]: Mehrere ausgewaehlte Standardgroessen sind bei Rollen mit Maß-Diskriminator der
   // REGELFALL — sie werden kombiniert und je Groesse getrennt bepreist (Position traegt ihr
   // eigenes `mass_mm`). Das ist KEINE Mehrdeutigkeit und auch kein „nur vorgemerkt". Echt

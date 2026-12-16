@@ -1723,9 +1723,11 @@ const P = (ueber = {}) => ({
       [s3, s2].every((z) => z.ep === null && z.gp === null && z.bepreisbar === false
         && z.status === "beschaffung" && z.produktId === null
         && z.art === "sonder" && z.art_label === "Sonderteil"));
-    ok("#136 jeder Sonderzuschnitt traegt einen sichtbaren Pruefhinweis MIT dem realen Mass",
-      [s3, s2].every((z) => /Sonderzuschnitt 170 mm/.test(z.label)
-        && /geringe Höhe\/konstruktive Ausführung prüfen/.test(z.label))
+    // K7 (Felix 16.12.2026): die Position heisst „Kimmstein i3 – Zuschnitt auf 170 mm“; der
+    // Pruefhinweis mit dem realen Mass steht (unveraendert) am Wandelement.
+    ok("#136/K7 jeder Sonderzuschnitt nennt sein Zuschnittmass, der Pruefhinweis steht am Wandelement",
+      s3.label === "Kimmstein i3 – Zuschnitt auf 170 mm" && s2.label === "Kimmstein i2 – Zuschnitt auf 170 mm"
+      && [s3, s2].every((z) => !/geringe Höhe/.test(z.label))
       && w.validation.ausgleich_sonderzuschnitte.length === 2
       && w.validation.ausgleich_sonderzuschnitte.every((x) => x.hoehe_mm === 170
         && /Sonderzuschnitt 170 mm/.test(x.text))
@@ -1746,8 +1748,41 @@ const P = (ueber = {}) => ({
       r.aktualisiert === true && w.validation.buildable === true
       && w.courses[w.courses.length - 1].hoehe_mm === 3
       && s3 && s3.fertigmass_mm === 3 && s3.ep === null
-      && /Sonderzuschnitt 3 mm – geringe Höhe/.test(s3.label)
-      && w.validation.ausgleich_sonderzuschnitte.every((x) => x.hoehe_mm === 3));
+      && s3.label === "Kimmstein i3 – Zuschnitt auf 3 mm"
+      && w.validation.ausgleich_sonderzuschnitte.every((x) => x.hoehe_mm === 3
+        && /Sonderzuschnitt 3 mm – geringe Höhe/.test(x.text)));
+  }
+
+  // (3b) Korrekturrunde 7 (Felix 16.12.2026): Sonderzuschnitt AUS dem gewaehlten Kimmstein.
+  //      Produkt bleibt der Kimmstein (170 mm hoch), das Sondermass ist das Fertigmass; die
+  //      Gesamtstueckliste fasst je Produkt + Sondermass zusammen.
+  {
+    const { r, eingaben } = frisch(2555, AG, true);
+    const w = r.wandelement;
+    const posn = stuecklistePositionen(w, eingaben, AG);
+    const s3 = zeile(posn, "ausgl_i3_sonder"), s2 = zeile(posn, "ausgl_i2_sonder");
+    ok("K7 Zuschnitt 155 mm aus dem 170-mm-Kimmstein: Produkt, Preis und Sondermass",
+      s3 && s2 && s3.produktId === "ausgl-i3-170" && s2.produktId === "ausgl-i2-170"
+      && s3.status === "ok" && s3.ep === 8.1 && s2.ep === 6.2 && s3.bepreisbar === true
+      && s3.fertigmass_mm === 155 && s3.label === "Kimmstein i3 – Zuschnitt auf 155 mm"
+      && s3.art === "sonder" && !zeile(posn, "ausgl_i3") && !zeile(posn, "ausgl_i2"));
+    const EL = {
+      "k-1": { id: "k-1", name: "K1", wandelement: frisch(2555, AG, true).r.wandelement },
+      "k-2": { id: "k-2", name: "K2", wandelement: frisch(2555, AG, true).r.wandelement },
+      "k-3": { id: "k-3", name: "K3", wandelement: frisch(2570 - 30, AG, true).r.wandelement },
+    };
+    let MK = leereMappe("K7", { gebaeude: "Haus", geschoss: "EG" });
+    const EGK = MK.gebaeude[0].geschosse[0].id;
+    for (const id of Object.keys(EL)) MK = setzeWand(MK, EGK, { id, name: id });
+    const dK = gesamtDaten(umfang(MK, "projekt", {}), { holeElement: (id) => EL[id] || null,
+      holeEingaben: () => eingabenAG(true), katalog: AG });
+    const zK = dK.positionen.filter((p) => p.key === "ausgl_i3_sonder");
+    const n = (id) => EL[id].wandelement.courses.at(-1).stones.filter((x) => x.type === "i3").length;
+    ok("K7 Gesamtstueckliste: je Produkt + Sondermass eine Zeile (2× 155 mm zusammen, 140 mm getrennt)",
+      zK.length === 2 && zK.every((p) => p.produktId === "ausgl-i3-170")
+      && zK.find((p) => p.fertigmass_mm === 155).menge === n("k-1") + n("k-2")
+      && zK.find((p) => p.fertigmass_mm === 140).menge === n("k-3")
+      && zK.find((p) => p.fertigmass_mm === 155).label === "Kimmstein i3 – Zuschnitt auf 155 mm");
   }
 
   // (4) Gegenprobe: eine reine 200-mm-Wand behaelt ihre Positionen WERTGLEICH.

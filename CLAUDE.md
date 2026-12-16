@@ -1574,6 +1574,22 @@ Mengen-Überschreibungen unverändert). Tool, Modul 4 und Plan nennen die Positi
 (`kimmsteinBezeichnung`); Prüfhinweis [G-18] „Kimmstein i3 Sonderzuschnitt … mm – …“ (Core + Python-Orakel). Keine neue
 Katalogfassung: die Standardkataloge führen kein Kimmstein-Produkt (Rollenname steht im Code). Modul 1: Hinweis bei
 Widerspruch Wandende-Eingabe ↔ Geschoss ([D-11]). Tests: „K6“ in `test-planlayout.mjs`, `test-anschluss.mjs`, `smoke_wp.mjs`.
+**Korrekturrunde 7 (T6, Felix Bauroth 16.12.2026) — Kimmsteine regulär im Katalog (hebt „keine neue Katalogfassung“
+aus K6 auf).** Standardkatalog **v14** (aktuell, = v13 + `stein-kimmstein-i3`/`-i2`, Rollen `ausgl_i3`/`ausgl_i2`,
+375/250 × 200 × 125 mm, **Preis 0 und Rohhöhe 200 mm vorläufige Platzhalter**; jetzt ist jede wählbare Rolle
+vorbelegt). Der **Sonderzuschnitt** ([G-17]) wird **aus dem gewählten Kimmstein** geschnitten: Rolle
+`ausgl_i3_sonder`/`ausgl_i2_sonder` trägt `zuschnitt_aus: "ausgl_i3"/"ausgl_i2"`; `loesePreis` löst über
+`zuschnittProdukt()` (Kandidaten = Auswahl der Ausgangsrolle, gleiche Kategorie/Preisbasis, `hoehe_mm` ≥ Fertigmaß) genau
+**ein** Produkt auf → Produkt + Preis des Kimmsteins, Status `ok`; keiner/zu niedrig/mehrere/kein Katalog → wie bisher
+`beschaffung` (unbepreist, Bestandsprojekte unverändert). Rollen-IDs, Positionskennungen (`ausgl_i3_sonder@<Fertigmaß>`)
+und Mengen-Überschreibungen bleiben. Bezeichnung überall (Tool, Modul 4, Plan, Export) **„Kimmstein i3 – Zuschnitt auf
+155 mm“** (`kimmsteinZuschnittBezeichnung`, `sembla-bom.js`; Plan `kimmsteinZeile`); exakt passender Katalogstein weiter
+„Kimmstein i3 (Höhe 170 mm)“. Die Gesamtstückliste fasst je Produkt + Sondermaß zusammen (`_faltSchluessel` enthält
+`key`, `fertigmass_mm`, `produktId`). Modul 1: Rolle Kimmstein meldet bei nicht exakt passender Höhe **`zuschnitt`**
+(Pill grün, `STATUS_TEXT.zuschnitt`) statt `mass_abweichend`, wenn der Kimmstein hoch genug ist. Der Prüfhinweis [G-18]
+(`ausgleichPruefhinweis`, Wortlaut **unverändert**, damit gesetzte Prüfvermerke [P-25] gültig bleiben) steht nur noch am
+Wandelement/Modul 1, nicht mehr in der Positionsbezeichnung. Regelwerk [G-16]…[G-18] nachgezogen. Tests: „K7“ in
+`test-katalog.mjs`, `test-gesamtstueckliste.mjs`, `test-planlayout.mjs`, `test-handbuch-regeln.mjs`.
 **Umbenennung (nur sichtbare Texte):** Modul 9 „Positionsplan“ (vorher „Lageplan“; Blatt-Planinhalt,
 Titel, `dateiRumpf` `SEMBLA_Positionsplan_…`), Modul 7 „Wandmontageplan“ (Navbar kurz „Wandplan“;
 Standard-Planinhalt `PLANINHALT_STANDARD`, der alte Standard „Wandabwicklung“ in gespeicherten

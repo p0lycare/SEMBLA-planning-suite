@@ -410,8 +410,10 @@ ok("K2 Positionsplan: Legende „Verzahnter Stoß“, „Nicht für Einmaß verw
   ok("K5 Stueckliste: alle Laengen in mm, keine cm",
     zl.every((l) => !/\d\s*cm\b/.test(l)) && zl.includes("Stein i3 (375 mm)") && zl.includes("Stein i2 (250 mm)")
     && zl.includes("Spannstück 100 mm") && zl.some((l) => /^Gewindestange Unten 1\.050 mm/.test(l)));
-  ok("K5 Ausgleichslage-Steine heissen Kimmstein mit Hoehe, ohne Pruefhinweis",
-    zl.includes("Kimmstein i3 (Höhe 170 mm)") && zl.includes("Kimmstein i2 (Höhe 170 mm)")
+  // K7 (Felix 16.12.2026): ohne exakt passenden Kimmstein ist es ein Zuschnitt — „Kimmstein i3 –
+  // Zuschnitt auf 170 mm“ (Produkt + Sondermass) statt „Kimmstein i3 (Höhe 170 mm)“.
+  ok("K5/K7 Ausgleichslage-Steine heissen Kimmstein mit Zuschnittmass, ohne Pruefhinweis",
+    zl.includes("Kimmstein i3 – Zuschnitt auf 170 mm") && zl.includes("Kimmstein i2 – Zuschnitt auf 170 mm")
     && !zl.some((l) => /Ausgleichsstein|Kimmstein . Sonderzuschnitt|geringe Höhe|Fertigmaß/.test(l)));
   ok("K5 kimmsteinZeile nur fuer Kimmsteine",
     PL.kimmsteinZeile({ key: "ausgl_i3", mass_mm: 155, fertigmass_mm: 155 }) === "Kimmstein i3 (Höhe 155 mm)"
@@ -420,8 +422,17 @@ ok("K2 Positionsplan: Legende „Verzahnter Stoß“, „Nicht für Einmaß verw
   ok("K6 Kimmstein: Katalogname der Rolle in Plan und Tool-Stueckliste",
     KAT.rolle("ausgl_i3").label === "Kimmstein i3" && KAT.rolle("ausgl_i2").label === "Kimmstein i2"
     && KAT.rolle("ausgl_i3_sonder").label === "Kimmstein i3 – Sonderzuschnitt"
-    && PL.kimmsteinZeile({ key: "ausgl_i2_sonder", mass_mm: 90, fertigmass_mm: 90 }) === "Kimmstein i2 (Höhe 90 mm)"
-    && semblaBomItems(agl).filter((it) => /^ausgl_i[23]$/.test(it.key)).every((it) => it.label === PL.kimmsteinZeile(it)));
+    && PL.kimmsteinZeile({ key: "ausgl_i2_sonder", mass_mm: 90, fertigmass_mm: 90 }) === "Kimmstein i2 – Zuschnitt auf 90 mm"
+    && semblaBomItems(agl).filter((it) => /^ausgl_i[23](_sonder)?$/.test(it.key)).every((it) => it.label === PL.kimmsteinZeile(it)));
+  // K7 (Felix 16.12.2026): Tool, Modul 4 und Plan nennen den Zuschnitt gleich; der Pruefhinweis
+  // [G-18] steht unveraendert am Wandelement (Wortlaut des Rechenkerns, Pruefvermerke bleiben gueltig).
+  ok("K7 Sonderzuschnitt: „Kimmstein i3 – Zuschnitt auf 170 mm“ in BOM und Plan, Pruefhinweis am Wandelement", (() => {
+    const it = semblaBomItems(agl).find((x) => x.key === "ausgl_i3_sonder");
+    const v = (agl.validation || {}).ausgleich_sonderzuschnitte || [];
+    return it && it.label === "Kimmstein i3 – Zuschnitt auf 170 mm" && it.fertigmass_mm === 170
+      && it.art === "sonder" && PL.kimmsteinZeile(it) === it.label
+      && v.some((h) => h.text === "Kimmstein i3 Sonderzuschnitt 170 mm – geringe Höhe/konstruktive Ausführung prüfen");
+  })());
   const sAgl = PL.wandmontageplanSeite(agl, { name: "Wand_EG-07", kopf: {} }).inhalt;
   ok("K5 Kimmstein-Icon: Stein-Icon mit Schraffur der Ausgleichslage",
     (sAgl.match(/class="pl-sl-kimmstein"/g) || []).length === 2);

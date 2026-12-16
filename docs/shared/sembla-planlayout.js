@@ -35,7 +35,8 @@ import {
   angedeuteteAchsen, angedeuteteAchseSvg,
 } from "./sembla-montage.js";
 import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
-import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung, kimmsteinBezeichnung } from "./sembla-bom.js";
+import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung, kimmsteinBezeichnung,
+  kimmsteinZuschnittBezeichnung } from "./sembla-bom.js";
 import { standardOptionen as lpStandard } from "./sembla-lageplan.js";
 import { verzahnteEnden } from "./sembla-automass.js";
 
@@ -440,6 +441,8 @@ function _abdeckZeile(it) {
  * Katalognamen und ihrer Hoehe — „Kimmstein i3 (Höhe 170 mm)“ (`kimmsteinBezeichnung`, dieselbe
  * Quelle wie Tool und Modul 4) — fuer Katalogstein und Sonderzuschnitt gleich; der Pruefhinweis
  * „geringe Höhe/konstruktive Ausführung prüfen (Fertigmaß …)“ steht nur im Tool.
+ * Korrekturrunde 7 (Felix 16.12.2026): der Sonderzuschnitt heisst „Kimmstein i3 – Zuschnitt auf
+ * 155 mm“ (`kimmsteinZuschnittBezeichnung`, Produkt + Sondermass), wie in Tool und Modul 4.
  */
 const _KIMM_KEY = /^ausgl_(i[23])(?:_sonder)?$/;
 /**
@@ -449,7 +452,8 @@ const _KIMM_KEY = /^ausgl_(i[23])(?:_sonder)?$/;
 export function kimmsteinZeile(it) {
   const m = it && _KIMM_KEY.exec(it.key || "");
   if (!m) return null;
-  return kimmsteinBezeichnung(/** @type {"i2"|"i3"} */ (m[1]), +it.fertigmass_mm || +it.mass_mm);
+  const typ = /** @type {"i2"|"i3"} */ (m[1]), h = +it.fertigmass_mm || +it.mass_mm;
+  return /_sonder$/.test(it.key) ? kimmsteinZuschnittBezeichnung(typ, h) : kimmsteinBezeichnung(typ, h);
 }
 
 /** Zeile einer Gewindestange bzw. eines Spannstuecks (Wortlaut beginnt damit, ggf. nach ■/◆). */

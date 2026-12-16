@@ -49,7 +49,7 @@
 // das sich hier bloss auszaehlen liesse — die Punkte werden bei jeder Rechnung frisch abgeleitet.
 // Eine Zweitrechnung an dieser Stelle waere genau der Drift, den [P-6] ausschliesst; der Kern
 // importiert selbst nichts, es entsteht also kein Zyklus.
-import { wirksameZwischenpunkte, ausgleichPruefhinweis, wandLagenKanten, zerlegeBodenblech,
+import { wirksameZwischenpunkte, wandLagenKanten, zerlegeBodenblech,
   GRID } from "./sembla-core.js";
 import { rolle } from "./sembla-katalog.js";
 
@@ -65,6 +65,20 @@ export function kimmsteinBezeichnung(typ, hoeheMm) {
   const name = r ? r.label : "Kimmstein " + typ;
   const h = +hoeheMm;
   return Number.isFinite(h) && h > 0 ? name + " (Höhe " + _semNum(Math.round(h)) + " mm)" : name;
+}
+
+/**
+ * Korrekturrunde 7 (Felix Bauroth 16.12.2026): Bezeichnung eines SONDERZUSCHNITTS der
+ * Ausgleichslage — Produkt bleibt der Kimmstein, das wandabhaengige Sondermass steht dabei:
+ * „Kimmstein i3 – Zuschnitt auf 155 mm“. Eine Quelle fuer Tool, Modul 4 und Plan-Stueckliste.
+ * Der Pruefhinweis [G-18] steht unveraendert am Wandelement (Modul 1, Pruefvermerke).
+ * @param {"i2"|"i3"} typ @param {number} hoeheMm Fertigmass
+ */
+export function kimmsteinZuschnittBezeichnung(typ, hoeheMm) {
+  const r = rolle("ausgl_" + typ);
+  const name = r ? r.label : "Kimmstein " + typ;
+  const h = +hoeheMm;
+  return Number.isFinite(h) && h > 0 ? name + " – Zuschnitt auf " + _semNum(Math.round(h)) + " mm" : name;
 }
 
 /** Deutsche Tausendertrennung ohne Nachkommastellen (für Labels). */
@@ -910,17 +924,16 @@ function _flachePositionen(w, b) {
   // Preis-Diskriminator gegen das Katalogprodukt ([P-14], Feld `hoehe_mm`) und das Fertigmass
   // des Sonderzuschnitts — und sie macht die Positionskennung nach [P-20] eindeutig.
   //
-  // [G-18] Der Sonderzuschnitt traegt den Pruefhinweis MIT DEM REALEN MASS in seiner
-  // Bezeichnung: damit steht er in jeder Ausgabe, die die Stueckliste zeigt, ohne dass ein
-  // Modul ihn eigens einbauen muesste. Der Wortlaut kommt aus dem Rechenkern
-  // (`ausgleichPruefhinweis`) — derselbe Satz, der auch im Wandelement steht
-  // (`validation.ausgleich_sonderzuschnitte`); zwei Wortlaute gibt es nicht.
+  // [G-18] Bis Korrekturrunde 6 trug der Sonderzuschnitt den Pruefhinweis in seiner
+  // Bezeichnung. Seit Korrekturrunde 7 (Felix Bauroth 16.12.2026) heisst er „Kimmstein i3 –
+  // Zuschnitt auf 155 mm“ (Produkt + Sondermass, `kimmsteinZuschnittBezeichnung`); der
+  // Pruefhinweis im Wortlaut des Rechenkerns (`ausgleichPruefhinweis`) steht unveraendert am
+  // Wandelement (`validation.ausgleich_sonderzuschnitte`, Modul 1, Pruefvermerk [P-25]).
   const agH = b.ausgleich_hoehe_mm;
   const agPos = (typ, sonder) => ({
     key: "ausgl_" + typ + (sonder ? "_sonder" : ""),
-    label: sonder
-      ? ausgleichPruefhinweis(typ, agH) + " (Fertigmaß " + _semNum(agH) + " mm)"
-      : kimmsteinBezeichnung(typ, agH),
+    // Korrekturrunde 7: „Kimmstein i3 – Zuschnitt auf 155 mm“ (Produkt + Sondermass).
+    label: sonder ? kimmsteinZuschnittBezeichnung(typ, agH) : kimmsteinBezeichnung(typ, agH),
     unit: "Stk", menge: b["ausgleich_" + typ + (sonder ? "_sonder" : "")] || 0,
     mass_mm: agH, fertigmass_mm: agH,
     // [P-19] Der Sonderzuschnitt ist ein SONDERTEIL — dieselbe Teileart wie beim

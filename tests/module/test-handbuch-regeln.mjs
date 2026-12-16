@@ -99,6 +99,10 @@ console.log("[G-16]…[G-18] Katalogprodukt, Sonderzuschnitt, Pruefhinweis:");
       !/ZIEL – OFFEN/.test(regel(id)));
     inRegel("[" + id + "] Stand: umgesetzt", id, "Stand: **umgesetzt** (#136)");
   }
+  // Korrekturrunde 7 (Felix 16.12.2026): Zuschnitt aus dem gewaehlten Kimmstein.
+  inRegel("K7 Ausgangsprodukt ist der Kimmstein", "G-17", "**Ausgangsprodukt** ist der für die Ausgleichslage gewählte **Kimmstein**");
+  inRegel("K7 Zusammenfassung je Produkt und Sondermass", "G-17", "**Produkt und Sondermaß**");
+  inRegel("K7 Positionsname mit Zuschnittmass", "G-18", "Kimmstein i3 – Zuschnitt auf <Fertigmaß> mm");
   inRegel("Kimmstein ist Katalogprodukt", "G-16", "Bauteilkatalog");
   inRegel("Kimmstein in i2 und i3", "G-16", "**i2** und **i3**");
   inRegel("reale Hoehe aus dem Katalog", "G-16", "reale Höhe (hoehe_mm)");

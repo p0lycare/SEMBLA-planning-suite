@@ -1114,12 +1114,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // Fassung von selbst eine eigene, unveraenderliche Identitaet und tritt neben die
   // anderen statt sie zu ersetzen.
   ok("#118 der Vorlagenpfad zeigt auf eine VERSIONIERTE Repo-Datei",
-    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v13.json");
+    PFAD === "./vorlagen/SEMBLA_Standardkatalog-v14.json");
   const id = KAT.vorlageKatalogId(PFAD);
   ok("#102 die Kennung ist deterministisch und pfadabgeleitet",
-    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v13"
+    id === "kat-vorlage-vorlagen-sembla-standardkatalog-v14"
     && KAT.vorlageKatalogId(PFAD) === id
-    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v13.json") === id);
+    && KAT.vorlageKatalogId("vorlagen/SEMBLA_Standardkatalog-v14.json") === id);
   ok("#118 jede Fassung ergibt eine EIGENE Kennung — keine ersetzt eine andere",
     KAT.vorlageKatalogId("./vorlagen/SEMBLA_Standardkatalog-v1.json") !== id);
   ok("#102 ein anderer Pfad ergibt eine andere Kennung",
@@ -1240,11 +1240,12 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
   // Seitenverkleidung) folgt; v9 (Runde 3: Baugruppe Abdeckblech) folgt; v10 (Runde 4: Spannblech
   // oben, Abdeckblech 0,5 mm) folgt; v11 (Runde 4: Spannblech unten) folgt; v12 (Ausgleichsblech
   // 30 x 100 mm, Felix 14.12.2026) folgt; v13 (Ausgleichsplatte statt Ausgleichsblech, Felix
-  // 16.12.2026) ist seit 16.12.2026 aktuell.
-  ok("#97/#130/#103/T10/Runde 4 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v13",
-    man.fassungen.length === 13
-    && man.fassungen.map((f) => f.version).join() === "v13,v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1"
-    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v13.json"
+  // 16.12.2026) folgt; v14 (Kimmsteine i3/i2 als Produkte, Felix 16.12.2026, Korrekturrunde 7)
+  // ist seit 16.12.2026 aktuell.
+  ok("#97/#130/#103/T10/Runde 4 das Verzeichnis fuehrt ALLE Fassungen und weist aktuell auf v14",
+    man.fassungen.length === 14
+    && man.fassungen.map((f) => f.version).join() === "v14,v13,v12,v11,v10,v9,v8,v7,v6,v5,v4,v3,v2,v1"
+    && man.aktuell === "./vorlagen/SEMBLA_Standardkatalog-v14.json"
     && man.aktuell === KAT.VORLAGE_KATALOG_PFAD);
   // v12 (Felix Bauroth 14.12.2026): Ausgleichsblech 30 x 100 mm statt 20 x 100 mm, sonst wie v11.
   // Die Plattenbreite ist dieselbe, mit der der Rechenkern verteilt (Achsmass 10 + B/2 = 25 mm).
@@ -1274,6 +1275,22 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
       && JSON.stringify(v13.sets) === JSON.stringify(v12.sets) && /Standardkatalog v13/.test(v13.name));
     ok("v13: Rolle, Position und Legende heissen Ausgleichsplatte",
       KAT.rolle("ausgleichsblech").label === "Ausgleichsplatte");
+    // v14 (Felix Bauroth 16.12.2026, Korrekturrunde 7): Kimmsteine i3/i2 als regulaere Produkte.
+    const v14 = KAT.parseKatalog(lies("SEMBLA_Standardkatalog-v14.json"));
+    const k3 = KAT.produkt(v14, "stein-kimmstein-i3"), k2 = KAT.produkt(v14, "stein-kimmstein-i2");
+    ok("v14: Kimmstein i3/i2 sind Produkte der Rollen ausgl_i3/ausgl_i2, vorlaeufig, Preis 0",
+      k3 && k2 && /^Kimmstein i3/.test(k3.bezeichnung) && /^Kimmstein i2/.test(k2.bezeichnung)
+      && k3.kategorie === "stein" && k3.breite_mm === 375 && k2.breite_mm === 250
+      && k3.hoehe_mm === 200 && k2.hoehe_mm === 200 && k3.preis === 0 && k2.preis === 0
+      && /vorläufig/.test(k3.hinweis) && /PLATZHALTER/.test(k3.hinweis)
+      && KAT.validiereKatalog(v14).length === 0 && /Standardkatalog v14/.test(v14.name)
+      && (KAT.produktrollenVorschlag(v14).ausgl_i3 || []).join() === "stein-kimmstein-i3"
+      && (KAT.produktrollenVorschlag(v14).ausgl_i2 || []).join() === "stein-kimmstein-i2");
+    ok("v14: sonst wie v13 (gleiche uebrige Produkte, gleiche Baugruppen)",
+      JSON.stringify(v14.produkte.filter((p) => !/^stein-kimmstein-/.test(p.id)))
+        === JSON.stringify(v13.produkte) && JSON.stringify(v14.sets) === JSON.stringify(v13.sets));
+    ok("v14: die aktuelle Fassung belegt JEDE waehlbare Rolle vor (auch die Kimmsteine)",
+      KAT.rollenOhneVorschlag(v14).length === 0);
   }
   ok("#130 v3 ist inhaltsgleich mit v2 (gleiche Produkte, Baugruppen und Kennungen)",
     (() => {
@@ -1912,15 +1929,56 @@ const T10_ROLLEN = ["dc_halterung_seitenverkleidung", "sa_winkel", "sa_schraube"
         KAT.preisKontext(wandMit(170), {}, kat));
       return r.status === "mass_abweichend" && r.ep === null;
     })());
-  ok("#136 der Sonderzuschnitt ist unbepreister Beschaffungsbedarf — wie `rod_sonder`", (() => {
+  ok("#136 OHNE gewaehlten Kimmstein ist der Sonderzuschnitt unbepreister Beschaffungsbedarf — wie `rod_sonder`", (() => {
     const kat = fassung(P170);
     const r = KAT.loesePreis({ key: "ausgl_i3_sonder", unit: "Stk", menge: 4, mass_mm: 3 },
-      KAT.produktRollen(eing(["ausgl-i3-170"])), kat, KAT.preisKontext(wandMit(3), {}, kat));
+      KAT.produktRollen(eing([])), kat, KAT.preisKontext(wandMit(3), {}, kat));
     const rod = KAT.loesePreis({ key: "rod_sonder", unit: "Stk", menge: 1, mass_mm: 300 }, {},
       kat, {});
+    const ohneKat = KAT.loesePreis({ key: "ausgl_i3_sonder", unit: "Stk", menge: 4, mass_mm: 3 },
+      KAT.produktRollen(eing(["ausgl-i3-170"])), null, {});
     return r.status === "beschaffung" && r.ep === null && r.bepreisbar === false
-      && r.status === rod.status && r.text === KAT.STATUS_TEXT.beschaffung;
+      && r.status === rod.status && r.text === KAT.STATUS_TEXT.beschaffung
+      && ohneKat.status === "beschaffung" && ohneKat.ep === null;
   })());
+  // Korrekturrunde 7 (Felix Bauroth 16.12.2026): Produkt bleibt der Kimmstein, das Sondermass
+  // ist das Fertigmass der Position. Aufgeloest wird ueber die Auswahl der Rolle ausgl_i3.
+  ok("K7 mit gewaehltem Kimmstein: Sonderzuschnitt = Kimmstein-Produkt mit dessen Preis", (() => {
+    const kat = fassung(P170);
+    const r = KAT.loesePreis({ key: "ausgl_i3_sonder", unit: "Stk", menge: 4, mass_mm: 155,
+      fertigmass_mm: 155 }, KAT.produktRollen(eing(["ausgl-i3-170"])), kat,
+      KAT.preisKontext(wandMit(155), {}, kat));
+    return r.status === "ok" && r.produkt.id === "ausgl-i3-170" && r.ep === 8.1
+      && r.bepreisbar === true;
+  })());
+  ok("K7 ein zu niedriger Kimmstein ist kein Ausgangsprodukt (120 mm fuer 155 mm) -> Beschaffung", (() => {
+    const kat = fassung(P120);
+    const r = KAT.loesePreis({ key: "ausgl_i3_sonder", unit: "Stk", menge: 4, mass_mm: 155,
+      fertigmass_mm: 155 }, KAT.produktRollen(eing(["ausgl-i3-120"])), kat, {});
+    return r.status === "beschaffung" && r.ep === null && r.produkt === null;
+  })());
+  ok("K7 zwei passende Kimmsteine: keiner wird bevorzugt -> Beschaffung, kein Preis", (() => {
+    const kat = { ...fassung(P170), produkte: [P170, { ...P170, id: "ausgl-i3-200", hoehe_mm: 200 }] };
+    const r = KAT.loesePreis({ key: "ausgl_i3_sonder", unit: "Stk", menge: 4, mass_mm: 100 },
+      KAT.produktRollen(eing(["ausgl-i3-170", "ausgl-i3-200"])), kat, {});
+    const z = KAT.zuschnittProdukt({ key: "ausgl_i3_sonder", unit: "Stk", mass_mm: 100 },
+      R("ausgl_i3_sonder"), KAT.produktRollen(eing(["ausgl-i3-170", "ausgl-i3-200"])), kat);
+    return r.status === "beschaffung" && r.ep === null && z.grund === "mehrdeutig";
+  })());
+  ok("K7 Rolle ausgl_i3 in Modul 1: nicht exakt passender Kimmstein ist kein Konflikt, sondern „zuschnitt“", (() => {
+    const kat = fassung(P170);
+    const st = KAT.rollenStatus("ausgl_i3", eing(["ausgl-i3-170"]), kat,
+      KAT.preisKontext(wandMit(155), {}, kat));
+    const exakt = KAT.rollenStatus("ausgl_i3", eing(["ausgl-i3-170"]), kat,
+      KAT.preisKontext(wandMit(170), {}, kat));
+    const zuHoch = KAT.rollenStatus("ausgl_i3", eing(["ausgl-i3-120"]), fassung(P120),
+      KAT.preisKontext(wandMit(155), {}, fassung(P120)));
+    return st.status === "zuschnitt" && st.produkt.id === "ausgl-i3-170"
+      && st.text === KAT.STATUS_TEXT.zuschnitt && exakt.status === "ok"
+      && zuHoch.status === "mass_abweichend";
+  })());
+  ok("K7 die Sonderzuschnitt-Rollen nennen ihre Ausgangsrolle",
+    R("ausgl_i3_sonder").zuschnitt_aus === "ausgl_i3" && R("ausgl_i2_sonder").zuschnitt_aus === "ausgl_i2");
 }
 
 // 2026-10-07 [D-4]: Schaftdurchmesser der Fussschraube = Nenndurchmesser des Gewindes. Nur die

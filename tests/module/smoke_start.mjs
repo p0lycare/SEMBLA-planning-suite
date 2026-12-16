@@ -1172,7 +1172,9 @@ ok('jedes vorlaeufige Produkt ist einzeln gekennzeichnet',
   // Seitenanschluss heisst „(Maße vorläufig)“ und faellt wie die Mutter M10 aus dem Muster; sein
   // `hinweis` beginnt regulaer mit „vorläufig — fachlich unbestätigt“ (test-seitenanschluss.mjs).
   // T10/v8: das Spannstueck (bisher „Reststück … (vorläufig)“) ist bestaetigt benannt -> neun.
-  katRoh.produkte.filter(p => /\(vorläufig\)/.test(p.bezeichnung)).length === 9
+  // Korrekturrunde 7/v14 (Felix 16.12.2026): Kimmstein i3 und i2 (Preis 0, Rohmass 200 mm
+  // vorlaeufig) -> elf.
+  katRoh.produkte.filter(p => /\(vorläufig\)/.test(p.bezeichnung)).length === 11
   && katRoh.produkte.filter(p => /\(vorläufig\)/.test(p.bezeichnung))
        .every(p => (p.hinweis || '').startsWith('vorläufig — fachlich unbestätigt')));
 ok('Wandvorlage traegt Projektformat v2 (kein Formatbump)',
@@ -1314,8 +1316,11 @@ ok('#103 die aktuelle Fassung fuehrt genau die Standardlaengen 1050 und 820 mm',
 // kein Produkt freigegeben (keine Steinhoehe, kein Preis fachlich genannt), und erfunden wird
 // keines ([P-9]). Bis eine Fassung sie fuehrt, erscheinen die Steine der Ausgleichslage als
 // Sonderzuschnitt mit Fertigmass und Pruefhinweis ([G-17]/[G-18]).
+// Korrekturrunde 7 (Felix 16.12.2026): seit v14 fuehrt der Katalog die Kimmsteine i3/i2 als
+// regulaere Produkte -> jetzt ist JEDE waehlbare Rolle vorbelegt; Sonderzuschnitte der
+// Ausgleichslage werden aus dem gewaehlten Kimmstein geschnitten.
 ok('Standardkatalog belegt jede waehlbare Verwendungsstelle vor ([P-18])',
-  KAT.rollenOhneVorschlag(kat()).join() === 'ausgl_i3,ausgl_i2');
+  KAT.rollenOhneVorschlag(kat()).join() === '');
 ok('Standardkatalog fuehrt genau eine Kopplungsmutter (Stoß = Fuß)',
   kat().produkte.filter(p => /kopplungsmutter/i.test(p.id)).length === 1
   && KAT.produktrollenVorschlag(kat()).kupplung.length === 1);
@@ -1333,7 +1338,7 @@ ok('Laden schreibt NICHT ins Wandelement und nicht in die Projektauswahl',
                 'verbrauch-senkkopfschraube-fuss'];
   ok('#97 die vorbelegte Fassung ist die aus VORLAGE_KATALOG_PFAD',
     kat().id === KAT.vorlageKatalogId(KAT.VORLAGE_KATALOG_PFAD)
-    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v13/.test(kat().name));
+    && KAT.istVorlagenKatalog(kat()) && /Standardkatalog v14/.test(kat().name));
   // Seit Fassung v5 fuehrt das Einlegeblech sein Mass in Wandrichtung als `breite_mm` (30 mm)
   // und das Mass quer zur Wand als `hoehe_mm` (110 mm) — in v4 waren beide vertauscht.
   ok('v5/v6 die vorbelegte Fassung fuehrt das Einlegeblech mit 30 mm in Wandrichtung',

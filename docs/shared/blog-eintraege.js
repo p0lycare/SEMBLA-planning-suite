@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261216-04",
+    datum: "2026-12-16",
+    typ: "feature",
+    issue: 107,
+    titel: "Kimmsteine i3/i2 regulär im Katalog (v14); Zuschnitt der Ausgleichslage als „Kimmstein i3 – Zuschnitt auf 155 mm“",
+    testbitte: "Wand 2,555 m auf Katalog v14: Modul 1 meldet bei Kimmstein „Zuschnitt“ statt Konflikt; Tool, Modul 4 und Plan "
+      + "nennen „Kimmstein i3 – Zuschnitt auf 155 mm“; Gesamtstückliste fasst gleiche Maße zusammen",
+  },
+  {
     id: "chg-20261216-03",
     datum: "2026-12-16",
     typ: "fix",
