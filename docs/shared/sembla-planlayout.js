@@ -726,13 +726,14 @@ function _stueckliste(x, y, h, w, laengen, kompakt = false) {
   for (const r of zeilen) {
     const g = _slGruppe(r);
     // Korrektur Stueckliste (Felix 16.12.2026): zwischen Baugruppen eine kraeftigere Linie (nie
-    // staerker als die Rahmenlinie), zwischen allen anderen Teilen die feine Linie ueber die volle
-    // Breite — auch im Deckenanschluss (dort keine eingerueckten Linien mehr).
+    // staerker als die Rahmenlinie), zwischen allen anderen Teilen die feine Linie gekuerzt von der
+    // Textspalte (tx) bis zur rechten Kante der Mengenspalte (mx) — Nachkorrektur Felix 16.12.;
+    // auch im Deckenanschluss (Beginn tx, ohne Einzug).
     if (letzteGruppe && g !== letzteGruppe) {
       s += `<g class="pl-sl-gruppe">${_linie(x, yy, x + W, yy, F.rahmen, LW(SL_LINIE.gruppe))}</g>`;
       yy += M.trenn;
     } else if (letzteGruppe) {
-      s += `<g class="pl-sl-teil">${_linie(x, yy, x + W, yy, F.rahmen, LW(SL_LINIE.teil))}</g>`;
+      s += `<g class="pl-sl-teil">${_linie(tx, yy, mx, yy, F.rahmen, LW(SL_LINIE.teil))}</g>`;
     }
     letzteGruppe = g;
     let label = r.label, einzug = 0;
@@ -745,9 +746,8 @@ function _stueckliste(x, y, h, w, laengen, kompakt = false) {
         s += `<g>${_dcSymbolKlein(x + B.sl_symbol_x + 1.4, yy + 1.4 - (B.sl_zeile - M.zeile) / 2)}</g>`;
         s += _text(tx, yy + dy, "Deckenanschluss");
         yy += M.zeile;
-        // Felix 16.12.2026: unter der Kopfzeile dieselbe feine Linie ueber die volle Breite wie
-        // zwischen den Teilen (vorher kurz und eingerueckt).
-        s += `<g class="pl-sl-teil">${_linie(x, yy, x + W, yy, F.rahmen, LW(SL_LINIE.teil))}</g>`;
+        // Felix 16.12.2026: unter der Kopfzeile dieselbe feine Linie (tx bis mx) wie zwischen den Teilen.
+        s += `<g class="pl-sl-teil">${_linie(tx, yy, mx, yy, F.rahmen, LW(SL_LINIE.teil))}</g>`;
       }
       label = label.replace(/^Deckenanschluss\s*[–-]\s*/, "");
     }

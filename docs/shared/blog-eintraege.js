@@ -70,7 +70,7 @@ export const EINTRAEGE = [
     issue: 107,
     titel: "Stückliste Wandmontageplan: Gipsfaserstreifen eigene Zeilen, Spannblech unten nur Länge, Trennlinien; Ausgleichsplatte",
     testbitte: "Zeichnungsexport (neues Layout): Abdeckbleche, darunter Gipsfaserstreifen je Länge, dann Bohrschraube; "
-      + "Linie zwischen allen Teilen, kräftiger bei Baugruppen; überall „Ausgleichsplatte“ (Katalog v13)",
+      + "feine Teillinie nur von Bezeichnung bis Menge, Baugruppenlinie kräftig über volle Breite; überall „Ausgleichsplatte“ (Katalog v13)",
   },
   {
     id: "chg-20261216-01",

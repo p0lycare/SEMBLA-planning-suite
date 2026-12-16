@@ -155,9 +155,16 @@ ok("Runde 4 Stueckliste: keine Dicht-Gesamtlaenge",
     PL.SL_LINIE.gruppe > PL.SL_LINIE.teil && PL.SL_LINIE.gruppe <= PLANSTIL.linie.rahmen
     && PL.SL_LINIE.teil === PLANSTIL.linie.fein && gr.length > 0
     && gr.every((g) => g.sw > te[0].sw));
-  ok("16.12. Trennlinien: zwischen allen Teilen eine Linie ueber die volle Breite, auch im Deckenanschluss",
-    gr.length + te.length === nZ
-    && [...gr, ...te].every((l) => Math.abs(l.b - gr[0].b) < 1e-6));
+  const pos = (cls) => [...sv.matchAll(new RegExp(`<g class="${cls}"><line x1="([\\d.]+)"[^>]*x2="([\\d.]+)"`, "g"))]
+    .map((m) => ({ x1: +m[1], x2: +m[2] }));
+  const gp = pos("pl-sl-gruppe"), tp = pos("pl-sl-teil");
+  ok("16.12. Trennlinien: zwischen allen Teilen eine Linie, Gruppenlinien ueber die volle Breite",
+    gr.length + te.length === nZ && gr.every((l) => Math.abs(l.b - gr[0].b) < 1e-6));
+  // Nachkorrektur Felix 16.12.: Teillinien gekuerzt von Textspalte (tx) bis Mengenspalte (mx),
+  // auch im Deckenanschluss gleich (kein Einzug).
+  ok("16.12. Trennlinien: Teillinien von Textspalte bis Mengenkante, gleich im Deckenanschluss",
+    te.length > 0 && tp.every((l) => Math.abs(l.x1 - (gp[0].x1 + PLANSTIL.blatt.sl_text_x)) < 1e-3
+      && Math.abs(l.x2 - (gp[0].x2 - PLANSTIL.blatt.sl_menge_rechts)) < 1e-3));
 }
 // Korrektur Stueckliste (Felix 16.12.2026): Spannblech unten im Plan ohne Klammerzusatz.
 ok("16.12. Stueckliste: Spannblech unten nur mit Laenge, Sonderzuschnitt mit Bauteilmass",
