@@ -92,6 +92,7 @@ import {
   normUrsprung, ursprungFehler, ursprungPunkt, URSPRUNG_STANDARD,
 } from "./sembla-constraints.js";
 import { autoNummern, autoReihenfolge, geschossPositionen, handPruefung, handStartNorm } from "./sembla-wandnummern.js";
+import { normAbdeckblechSchraubenSoll, istAbdeckblechSollStart } from "./sembla-bom.js";
 /** Hinweis „Nummern nicht fortlaufend“ (Modul 9) — weitergereicht aus der reinen Ableitung. */
 export { nummernBefund, HINWEIS_NICHT_FORTLAUFEND } from "./sembla-wandnummern.js";
 
@@ -568,6 +569,14 @@ export function normGeschoss(g) {
 }
 
 /**
+ * Schrauben-Sollzahlen der Abdeckbleche eines Projekts (T81), vollstaendig (Startwerte
+ * aufgefuellt). @param {any} m Projektmappe (oder null) @returns {Record<string, number>}
+ */
+export function abdeckblechSoll(m) {
+  return normAbdeckblechSchraubenSoll(m && m.projekt ? m.projekt.abdeckblech_schrauben : null);
+}
+
+/**
  * Eine ganze Mappe normalisieren (fehlende Felder auffuellen, Typen glaetten).
  * Es wird NICHTS erfunden: fehlende Lagen bleiben null, unbekannte Zusatzfelder
  * des Projekts (Kopfdaten) reisen unveraendert mit.
@@ -585,6 +594,11 @@ export function normMappe(m) {
       // Projektkuerzel (Felix Bauroth 08.12.2026): optional, nur fuer Dateinamen des
       // Zeichnungsexports. Fehlt es, bleibt die Mappe bitgleich (kein Feld, kein Formatsprung).
       ...(_projektKuerzelNorm(p.kuerzel) ? { kuerzel: _projektKuerzelNorm(p.kuerzel) } : {}),
+      // T81 (Felix 16.12.2026): Schrauben-Sollzahl je Abdeckblechlaenge und Seite, gilt fuers
+      // ganze Projekt (Modul 1 › Auslegung). Nur abweichend von den Startwerten gespeichert —
+      // ein Altprojekt ohne Angabe bleibt bitgleich und rechnet mit den Startwerten.
+      ...(p.abdeckblech_schrauben && !istAbdeckblechSollStart(p.abdeckblech_schrauben)
+        ? { abdeckblech_schrauben: normAbdeckblechSchraubenSoll(p.abdeckblech_schrauben) } : {}),
     },
     katalog: (o.katalog == null || o.katalog === "") ? null : String(o.katalog),
     gebaeude: (Array.isArray(o.gebaeude) ? o.gebaeude : []).map((g) => {

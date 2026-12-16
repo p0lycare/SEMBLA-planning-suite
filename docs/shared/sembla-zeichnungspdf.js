@@ -73,7 +73,7 @@
  * ES-Modul.
  */
 
-import { ART_LABEL, ART_SYMBOL } from "./sembla-bom.js";
+import { ART_LABEL, ART_SYMBOL, mitAbdeckblechSoll } from "./sembla-bom.js";
 import { SEITEN } from "./sembla-constraints.js";
 import {
   BLATT as BLATT_LP, blattInnen as blattInnenLp, BRANDKLASSE as BRAND_LP,
@@ -1099,6 +1099,8 @@ export function blaetterFuerGeschoss(p) {
     // Seiten in einer Datei stehen ([D-2]: 1:20, das Blatt waechst; PDF bemasst jede Seite
     // fuer sich).
     let blatt;
+    /** @type {any} */
+    let abSeite = null;
     try {
       // Die Katalog-Standardlaengen ([D-4]) reisen als Laufzeitangabe mit — sie sind keine
       // Darstellungswahl der Wand und stehen deshalb nicht in `eingaben.zeichnung`.
@@ -1114,10 +1116,16 @@ export function blaetterFuerGeschoss(p) {
           if (String(v.a) === String(w.id)) vp.set(v.raster.a, v.name_b);
           if (String(v.b) === String(w.id)) vp.set(v.raster.b, v.name_a);
         }
-        blatt = PLANLAYOUT.wandmontageplanSeite(weZ, { name: w.name || String(w.id), nr: w.nr ?? null,
-          geschoss_kuerzel: gkNeu, kopf: kopfNeu, datum: p.datum, verzahnung_partner: vp,
+        // T81 Exportoption „Abdeckbleche“: „neben“ zeichnet den Block auf das Wandblatt, „seite“
+        // haengt je Wand eine eigene Seite an (Blatt 1/2 und 2/2). Ohne Abdeckbleche (Spannblech
+        // oben) bleibt das Wandblatt unveraendert.
+        const abOpt = PLANLAYOUT.normAbdeckblechOption(p.abdeckbleche);
+        const pAll = { name: w.name || String(w.id), nr: w.nr ?? null,
+          geschoss_kuerzel: gkNeu, kopf: kopfNeu, datum: p.datum, einpassen: !!p.einpassen };
+        abSeite = abOpt === "seite" ? PLANLAYOUT.abdeckblechSeite(weZ, { ...pAll, blatt: "2/2" }) : null;
+        blatt = PLANLAYOUT.wandmontageplanSeite(weZ, { ...pAll, verzahnung_partner: vp,
           stangen_laengen_mm: Array.isArray(p.stangen_laengen_mm) ? p.stangen_laengen_mm : undefined,
-          einpassen: !!p.einpassen });
+          abdeckbleche: abOpt, ...(abSeite ? { blatt: "1/2" } : {}) });
         for (const t of blatt.warnungen) luecken.push(`${ort} · ${t}`);
       } else blatt = wandBlattInhalt(weZ, eingaben, {
         ...optionenAusEingaben(eingaben),
@@ -1128,11 +1136,12 @@ export function blaetterFuerGeschoss(p) {
         + `(${e && e.message ? e.message : String(e)}); kein Wandmontageplan in der PDF.`);
       continue;
     }
+    const wandInfo = { id: String(w.id), name: w.name || String(w.id), nr: w.nr ?? null,
+      durchbruch: durchbrueche(el.wandelement).length > 0 };
     seiten.push({
       art: "wand",
       // Fuer die Dateinamen des Exports (08.12.2026): Name, Nummer, Durchbruch ja/nein.
-      wand: { id: String(w.id), name: w.name || String(w.id), nr: w.nr ?? null,
-        durchbruch: durchbrueche(el.wandelement).length > 0 },
+      wand: wandInfo,
       titel: blatt.titel,
       inhalt: blatt.inhalt,
       format: blatt.format,
@@ -1140,6 +1149,10 @@ export function blaetterFuerGeschoss(p) {
       rand_mm: blatt.rand_mm,
       blatt_mm: blatt.blatt_mm,
     });
+    // T81: die eigene Abdeckblech-Seite folgt direkt ihrem Wandblatt (Sammelmappe und Wand-PDF).
+    if (abSeite) seiten.push({ art: "abdeckblech", wand: wandInfo, titel: abSeite.titel,
+      inhalt: abSeite.inhalt, format: abSeite.format, papier_mm: abSeite.papier_mm,
+      rand_mm: abSeite.rand_mm, blatt_mm: abSeite.blatt_mm });
   }
   return { seiten, luecken };
 }
@@ -1158,6 +1171,12 @@ export function blaetterFuerGeschoss(p) {
  *   luecken:string[], zipName:string}}
  */
 export function blaetterProjekt(p) {
+  // T81: die Abdeckblech-Schrauben rechnen mit der Sollzahl DIESES Projekts (nicht der des
+  // gerade aktiven) — fuer Wandblatt, Plan-Stueckliste und Abdeckblech-Seite.
+  return mitAbdeckblechSoll(MAPPE.abdeckblechSoll(p.mappe), () => _blaetterProjekt(p));
+}
+
+function _blaetterProjekt(p) {
   const m = MAPPE.normMappe(p.mappe);
   const orte = MAPPE.alleGeschosse(m);
   const namen = pdfNamen(orte.map((o) => ({
@@ -1175,7 +1194,7 @@ export function blaetterProjekt(p) {
         mappe: m, geschossId: o.geschoss.id, elemente: p.elemente,
         leseEingaben: p.leseEingaben, format: p.format, darstellung: p.darstellung,
         stangen_laengen_mm: p.stangen_laengen_mm, planlayout: p.planlayout, datum: p.datum,
-        einpassen: p.einpassen, logo: p.logo,
+        einpassen: p.einpassen, logo: p.logo, abdeckbleche: p.abdeckbleche,
         hintergrund: p.hintergruende ? p.hintergruende.get(o.geschoss.id) : undefined,
       });
     } catch (e) {
@@ -1238,6 +1257,8 @@ export function exportDateien(plan, wahl = {}) {
     const gk = sicherStamm(g.kuerzel || g.name);
     const lp = g.seiten.filter((x) => x.art === "lageplan");
     const waende = g.seiten.filter((x) => x.art === "wand");
+    // T81: eigene Abdeckblech-Seite einer Wand reist in deren Wand-PDF mit.
+    const abSeiten = g.seiten.filter((x) => x.art === "abdeckblech");
     if (wahl.sammel) {
       roh.push({ stamm: `${datum}-${pk}_${gk}`, id: g.id, name: g.name, art: "sammel", seiten: g.seiten });
     }
@@ -1250,7 +1271,7 @@ export function exportDateien(plan, wahl = {}) {
         const w = sw.wand || {};
         const stamm = `${datum}-${sicherStamm(w.name || w.id)}${w.durchbruch ? "_DB" : ""}`;
         roh.push({ stamm, id: String(w.id || ""), name: `${g.name} · ${w.name || w.id}`,
-          art: "wand", seiten: [sw] });
+          art: "wand", seiten: [sw, ...abSeiten.filter((x) => x.wand && String(x.wand.id) === String(w.id))] });
       }
     }
   }

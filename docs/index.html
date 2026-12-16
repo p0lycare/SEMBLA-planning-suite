@@ -521,6 +521,15 @@
       <label style="display:flex;gap:6px;align-items:flex-start;margin:3px 0 0 22px"><input type="checkbox" id="exp-zeichnungen-einpassen" style="margin-top:2px">
         <span>Wandmontagepläne auf A3 einpassen (Maßstab gerundet, steht im Schriftfeld) — sonst 1:20,
           lange Wände auf verlängertem Blatt</span></label>
+      <!-- T81 (Felix 16.12.2026): Abdeckbleche (Draufsicht mit Schraubenpositionen und
+           Vorbereitungsliste) im Wandmontageplan — aus (Standard), neben der Wandansicht (Blatt
+           wird breiter, Maßstab bleibt) oder als eigene Seite je Wand. -->
+      <div style="margin:3px 0 0 22px" role="radiogroup" aria-label="Abdeckbleche im Wandmontageplan">
+        <span>Abdeckbleche:</span>
+        <label style="margin-left:6px"><input type="radio" name="exp-abdeck" id="exp-abdeck-aus" value="aus" checked> aus</label>
+        <label style="margin-left:6px"><input type="radio" name="exp-abdeck" id="exp-abdeck-neben" value="neben"> neben der Wandansicht</label>
+        <label style="margin-left:6px"><input type="radio" name="exp-abdeck" id="exp-abdeck-seite" value="seite"> eigene Seite je Wand</label>
+      </div>
       <div style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap">
         <button type="button" class="btn-s" id="exp-darstellung">Darstellung…</button>
         <span>Darstellung des Positionsplans — dieselbe Einstellung wie in Modul&nbsp;9.</span>
@@ -2562,7 +2571,10 @@
     return { sammel: !!$('exp-zeichnungen-sammel').checked, wand: !!$('exp-zeichnungen-wand').checked,
       positionsplan: !!$('exp-zeichnungen-positionsplan').checked,
       planlayout: $('exp-zeichnungen-planlayout').checked ? 'neu' : null,
-      einpassen: $('exp-zeichnungen-planlayout').checked && $('exp-zeichnungen-einpassen').checked };
+      einpassen: $('exp-zeichnungen-planlayout').checked && $('exp-zeichnungen-einpassen').checked,
+      // T81: Abdeckbleche im Wandmontageplan (nur neues Planlayout).
+      abdeckbleche: !$('exp-zeichnungen-planlayout').checked ? 'aus'
+        : $('exp-abdeck-neben').checked ? 'neben' : $('exp-abdeck-seite').checked ? 'seite' : 'aus' };
   }
 
   // --- Prüfhinweise gesammelt (T87, Felix Bauroth 16.12.2026) ------------------------------
@@ -2908,7 +2920,7 @@
       let zDateien = null;
       if (mitZeichnungen) {
         trZeige(`Zeichnungen für „${k.mappe.projekt.name}“ werden abgeleitet …`, true);
-        plan = await zpdfPlan(k.mappe, frisch, katalog, zWahl.planlayout, zWahl.einpassen);
+        plan = await zpdfPlan(k.mappe, frisch, katalog, zWahl.planlayout, zWahl.einpassen, zWahl.abdeckbleche);
         for (const l of plan.luecken) luecken.push(l);
         // Zeichen, die die PDF-Schrift (Helvetica) nicht kennt, stehen im PDF ohne Akzent
         // bzw. als „?“ — das wird VOR dem Download benannt, nicht still hingenommen.
@@ -3034,7 +3046,7 @@
    * Der Planhintergrund kommt aus der Bilddatenbank und damit asynchron; das Blattbauen
    * selbst bleibt synchron und deterministisch.
    */
-  async function zpdfPlan(m, frisch, katalog, planlayout, einpassen){
+  async function zpdfPlan(m, frisch, katalog, planlayout, einpassen, abdeckbleche){
     const hintergruende = new Map();
     const ids = new Set();
     for (const o of MAPPE.alleGeschosse(m)) {
@@ -3064,6 +3076,7 @@
       // T6 (12.12.2026): „Planlayout neu“ im Exportdialog — sonst das bisherige Layout.
       planlayout: planlayout || undefined,
       einpassen: !!einpassen,
+      abdeckbleche: abdeckbleche || 'aus',
       // K3 (Felix 14.12.2026): Logo im Plankopf, lokal hochgeladen (nur neues Planlayout).
       logo: store.planLogo() || undefined,
     });

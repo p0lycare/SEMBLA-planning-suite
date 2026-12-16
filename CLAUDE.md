@@ -675,14 +675,27 @@ Oben, darunter Kopplungsmutter Stangenstoß, Mutter, dann Spannstück, dann das 
 Steinoberkante unter den Spannplatten. **Runde 4 (Felix 13.12.2026):** Abdeckblech und **Spannblech
 oben** (bis Runde 3 „Kopfblech“, intern weiter `blech_kopf`/`top_plate`/`top_connection: "blech"`)
 **schließen sich aus** — das Spannblech oben ist wandweise, an einer solchen Wand entfällt die ganze
-Baugruppe (`hatSpannblechOben(w)`). Das Abdeckblech läuft über die **ganze Wandlänge**, auch über von
-Hand ausgesparte Felder des Spannblechs unten: `abdeckblechTeile(w)` = `base_plate.teile`, wenn sie
-ohne Verzahnungskürzung die ganze Wand decken, sonst `zerlegeBodenblech` mit denselben Stoßpunkten
-**ohne** ausgesparte Bereiche ([A-29], [A-32]). Je Blech **2 Gipsfaserstreifen** gleicher Länge,
-**Bohrschrauben** `schraubenJeAbdeckblech(L) = 2 × max(⌈L/375⌉, L ≥ 375 ? 2 : 1)` (1250 → 8,
-1125/1000/875 → 6, 750/625/500 → 4, 375 → 4, 250 → 2). Rollen `abdeckblech`(+`_sonder`),
-`gipsfaser_abdeckblech`(+`_sonder`), `bohrschraube_gipsfaser`, Produkte ab Standardkatalog **v9**
-(Preise 0 = Platzhalter). Nur Stückliste, nicht gezeichnet. **Dicke 0,5 mm** (Katalog ab **v10**,
+Baugruppe (`hatSpannblechOben(w)`). **T81 (Felix 16.12.2026, ersetzt die Runde-4-Stückelung und
+die 37,5-cm-Schraubenregel):** `abdeckblechTeile(w)` = `base_plate.teile` **1:1** (auch an Verzahnung
+und Aussparung); **eine** Ableitung `abdeckblechBelegung(w)` (`sembla-bom.js`) liefert je Blech
+Löcher (125er Raster ab Blechanfang, keins an den Enden), Status je Loch (`abdeckblechLochStatus`:
+`nut` nur strikt innerhalb eines Steins der dort obersten Reihe, Staffelung über `steps`; `stoss`;
+`kein_stein`), die gewählten Schrauben (`abdeckblechSchraubenWahl`: 1 erstes, 2 erstes+letztes,
+3 + mittigstes, >3 kleinster Höchstabstand, Gleichstand links), Hinweis `kein_loch`/`zu_wenig` und
+die Auslassungen. Sollzahl je Länge und Seite = **Projektparameter** `mappe.projekt.abdeckblech_schrauben`
+(nur abweichend von den Startwerten 1250: 3, 625: 2, 375: 1, 250: 1 gespeichert; Modul 1 ›
+Auslegung, `store.setzeAbdeckblechSchrauben`); `storage.js` setzt ihn bei jeder Änderung per
+`setzeAbdeckblechSchraubenSoll` in `sembla-bom.js` (Projekt der aktiven Wand, sonst aktives Projekt),
+Export/Archiv eines anderen Projekts rechnen über `mitAbdeckblechSoll`. Stückliste: Abdeckbleche je
+Standardlänge (Sonderzuschnitt → nächstgrößere Standardlänge), **2 Gipsfaserstreifen** je Blech,
+**Bohrschraube = gesetzte Schrauben beider Seiten** (`abdeckblech_schrauben`, ohne Puffer).
+Prüfhinweise `t81_abdeckblech:<n>` (`abdeckblechHinweise`, Blechnummer `Wandnr.Blechnr`). Rollen
+`abdeckblech`, `gipsfaser_abdeckblech`, `bohrschraube_gipsfaser` (die `_sonder`-Rollen entstehen nicht
+mehr), Produkte ab Standardkatalog **v9**
+(Preise 0 = Platzhalter). **Darstellung nur im Export** (Planlayout neu, Option „Abdeckbleche“: `aus` |
+`neben` = Block `abdeckblechBlock` rechts neben der Wandansicht, Blatt breiter, Maßstab bleibt | `seite` =
+`abdeckblechSeite` je Wand hinter dem Wandblatt, Blatt 1/2 + 2/2; Stil `PLANSTIL.abdeckblech`;
+Tests `test-abdeckblech.mjs`, Fälle A–H). **Dicke 0,5 mm** (Katalog ab **v10**,
 `ABDECKBLECH_DICKE_MM`), vernachlässigbar: geht in **keine** Rechnung ein, auch nicht in den
 Kopfzuschlag ([Z-8]). **Wandmontageplan** (`stuecklistenZeilen`, `sembla-planlayout.js`): je Stange
 eine Zeile mit den vormontierten Teilen, vormontierte Teile nicht noch einmal (nur ein loser Rest

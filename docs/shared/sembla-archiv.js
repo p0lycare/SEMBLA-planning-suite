@@ -48,10 +48,11 @@
 import {
   alleGeschosse, alleWaende, benenneUm, findeGebaeude, findeGeschoss, findeWand,
   fuegeGebaeudeHinzu, fuegeGeschossHinzu, geschossMengen, kuerzelFrei, leereMappe, mappeObjekt, neueId,
-  normMappe, parseMappe, setzeBemassung, setzeGeschossHoehe, setzeGeschossKuerzel, setzePlan,
+  abdeckblechSoll, normMappe, parseMappe, setzeBemassung, setzeGeschossHoehe, setzeGeschossKuerzel, setzePlan,
   setzeUrsprung, setzeWand, uebernimmNummernstand,
 } from "./sembla-projektmappe.js";
 import { katalogObjekt } from "./sembla-katalog.js";
+import { mitAbdeckblechSoll } from "./sembla-bom.js";
 import { dateiRumpf, gesamtDaten, pfadText, umfang } from "./sembla-gesamtstueckliste.js";
 import { baueDateien, einkaufslisteCsv, gesamtstuecklisteDateien, ifcText, matrixStuecklisteCsv, matrixStuecklisteXlsx, normDateiformat, normFassung, stuecklistePositionen, wirksameMengen } from "./sembla-export.js";
 
@@ -1244,6 +1245,12 @@ export function geteilteSpannachsenDatei(we, wandName) {
 }
 
 export function hierarchieExport(auswahl, p) {
+  // T81: Stuecklisten rechnen die Abdeckblech-Schrauben mit der Sollzahl DIESES Projekts.
+  if (!p || !p.mappe) return _hierarchieExport(auswahl, p);
+  return mitAbdeckblechSoll(abdeckblechSoll(p.mappe), () => _hierarchieExport(auswahl, p));
+}
+
+function _hierarchieExport(auswahl, p) {
   const ebene = String(p.ebene || "");
   const fassung = normFassung(p.fassung);
   const format = normDateiformat(p.format);

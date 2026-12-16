@@ -241,8 +241,12 @@ console.log("[G-21] T-Anschluss:");
   const wg = { ...w, pruefvermerke: r };
   ok("wandBefund: als geprüft markierter Hinweis macht nicht rot", PH.wandBefund(wg).rot === false);
   // Glatte Wand ohne Befund ⇒ nicht rot.
+  // T81 (16.12.2026): 3000 mm traegt seither zu Recht einen Abdeckblech-Hinweis (250er-Blech, einziges
+  // Loch auf Steinstoss) — die glatte Wand ist deshalb 3250 mm lang.
   ok("wandBefund: Wand ohne Befund ist nicht rot",
-    PH.wandBefund(buildWall("G", 3000, 2600, [], null, ST)).rot === false);
+    PH.wandBefund(buildWall("G", 3250, 2600, [], null, ST)).rot === false);
+  ok("wandBefund: T81 Abdeckblech ohne nutzbares Loch ⇒ rot, Grund benannt",
+    PH.wandBefund(buildWall("G", 3000, 2600, [], null, ST)).gruende.some(g => /Abdeckblech Schrauben \[T81\]/.test(g)));
   // T-Anschluss-Fehler [G-21] ⇒ nicht baubar ⇒ rot (nicht quittierbar).
   const t = buildWall("T", 20 * 125, 1200, [], null, null, [], [{ g0: 15, g1: 16, start_parity: 0 }]);
   const bt = PH.wandBefund(t);

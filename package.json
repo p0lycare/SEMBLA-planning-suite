@@ -16,7 +16,7 @@
     "test:modul2": "node tests/module/smoke_wandaufbau.mjs",
     "test:konfigurator": "node tests/module/smoke_konfigurator.mjs && node legacy/Modul-Wandaufbau/test-wandaufbau.mjs && node legacy/Modul-Wandaufbau/smoke_wandaufbau.mjs",
     "test:modul3": "node tests/module/test-statik.mjs && node tests/module/smoke_statik.mjs",
-    "test:modul4": "node tests/module/test-gesamtstueckliste.mjs && node tests/module/smoke_stueckliste.mjs && node tests/module/test-stangen-baugruppen.mjs",
+    "test:modul4": "node tests/module/test-gesamtstueckliste.mjs && node tests/module/smoke_stueckliste.mjs && node tests/module/test-stangen-baugruppen.mjs && node tests/module/test-abdeckblech.mjs",
     "test:modul5": "node tests/module/test-montage.mjs && node tests/module/smoke_montage.mjs && node tests/module/test-bauteilgleichheit.mjs",
     "test:modul6": "node tests/module/smoke_3d.mjs && node tests/module/test-obj-achsen.mjs && node tests/interop/test_webifc.mjs",
     "test:modul7": "node tests/module/test-anschluss.mjs && node tests/module/test-zeichnung.mjs && node tests/module/smoke_zeichnung.mjs && node tests/module/test-bauteilgleichheit.mjs",

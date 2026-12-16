@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { buildWall, wirksameZwischenpunkte } from "../../docs/shared/sembla-core.js";
 import { semblaBom, semblaBomItems, einbauteile, stangenTypen, stangenBaugruppe,
   STANGEN_TYP_LABEL, STANGEN_TYP_KURZ, stangenBezeichnung, DECKENANSCHLUSS_TEILE,
-  abdeckblechTeile, schraubenJeAbdeckblech, ABDECKBLECH_DICKE_MM } from "../../docs/shared/sembla-bom.js";
+  abdeckblechTeile, abdeckblechBelegung, ABDECKBLECH_DICKE_MM } from "../../docs/shared/sembla-bom.js";
 import { stuecklistenZeilen } from "../../docs/shared/sembla-planlayout.js";
 import { produktrollenPatch, vorspannEingaenge } from "../../docs/shared/sembla-wandanlage.js";
 import { stuecklistePositionen } from "../../docs/shared/sembla-export.js";
@@ -183,12 +183,11 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt die Mutter des Zwischen
   ok("Gipsfaserstreifen: 2 je Abdeckblech, gleiche Laenge",
     gf.length === ab.length && gf.every((g, i) => g.menge === 2 * ab[i].menge
       && g.fertigmass_mm === ab[i].fertigmass_mm && g.mass_mm === ab[i].mass_mm));
-  // Runde 4 (Felix 13.12.2026): je Seite eine je angefangene 37,5 cm, ab 375 mm mindestens zwei.
-  const TAB = { 1250: 8, 1125: 6, 1000: 6, 875: 6, 750: 4, 625: 4, 500: 4, 375: 4, 250: 2 };
-  ok("Bohrschrauben Runde 4: je angefangene 37,5 cm je Seite, ab 375 mm mindestens 2 je Seite (Tabelle)",
-    Object.entries(TAB).every(([L, n]) => schraubenJeAbdeckblech(+L) === n)
-    && schraubenJeAbdeckblech(0) === 0
-    && bs.menge === ab.reduce((a, i) => a + i.menge * schraubenJeAbdeckblech(i.mass_mm), 0));
+  // T81 (Felix 16.12.2026): Bohrschrauben = tatsaechlich gesetzte Schrauben beider Seiten
+  // (Lochlogik `abdeckblechBelegung`), ersetzt „je angefangene 37,5 cm“ (Runde 4).
+  ok("Bohrschrauben T81: Menge = gesetzte Schrauben beider Seiten aus abdeckblechBelegung",
+    bs.menge === abdeckblechBelegung(w).schrauben_gesamt && bs.menge > 0
+    && bs.label === "Bohrschraube Gipsfaserstreifen");
   ok("Montagereihenfolge: Bodenanschluss, Steine, Gewindestangen, Abdeckblech, oberer Abschluss, Deckenanschluss",
     ks.indexOf("blech_boden") < ks.indexOf("i3") && ks.indexOf("i3") < ks.indexOf("gs_unten")
     && ks.indexOf("gs_oben") < ks.indexOf("kupplung") && ks.indexOf("zp_mutter") < ks.indexOf("rod_rest")
@@ -244,9 +243,12 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt die Mutter des Zwischen
   const summe = (t) => t.reduce((a, x) => a + x.raster_mm, 0);
   ok("Runde 4: Aussparung im Spannblech unten verkuerzt das Spannblech unten (Vorbedingung)",
     summe(ws.base_plate.teile) < 5250);
-  ok("Runde 4: das Abdeckblech laeuft ueber die ganze Wandlaenge, auch ueber ausgesparte Felder",
-    summe(abdeckblechTeile(ws)) === 5250
-    && JSON.stringify(abdeckblechTeile(ws)) === JSON.stringify(abdeckblechTeile(wv)));
+  // T81 (Felix 16.12.2026, ersetzt Runde 4): Abdeckbleche = Spannbleche unten 1:1, auch an
+  // ausgesparten Feldern.
+  ok("T81: Abdeckbleche = Spannbleche unten 1:1, auch ueber ausgesparten Feldern",
+    summe(abdeckblechTeile(ws)) === summe(ws.base_plate.teile)
+    && JSON.stringify(abdeckblechTeile(ws)) === JSON.stringify(ws.base_plate.teile.map((t) =>
+      ({ x0_mm: t.x0_mm, raster_mm: t.raster_mm, bauteil_mm: t.bauteil_mm, art: t.art }))));
   // Plan: seit 16.12.2026 (Felix) Gipsfaserstreifen wieder eigene Zeilen mit Laenge und Anzahl,
   // unter allen Abdeckblechen; keine Dicht-Gesamtlaenge.
   const wd = { ...wv, abdichtung: "abgedichtet" };

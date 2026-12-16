@@ -314,6 +314,15 @@
       <div class="lockhint" id="rodRestQuelle" role="status"></div>
       <div class="lockhint" id="einbauQuelle" role="status"></div>
     </div>
+    <!-- T81 (Felix 16.12.2026): Schrauben-Sollzahl der Abdeckbleche je Blechlänge und Seite. Gilt
+         fürs GANZE PROJEKT (gespeichert in der Projektmappe), nicht nur für diese Wand. -->
+    <div class="grp" id="abSollGrp"><h3>Abdeckbleche (gilt fürs Projekt)</h3>
+      <label><span>Schrauben je Seite, Blech 1250</span><input type="number" id="abSoll1250" min="1" max="9" step="1" value="3"><small>Stk</small></label>
+      <label><span>Schrauben je Seite, Blech 625</span><input type="number" id="abSoll625" min="1" max="4" step="1" value="2"><small>Stk</small></label>
+      <label><span>Schrauben je Seite, Blech 375</span><input type="number" id="abSoll375" min="1" max="2" step="1" value="1"><small>Stk</small></label>
+      <label><span>Schrauben je Seite, Blech 250</span><input type="number" id="abSoll250" min="1" max="1" step="1" value="1"><small>Stk</small></label>
+      <div class="lockhint" id="abSollHinweis" role="status"></div>
+    </div>
     <div class="grp"><h3>Materialannahmen</h3>
       <label><span>f<sub>cd</sub></span><input type="number" id="fcd" value="20" step="1"><small>N/mm²</small></label>
       <label><span>C<sub>f,d</sub></span><input type="number" id="cfd" value="0.60" step="0.05"><small>–</small></label>
@@ -1073,6 +1082,8 @@ function run(){
   // Prüfhinweis, kein Fehler. Die Regel lebt allein in sembla-durchbruch.js — derselbe Befund,
   // den der Geschossplan liest (Kennzeichnung „Durchbrüche (n)“, rote Wand bei offenem Hinweis).
   if(PH&&PH.durchbruchHinweise) for(const h of PH.durchbruchHinweise(w)) hinweis(h.art,h.text);
+  // T81 Abdeckbleche: Blech mit weniger nutzbaren Löchern als Soll bzw. ohne nutzbares Loch.
+  if(PH&&PH.abdeckblechHinweise) for(const h of PH.abdeckblechHinweise(w)) hinweis(h.art,h.text);
   renderPruefhinweise($('warns'), warns, w);
   renderAchsHinweis(w);
   // [A-33] Geteilte Spannpunkte: frisch aus Geschoss + Partnerwand, nie gespeichert.
@@ -1991,6 +2002,7 @@ function setupStoreSync(){
   if(!store||!store.abonniere) return;
   currentId = store.aktivId ? store.aktivId() : null;
   store.abonniere(()=>{
+    renderAbSoll();
     if(_selfSave) return;
     const id = store.aktivId ? store.aktivId() : null;
     if(id!==currentId){                          // aktives Element extern gewechselt (Kopfleiste/Startseite)
@@ -2985,6 +2997,18 @@ const AX_TEXTE = {
     'Abstand der Vorspannstränge. Wirksam nur bei fester Auslegung.'],
   'force': ['Vorspannkraft N in Kilonewton je Strang',
     'Kraft je Vorspannstrang. Wirksam nur bei fester Auslegung.'],
+  'abSoll1250': ['Schrauben je Seite am Abdeckblech 1250 mm',
+    'Sollzahl der Bohrschrauben je Seite für Abdeckbleche 1250 mm. Gilt für das ganze Projekt; '
+    + 'gesetzt wird nur über einer Steinnut, nie auf einem Steinstoß.'],
+  'abSoll625': ['Schrauben je Seite am Abdeckblech 625 mm',
+    'Sollzahl der Bohrschrauben je Seite für Abdeckbleche 625 mm. Gilt für das ganze Projekt; '
+    + 'gesetzt wird nur über einer Steinnut, nie auf einem Steinstoß.'],
+  'abSoll375': ['Schrauben je Seite am Abdeckblech 375 mm',
+    'Sollzahl der Bohrschrauben je Seite für Abdeckbleche 375 mm. Gilt für das ganze Projekt; '
+    + 'gesetzt wird nur über einer Steinnut, nie auf einem Steinstoß.'],
+  'abSoll250': ['Schrauben je Seite am Abdeckblech 250 mm',
+    'Sollzahl der Bohrschrauben je Seite für Abdeckbleche 250 mm. Gilt für das ganze Projekt; '
+    + 'gesetzt wird nur über einer Steinnut, nie auf einem Steinstoß.'],
   'blechCm': ['Modullänge Spannblech oben in Zentimetern',
     'Modullänge des Spannblechs oben an der Wandoberkante. Das Spannblech unten hängt nicht daran — es '
     + 'wird aus den im Katalog gewählten Standardlängen zusammengesetzt.'],
@@ -3070,6 +3094,19 @@ function axHoeheStand(err){
   AX.ungueltig($('hgt'), konflikt ? $('ausgleichHinweis') : null);
 }
 
+// ---------- Abdeckblech-Schrauben (T81, Projektparameter) ----------
+const AB_SOLL_L=[1250,625,375,250];
+function renderAbSoll(){
+  if(!store||!store.abdeckblechSchrauben) return;
+  const st=store.abdeckblechSchrauben();
+  for(const L of AB_SOLL_L){ const el=$('abSoll'+L); if(el && document.activeElement!==el) el.value=st.werte[L]; }
+  const kein=!st.projekt;
+  for(const L of AB_SOLL_L) $('abSoll'+L).disabled=kein;
+  $('abSollHinweis').textContent= kein
+    ? 'Kein Projekt — es gelten die Startwerte (1250: 3, 625: 2, 375: 1, 250: 1).'
+    : 'Gilt für alle Wände im Projekt „'+st.projekt+'“. Die Schrauben sitzen nur über einer Steinnut, nie auf einem Steinstoß.';
+}
+
 // ---------- Ereignis-Bindung + Start ----------
 let axisDragging=false, zpDragging=false, agDragging=false, dcDragging=false;
 function bindEvents(){
@@ -3081,6 +3118,13 @@ function bindEvents(){
    // denselben einen Auslegungspfad neu — es gibt keinen zweiten Schreibweg.
    'ausgleich'].forEach(id=>$(id).addEventListener('change',run));
   $('durchTool').addEventListener('click',()=>{ editMode=!editMode; if(editMode){ agEdit=false; dcEdit=false; asEdit=false; syncAgTool(); syncDcTool(); syncAsTool(); } $('durchTool').className='mini'+(editMode?' ':''); $('durchTool').style.background=editMode?'#1f6feb':''; $('durchTool').style.color=editMode?'#fff':''; axGedrueckt('durchTool',editMode); if(RESULT) draw(RESULT.wandelement); });
+  // T81 Abdeckblech-Schrauben: Projektparameter, rechnet Positionen und Stückliste neu.
+  AB_SOLL_L.forEach(L=>$('abSoll'+L).addEventListener('change',()=>{
+    const v=parseInt($('abSoll'+L).value,10);
+    try{ if(store&&store.setzeAbdeckblechSchrauben) store.setzeAbdeckblechSchrauben({[L]:v}); }
+    catch(e){ saveHint('⚠ '+e.message); }
+    renderAbSoll(); run();
+  }));
   $('durchClear').addEventListener('click',()=>{ voids.clear(); run(); });
   $('plan').addEventListener('click',e=>{ if(!editMode)return; const t=e.target; const a=t&&t.getAttribute&&t.getAttribute('data-r'); if(a!==null&&a!==undefined&&a!=='') toggleVoid(+a,+t.getAttribute('data-c')); });
   $('axisTool').addEventListener('click',()=>setAxisEdit(!axisEdit));
@@ -3249,6 +3293,7 @@ window.__wpInit=function(){
   // maßgebenden Standardlängen und das Reststück. Sonst rechnete loadInitial() noch mit der
   // leeren Auswahl und das gespeicherte Wandelement traege eine Zerlegung ohne Reststück.
   vorbelegeProdukte();
+  renderAbSoll();
   loadInitial();
   vbNachtragen();                 // Sicherheitsnetz, falls loadInitial() nichts geladen hat
   renderProdukte();

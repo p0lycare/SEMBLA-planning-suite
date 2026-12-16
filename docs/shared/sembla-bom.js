@@ -49,8 +49,8 @@
 // das sich hier bloss auszaehlen liesse — die Punkte werden bei jeder Rechnung frisch abgeleitet.
 // Eine Zweitrechnung an dieser Stelle waere genau der Drift, den [P-6] ausschliesst; der Kern
 // importiert selbst nichts, es entsteht also kein Zyklus.
-import { wirksameZwischenpunkte, wandLagenKanten, zerlegeBodenblech,
-  GRID } from "./sembla-core.js";
+import { wirksameZwischenpunkte, wandLagenKanten,
+  GRID, BLECH_SPIEL } from "./sembla-core.js";
 import { rolle } from "./sembla-katalog.js";
 
 /**
@@ -552,19 +552,22 @@ export function semblaBom(w) {
     blechBodenTeile = [...grp.values()].sort((a, b2) =>
       (a.art === b2.art ? b2.raster_mm - a.raster_mm : (a.art === "standard" ? -1 : 1)));
   }
-  // Runde 3 Baugruppe Abdeckblech: dieselbe Faltung wie beim Bodenblech, aus `abdeckblechTeile`.
-  const abTeile = abdeckblechTeile(w);
+  // Baugruppe Abdeckblech (T81, Felix 16.12.2026): EINE Ableitung `abdeckblechBelegung` —
+  // je Standardlaenge eine Position (ein Sonderzuschnitt zaehlt als das naechstgroessere
+  // Standardblech, aus dem er zugeschnitten wird), die Bohrschrauben = tatsaechlich gesetzte
+  // Schrauben beider Seiten, ohne Puffer.
+  const abBel = abdeckblechBelegung(w);
   let abdeckbleche = null;
-  if (abTeile) {
+  if (abBel) {
     const grp = new Map();
-    for (const t of abTeile) {
-      const k = t.art + "@" + t.raster_mm;
-      if (!grp.has(k)) grp.set(k, { art: t.art, raster_mm: +t.raster_mm, bauteil_mm: +t.bauteil_mm, anzahl: 0 });
-      grp.get(k).anzahl += 1;
+    for (const t of abBel.bleche) {
+      if (!grp.has(t.std_mm)) grp.set(t.std_mm, { art: "standard", raster_mm: t.std_mm,
+        bauteil_mm: t.std_mm - BLECH_SPIEL, anzahl: 0 });
+      grp.get(t.std_mm).anzahl += 1;
     }
-    abdeckbleche = [...grp.values()].sort((a, b2) =>
-      (a.art === b2.art ? b2.raster_mm - a.raster_mm : (a.art === "standard" ? -1 : 1)));
+    abdeckbleche = [...grp.values()].sort((a, b2) => b2.raster_mm - a.raster_mm);
   }
+  const abdeckSchrauben = abBel ? abBel.schrauben_gesamt : 0;
   const blechKopf = ("top_plate" in (w || {}))
     ? ((w.top_plate && Number.isFinite(+w.top_plate.module)) ? +w.top_plate.module : 0)
     : Math.max(0, blechModule - blechBoden);
@@ -584,7 +587,7 @@ export function semblaBom(w) {
            spannplatten, spannmuttern,
            stahlblech_module: blechModule, stahlblech_module_boden: blechBoden,
            stahlblech_module_kopf: blechKopf, blech_boden_teile: blechBodenTeile,
-           abdeckbleche,
+           abdeckbleche, abdeckblech_schrauben: abdeckSchrauben,
            stahlblech_mm: blechMm, stahlblech_dicke_mm: blechDicke,
            ausgleichspunkte, zwischenpunkte,
            deckenanschlusspunkte, wandabschluesse,
@@ -628,22 +631,36 @@ function _dichtVariante(w) {
 // ------------------------------------------- Baugruppe Abdeckblech (Runde 3, Felix 13.12.2026)
 //
 // Das ABDECKBLECH liegt auf der Steinoberkante, darüber kommen die Spannplatten. Zur Baugruppe
-// gehören je Abdeckblech zwei Gipsfaserstreifen gleicher Länge und Bohrschrauben (Regel s.
-// `schraubenJeAbdeckblech`). Die Baugruppe steht NUR in der Stückliste und wird nicht gezeichnet.
+// gehören je Abdeckblech zwei Gipsfaserstreifen gleicher Länge und die Bohrschrauben, mit denen
+// die Streifen am Blech sitzen.
 //
-// AUSSCHLUSS (Runde 4, Felix 13.12.2026): Abdeckblech und SPANNBLECH OBEN (bis Runde 3
-// „Spannblech oben“) schließen sich aus. Das Spannblech oben ist eine Eigenschaft der WAND
-// (`prestress.top_connection = "blech"`, Kern: `top_plate`) und liegt über die ganze Oberkante —
-// an einer solchen Wand entfällt die ganze Baugruppe (Abdeckblech, Gipsfaserstreifen,
-// Bohrschrauben). Maßgebend ist `top_plate` des Kerns; fehlt es (Altbundle), der Eingang.
+// AUSSCHLUSS (Runde 4, Felix 13.12.2026): Abdeckblech und SPANNBLECH OBEN schließen sich aus.
+// Das Spannblech oben ist eine Eigenschaft der WAND (`prestress.top_connection = "blech"`, Kern:
+// `top_plate`) — an einer solchen Wand entfällt die ganze Baugruppe (Abdeckblech,
+// Gipsfaserstreifen, Bohrschrauben). Maßgebend ist `top_plate` des Kerns; fehlt es (Altbundle),
+// der Eingang.
 //
-// Längen und Verteilung: wie das untere Spannblech (Bodenblech, [A-10]…[A-12], [A-28]), aber
-// OHNE die Kürzungen unter der Verzahnung ([A-32]) und OHNE von Hand ausgesparte Felder
-// ([A-29]): das Abdeckblech liegt oben auf den Steinen und läuft über die ganze Wandlänge
-// (Runde 4). Ohne Kürzung und Aussparung ist die Zerlegung genau die des Bodenblechs
-// (`base_plate.teile`, übernommen, nicht nachgerechnet); sonst wird derselbe Kernweg
-// `zerlegeBodenblech` mit denselben Stoßpunkten gerufen, nur ohne ausgesparte Bereiche — es gibt
-// keine zweite Zerlegungsregel.
+// STÜCKELUNG (T81, Felix 16.12.2026, ersetzt Runde 4): Die Abdeckbleche sind die UNTEREN
+// SPANNBLECHE derselben Wand 1:1 — Länge, Anzahl, Reihenfolge und Lage (`base_plate.teile`),
+// auch an Verzahnungen (`verzahnung_kuerzungen`) und an ausgesparten Feldern ([A-29]). Es wird
+// nichts neu zerlegt.
+//
+// LÖCHER UND SCHRAUBEN (T81): jedes Blech hat in beiden Randstreifen kleine Löcher im Abstand
+// 125 mm ab Blechanfang, keins an den Blechenden (1250 → 9, 625 → 4, 375 → 2, 250 → 1 je
+// Seite). Ein Loch ist NUTZBAR nur über einer Nut der dort obersten Steinreihe (Stein mit
+// x0 < x < x1, strikt). Gesperrt ist ein Loch auf einem Steinstoß/Steinrand (x = x0 oder x1) und
+// wo dort kein Stein liegt (Öffnung, Durchbruch, ausgesparte Lage der Verzahnung). Je Blech und
+// Seite gilt eine SOLLZAHL je Blechlänge (Projektparameter, Start 1250 = 3, 625 = 2, 375 = 1,
+// 250 = 1); gewählt werden: 1 → erstes nutzbares Loch, 2 → erstes + letztes, 3 → dazu das
+// nutzbare Loch am nächsten zur Mitte zwischen beiden, > 3 → erstes + letztes und der Rest so,
+// dass der größte Abstand minimal wird (Gleichstand jeweils links). Weniger nutzbar als Soll ⇒
+// die nutzbaren + Prüfhinweis; keins nutzbar ⇒ keine Schraube + Prüfhinweis. Nie auf einen
+// Steinstoß ausweichen. Vorder- und Rückseite gleich, kein Maximalabstand.
+// Ein Sonderzuschnitt (sollte es nicht geben) bekommt die Löcher im selben Raster, die Sollzahl
+// und in der Stückliste das Blech der nächstgrößeren Standardlänge (daraus wird zugeschnitten).
+//
+// EINE Ableitung (`abdeckblechBelegung`) für Stückliste (Wand, Gesamt, Plan), Prüfhinweise und
+// die Darstellung im Planexport.
 //
 // DICKE: 0,5 mm (Felix 13.12.2026, Katalog), vernachlässigbar — sie geht in KEINE Rechnung ein,
 // auch nicht in den Stangenbedarf am Wandkopf ([Z-8]).
@@ -651,28 +668,81 @@ function _dichtVariante(w) {
 /** Dicke des Abdeckblechs in mm (Felix 13.12.2026) — vernachlässigbar, ohne Rechenwirkung. */
 export const ABDECKBLECH_DICKE_MM = 0.5;
 
-/** Abstand der Bohrschrauben am Gipsfaserstreifen je Seite (mm), Felix 13.12.2026. */
-export const ABDECKBLECH_SCHRAUBEN_ABSTAND_MM = 375;
-
 /** Gipsfaserstreifen je Abdeckblech (je Seite einer, gleiche Länge). */
 export const ABDECKBLECH_GIPSFASER_JE_BLECH = 2;
 
-/** Ab dieser Blechlänge (mm) sitzen je Seite mindestens zwei Bohrschrauben (Runde 4). */
-export const ABDECKBLECH_ZWEI_SCHRAUBEN_AB_MM = 375;
+/** Lochabstand in den Randstreifen des Abdeckblechs (mm, ab Blechanfang), T81. */
+export const ABDECKBLECH_LOCH_RASTER_MM = 125;
+
+/** Standardlängen des Abdeckblechs (mm), aufsteigend — dieselben wie beim Spannblech unten. */
+export const ABDECKBLECH_STANDARD_MM = Object.freeze([250, 375, 625, 1250]);
+
+/** Startwerte der Schrauben-Sollzahl je Blech und Seite (Felix 16.12.2026). */
+export const ABDECKBLECH_SCHRAUBEN_SOLL_START = Object.freeze({ 1250: 3, 625: 2, 375: 1, 250: 1 });
+
+/** Zahl der Löcher je Seite eines Blechs der Länge `rasterMm` (keins an den Enden). */
+export function abdeckblechLochzahl(rasterMm) {
+  const n = Math.round((+rasterMm || 0) / ABDECKBLECH_LOCH_RASTER_MM) - 1;
+  return Math.max(0, n);
+}
+
+/** Nächstgrößere (oder gleiche) Standardlänge eines Blechs; über 1250 mm: 1250. */
+export function abdeckblechStandardLaenge(rasterMm) {
+  const L = +rasterMm || 0;
+  return ABDECKBLECH_STANDARD_MM.find((s) => L <= s + 0.5)
+    ?? ABDECKBLECH_STANDARD_MM[ABDECKBLECH_STANDARD_MM.length - 1];
+}
 
 /**
- * Bohrschrauben je Abdeckblech (Felix 13.12.2026, Runde 4): je Seite eine je angefangene 37,5 cm
- * Blechlänge (Rastermaß), ab 375 mm Länge aber mindestens ZWEI je Seite:
- * `2 × max(⌈L / 375⌉, L ≥ 375 ? 2 : 1)`.
- * 1250 → 8, 1125/1000/875 → 6, 750/625/500 → 4, 375 → 4, 250 → 2.
- * @param {number} laengeMm Rastermaß des Blechs
+ * Sollzahlen normalisieren (Projektparameter). Je Standardlänge eine ganze Zahl von 1 bis zur
+ * Lochzahl dieser Länge; fehlt ein Wert oder ist er unzulässig, gilt der Startwert. Ein
+ * Altprojekt ohne Angabe bekommt damit genau die Startwerte.
+ * @param {any} x @returns {{1250:number, 625:number, 375:number, 250:number}}
  */
-export function schraubenJeAbdeckblech(laengeMm) {
-  const L = +laengeMm;
-  if (!(L > 0)) return 0;
-  const jeSeite = Math.max(Math.ceil(L / ABDECKBLECH_SCHRAUBEN_ABSTAND_MM - 1e-9),
-    L >= ABDECKBLECH_ZWEI_SCHRAUBEN_AB_MM - 1e-9 ? 2 : 1);
-  return 2 * jeSeite;
+export function normAbdeckblechSchraubenSoll(x) {
+  const o = (x && typeof x === "object") ? x : {};
+  /** @type {any} */
+  const aus = {};
+  for (const L of ABDECKBLECH_STANDARD_MM) {
+    const v = Number(o[L]);
+    const max = Math.max(1, abdeckblechLochzahl(L));
+    aus[L] = Number.isInteger(v) && v >= 1 && v <= max ? v : ABDECKBLECH_SCHRAUBEN_SOLL_START[L];
+  }
+  return aus;
+}
+
+/** Sind die Sollzahlen genau die Startwerte? (Dann muss im Projekt nichts stehen.) */
+export function istAbdeckblechSollStart(x) {
+  const n = normAbdeckblechSchraubenSoll(x);
+  return ABDECKBLECH_STANDARD_MM.every((L) => n[L] === ABDECKBLECH_SCHRAUBEN_SOLL_START[L]);
+}
+
+// Wirksame Sollzahlen des GERADE GELADENEN Projekts. Diese Datei kennt keine Speicherschicht;
+// `storage.js` setzt den Wert aus dem aktiven Projekt (beim Laden und bei jeder Änderung). Ohne
+// Projekt gelten die Startwerte. Jede Funktion nimmt die Sollzahlen auch ausdrücklich an.
+let _abdeckSoll = normAbdeckblechSchraubenSoll(null);
+
+/** Sollzahlen des aktiven Projekts setzen (von `storage.js`). @param {any} x */
+export function setzeAbdeckblechSchraubenSoll(x) { _abdeckSoll = normAbdeckblechSchraubenSoll(x); }
+
+/**
+ * `fn` mit den Sollzahlen eines bestimmten Projekts rechnen (synchron) und danach den vorigen
+ * Stand wiederherstellen — fuer Ausgaben eines anderen als des aktiven Projekts (Export).
+ * @template T @param {any} soll @param {() => T} fn @returns {T}
+ */
+export function mitAbdeckblechSoll(soll, fn) {
+  const alt = _abdeckSoll;
+  _abdeckSoll = normAbdeckblechSchraubenSoll(soll);
+  try { return fn(); } finally { _abdeckSoll = alt; }
+}
+
+/** Die wirksamen Sollzahlen (Kopie). */
+export function abdeckblechSchraubenSoll() { return { ..._abdeckSoll }; }
+
+/** Sollzahl je Seite für ein Blech der Länge `rasterMm` (Sonderzuschnitt: nächstgrößere Länge). */
+export function abdeckblechSollZahl(rasterMm, soll = _abdeckSoll) {
+  const s = normAbdeckblechSchraubenSoll(soll);
+  return s[abdeckblechStandardLaenge(rasterMm)];
 }
 
 /**
@@ -688,29 +758,159 @@ export function hatSpannblechOben(w) {
 }
 
 /**
- * Reale Abdeckbleche einer Wand (Runde 3): `[{x0_mm, raster_mm, bauteil_mm, art}]`, `null` für
- * ein Altbundle ohne Bodenblech-Teilliste (dann gibt es — wie beim Bodenblech — nichts abzuleiten).
+ * Reale Abdeckbleche einer Wand (T81): die unteren Spannbleche 1:1,
+ * `[{x0_mm, raster_mm, bauteil_mm, art}]`; `null` bei Spannblech oben oder für ein Altbundle
+ * ohne Bodenblech-Teilliste (dann gibt es nichts abzuleiten).
  * @param {any} w Wandelement
  */
 export function abdeckblechTeile(w) {
   if (hatSpannblechOben(w)) return null;
   const bp = w && w.base_plate;
   if (!bp || !Array.isArray(bp.teile)) return null;
-  const vk = Array.isArray(bp.verzahnung_kuerzungen) ? bp.verzahnung_kuerzungen : [];
-  const kopie = (t) => ({ x0_mm: t.x0_mm, raster_mm: t.raster_mm, bauteil_mm: t.bauteil_mm,
-    art: t.art === "sonder" ? "sonder" : "standard" });
+  return bp.teile.map((t) => ({ x0_mm: +t.x0_mm, raster_mm: +t.raster_mm, bauteil_mm: +t.bauteil_mm,
+    art: t.art === "sonder" ? "sonder" : "standard" }));
+}
+
+/**
+ * Lagenzahl der Spalte um `xc` (Staffelung): ohne Stufe alle Lagen, mit Stufe die regulären
+ * Lagen bis zur Stufenhöhe — dieselbe Regel wie `buildWall` (`topLage`).
+ */
+function _lagenBei(w, xc) {
+  const cs = Array.isArray(w.courses) ? w.courses : [];
+  const st = (Array.isArray(w.steps) ? w.steps : []).find((s) => xc >= +s.x0_mm && xc < +s.x1_mm);
+  if (!st) return cs.length;
+  return cs.filter((c) => !c.ausgleich && (+c.oberkante_mm || 0) <= (+st.height_mm || 0) + 0.5).length;
+}
+
+/**
+ * Zustand eines Lochs an der Wandstelle `x` (mm): „nut“ (nutzbar, über einer Nut der dort
+ * obersten Steinreihe), „stoss“ (auf Steinstoß/Steinrand) oder „kein_stein“ (dort liegt kein
+ * Stein der obersten Reihe). Bei abgetreppter Oberkante zählt die höhere der beiden Spalten am
+ * Loch — deren Stein endet dort, das Loch liegt dann auf seinem Rand (gesperrt).
+ * @param {any} w Wandelement @param {number} x
+ * @returns {"nut"|"stoss"|"kein_stein"}
+ */
+export function abdeckblechLochStatus(w, x) {
+  const cs = Array.isArray(w && w.courses) ? w.courses : [];
+  if (!cs.length) return "kein_stein";
+  const G = (w.grid_mm > 0 ? +w.grid_mm : GRID);
+  const n = Math.max(_lagenBei(w, x - G / 2), _lagenBei(w, x + G / 2));
+  if (n <= 0) return "kein_stein";
+  const lage = cs[Math.min(n, cs.length) - 1];
+  for (const s of (lage.stones || [])) {
+    if (+s.x0 < x - 0.5 && x + 0.5 < +s.x1) return "nut";
+    if (Math.abs(x - s.x0) <= 0.5 || Math.abs(x - s.x1) <= 0.5) return "stoss";
+  }
+  return "kein_stein";
+}
+
+/**
+ * Schraubenlöcher wählen (T81): aus den nutzbaren Lochpositionen (aufsteigend) `n` Stück.
+ * 1 → erstes; 2 → erstes + letztes; 3 → dazu das am nächsten zur Mitte (Gleichstand links);
+ * > 3 → erstes + letztes, der Rest so, dass der größte Abstand minimal wird (Gleichstand: die
+ * links liegende Wahl). Weniger nutzbar als `n` ⇒ alle nutzbaren.
+ * @param {number[]} nutz @param {number} n @returns {number[]}
+ */
+export function abdeckblechSchraubenWahl(nutz, n) {
+  if (!nutz.length || n <= 0) return [];
+  if (n === 1 || nutz.length === 1) return nutz.slice(0, 1);
+  if (nutz.length <= n) return nutz.slice();
+  const a = nutz[0], b = nutz[nutz.length - 1];
+  if (n === 2) return [a, b];
+  const innen = nutz.slice(1, -1);
+  if (n === 3) {
+    const m = (a + b) / 2;
+    let best = innen[0];
+    for (const x of innen) if (Math.abs(x - m) < Math.abs(best - m) - 1e-9) best = x;
+    return [a, best, b];
+  }
+  // n > 3: alle Kombinationen in lexikographischer Folge, die erste mit kleinstem Hoechstabstand.
+  /** @type {number[]|null} */
+  let bestSeq = null; let bestGap = Infinity;
+  const k = n - 2;
+  const wahl = [];
+  const lauf = (start) => {
+    if (wahl.length === k) {
+      const seq = [a, ...wahl, b];
+      let g = 0;
+      for (let i = 1; i < seq.length; i++) g = Math.max(g, seq[i] - seq[i - 1]);
+      if (g < bestGap - 1e-9) { bestGap = g; bestSeq = seq; }
+      return;
+    }
+    for (let i = start; i <= innen.length - (k - wahl.length); i++) {
+      wahl.push(innen[i]); lauf(i + 1); wahl.pop();
+    }
+  };
+  lauf(0);
+  return bestSeq || [a, b];
+}
+
+/**
+ * Nummer eines Abdeckblechs: Wandnummer.Blechnummer (z. B. „22.1“), von links nach rechts auf
+ * die Vorderseite gesehen. Die Wandnummer kommt immer aus der aktuellen Nummerierung; ohne
+ * Wandnummer steht nur die Blechnummer.
+ * @param {number|string|null|undefined} wandNr @param {number} i 1-basiert
+ */
+export function abdeckblechNummer(wandNr, i) {
+  if (wandNr == null || wandNr === "") return String(i);
+  const t = Number.isInteger(+wandNr) && +wandNr >= 0 && +wandNr < 10 ? "0" + (+wandNr) : String(wandNr);
+  return `${t}.${i}`;
+}
+
+/** Wandnummer aus einem erzeugten Wandnamen („Wand_EG-41“ → 41), sonst null. */
+export function wandNrAusName(name) {
+  const m = /-(\d+)$/.exec(String(name || ""));
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * DIE Ableitung der Abdeckbleche einer Wand (T81) — Stückelung, Löcher, Schrauben, Hinweise.
+ * `null`, wenn die Wand keine Abdeckbleche hat (Spannblech oben, Altbundle).
+ * @param {any} w Wandelement
+ * @param {any} [soll] Sollzahlen je Standardlänge (Standard: die des aktiven Projekts)
+ * @returns {null|{bleche:Array<{nr:number, x0_mm:number, x1_mm:number, raster_mm:number,
+ *   bauteil_mm:number, art:"standard"|"sonder", std_mm:number, soll:number,
+ *   loecher:Array<{pos_mm:number, status:"nut"|"stoss"|"kein_stein", schraube:boolean}>,
+ *   schrauben_mm:number[], je_seite:number, gesamt:number,
+ *   hinweis:null|"kein_loch"|"zu_wenig", hinweis_text:string|null}>,
+ *   luecken:Array<{x0_mm:number, x1_mm:number, laenge_mm:number}>,
+ *   schrauben_gesamt:number, soll:Record<string,number>}}
+ */
+export function abdeckblechBelegung(w, soll = _abdeckSoll) {
+  const teile = abdeckblechTeile(w);
+  if (!teile) return null;
+  const S = normAbdeckblechSchraubenSoll(soll);
+  const sortiert = teile.slice().sort((p, q) => p.x0_mm - q.x0_mm);
+  const bleche = sortiert.map((t, i) => {
+    const std = abdeckblechStandardLaenge(t.raster_mm);
+    const sollN = S[std];
+    const loecher = [];
+    for (let k = 1; k <= abdeckblechLochzahl(t.raster_mm); k++) {
+      const pos = k * ABDECKBLECH_LOCH_RASTER_MM;
+      loecher.push({ pos_mm: pos, status: abdeckblechLochStatus(w, t.x0_mm + pos), schraube: false });
+    }
+    const nutz = loecher.filter((l) => l.status === "nut").map((l) => l.pos_mm);
+    const schrauben = abdeckblechSchraubenWahl(nutz, sollN);
+    for (const l of loecher) l.schraube = schrauben.includes(l.pos_mm);
+    const hinweis = !schrauben.length ? "kein_loch" : (schrauben.length < sollN ? "zu_wenig" : null);
+    return {
+      nr: i + 1, x0_mm: t.x0_mm, x1_mm: t.x0_mm + t.raster_mm, raster_mm: t.raster_mm,
+      bauteil_mm: t.bauteil_mm, art: t.art, std_mm: std, soll: sollN, loecher,
+      schrauben_mm: schrauben, je_seite: schrauben.length, gesamt: 2 * schrauben.length, hinweis,
+      hinweis_text: hinweis === "kein_loch" ? "kein nutzbares Loch"
+        : hinweis === "zu_wenig" ? `nur ${schrauben.length} von ${sollN} Schrauben setzbar` : null,
+    };
+  });
+  // Auslassungen: Strecken der Wand ohne Blech (Aussparung [A-29], Kürzung an der Verzahnung).
+  const luecken = [];
+  let x = 0;
   const L = +w.length_mm || 0;
-  const belegt = bp.teile.reduce((a, t) => a + (+t.raster_mm || 0), 0);
-  // Weder Verzahnungskürzung noch Aussparung: die Bodenblech-Teile decken die ganze Wand.
-  if (!vk.length && Math.abs(belegt - L) < 0.5) return bp.teile.map(kopie);
-  const N = Math.round(L / GRID);
-  const ps = w.prestress || {};
-  const il = Array.isArray(w.interlocks) ? w.interlocks : [];
-  const lage1 = (w.courses && w.courses[0] && w.courses[0].joints_grid) || [];
-  // Dieselben Stosspunkte wie im Kern (`buildWall`, [A-11]); keine ausgesparten Bereiche.
-  const stoesse = [...new Set([...lage1, ...il.filter((x) => x.start_parity === 0)
-    .flatMap((x) => [x.g0, x.g1]).filter((g) => g > 0 && g < N)])].sort((a, b) => a - b);
-  return zerlegeBodenblech(L, ps.blech_lengths_mm, stoesse, []).teile.map(kopie);
+  for (const b of bleche) {
+    if (b.x0_mm > x + 0.5) luecken.push({ x0_mm: x, x1_mm: b.x0_mm, laenge_mm: b.x0_mm - x });
+    x = Math.max(x, b.x1_mm);
+  }
+  if (L > x + 0.5) luecken.push({ x0_mm: x, x1_mm: L, laenge_mm: L - x });
+  return { bleche, luecken, schrauben_gesamt: bleche.reduce((a, b) => a + b.gesamt, 0), soll: S };
 }
 
 // ------------------------------------------- Winkel Seitenanschluss (T10, Felix 13.12.2026)
@@ -1082,31 +1282,24 @@ function _flachePositionen(w, b) {
     // 5) Baugruppe Abdeckblech
     // Runde 3 (Felix Bauroth 13.12.2026) Baugruppe ABDECKBLECH auf der Steinoberkante (unter den
     // Spannplatten): je Laenge eine Position wie beim Bodenblech, darunter die Gipsfaserstreifen
-    // (2 je Blech, gleiche Laenge) und die Bohrschrauben (alle 37,5 cm je Seite eine). Nur
-    // Stueckliste, nicht gezeichnet. Dicke 0,5 mm ohne Rechenwirkung; entfaellt bei Spannblech oben
-    // (Runde 4, `hatSpannblechOben`).
+    // (2 je Blech, gleiche Laenge) und die Bohrschrauben (T81: die gesetzten Schrauben nach der
+    // Lochlogik, `abdeckblechBelegung`). Gezeichnet nur im Planexport (Option „Abdeckbleche“).
+    // Dicke 0,5 mm ohne Rechenwirkung; entfaellt bei Spannblech oben (Runde 4, `hatSpannblechOben`).
     ...(b.abdeckbleche ? [
-      ...b.abdeckbleche.map((t) => t.art === "sonder"
-        ? { key: "abdeckblech_sonder",
-            label: "Abdeckblech Sonderzuschnitt " + _semNum(t.bauteil_mm) + " mm (Raster "
-              + _semNum(t.raster_mm) + " mm)",
-            unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm,
-            baugruppe_abdeckblech: true }
-        : { key: "abdeckblech",
+      ...b.abdeckbleche.map((t) => ({ key: "abdeckblech",
             label: "Abdeckblech " + _semNum(t.raster_mm) + " mm (Bauteilmaß "
               + _semNum(t.bauteil_mm) + " mm)",
             unit: "Stk", menge: t.anzahl, mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm,
-            baugruppe_abdeckblech: true }),
+            baugruppe_abdeckblech: true })),
       ...b.abdeckbleche.map((t) => ({
-        key: t.art === "sonder" ? "gipsfaser_abdeckblech_sonder" : "gipsfaser_abdeckblech",
-        label: t.art === "sonder"
-          ? "Gipsfaserstreifen Abdeckblech Sonderzuschnitt " + _semNum(t.bauteil_mm) + " mm"
-          : "Gipsfaserstreifen Abdeckblech " + _semNum(t.raster_mm) + " mm (Bauteilmaß "
+        key: "gipsfaser_abdeckblech",
+        label: "Gipsfaserstreifen Abdeckblech " + _semNum(t.raster_mm) + " mm (Bauteilmaß "
             + _semNum(t.bauteil_mm) + " mm)",
         unit: "Stk", menge: ABDECKBLECH_GIPSFASER_JE_BLECH * t.anzahl,
         mass_mm: t.raster_mm, fertigmass_mm: t.bauteil_mm, bestandteil_abdeckblech: true })),
-      { key: "bohrschraube_gipsfaser", label: "Bohrschraube Gipsfaserstreifen (alle 375 mm je Seite)",
-        unit: "Stk", menge: b.abdeckbleche.reduce((a, t) => a + t.anzahl * schraubenJeAbdeckblech(t.raster_mm), 0),
+      // T81: tatsaechlich gesetzte Schrauben beider Seiten (`abdeckblechBelegung`), ohne Puffer.
+      { key: "bohrschraube_gipsfaser", label: "Bohrschraube Gipsfaserstreifen",
+        unit: "Stk", menge: b.abdeckblech_schrauben || 0,
         bestandteil_abdeckblech: true },
     ].filter((x) => x.menge > 0) : []),
     // 6) Oberer Abschluss

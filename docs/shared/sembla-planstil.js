@@ -135,6 +135,29 @@ export const PLANSTIL = Object.freeze({
     sa_schenkel: 60.0, sa_h: 60.0, sa_versatz: 24.0,
   }),
 
+  // --- Abdeckbleche: Draufsicht und Vorbereitungsliste (T81, Felix 16.12.2026) -----------
+  // Nach Felix' „Mustervorlage Darstellung Abdeckbleche V2“. Papier-mm bzw. pt (Schrift).
+  abdeckblech: Object.freeze({
+    farbe_schraube: "#d91a1a", farbe_loch: "#9aa0a6", farbe_gesperrt: "#9aa0a6",
+    farbe_blech: "#f3f6fb", farbe_blech_rand: "#000000",
+    farbe_kein_loch: "#fde3de", farbe_kein_loch_rand: "#d91a1a",
+    farbe_auslassung: "#ececec", farbe_auslassung_text: "#8a8f96",
+    farbe_seite: "#1f5fbf", farbe_seite_grau: "#8a8f96", farbe_linie: "#c9ced4",
+    masstab_seite: Object.freeze([10, 20]),          // separate Seite: 1:10, sonst 1:20 (Blatt waechst)
+    tiefe_min: 11.0,                                 // Blechstreifen mindestens so hoch gezeichnet
+    loch_rand: 0.2,                                  // Lochreihe: Anteil der Streifenhoehe vom Rand
+    schraube_r: 0.75, loch_r: 0.35, kreuz: 0.55,
+    nr_fs: 8, pos_fs: 6, klein_fs: 5, titel_fs: 10,
+    kopf_h: 11.0,                                    // Titel + Untertitel
+    seiten_h: 6.0,                                   // Zeile Links / Rueckseite / Rechts (+ Auslassung)
+    pos_h: 7.5,                                      // Schraubenpositionen unter dem Streifen
+    kette_h: 6.0, vorderseite_h: 6.0,
+    tab_zeile: 5.0, tab_kopf: 5.0,
+    tab_spalten: Object.freeze([16, 22, 30, 52, 30, 62]),   // Blech | Laenge | je Seite | Positionen | gesamt | Hinweis
+    luft: 5.0, block_rand: 6.0,
+    legende_zeile: 5.0,
+  }),
+
   // --- Symbole in Blattgroesse (Papier-mm) ---------------------------------------------
   symbol: Object.freeze({
     // Achsleiste

@@ -23,6 +23,7 @@
 
 import { durchbruchPruefung, verstossArt, verstossText, stegBefunde, stegArt, stegText,
   nichtObenOffen, nichtObenOffenArt, nichtObenOffenText } from "./sembla-durchbruch.js";
+import { abdeckblechBelegung, abdeckblechNummer, wandNrAusName } from "./sembla-bom.js";
 // Weitergereicht, damit Leser (Geschossplan) die Durchbrüche aus DERSELBEN Quelle zählen.
 export { durchbrueche, durchbruchPos, DURCHBRUCH_GRENZEN } from "./sembla-durchbruch.js";
 
@@ -213,7 +214,31 @@ export function pruefhinweise(w) {
     const fp = fingerabdruck(a.art, daten, w);
     aus.push({ art: a.art, regel: a.regel, daten, fingerabdruck: fp, vermerk: vermerkFuer(w, a.art, fp) });
   }
-  return aus.concat(durchbruchHinweise(w));
+  return aus.concat(durchbruchHinweise(w), abdeckblechHinweise(w));
+}
+
+/**
+ * T81 Abdeckbleche (Felix 16.12.2026): je Blech, an dem weniger Schrauben setzbar sind als
+ * Soll („nur n von m Schrauben setzbar“) oder gar keine („kein nutzbares Loch“), ein
+ * quittierbarer Prüfhinweis mit Blechnummer (Wandnummer.Blechnummer). Quelle ist allein
+ * `abdeckblechBelegung` (sembla-bom.js) — dieselbe Ableitung wie Stückliste und Plan.
+ * @param {any} w Wandelement @param {number|null} [wandNr] aktuelle Wandnummer (sonst aus dem Namen)
+ */
+export function abdeckblechHinweise(w, wandNr) {
+  let bel = null;
+  try { bel = w ? abdeckblechBelegung(w) : null; } catch { bel = null; }
+  if (!bel) return [];
+  const nr = wandNr != null ? wandNr : wandNrAusName(w.name);
+  return bel.bleche.filter(b => b.hinweis).map((b) => {
+    const art = "t81_abdeckblech:" + b.nr;
+    const daten = { blech: b.nr, x0_mm: b.x0_mm, raster_mm: b.raster_mm, soll: b.soll, schrauben: b.je_seite };
+    const text = `⚠ Abdeckblech ${abdeckblechNummer(nr, b.nr)} (${b.raster_mm} mm): `
+      + (b.hinweis === "kein_loch"
+        ? "kein nutzbares Loch — keine Schraube, nicht verschrauben (Löcher auf Steinstoß bzw. ohne Stein darunter)."
+        : `nur ${b.je_seite} von ${b.soll} Schrauben setzbar — die übrigen Löcher liegen auf einem Steinstoß bzw. ohne Stein darunter.`);
+    const fp = fingerabdruck(art, daten, w);
+    return { art, regel: "T81", daten, text, fingerabdruck: fp, vermerk: vermerkFuer(w, art, fp) };
+  });
 }
 
 /**
@@ -245,6 +270,10 @@ export function durchbruchFehler(w) {
 
 /** Fingerabdruck für eine bekannte Art aus dem Wandelement (null, wenn kein Befund). */
 export function abdruckFuerArt(w, art) {
+  if (typeof art === "string" && art.startsWith("t81_abdeckblech:")) {
+    const h = abdeckblechHinweise(w).find(x => x.art === art);
+    return h ? h.fingerabdruck : null;
+  }
   if (typeof art === "string" && (art.startsWith("g20_durchbruch_") || art.startsWith("g22_"))) {
     const h = durchbruchHinweise(w).find(x => x.art === art);
     return h ? h.fingerabdruck : null;
@@ -276,7 +305,7 @@ const KURZ = {
 /** Kurzname eines Prüfhinweises samt Regel, z. B. „Bodenblech-Sonderzuschnitt [A-10]“. */
 export function hinweisKurz(h) {
   const a = String(h && h.art || "");
-  const k = KURZ[a] || (a.startsWith("a32_") ? "Spannblech unten im Verband"
+  const k = KURZ[a] || (a.startsWith("t81_") ? "Abdeckblech Schrauben" : a.startsWith("a32_") ? "Spannblech unten im Verband"
     : a.startsWith("g20_") || a.startsWith("g22_") ? "Durchbruch" : a);
   return `${k} [${h.regel}]`;
 }
