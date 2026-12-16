@@ -36,7 +36,7 @@ import {
 } from "./sembla-montage.js";
 import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
 import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung, kimmsteinBezeichnung,
-  kimmsteinZuschnittBezeichnung, abdeckblechBelegung, abdeckblechNummer } from "./sembla-bom.js";
+  kimmsteinZuschnittBezeichnung, abdeckblechBelegung, abdeckblechNummer, abdeckblechSteinreihe } from "./sembla-bom.js";
 import { standardOptionen as lpStandard } from "./sembla-lageplan.js";
 import { verzahnteEnden } from "./sembla-automass.js";
 
@@ -1274,9 +1274,9 @@ export function achsleisteLoecher(w) {
 
 // ------------------------------------------------------------------ Abdeckbleche (T81)
 //
-// Draufsicht der Abdeckblechreihe je Wand mit Schraubenpositionen, Vorbereitungsliste,
-// Zeichenerklaerung und Vorbereitungsschritten — nach Felix' „Mustervorlage Darstellung
-// Abdeckbleche V2“ (16.12.2026). NICHTS NEU GERECHNET: alles kommt aus `abdeckblechBelegung`
+// Draufsicht der Abdeckblechreihe je Wand mit Schraubenpositionen ueber der obersten
+// Steinreihe, Vorbereitungsliste, Zeichenerklaerung und Vorbereitungsschritten — nach Felix'
+// „Darstellungsvorgabe final“ (16.12.2026, Runde 2; vorher „Mustervorlage V2“). NICHTS NEU GERECHNET: alles kommt aus `abdeckblechBelegung`
 // (sembla-bom.js), derselben Ableitung wie die Stueckliste. Nur im Export (Option
 // „Abdeckbleche“): neben der Wandansicht (Blatt wird breiter, Massstab bleibt) oder als eigene
 // Seite je Wand.
@@ -1290,17 +1290,18 @@ export function normAbdeckblechOption(v) {
   return v === "neben" || v === "seite" ? v : "aus";
 }
 
-/** Vorbereitungsschritte (Wortlaut der Vorlage). */
+/** Vorbereitungsschritte (Wortlaut der Vorgabe; „\n“ = Umbruch, eingerueckt weiter). */
 export const ABDECKBLECH_SCHRITTE = Object.freeze([
-  "1. Blech nach Länge heraussuchen, Nummer und Dreieck mit Edding aufzeichnen.",
+  "1. Blech nach Länge heraussuchen,\nNummer und Dreieck mit Edding aufzeichnen.",
   "2. Gipsfaserstreifen auf beiden Seiten einlegen.",
-  "3. Schrauben an den roten Positionen setzen, auf beiden Seiten gleich.",
-  "4. Bleche je Wand in Reihenfolge der Nummern bereitlegen.",
+  "3. Schrauben an den grünen Positionen setzen,\nauf beiden Seiten gleich.",
+  "4. Bleche in Reihenfolge der Nummern bereitlegen.",
 ]);
 
 /** Kurztexte der Vorbereitungsliste je Hinweis. */
 function _abHinweis(b) {
   if (b.hinweis === "kein_loch") return "Kein nutzbares Loch, nicht verschrauben";
+  if (b.hinweis === "nebeneinander") return `${b.je_seite} statt ${b.soll} Schrauben: nutzbare Löcher liegen nebeneinander`;
   if (b.hinweis === "zu_wenig") return `Nur ${b.je_seite} von ${b.soll} Schrauben setzbar`;
   return "";
 }
@@ -1321,38 +1322,102 @@ function _abDreieck(x, y, a, farbe) {
 function _abSchraube(cx, cy) {
   return `<circle cx="${_n(cx)}" cy="${_n(cy)}" r="${_n(AB.schraube_r)}" fill="${AB.farbe_schraube}"/>`;
 }
+/** Freies Loch: kleiner grauer Kreis. */
 function _abLoch(cx, cy) {
   return `<circle cx="${_n(cx)}" cy="${_n(cy)}" r="${_n(AB.loch_r)}" fill="none" stroke="${AB.farbe_loch}" `
     + `stroke-width="${_n(LW(ST.linie.fein))}"/>`;
 }
+/** Gesperrtes Loch: kleines rotes X, ohne Hintergrund. */
 function _abKreuz(cx, cy) {
-  const k = AB.kreuz, sw = LW(ST.linie.fein);
+  const k = AB.kreuz, sw = LW(ST.linie.mittel);
   return _linie(cx - k, cy - k, cx + k, cy + k, AB.farbe_gesperrt, sw)
     + _linie(cx - k, cy + k, cx + k, cy - k, AB.farbe_gesperrt, sw);
 }
+/** Grosses Loch (Ø 11) als einfacher Kreis im Blattmassstab, ohne Achskreuz. */
+function _abLochGross(cx, cy, sc) {
+  return `<circle cx="${_n(cx)}" cy="${_n(cy)}" r="${_n(AB.loch_gross_d_mm / 2 * sc)}" fill="none" `
+    + `stroke="${AB.farbe_loch_gross}" stroke-width="${_n(LW(ST.linie.fein))}"/>`;
+}
+/** Stein wie im Wandmontageplan (Fuellung i3/i2, Rand), Kimmstein schraffiert wie die Ausgleichslage. */
+function _abStein(x, y, w, h, type, kimm) {
+  let s = _rect(x, y, w, h, { fill: type === "i2" ? F.stein_i2 : F.stein_i3, stroke: F.stein_rand,
+    sw: LW(ST.linie.mittel) });
+  if (kimm) {
+    s += _schraffur(x, y, w, h, F.ausgleichslage, A.schraffur_abstand, LW(ST.linie.mittel), -1)
+      .replace(/<line /g, `<line stroke-opacity="${A.ausgleichslage_deckung}" `);
+  }
+  return s;
+}
+/** Nut im Stein: zwei feine Linien im Abstand `nut_abstand_mm` (Blattmassstab). */
+function _abNut(x, y, h, sc) {
+  const d = AB.nut_abstand_mm / 2 * sc, sw = LW(ST.linie.fein);
+  return _linie(x - d, y, x - d, y + h, F.stein_rand, sw) + _linie(x + d, y, x + d, y + h, F.stein_rand, sw);
+}
 
-/** Breite der Draufsicht bzw. des ganzen Blocks bei Massstab 1:m (Papier-mm). */
+/** Zeilen der Zeichenerklaerung: [Symbol(x, yc), Text]. Zwei Spalten wie die Vorgabe. */
+function _abLegende() {
+  const q = 2.4;
+  const quad = (fill, kimm) => (x, yc) => _abStein(x - q / 2, yc - q / 2, q, q, kimm ? "i3" : (fill === "i2" ? "i2" : "i3"), !!kimm);
+  return [
+    [
+      [(x, yc) => _abSchraube(x, yc), "Schraube, Position in mm ab linkem Blechende"],
+      [(x, yc) => _abKreuz(x, yc), "Loch gesperrt (kein Stein oder Steinstoß darunter)"],
+      [(x, yc) => _abLoch(x, yc), "Loch bleibt frei"],
+      [(x, yc) => _abDreieck(x - 1.2, yc - 0.9, 2.4, F.text), "Dreieck auf dem Blech zeigt zur Vorderseite"],
+      [(x, yc) => _rect(x - 1.4, yc - 1.0, 2.8, 2.0, { fill: AB.farbe_kein_loch, stroke: AB.farbe_kein_loch_rand,
+        sw: LW(ST.linie.mittel) }), "Blech ohne nutzbares Loch (keine Schraube)"],
+    ],
+    [
+      [quad("i3"), "Stein i3 (375 mm)"],
+      [quad("i2"), "Stein i2 (250 mm)"],
+      [quad("i3", true), "Kimmstein (i3 hell, i2 dunkel)"],
+      [(x, yc) => _linie(x - 0.35, yc - 1.2, x - 0.35, yc + 1.2, F.stein_rand, LW(ST.linie.fein))
+        + _linie(x + 0.35, yc - 1.2, x + 0.35, yc + 1.2, F.stein_rand, LW(ST.linie.fein)), "Nut im Stein"],
+    ],
+  ];
+}
+
+/** Spaltenlagen von Zeichenerklaerung (2 Spalten) und Vorbereitung ab dem linken Rand. */
+function _abUntenSpalten(tabB) {
+  const fsL = FS(ST.schrift.klein);
+  const leg = _abLegende();
+  const tw = (z) => Math.max(...z.map((r) => _tb(r[1], fsL)));
+  const symB = 6;
+  const c2 = Math.max(tabB * 0.29, symB + tw(leg[0]) + 8);
+  const c3 = Math.max(tabB * 0.55, c2 + symB + tw(leg[1]) + 10);
+  const vb = Math.max(...ABDECKBLECH_SCHRITTE.flatMap((t) => t.split("\n")).map((t) => _tb(t, fsL))) + 3;
+  return { c2, c3, ende: c3 + vb };
+}
+
+/** Breite der Zeichnung bzw. des ganzen Blocks bei Massstab 1:m (Papier-mm). */
 function _abBreiten(w, m) {
   const zeich = (+w.length_mm || 0) / m;
   const tab = AB.tab_spalten.reduce((a, b) => a + b, 0);
-  return { zeich, block: Math.max(zeich, tab) + 2 * AB.block_rand };
+  const unten = _abUntenSpalten(tab).ende;
+  return { zeich, tab, block: Math.max(zeich, tab, unten) + 2 * AB.block_rand };
 }
 
 /**
  * Masse des Abdeckblech-Blocks einer Wand bei Massstab 1:m (ohne Zeichnen) oder null, wenn die
  * Wand keine Abdeckbleche hat (Spannblech oben, Altbundle).
- * @param {any} w @param {number} m
+ * @param {any} w @param {number} m @param {{breite?:number, weit?:boolean}} [p]
  */
-export function abdeckblechBlockMasse(w, m) {
-  const blk = abdeckblechBlock(w, 0, 0, m);
+export function abdeckblechBlockMasse(w, m, p = {}) {
+  const blk = abdeckblechBlock(w, 0, 0, m, p);
   return blk ? { breite: blk.breite, hoehe: blk.hoehe } : null;
 }
 
 /**
- * Der Abdeckblech-Block einer Wand: Titel, Draufsicht, Vorbereitungsliste, Zeichenerklaerung und
- * Vorbereitung. Links oben bei (x, y), Massstab 1:m. `null` ohne Abdeckbleche.
+ * Der Abdeckblech-Block einer Wand (T81 Runde 2, „Darstellungsvorgabe final“ Felix 16.12.2026):
+ * Titel, Masskette der Blechlaengen, Nummer + Dreieck, Bleche (Kontur, Kantlinie, Loecher,
+ * Schrauben), Positionen, oberste Steinreihe 1:1 aus dem Wandmontageplan mit Nuten,
+ * Gesamtlaenge, „Vorderseite“, Vorbereitungsliste, Zeichenerklaerung und Vorbereitung.
+ * Links oben bei (x, y), Massstab 1:m. `null` ohne Abdeckbleche. `breite` (optional) = Breite,
+ * auf die der Block gestreckt wird (eigene Seite: das Zeichenfeld); die Zeichnung steht mittig.
  * @param {any} w Wandelement @param {number} x @param {number} y @param {number} m
- * @param {{nr?:number|null, name?:string}} [p] `nr` = aktuelle Wandnummer
+ * @param {{nr?:number|null, name?:string, breite?:number, format?:string, weit?:boolean}} [p]
+ *   `nr` = aktuelle Wandnummer, `format` = Blattformat im Untertitel (z. B. „A3“), `weit` = mehr
+ *   Luft zwischen den Abschnitten (eigene Seite)
  * @returns {null|{svg:string, breite:number, hoehe:number, bleche:number, schrauben:number}}
  */
 export function abdeckblechBlock(w, x, y, m, p = {}) {
@@ -1361,81 +1426,33 @@ export function abdeckblechBlock(w, x, y, m, p = {}) {
   const nrW = p.nr ?? null;
   const name = p.name || w.name || "Wand";
   const sc = 1 / m;
-  const br = _abBreiten(w, m);
+  const br0 = _abBreiten(w, m);
+  const blockB = Math.max(br0.block, +p.breite || 0);
+  const innenB = blockB - 2 * AB.block_rand;
   const fsG = FS(ST.schrift.grund), fsP = FS(AB.pos_fs), fsK = FS(AB.klein_fs), fsL = FS(ST.schrift.klein);
-  const xl = x + AB.block_rand;                         // linker Rand des Inhalts
-  const xw = xl + Math.max(0, (br.block - 2 * AB.block_rand - br.zeich) / 2);   // Wand links (Draufsicht mittig)
-  const xr = xw + br.zeich;
+  const xl = x + AB.block_rand;                                   // linker Rand des Inhalts
+  const xw = xl + Math.max(0, (innenB - br0.zeich) / 2);          // Wand links (Zeichnung mittig)
+  const xr = xw + br0.zeich;
+  const X = (v) => xw + v * sc;
   let s = `<g class="pl-abdeckbleche">`;
 
   // Titel und Untertitel
   let yy = y + FS(AB.titel_fs) * 0.9 + 1;
   s += _text(xl, yy, `${name} · Abdeckbleche Deckenanschluss`, { fett: true, fs: FS(AB.titel_fs) });
-  yy += fsG * 1.5;
+  yy += fsG * 1.6;
   s += _text(xl, yy, `Wandlänge ${_mm(w.length_mm)} mm · ${bel.bleche.length} Bleche · `
-    + `${bel.schrauben_gesamt} Schrauben (beide Seiten) · Draufsicht · Maßstab 1:${m}`,
+    + `${bel.schrauben_gesamt} Schrauben (beide Seiten) · Maßstab 1:${m}` + (p.format ? ` · ${p.format}` : ""),
   { farbe: AB.farbe_seite_grau });
-  yy = y + AB.kopf_h;
+  const luft = p.weit ? AB.seite_luft : [0, AB.abschnitt_luft, AB.abschnitt_luft];
+  yy = y + AB.kopf_h + luft[0];
 
-  // Zeile Links / Rueckseite / Rechts
-  const ySeite = yy + fsG;
-  s += _text(xw, ySeite, "Links", { fett: true, farbe: AB.farbe_seite });
-  s += _text((xw + xr) / 2, ySeite, "Rückseite", { anker: "middle", farbe: AB.farbe_seite_grau });
-  s += _text(xr, ySeite, "Rechts", { fett: true, farbe: AB.farbe_seite, anker: "end" });
-  yy += AB.seiten_h;
-
-  // Blechstreifen
-  const hS = Math.max(125 * sc, AB.tiefe_min);
-  const yS = yy, yLo = yS + hS * AB.loch_rand, yLu = yS + hS * (1 - AB.loch_rand);
-  // Auslassungen (Aussparung, Kuerzung an der Verzahnung): grau, beschriftet
-  for (const l of bel.luecken) {
-    const a = xw + l.x0_mm * sc, b = xw + l.x1_mm * sc;
-    s += _rect(a, yS, b - a, hS, { fill: AB.farbe_auslassung, stroke: AB.farbe_auslassung_text });
-    s += _text((a + b) / 2, yS - 0.9, `Auslassung ${_mm(l.laenge_mm)}`,
-      { anker: "middle", fs: fsK, farbe: AB.farbe_auslassung_text });
-  }
-  const yPos = yS + hS + 0.9 + fsP * 0.9;
-  for (const b of bel.bleche) {
-    const a = xw + b.x0_mm * sc, e = xw + b.x1_mm * sc, bw = e - a;
-    const rot = b.hinweis === "kein_loch";
-    s += _rect(a + 0.15, yS, bw - 0.3, hS, { fill: rot ? AB.farbe_kein_loch : AB.farbe_blech,
-      stroke: rot ? AB.farbe_kein_loch_rand : AB.farbe_blech_rand, sw: LW(rot ? ST.linie.mittel : ST.linie.fein) });
-    // Loecher beider Randstreifen
-    for (const l of b.loecher) {
-      const cx = a + l.pos_mm * sc;
-      for (const cy of [yLo, yLu]) {
-        if (l.schraube) s += _abSchraube(cx, cy);
-        else if (l.status === "nut") s += _abLoch(cx, cy);
-        else s += _abKreuz(cx, cy);
-      }
-      if (l.schraube) {
-        s += _linie(cx, yS + hS, cx, yS + hS + 0.7, AB.farbe_schraube, LW(ST.linie.fein));
-        s += _text(cx, yPos, String(l.pos_mm), { anker: "middle", fs: fsP, fett: true, farbe: AB.farbe_schraube });
-      }
-    }
-    // Nummer + Dreieck zur Vorderseite
-    const nrT = abdeckblechNummer(nrW, b.nr);
-    let fsN = FS(AB.nr_fs);
-    const dA = () => fsN * 0.75;
-    const breiteNr = () => _tb(nrT, fsN, true) + 0.8 + dA();
-    while (breiteNr() > bw - 1 && fsN > FS(AB.klein_fs)) fsN -= pt(0.5);
-    const xt = (a + e) / 2 - breiteNr() / 2, yt = yS + hS / 2 + fsN * 0.36;
-    s += _text(xt, yt, nrT, { fett: true, fs: fsN });
-    s += _abDreieck(xt + _tb(nrT, fsN, true) + 0.8, yt - fsN * 0.62, dA(), F.text);
-    if (rot) {
-      s += _text((a + e) / 2, yPos, "keine", { anker: "middle", fs: fsP, fett: true, farbe: AB.farbe_schraube });
-      s += _text((a + e) / 2, yPos + fsP * 1.05, "Schraube", { anker: "middle", fs: fsP, fett: true, farbe: AB.farbe_schraube });
-    }
-  }
-  yy = yS + hS + AB.pos_h;
-  // Masskette der Blechlaengen
+  // Masskette der Blechlaengen UEBER den Blechen (Auslassungen grau dazwischen)
   const yK = yy + AB.kette_h / 2;
-  // je zusammenhaengendem Abschnitt eine Kette (Auslassungen unterbrechen sie)
   {
     let lauf = [];
     const zeichne = () => {
       if (!lauf.length) return;
-      const xs = [xw + lauf[0].x0_mm * sc, ...lauf.map((b) => xw + b.x1_mm * sc)];
+      const xs = [X(lauf[0].x0_mm), ...lauf.map((b) => X(b.x1_mm))];
       s += _ketteH(xs, yK, lauf.map((b) => b.raster_mm), F.mass, F.mass_text);
       lauf = [];
     };
@@ -1444,13 +1461,86 @@ export function abdeckblechBlock(w, x, y, m, p = {}) {
       lauf.push(b);
     }
     zeichne();
+    for (const l of bel.luecken) {
+      s += _ketteH([X(l.x0_mm), X(l.x1_mm)], yK, [l.laenge_mm], AB.farbe_auslassung_text, AB.farbe_auslassung_text);
+    }
   }
   yy += AB.kette_h;
-  s += _text((xw + xr) / 2, yy + fsG, "VORDERSEITE", { anker: "middle", fett: true, farbe: AB.farbe_seite });
-  yy += AB.vorderseite_h + AB.luft;
 
-  // Vorbereitungsliste
-  const sp = AB.tab_spalten, tabB = sp.reduce((a, b) => a + b, 0);
+  // Nummer + Dreieck UEBER dem Blech, dann die Bleche
+  const yNr = yy + AB.nr_h - 1.0;
+  yy += AB.nr_h;
+  const T = (+w.thickness_mm > 0 ? +w.thickness_mm : AB.tiefe_mm);
+  const hS = T * sc, yS = yy;
+  const yLo = yS + AB.kante_mm / 2 * sc, yLu = yS + hS - AB.kante_mm / 2 * sc;
+  const yPos = yS + hS + 0.9 + fsP * 0.9;                         // Grundlinie der Positionszahlen
+  const yR = yS + hS + AB.pos_h;                                  // Oberkante Steinreihe
+  const G = w.grid_mm || 125;
+  const gruen = [];                                               // gruene Linien (ueber den Steinen)
+  for (const b of bel.bleche) {
+    const a = X(b.x0_mm), e = X(b.x1_mm), bw = e - a;
+    const rot = b.hinweis === "kein_loch";
+    s += _rect(a, yS, bw, hS, { fill: rot ? AB.farbe_kein_loch : "none",
+      stroke: rot ? AB.farbe_kein_loch_rand : AB.farbe_blech_rand, sw: LW(ST.linie.mittel) });
+    // feine Kantlinie 15 mm vom Rand (beide Randstreifen)
+    const sk = LW(ST.linie.fein), fk = rot ? AB.farbe_kein_loch_rand : AB.farbe_blech_rand;
+    s += _linie(a, yS + AB.kante_mm * sc, e, yS + AB.kante_mm * sc, fk, sk)
+      + _linie(a, yS + hS - AB.kante_mm * sc, e, yS + hS - AB.kante_mm * sc, fk, sk);
+    // grosse Loecher (Ø 11) in der Mitte, Raster des Spannblechs
+    for (let q = A.loch_erstes_mm; q < b.raster_mm - 1; q += G) s += _abLochGross(a + q * sc, yS + hS / 2, sc);
+    // kleine Loecher beider Randstreifen
+    for (const l of b.loecher) {
+      const cx = a + l.pos_mm * sc;
+      for (const cy of [yLo, yLu]) {
+        if (l.schraube) s += _abSchraube(cx, cy);
+        else if (l.status === "nut") s += _abLoch(cx, cy);
+        else s += _abKreuz(cx, cy);
+      }
+      if (l.schraube) {
+        s += _text(cx, yPos, String(l.pos_mm), { anker: "middle", fs: fsP, fett: true, farbe: AB.farbe_schraube });
+        gruen.push(cx);
+      }
+    }
+    // Nummer + Dreieck zur Vorderseite, ueber dem Blech
+    const nrT = abdeckblechNummer(nrW, b.nr);
+    let fsN = FS(AB.nr_fs);
+    const dA = () => fsN * 0.75;
+    const breiteNr = () => _tb(nrT, fsN, true) + 0.8 + dA();
+    while (breiteNr() > bw - 0.6 && fsN > FS(AB.klein_fs)) fsN -= pt(0.5);
+    const xt = (a + e) / 2 - breiteNr() / 2;
+    s += _text(xt, yNr, nrT, { fett: true, fs: fsN, farbe: rot ? AB.farbe_rot : F.text });
+    s += _abDreieck(xt + _tb(nrT, fsN, true) + 0.8, yNr - fsN * 0.62, dA(), F.text);
+  }
+
+  // Oberste Steinreihe 1:1 aus dem Wandmontageplan, Nuten als zwei feine Linien
+  const reihe = abdeckblechSteinreihe(w);
+  const hR = reihe.length ? Math.max(...reihe.map((r) => r.hoehe_mm)) * sc : 200 * sc;
+  let steine = `<g class="pl-ab-steine">`;
+  for (const r of reihe) {
+    const h = r.hoehe_mm * sc;
+    steine += _abStein(X(r.x0), yR, (r.x1 - r.x0) * sc, h, r.type, r.kimm);
+    for (const xn of r.nuten) steine += _abNut(X(xn), yR, h, sc);
+  }
+  s += steine + `</g>`;
+  // gruene Linie: Blechunterkante → Positionszahl, darunter weiter in die Nut der Steinreihe
+  const swG = LW(ST.linie.mittel);
+  for (const cx of gruen) {
+    s += _linie(cx, yS + hS, cx, yPos - fsP * 0.85, AB.farbe_schraube, swG)
+      + _linie(cx, yPos + 0.5, cx, yR + hR * AB.nut_tief, AB.farbe_schraube, swG);
+  }
+  yy = yR + hR;
+
+  // Gesamtlaenge unter der Steinreihe, darunter „Vorderseite“ grau
+  const yG = yy + AB.gesamt_h;
+  s += _ketteH([xw, xr], yG, [+w.length_mm || 0], F.mass, F.mass_text);
+  yy = yG + AB.gesamt_h / 2;
+  s += _text((xw + xr) / 2, yy + fsG * 1.2, "Vorderseite", { anker: "middle", farbe: AB.farbe_seite_grau });
+  yy += AB.vorderseite_h + luft[1];
+
+  // Vorbereitungsliste (Spalten auf die Blockbreite gestreckt)
+  const sp0 = AB.tab_spalten, sum0 = sp0.reduce((a, b) => a + b, 0);
+  const f = Math.max(1, innenB / sum0);
+  const sp = sp0.map((v) => v * f), tabB = sum0 * f;
   const sx = [xl];
   for (const v of sp) sx.push(sx[sx.length - 1] + v);
   s += _text(xl, yy, "Vorbereitungsliste", { fett: true });
@@ -1461,54 +1551,59 @@ export function abdeckblechBlock(w, x, y, m, p = {}) {
   yy += AB.tab_zeile;
   s += _linie(xl, yy, xl + tabB, yy, F.text, LW(ST.linie.mittel));
   for (const b of bel.bleche) {
-    const rot = b.hinweis === "kein_loch", farbe = rot ? AB.farbe_schraube : F.text_tabelle;
-    const yz = yy + AB.tab_zeile * 0.68;
+    const rot = b.hinweis === "kein_loch", farbe = rot ? AB.farbe_rot : F.text_tabelle;
+    const yz = yy + AB.tab_zeile * 0.66;
     const zellen = [abdeckblechNummer(nrW, b.nr), _abLaenge(b), String(b.je_seite),
-      b.schrauben_mm.length ? b.schrauben_mm.join(" / ") : "–", String(b.gesamt), _abHinweis(b)];
+      b.schrauben_mm.length ? b.schrauben_mm.join(" / ") : "·", String(b.gesamt), _abHinweis(b)];
     zellen.forEach((t, i) => {
-      let f = fsG;
+      let fz = fsG;
+      const fett = !rot && (i === 0 || i === 3);
       const max = sp[i] - 1.5;
-      if (_tb(t, f, i === 0 || i === 3) > max) f = Math.max(fsK, f * max / _tb(t, f, i === 0 || i === 3));
-      s += _text(sx[i], yz, t, { fs: f, fett: i === 0 || i === 3, farbe: b.hinweis && i === 5 ? AB.farbe_schraube : farbe });
+      if (_tb(t, fz, fett) > max) fz = Math.max(fsK, fz * max / _tb(t, fz, fett));
+      s += _text(sx[i], yz, t, { fs: fz, fett, farbe });
     });
     yy += AB.tab_zeile;
     s += _linie(xl, yy, xl + tabB, yy, AB.farbe_linie, LW(ST.linie.fein));
   }
-  s += _text(sx[0], yy + AB.tab_zeile * 0.68, "Summe", { fett: true });
-  s += _text(sx[4], yy + AB.tab_zeile * 0.68, String(bel.schrauben_gesamt), { fett: true });
-  yy += AB.tab_zeile + AB.luft;
+  s += _text(sx[0], yy + AB.tab_zeile * 0.66, "Summe", { fett: true });
+  s += _text(sx[4], yy + AB.tab_zeile * 0.66, String(bel.schrauben_gesamt), { fett: true });
+  yy += AB.tab_zeile + luft[2];
 
-  // Zeichenerklaerung und Vorbereitung nebeneinander
-  const hb = (tabB - AB.luft) / 2;
-  const xV = xl + hb + AB.luft;
+  // Zeichenerklaerung (zwei Spalten) und Vorbereitung
+  const us = _abUntenSpalten(tabB);
+  const xV = xl + us.c3;
   s += _text(xl, yy + fsG, "Zeichenerklärung", { fett: true });
   s += _text(xV, yy + fsG, "Vorbereitung", { fett: true });
-  let yl = yy + fsG * 1.6 + AB.legende_zeile * 0.7;
-  const sym = xl + 2, txl = xl + 6;
-  const lzeilen = [
-    { sym: (yc) => _abSchraube(sym, yc), t: "Schraube durch Blech und Gipsfaserstreifen, Position in mm ab linkem Blechende" },
-    { sym: (yc) => _abLoch(sym, yc) + `<g>${_abKreuz(sym + 2.2, yc)}</g>`, t: "Loch bleibt frei (Kreuz: gesperrt, Steinstoß bzw. kein Stein)" },
-    { sym: (yc) => _abDreieck(sym - 1.2, yc - 0.9, 2.4, F.text), t: "Markierung auf dem Blech: das Dreieck zeigt zur Vorderseite der Wand" },
-    { sym: (yc) => _rect(sym - 1.4, yc - 1.0, 2.8, 2.0, { fill: AB.farbe_kein_loch, stroke: AB.farbe_kein_loch_rand }),
-      t: "Blech ohne nutzbares Loch (keine Schraube)" },
-  ];
-  lzeilen.forEach((z, i) => {
-    const yc = yl + i * AB.legende_zeile;
-    s += z.sym(yc) + _text(txl + (i === 1 ? 2.2 : 0), yc + fsL * 0.36, z.t, { fs: fsL });
+  const yl = yy + fsG * 1.6 + AB.legende_zeile * 0.7;
+  const leg = _abLegende();
+  let zeilenMax = 0;
+  leg.forEach((spalte, si) => {
+    const xs = xl + (si ? us.c2 : 0);
+    spalte.forEach(([sym, t], i) => {
+      const yc = yl + i * AB.legende_zeile;
+      s += sym(xs + 2, yc) + _text(xs + 6, yc + fsL * 0.36, t, { fs: fsL });
+    });
+    zeilenMax = Math.max(zeilenMax, spalte.length);
   });
-  ABDECKBLECH_SCHRITTE.forEach((t, i) => {
-    s += _text(xV, yl + i * AB.legende_zeile + fsL * 0.36, t, { fs: fsL });
-  });
-  yy = yl + 3 * AB.legende_zeile + 2;
+  let iz = 0;
+  for (const t of ABDECKBLECH_SCHRITTE) {
+    t.split("\n").forEach((z, j) => {
+      s += _text(xV + (j ? 2.2 : 0), yl + iz * AB.legende_zeile * 0.8 + fsL * 0.36, z, { fs: fsL });
+      iz++;
+    });
+  }
+  zeilenMax = Math.max(zeilenMax, Math.ceil(iz * 0.8));
+  yy = yl + (zeilenMax - 1) * AB.legende_zeile + 3;
   s += "</g>";
-  return { svg: s, breite: br.block, hoehe: yy - y, bleche: bel.bleche.length,
+  return { svg: s, breite: blockB, hoehe: yy - y, bleche: bel.bleche.length,
     schrauben: bel.schrauben_gesamt };
 }
 
 /**
- * Eigene Seite „Abdeckbleche“ je Wand (Exportoption c): A3 quer, Draufsicht 1:10 (passt die Wand
- * nicht, 1:20 und das Blatt waechst; mit „Auf A3 einpassen“ der kleinste passende Massstab),
- * Block nach der Vorlage, Schriftfeld unten rechts. `null` ohne Abdeckbleche.
+ * Eigene Seite „Abdeckbleche“ je Wand (Exportoption c, T81 Runde 2): A3 quer, 1:20 wie der
+ * Wandmontageplan, Wand mittig. Ueber `wand_a3_max_mm` (7.500 mm) Wandlaenge wird das Blatt
+ * verbreitert wie beim Wandmontageplan; mit „Auf A3 einpassen“ gilt der kleinste passende
+ * Massstab. Schriftfeld unten rechts. `null` ohne Abdeckbleche.
  * @param {any} w @param {{name?:string, nr?:number|null, geschoss_kuerzel?:string,
  *   kopf?:Record<string,any>, datum?:string, einpassen?:boolean, blatt?:string, logo?:string}} [p]
  */
@@ -1517,19 +1612,31 @@ export function abdeckblechSeite(w, p = {}) {
   const name = p.name || w.name || "Wand";
   const fx = B.rand_links, fy = B.rand_oben;
   const feldB = B.breite_a3 - B.rand_links - B.rand_rechts;
+  const L = +w.length_mm || 0;
   const feldH = B.hoehe - B.rand_oben - B.rand_unten - B.unten_h - B.unten_luecke;
   const kandidaten = p.einpassen ? [AB.masstab_seite[0], ...A.einpass_masstaebe] : AB.masstab_seite;
-  const passt = (m) => { const mm = abdeckblechBlockMasse(w, m); return !!mm && mm.breite <= feldB + 0.05; };
-  let masstab = kandidaten.find(passt) ?? kandidaten[kandidaten.length - 1];
-  const masse = abdeckblechBlockMasse(w, masstab);
-  if (!masse) return null;
-  const breite = Math.max(B.breite_a3, Math.ceil(masse.breite + B.rand_links + B.rand_rechts - 0.05));
-  const hoehe = Math.max(B.hoehe, Math.ceil(masse.hoehe + B.rand_oben + B.rand_unten + B.unten_h + B.unten_luecke + 4 - 0.05));
+  const passt = (m) => {
+    const mm = abdeckblechBlockMasse(w, m, { weit: true });
+    return !!mm && L / m <= AB.wand_a3_max_mm / AB.masstab_seite[0] + 0.05 && mm.breite <= feldB + 0.05;
+  };
+  const masstab = kandidaten.find(passt) ?? kandidaten[kandidaten.length - 1];
+  // Luft zwischen den Abschnitten nur, solange die Seite dadurch nicht hoeher als A3 wird
+  const mW = abdeckblechBlockMasse(w, masstab, { weit: true });
+  if (!mW) return null;
+  const weit = mW.hoehe + 2 + 4 <= feldH + 0.05;
+  const masse0 = weit ? mW : abdeckblechBlockMasse(w, masstab);
+  if (!masse0) return null;
+  // Verbreitern wie beim Wandmontageplan: um das, was die Wand ueber 7.500 mm (bei 1:20) braucht
+  const mehrB = Math.max(0, L / masstab - AB.wand_a3_max_mm / AB.masstab_seite[0], masse0.breite - feldB);
+  const breite = Math.max(B.breite_a3, Math.ceil(B.breite_a3 + mehrB - 0.05));
+  const hoehe = Math.max(B.hoehe, Math.ceil(masse0.hoehe + B.rand_oben + B.rand_unten + B.unten_h + B.unten_luecke + 4 - 0.05));
   const fw = breite - B.rand_links - B.rand_rechts;
   const fh = hoehe - B.rand_oben - B.rand_unten - B.unten_h - B.unten_luecke;
+  const istA3 = breite === B.breite_a3 && hoehe === B.hoehe;
   let s = _rect(0, 0, breite, hoehe, { fill: F.papier });
   s += _rahmen(fx, fy, fw, fh);
-  const blk = abdeckblechBlock(w, fx + Math.max(0, (fw - masse.breite) / 2), fy + 2, masstab, { nr: p.nr, name });
+  const blk = abdeckblechBlock(w, fx, fy + 2, masstab, { nr: p.nr, name, breite: fw, weit,
+    format: istA3 ? "A3" : "A3 verlängert" });
   if (blk) s += blk.svg;
   const uy = fy + fh + B.unten_luecke;
   const wa = wandart(w);
@@ -1540,13 +1647,12 @@ export function abdeckblechSeite(w, p = {}) {
     plantitel: name, wandart: wa,
     planinhalt: "Abdeckbleche – Draufsicht", plan_nr: planNummer(kopf, gk, p.nr ?? null, name),
     index: kopf.index || "", blatt: p.blatt || "1/1",
-    blattformat: breite === B.breite_a3 && hoehe === B.hoehe ? "DIN A3 420 × 297 mm"
-      : `A3 verlängert ${breite} × ${hoehe} mm`,
+    blattformat: istA3 ? "DIN A3 420 × 297 mm" : `A3 verlängert ${breite} × ${hoehe} mm`,
     projekt_nr: kopf.projekt_nr || "", masstab: `1:${masstab}`,
     datum: kopf.datum || p.datum || planDatum(), gez: kopf.gez || "", freigabe: kopf.freigabe || "",
   });
   return { art: "abdeckblech", titel: `Abdeckbleche · ${name}`, inhalt: s,
-    format: breite === B.breite_a3 && hoehe === B.hoehe ? "a3" : "a3-lang",
+    format: istA3 ? "a3" : "a3-lang",
     papier_mm: { w: breite, h: hoehe }, rand_mm: 0, blatt_mm: { w: breite, h: hoehe }, masstab, warnungen: [] };
 }
 

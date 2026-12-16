@@ -680,9 +680,12 @@ die 37,5-cm-Schraubenregel):** `abdeckblechTeile(w)` = `base_plate.teile` **1:1*
 und Aussparung); **eine** Ableitung `abdeckblechBelegung(w)` (`sembla-bom.js`) liefert je Blech
 Löcher (125er Raster ab Blechanfang, keins an den Enden), Status je Loch (`abdeckblechLochStatus`:
 `nut` nur strikt innerhalb eines Steins der dort obersten Reihe, Staffelung über `steps`; `stoss`;
-`kein_stein`), die gewählten Schrauben (`abdeckblechSchraubenWahl`: 1 erstes, 2 erstes+letztes,
-3 + mittigstes, >3 kleinster Höchstabstand, Gleichstand links), Hinweis `kein_loch`/`zu_wenig` und
-die Auslassungen. Sollzahl je Länge und Seite = **Projektparameter** `mappe.projekt.abdeckblech_schrauben`
+`kein_stein`), die gewählten Schrauben (`abdeckblechSchraubenRegel`/`…Wahl`: 1 erstes, 2 erstes+letztes,
+3 + mittigstes, >3 kleinster Höchstabstand, Gleichstand links; **Runde 2 (Felix 16.12.2026):
+mindestens 250 mm zwischen zwei Schrauben eines Blechs**, nie zwei benachbarte Löcher — liegen
+erstes und letztes nutzbares Loch nebeneinander, nur das linke + Hinweis `nebeneinander`
+„1 statt n Schrauben: …“; Mittelschraube nur mit ≥ 250 zu beiden Enden, sonst `zu_wenig`),
+Hinweis `kein_loch`/`zu_wenig`/`nebeneinander` und die Auslassungen. Sollzahl je Länge und Seite = **Projektparameter** `mappe.projekt.abdeckblech_schrauben`
 (nur abweichend von den Startwerten 1250: 3, 625: 2, 375: 1, 250: 1 gespeichert; Modul 1 ›
 Auslegung, `store.setzeAbdeckblechSchrauben`); `storage.js` setzt ihn bei jeder Änderung per
 `setzeAbdeckblechSchraubenSoll` in `sembla-bom.js` (Projekt der aktiven Wand, sonst aktives Projekt),
@@ -694,7 +697,11 @@ Prüfhinweise `t81_abdeckblech:<n>` (`abdeckblechHinweise`, Blechnummer `Wandnr.
 mehr), Produkte ab Standardkatalog **v9**
 (Preise 0 = Platzhalter). **Darstellung nur im Export** (Planlayout neu, Option „Abdeckbleche“: `aus` |
 `neben` = Block `abdeckblechBlock` rechts neben der Wandansicht, Blatt breiter, Maßstab bleibt | `seite` =
-`abdeckblechSeite` je Wand hinter dem Wandblatt, Blatt 1/2 + 2/2; Stil `PLANSTIL.abdeckblech`;
+`abdeckblechSeite` je Wand hinter dem Wandblatt, Blatt 1/2 + 2/2, A3 quer 1:20, über 7.500 mm
+Wandlänge breiter; Stil `PLANSTIL.abdeckblech`; Runde 2 nach Felix' „Darstellungsvorgabe final“:
+Bleche nur Kontur + Kantlinie 15 mm, Schraube grün, gesperrtes Loch rotes X, Nummer + Dreieck und
+Blechkette über den Blechen, darunter die oberste Steinreihe 1:1 aus dem Wandmontageplan
+(`abdeckblechSteinreihe`, Nuten = 125er Raster strikt im Stein) mit grüner Linie in die Nut;
 Tests `test-abdeckblech.mjs`, Fälle A–H). **Dicke 0,5 mm** (Katalog ab **v10**,
 `ABDECKBLECH_DICKE_MM`), vernachlässigbar: geht in **keine** Rechnung ein, auch nicht in den
 Kopfzuschlag ([Z-8]). **Wandmontageplan** (`stuecklistenZeilen`, `sembla-planlayout.js`): je Stange

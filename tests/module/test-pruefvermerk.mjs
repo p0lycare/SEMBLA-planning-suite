@@ -237,7 +237,11 @@ console.log("[G-21] T-Anschluss:");
     b.rot && b.fehler.length === 0 && b.gruende.some(g => /Spannblech unten – Sonderzuschnitt \[A-10\]/.test(g)));
   // Als geprüft markiert ⇒ nicht mehr rot.
   const fp = PH.abdruckFuerArt(w, "a10_bodenblech_sonder");
-  const r = PH.setzeVermerk([], { art: "a10_bodenblech_sonder", fingerabdruck: fp, kuerzel: "FB", datum: "2026-12-08" });
+  // T81 Runde 2 (16.12.2026): die 625er-Abdeckbleche dieser Wand tragen zu Recht den Hinweis
+  // „Löcher nebeneinander“ — mit quittiert, hier zaehlt allein [A-10].
+  const r = PH.abdeckblechHinweise(w).reduce((l, h) => PH.setzeVermerk(l, { art: h.art, fingerabdruck: h.fingerabdruck,
+    kuerzel: "FB", datum: "2026-12-16" }),
+  PH.setzeVermerk([], { art: "a10_bodenblech_sonder", fingerabdruck: fp, kuerzel: "FB", datum: "2026-12-08" }));
   const wg = { ...w, pruefvermerke: r };
   ok("wandBefund: als geprüft markierter Hinweis macht nicht rot", PH.wandBefund(wg).rot === false);
   // Glatte Wand ohne Befund ⇒ nicht rot.

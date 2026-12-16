@@ -146,6 +146,9 @@ const store = await import("../../docs/shared/storage.js");
 const MAPPE = await import("../../docs/shared/sembla-projektmappe.js");
 const CON = await import("../../docs/shared/sembla-constraints.js");
 const PH = await import("../../docs/shared/sembla-pruefhinweise.js");
+/** T81-Abdeckblech-Hinweise einer Wand quittieren (Faelle, die eine andere Regel pruefen). */
+const mitT81Quittiert = (we, vermerke = []) => ({ ...we, pruefvermerke: PH.abdeckblechHinweise(we).reduce((l, h) =>
+  PH.setzeVermerk(l, { art: h.art, fingerabdruck: h.fingerabdruck, kuerzel: 'T', datum: '2026-12-16' }), vermerke) });
 const PLAN = await import("../../docs/shared/sembla-plan.js");
 // Die Massgeometrie ist seit Issue #54 ein gemeinsamer, DOM-freier Baustein: derselbe,
 // aus dem der Lageplan (Modul 9) seine Masse zeichnet ([N-5]). Der Editor rechnet sie
@@ -4426,16 +4429,18 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   GP.zeigeAlles();
 
   /** Eine unverortete Wand MIT Verzahnungsbereich anlegen — so, wie Modul 1 sie schreibt. */
+  // T81 Runde 2 (16.12.2026): die 2000-mm-Wand traegt zu Recht Abdeckblech-Hinweise (625er mit
+  // nebeneinanderliegenden Loechern) — quittiert, weil hier allein die Verzahnung geprueft wird.
   const legeAn83 = (name, interlocks) => {
-    const id = store.speichere(name, buildWall(name, 2000, 2600, [], null, null, [], interlocks));
+    const id = store.speichere(name, mitT81Quittiert(buildWall(name, 2000, 2600, [], null, null, [], interlocks)));
     store.verorteWand(id, gs83, { name, lage: null });
     return id;
   };
   /** Die Verzahnungsbereiche einer Wand ersetzen — ebenfalls der Weg von Modul 1. */
   const setzeVerzahnung83 = (id, interlocks) => {
     const el = store.holeElement(id);
-    store.speichere(el.name, buildWall(el.name, el.wandelement.length_mm, el.wandelement.height_mm,
-      [], null, null, [], interlocks), id);
+    store.speichere(el.name, mitT81Quittiert(buildWall(el.name, el.wandelement.length_mm, el.wandelement.height_mm,
+      [], null, null, [], interlocks)), id);
   };
   /** Mit dem ECHTEN Wandwerkzeug verorten (Ziel waehlen, druecken, ziehen, loslassen). */
   const verorte83 = async (id, von, nach) => {
@@ -4632,10 +4637,12 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   /** Alle Farbangaben entfernen — bleibt die Unterscheidung dann noch? */
   const ohneFarbe90 = (s) => s.replace(/(?:fill|stroke)="#[0-9a-fA-F]{3,8}"/g, '');
   /** Die Verzahnungsbereiche einer Wand setzen — der Weg von Modul 1 ([G-10]). */
+  // T81 Runde 2 (16.12.2026): die Abdeckblech-Hinweise der 2000-mm-Wand sind quittiert — hier
+  // zaehlt allein die Zustandsfarbe nach [K-8].
   const setzeVerzahnung90 = (id, interlocks) => {
     const el = store.holeElement(id);
-    store.speichere(el.name, buildWall(el.name, el.wandelement.length_mm,
-      el.wandelement.height_mm, [], null, null, [], interlocks), id);
+    store.speichere(el.name, mitT81Quittiert(buildWall(el.name, el.wandelement.length_mm,
+      el.wandelement.height_mm, [], null, null, [], interlocks)), id);
   };
   const rechteck90 = (id) => CON.wandRechteck(MAPPE.findeWand(store.holeMappe(), id).wand.lage,
     GP.loesen().positionen[id]);
@@ -7502,8 +7509,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   };
   const setzeSL = (id, interlocks) => {
     const el = store.holeElement(id);
-    store.speichere(el.name, buildWall(el.name, el.wandelement.length_mm, el.wandelement.height_mm,
-      [], null, null, [], interlocks), id);
+    store.speichere(el.name, mitT81Quittiert(buildWall(el.name, el.wandelement.length_mm, el.wandelement.height_mm,
+      [], null, null, [], interlocks)), id);
   };
   const verorteSL = async (id, von, nach) => {
     $('gp-ziel').value = id; $('gp-ziel').dispatch('change');
@@ -8207,8 +8214,10 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   const hE = PH.durchbruchHinweise(store.holeElement(idE).wandelement);
   ok('[G-22] Steg 5 Felder: ein Hinweis, Wand rot', hE.length === 1 && hE[0].regel === 'G-22'
     && gruppe(idE).startsWith(' z-fehler"'));
-  store.speichere('G22 E', { ...store.holeElement(idE).wandelement, pruefvermerke:
-    PH.setzeVermerk([], { art: hE[0].art, fingerabdruck: hE[0].fingerabdruck, kuerzel: 'FB', datum: '2026-12-02' }) }, idE);
+  // T81 Runde 2: der Abdeckblech-Hinweis dieser Wand („nur 2 von 3“) ist mit quittiert — hier
+  // zaehlt allein der [G-22]-Hinweis.
+  store.speichere('G22 E', mitT81Quittiert(store.holeElement(idE).wandelement,
+    PH.setzeVermerk([], { art: hE[0].art, fingerabdruck: hE[0].fingerabdruck, kuerzel: 'FB', datum: '2026-12-02' })), idE);
   await warte(); GP.render();
   ok('[G-22] Steg 5 Felder quittiert ⇒ nicht mehr rot', !gruppe(idE).startsWith(' z-fehler"'));
 }
@@ -8246,8 +8255,9 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   // Als geprüft markiert ⇒ nicht mehr rot.
   const weS = store.holeElement(idS).wandelement;
   const fp = PH.abdruckFuerArt(weS, 'a10_bodenblech_sonder');
-  store.speichere('Rot S', { ...weS, pruefvermerke:
-    PH.setzeVermerk([], { art: 'a10_bodenblech_sonder', fingerabdruck: fp, kuerzel: 'FB', datum: '2026-12-08' }) }, idS);
+  // T81 Runde 2: die Abdeckblech-Hinweise (625er, Loecher nebeneinander) sind mit quittiert.
+  store.speichere('Rot S', mitT81Quittiert(weS,
+    PH.setzeVermerk([], { art: 'a10_bodenblech_sonder', fingerabdruck: fp, kuerzel: 'FB', datum: '2026-12-08' })), idS);
   await warte(); GP.render();
   ok('Rot: als geprüft markierter Hinweis macht die Wand nicht rot',
     !zeile(idS).includes(`background:${rot}`) && !gruppe(idS).startsWith(' z-fehler"'));

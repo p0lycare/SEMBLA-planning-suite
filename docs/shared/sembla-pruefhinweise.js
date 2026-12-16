@@ -219,7 +219,8 @@ export function pruefhinweise(w) {
 
 /**
  * T81 Abdeckbleche (Felix 16.12.2026): je Blech, an dem weniger Schrauben setzbar sind als
- * Soll („nur n von m Schrauben setzbar“) oder gar keine („kein nutzbares Loch“), ein
+ * Soll („nur n von m Schrauben setzbar“, „1 statt n Schrauben: nutzbare Löcher liegen
+ * nebeneinander“, Runde 2) oder gar keine („kein nutzbares Loch“), ein
  * quittierbarer Prüfhinweis mit Blechnummer (Wandnummer.Blechnummer). Quelle ist allein
  * `abdeckblechBelegung` (sembla-bom.js) — dieselbe Ableitung wie Stückliste und Plan.
  * @param {any} w Wandelement @param {number|null} [wandNr] aktuelle Wandnummer (sonst aus dem Namen)
@@ -235,7 +236,9 @@ export function abdeckblechHinweise(w, wandNr) {
     const text = `⚠ Abdeckblech ${abdeckblechNummer(nr, b.nr)} (${b.raster_mm} mm): `
       + (b.hinweis === "kein_loch"
         ? "kein nutzbares Loch — keine Schraube, nicht verschrauben (Löcher auf Steinstoß bzw. ohne Stein darunter)."
-        : `nur ${b.je_seite} von ${b.soll} Schrauben setzbar — die übrigen Löcher liegen auf einem Steinstoß bzw. ohne Stein darunter.`);
+        : b.hinweis === "nebeneinander"
+          ? `${b.je_seite} statt ${b.soll} Schrauben: nutzbare Löcher liegen nebeneinander — zwischen zwei Schrauben mindestens 250 mm.`
+          : `nur ${b.je_seite} von ${b.soll} Schrauben setzbar — die übrigen Löcher liegen auf einem Steinstoß, ohne Stein darunter oder näher als 250 mm an einer Schraube.`);
     const fp = fingerabdruck(art, daten, w);
     return { art, regel: "T81", daten, text, fingerabdruck: fp, vermerk: vermerkFuer(w, art, fp) };
   });

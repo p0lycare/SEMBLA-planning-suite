@@ -136,25 +136,34 @@ export const PLANSTIL = Object.freeze({
   }),
 
   // --- Abdeckbleche: Draufsicht und Vorbereitungsliste (T81, Felix 16.12.2026) -----------
-  // Nach Felix' „Mustervorlage Darstellung Abdeckbleche V2“. Papier-mm bzw. pt (Schrift).
+  // Runde 2 nach Felix' „Darstellungsvorgabe final“ (16.12.2026): Blech nur Kontur + Kantlinie,
+  // Schraube gruen, gesperrtes Loch rotes X, oberste Steinreihe 1:1 aus dem Wandmontageplan
+  // darunter. Papier-mm bzw. pt (Schrift); Bauteilmasse (Kantlinie, Ø, Nut) in Zeichnungs-mm.
   abdeckblech: Object.freeze({
-    farbe_schraube: "#d91a1a", farbe_loch: "#9aa0a6", farbe_gesperrt: "#9aa0a6",
-    farbe_blech: "#f3f6fb", farbe_blech_rand: "#000000",
-    farbe_kein_loch: "#fde3de", farbe_kein_loch_rand: "#d91a1a",
-    farbe_auslassung: "#ececec", farbe_auslassung_text: "#8a8f96",
-    farbe_seite: "#1f5fbf", farbe_seite_grau: "#8a8f96", farbe_linie: "#c9ced4",
-    masstab_seite: Object.freeze([10, 20]),          // separate Seite: 1:10, sonst 1:20 (Blatt waechst)
-    tiefe_min: 11.0,                                 // Blechstreifen mindestens so hoch gezeichnet
-    loch_rand: 0.2,                                  // Lochreihe: Anteil der Streifenhoehe vom Rand
-    schraube_r: 0.75, loch_r: 0.35, kreuz: 0.55,
+    farbe_schraube: "#0d8c38", farbe_gesperrt: "#d91a1f", farbe_loch: "#8c8c91",
+    farbe_loch_gross: "#676767", farbe_blech_rand: "#000000",
+    farbe_kein_loch: "#ffe6e0", farbe_kein_loch_rand: "#d91a1f", farbe_rot: "#d91a1f",
+    farbe_auslassung_text: "#8a8f96", farbe_seite_grau: "#8a8f96", farbe_linie: "#c9ced4",
+    masstab_seite: Object.freeze([20]),             // eigene Seite: 1:20 wie der Wandmontageplan
+    wand_a3_max_mm: 7500,                            // bis zu dieser Wandlaenge bleibt die Seite A3
+    // Bauteil (Zeichnungs-mm): Kantlinie vom Rand, Lochreihe in der Mitte des Randstreifens,
+    // grosse Loecher Ø 11 im Raster des Spannblechs (erstes 61,5 mm, `ansicht.loch_erstes_mm`)
+    kante_mm: 15, loch_gross_d_mm: 11, nut_abstand_mm: 12, tiefe_mm: 125,
+    // Symbole (Papier-mm)
+    schraube_r: 0.75, loch_r: 0.3, kreuz: 0.45,
     nr_fs: 8, pos_fs: 6, klein_fs: 5, titel_fs: 10,
-    kopf_h: 11.0,                                    // Titel + Untertitel
-    seiten_h: 6.0,                                   // Zeile Links / Rueckseite / Rechts (+ Auslassung)
-    pos_h: 7.5,                                      // Schraubenpositionen unter dem Streifen
-    kette_h: 6.0, vorderseite_h: 6.0,
-    tab_zeile: 5.0, tab_kopf: 5.0,
-    tab_spalten: Object.freeze([16, 22, 30, 52, 30, 62]),   // Blech | Laenge | je Seite | Positionen | gesamt | Hinweis
-    luft: 5.0, block_rand: 6.0,
+    kopf_h: 13.0,                                    // Titel + Untertitel
+    kette_h: 5.0,                                    // Masskette der Blechlaengen ueber den Blechen
+    nr_h: 4.2,                                       // Nummer + Dreieck ueber dem Blech
+    pos_h: 6.0,                                      // Blechunterkante → Oberkante Steinreihe (Positionszahlen)
+    nut_tief: 0.35,                                  // gruene Linie reicht so weit (Anteil) in die Steinreihe
+    gesamt_h: 5.0, vorderseite_h: 7.0,
+    tab_zeile: 6.0, tab_kopf: 5.0,
+    // Blech | Laenge | je Seite | Positionen | gesamt | Hinweis (eigene Seite: auf die Feldbreite gestreckt)
+    tab_spalten: Object.freeze([18, 22, 30, 44, 28, 70]),
+    luft: 5.0, block_rand: 6.0, abschnitt_luft: 12.0,
+    // eigene Seite (A3 hat Platz): Luft unter dem Kopf, vor der Liste, vor der Zeichenerklaerung
+    seite_luft: Object.freeze([12.0, 17.0, 30.0]),
     legende_zeile: 5.0,
   }),
 

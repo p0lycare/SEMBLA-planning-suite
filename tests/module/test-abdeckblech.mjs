@@ -16,6 +16,7 @@ import * as ZP from "../../docs/shared/sembla-zeichnungspdf.js";
 import * as MAPPE from "../../docs/shared/sembla-projektmappe.js";
 import { stuecklistePositionen } from "../../docs/shared/sembla-export.js";
 import { produktrollenPatch, vorspannEingaenge } from "../../docs/shared/sembla-wandanlage.js";
+import { PLANSTIL } from "../../docs/shared/sembla-planstil.js";
 
 const checks = [];
 const ok = (n, c) => checks.push([n, !!c]);
@@ -43,9 +44,10 @@ const FAELLE = {
   B: [["i2", "i2", "i3"], 0, [625, 250], [[125, 375], [125]], 6],
   C: [Array(5).fill("i3"), 0, [1250, 625], [[125, 500, 1000], [125, 500]], 10],
   D: [Array(11).fill("i3"), 0, [1250, 1250, 375, 1250], [[125, 500, 1000], [125, 500, 1125], [250], [250, 625, 1125]], 20],
-  E: [["i2", ...Array(9).fill("i3")], 0, [1250, 625, 1250, 250, 250], [[125, 500, 1125], [250, 375], [125, 500, 1125], [], [125]], 18],
+  // E und G: Runde 2 (Felix 16.12.2026) — mindestens 250 mm zwischen zwei Schrauben, 625er nur 250
+  E: [["i2", ...Array(9).fill("i3")], 0, [1250, 625, 1250, 250, 250], [[125, 500, 1125], [250], [125, 500, 1125], [], [125]], 16],
   F: [Array(3).fill("i3"), 125, [375, 625], [[125], [125, 500]], 6],
-  G: [["i2", ...Array(8).fill("i3")], 125, [625, 1250, 1250], [[250, 375], [125, 500, 1125], [250, 625, 1125]], 16],
+  G: [["i2", ...Array(8).fill("i3")], 125, [625, 1250, 1250], [[250], [125, 500, 1125], [250, 625, 1125]], 14],
   H: [Array(2).fill("i3"), 125, [625], [[125, 500]], 4],
 };
 const START = BOM.ABDECKBLECH_SCHRAUBEN_SOLL_START;
@@ -64,9 +66,11 @@ for (const [k, [spec, start, bleche, erw, summe]] of Object.entries(FAELLE)) {
   const top = w.courses[1].stones;
   ok("keine Schraube auf Steinstoss: jede gesetzte Schraube liegt strikt innerhalb eines Steins",
     bel.bleche.every((b) => b.schrauben_mm.every((p) => top.some((s) => s.x0 < b.x0_mm + p && b.x0_mm + p < s.x1))));
-  ok("Fall E: Blech 4 ohne nutzbares Loch, Blech 2 mit 2 von 2, Hinweise benannt",
+  ok("Fall E: Blech 4 ohne nutzbares Loch, Blech 2 nur 1 Schraube (Loecher nebeneinander), Hinweise benannt",
     bel.bleche[3].hinweis === "kein_loch" && bel.bleche[3].hinweis_text === "kein nutzbares Loch"
-    && bel.bleche[1].hinweis === null && bel.bleche.filter((b) => b.hinweis).length === 1);
+    && bel.bleche[1].hinweis === "nebeneinander"
+    && bel.bleche[1].hinweis_text === "1 statt 2 Schrauben: nutzbare Löcher liegen nebeneinander"
+    && bel.bleche.filter((b) => b.hinweis).length === 2);
   ok("Lochzahl je Seite: 1250 → 9, 625 → 4, 375 → 2, 250 → 1",
     [1250, 625, 375, 250].map(BOM.abdeckblechLochzahl).join() === "9,4,2,1");
   // weniger nutzbar als Soll
@@ -84,6 +88,24 @@ ok("Auswahl n > 3: erstes + letztes, Rest mit kleinstem Hoechstabstand (Gleichst
     === JSON.stringify([125, 375, 625, 875, 1125])
   && JSON.stringify(BOM.abdeckblechSchraubenWahl([125, 500, 1000], 5)) === JSON.stringify([125, 500, 1000])
   && JSON.stringify(BOM.abdeckblechSchraubenWahl([125, 250, 625, 1000, 1125], 3)) === JSON.stringify([125, 625, 1125]));
+
+// Runde 2: Mindestabstand 250 mm zwischen zwei Schrauben eines Blechs
+{
+  const R = BOM.abdeckblechSchraubenRegel;
+  const j = (x) => JSON.stringify(x);
+  ok("Mindestabstand 250: nebeneinander → nur das linke Loch + Hinweis; 125/375 bleibt",
+    j(R([250, 375], 2)) === j({ schrauben: [250], hinweis: "nebeneinander" })
+    && j(R([125, 375], 2)) === j({ schrauben: [125, 375], hinweis: null })
+    && j(R([500], 3)) === j({ schrauben: [500], hinweis: "zu_wenig" })
+    && j(R([], 1)) === j({ schrauben: [], hinweis: "kein_loch" }));
+  ok("Mindestabstand 250: Mittelschraube nur mit 250 zu beiden Enden (sonst 2 von 3), mitte-naechste, Gleichstand links",
+    j(R([125, 250, 375, 500], 3)) === j({ schrauben: [125, 500], hinweis: "zu_wenig" })
+    && j(R([125, 250, 375, 500, 625], 3).schrauben) === j([125, 375, 625])
+    && j(R([125, 375, 500, 750, 1000], 3).schrauben) === j([125, 500, 1000]));
+  ok("Mindestabstand 250 bei n > 3: alle Abstaende >= 250, sonst weniger + Hinweis",
+    j(R([125, 250, 375, 500, 625, 750], 4)) === j({ schrauben: [125, 375, 750], hinweis: "zu_wenig" })
+    && j(R([125, 250, 375, 500, 625, 750, 875, 1000, 1125], 5).schrauben) === j([125, 375, 625, 875, 1125]));
+}
 
 // --- 2) Sonderzuschnitt: Raster 125, Soll + Stueckliste wie naechstgroessere Standardlaenge -----
 {
@@ -198,16 +220,26 @@ ok("Verzahnung/Aussparung: Auslassungen benannt (W2 hat eine Luecke im Spannblec
 {
   const w = wand(...FAELLE.E.slice(0, 3), "Wand_EG-41");
   const h = PH.abdeckblechHinweise(w);
+  const hk = h.find((x) => /41\.4/.test(x.text));
   ok("Pruefhinweis „kein nutzbares Loch“ mit Blechnummer Wand.Blech (41.4), quittierbar",
-    h.length === 1 && /Abdeckblech 41\.4 \(250 mm\): kein nutzbares Loch/.test(h[0].text)
-    && h[0].vermerk === null && PH.abdruckFuerArt(w, h[0].art) === h[0].fingerabdruck
-    && PH.pruefhinweise(w).some((x) => x.art === h[0].art) && PH.wandBefund(w).rot);
+    h.length === 2 && hk && /Abdeckblech 41\.4 \(250 mm\): kein nutzbares Loch/.test(hk.text)
+    && hk.vermerk === null && PH.abdruckFuerArt(w, hk.art) === hk.fingerabdruck
+    && PH.pruefhinweise(w).some((x) => x.art === hk.art) && PH.wandBefund(w).rot);
+  ok("Pruefhinweis „nebeneinander“ mit Blechnummer (41.2)",
+    h.some((x) => /Abdeckblech 41\.2 \(625 mm\): 1 statt 2 Schrauben: nutzbare Löcher liegen nebeneinander/.test(x.text)));
   const w3 = wand(["i3", "i3", "i3", "i3"], 0, [1250, 250], "Wand_EG-05");
   // oberste Reihe nur ueber 0..375 und 1250..1625 (dazwischen z. B. ein Durchbruch)
   w3.courses[1].stones = [{ type: "i3", x0: 0, x1: 375 }, { type: "i3", x0: 1250, x1: 1625 }];
   const h3 = PH.abdeckblechHinweise(w3);
-  ok("Pruefhinweis „nur n von m Schrauben setzbar“ mit Blechnummer (05.1)",
-    h3.some((x) => /Abdeckblech 05\.1 \(1250 mm\): nur 2 von 3 Schrauben setzbar/.test(x.text)));
+  ok("nur nebeneinanderliegende Loecher: 1 statt 3 Schrauben (das linke), Hinweis mit Blechnummer (05.1)",
+    h3.some((x) => /Abdeckblech 05\.1 \(1250 mm\): 1 statt 3 Schrauben: nutzbare Löcher liegen nebeneinander/.test(x.text))
+    && JSON.stringify(BOM.abdeckblechBelegung(w3, START).bleche[0].schrauben_mm) === "[125]");
+  // nutzbar 125/250 und 1000/1125: keine Mittelschraube mit 250 mm zu beiden Enden
+  w3.courses[1].stones = [{ type: "i3", x0: 0, x1: 375 }, { type: "i3", x0: 875, x1: 1250 }, { type: "i3", x0: 1250, x1: 1625 }];
+  const h4 = PH.abdeckblechHinweise(w3);
+  ok("keine Mittelschraube mit 250 mm Abstand: nur 2 von 3 (erstes + letztes), Hinweis (05.1)",
+    h4.some((x) => /Abdeckblech 05\.1 \(1250 mm\): nur 2 von 3 Schrauben setzbar/.test(x.text))
+    && JSON.stringify(BOM.abdeckblechBelegung(w3, START).bleche[0].schrauben_mm) === "[125,1125]");
   ok("Blechnummer = Wandnummer.Blechnummer aus der aktuellen Wandnummer",
     BOM.abdeckblechNummer(22, 1) === "22.1" && BOM.abdeckblechNummer(3, 2) === "03.2"
     && BOM.abdeckblechNummer(null, 4) === "4" && BOM.abdeckblechNummer(105, 1) === "105.1");
@@ -224,19 +256,43 @@ ok("Verzahnung/Aussparung: Auslassungen benannt (W2 hat eine Luecke im Spannblec
   ok("Option neben: Block auf dem Wandblatt, Blatt breiter, Massstab bleibt 1:20",
     /pl-abdeckbleche/.test(neben.inhalt) && neben.papier_mm.w > aus.papier_mm.w && neben.masstab === 20
     && /A3 verlängert/.test(neben.inhalt));
-  ok("Option Seite: eigene Seite mit Draufsicht, Vorbereitungsliste, Zeichenerklaerung, Vorbereitung",
-    seite && seite.art === "abdeckblech" && /pl-abdeckbleche/.test(seite.inhalt)
-    && ["Vorbereitungsliste", "Zeichenerklärung", "Vorbereitung", "VORDERSEITE", "Rückseite", "Links", "Rechts",
-      "Abdeckbleche – Draufsicht", "22.1", "2/2"].every((t) => seite.inhalt.includes(t)));
+  ok("Option Seite: eigene Seite A3 quer 1:20 mit Draufsicht, Steinreihe, Vorbereitungsliste, Zeichenerklaerung, Vorbereitung",
+    seite && seite.art === "abdeckblech" && /pl-abdeckbleche/.test(seite.inhalt) && /pl-ab-steine/.test(seite.inhalt)
+    && seite.masstab === 20 && seite.papier_mm.w === 420 && seite.papier_mm.h === 297
+    && ["Vorbereitungsliste", "Zeichenerklärung", "Vorbereitung", ">Vorderseite<", "Maßstab 1:20 · A3",
+      "Abdeckbleche – Draufsicht", "22.1", "2/2", "Nut im Stein", "Kimmstein (i3 hell, i2 dunkel)",
+      "Schrauben an den grünen Positionen setzen,"].every((t) => seite.inhalt.includes(t))
+    && !["Rückseite", ">Links<", ">Rechts<", "VORDERSEITE"].some((t) => seite.inhalt.includes(t)));
   const bel = BOM.abdeckblechBelegung(W1);
   ok("Darstellung: jede Schraubenposition steht in der Vorbereitungsliste",
     bel.bleche.every((b) => !b.schrauben_mm.length || seite.inhalt.includes(b.schrauben_mm.join(" / "))));
   // Blech ohne Loch rot hinterlegt (Fall E)
   const wE = wand(...FAELLE.E.slice(0, 3), "Wand_EG-41");
   const blkE = PL.abdeckblechBlock(wE, 0, 0, 10, { nr: 41 });
-  ok("Blech ohne nutzbares Loch: rot hinterlegt, „keine Schraube“, Hinweis in der Liste",
-    blkE.svg.includes(PL.ABDECKBLECH_OPTIONEN && "#fde3de") && blkE.svg.includes("Kein nutzbares Loch, nicht verschrauben")
-    && blkE.svg.includes(">keine<") && blkE.svg.includes(">Schraube<"));
+  const AB = PLANSTIL.abdeckblech;
+  ok("Blech ohne nutzbares Loch: rot umrandet, hellrot gefuellt, Nummer rot, Zeile rot mit Hinweis",
+    blkE.svg.includes(`fill="${AB.farbe_kein_loch}" stroke="${AB.farbe_kein_loch_rand}"`)
+    && blkE.svg.includes(`fill="${AB.farbe_rot}" font-weight="700">41.4<`)   // Nummer ueber dem Blech
+    && blkE.svg.includes(`fill="${AB.farbe_rot}">41.4<`)                      // Zeile der Liste
+    && blkE.svg.includes(`fill="${AB.farbe_rot}">Kein nutzbares Loch, nicht verschrauben<`)
+    && blkE.svg.includes(`fill="${AB.farbe_rot}">·<`));
+  ok("Schraube gruen, Positionszahl gruen; Bleche sonst nur Kontur (keine Fuellung)",
+    blkE.svg.includes(`fill="${AB.farbe_schraube}"/>`) && new RegExp(`fill="${AB.farbe_schraube}" font-weight="700"[^>]*>500<`).test(blkE.svg)
+    && blkE.svg.includes(`fill="none" stroke="${AB.farbe_blech_rand}"`));
+  // Steinreihe: oberste Reihe 1:1, Nuten im Raster strikt im Stein, Luecken leer
+  const reihe = BOM.abdeckblechSteinreihe(wE);
+  ok("Steinreihe = oberste Lage, Nuten im 125er-Raster strikt im Stein (i2: 1, i3: 2)",
+    reihe.length === 10 && reihe[0].type === "i2" && JSON.stringify(reihe[0].nuten) === "[125]"
+    && JSON.stringify(reihe[1].nuten) === "[375,500]" && reihe.every((r) => !r.kimm));
+  ok("jede Schraube sitzt ueber einer Nut der Steinreihe",
+    BOM.abdeckblechBelegung(wE, START).bleche.every((b) => b.schrauben_mm.every((q) =>
+      reihe.some((r) => r.nuten.includes(b.x0_mm + q)))));
+  const wL = wand(["i3", "i3", "i3", "i3"], 0, [1250, 250]);
+  wL.courses[1].stones = [{ type: "i3", x0: 0, x1: 375 }, { type: "i3", x0: 1250, x1: 1625 }];
+  wL.courses[1].ausgleich = true;
+  const rL = BOM.abdeckblechSteinreihe(wL);
+  ok("Steinreihe: Luecke (kein Stein oben) bleibt leer, Ausgleichslage = Kimmstein",
+    rL.length === 2 && rL.every((r) => r.kimm) && rL[1].x0 === 1250);
   // Einpassen: bricht nicht; die Wand wird wegen des Blocks nie kleiner als ohne
   const lang = buildWall("Wand_EG-50", 9000, 3000, [], null, PS, [], null, false, null);
   const e0 = PL.wandmontageplanSeite(lang, { ...p, einpassen: true });

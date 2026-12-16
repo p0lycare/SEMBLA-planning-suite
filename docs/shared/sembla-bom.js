@@ -653,9 +653,11 @@ function _dichtVariante(w) {
 // Seite gilt eine SOLLZAHL je Blechlänge (Projektparameter, Start 1250 = 3, 625 = 2, 375 = 1,
 // 250 = 1); gewählt werden: 1 → erstes nutzbares Loch, 2 → erstes + letztes, 3 → dazu das
 // nutzbare Loch am nächsten zur Mitte zwischen beiden, > 3 → erstes + letztes und der Rest so,
-// dass der größte Abstand minimal wird (Gleichstand jeweils links). Weniger nutzbar als Soll ⇒
-// die nutzbaren + Prüfhinweis; keins nutzbar ⇒ keine Schraube + Prüfhinweis. Nie auf einen
-// Steinstoß ausweichen. Vorder- und Rückseite gleich, kein Maximalabstand.
+// dass der größte Abstand minimal wird (Gleichstand jeweils links). Runde 2 (Felix 16.12.2026):
+// innerhalb eines Blechs MINDESTENS 250 mm zwischen zwei Schrauben, nie zwei benachbarte Löcher;
+// liegen die nutzbaren Löcher nebeneinander, nur das linke + Prüfhinweis „nebeneinander“.
+// Weniger setzbar als Soll ⇒ Prüfhinweis; keins nutzbar ⇒ keine Schraube + Prüfhinweis. Nie auf
+// einen Steinstoß ausweichen. Vorder- und Rückseite gleich, kein Maximalabstand.
 // Ein Sonderzuschnitt (sollte es nicht geben) bekommt die Löcher im selben Raster, die Sollzahl
 // und in der Stückliste das Blech der nächstgrößeren Standardlänge (daraus wird zugeschnitten).
 //
@@ -805,44 +807,110 @@ export function abdeckblechLochStatus(w, x) {
 }
 
 /**
- * Schraubenlöcher wählen (T81): aus den nutzbaren Lochpositionen (aufsteigend) `n` Stück.
- * 1 → erstes; 2 → erstes + letztes; 3 → dazu das am nächsten zur Mitte (Gleichstand links);
- * > 3 → erstes + letztes, der Rest so, dass der größte Abstand minimal wird (Gleichstand: die
- * links liegende Wahl). Weniger nutzbar als `n` ⇒ alle nutzbaren.
- * @param {number[]} nutz @param {number} n @returns {number[]}
+ * Oberste Steinreihe unter den Abdeckblechen (T81 Runde 2, Darstellung): je Rasterspalte die
+ * Steine der dort obersten Lage (Staffelung wie `abdeckblechLochStatus`), von links nach rechts,
+ * jeder Stein einmal. `kimm` = Stein der Ausgleichslage (Kimmstein). `nuten` = Wandstellen (mm)
+ * der Nuten des Steins: das Raster `grid_mm` strikt innerhalb des Steins — dieselbe Bedingung, unter
+ * der ein Loch nutzbar ist (Nutenraster 125 mm wie `sembla-aufbau.js`). Lücken (Verzahnung,
+ * Öffnung, Durchbruch bis oben) bleiben leer.
+ * @param {any} w Wandelement
+ * @returns {Array<{x0:number, x1:number, type:string, kimm:boolean, hoehe_mm:number, lage:number, nuten:number[]}>}
  */
-export function abdeckblechSchraubenWahl(nutz, n) {
-  if (!nutz.length || n <= 0) return [];
-  if (n === 1 || nutz.length === 1) return nutz.slice(0, 1);
-  if (nutz.length <= n) return nutz.slice();
-  const a = nutz[0], b = nutz[nutz.length - 1];
-  if (n === 2) return [a, b];
-  const innen = nutz.slice(1, -1);
-  if (n === 3) {
-    const m = (a + b) / 2;
-    let best = innen[0];
-    for (const x of innen) if (Math.abs(x - m) < Math.abs(best - m) - 1e-9) best = x;
-    return [a, best, b];
+export function abdeckblechSteinreihe(w) {
+  const cs = Array.isArray(w && w.courses) ? w.courses : [];
+  if (!cs.length) return [];
+  const G = (w.grid_mm > 0 ? +w.grid_mm : GRID);
+  const L = +w.length_mm || 0;
+  const aus = [];
+  const gesehen = new Set();
+  for (let k = 0; (k + 0.5) * G < L; k++) {
+    const xc = (k + 0.5) * G;
+    const n = _lagenBei(w, xc);
+    if (n <= 0) continue;
+    const li = Math.min(n, cs.length) - 1;
+    const c = cs[li];
+    const st = (c.stones || []).find((s) => +s.x0 < xc && xc < +s.x1);
+    if (!st) continue;
+    const key = li + ":" + st.x0;
+    if (gesehen.has(key)) continue;
+    gesehen.add(key);
+    const x0 = +st.x0, x1 = +st.x1;
+    const nuten = [];
+    for (let x = Math.ceil((x0 + 0.5) / G) * G; x < x1 - 0.5; x += G) nuten.push(x);
+    const h = +c.hoehe_mm || ((+c.oberkante_mm || 0) - (+c.unterkante_mm || 0)) || +w.course_mm || 200;
+    aus.push({ x0, x1, type: st.type === "i2" ? "i2" : "i3", kimm: !!c.ausgleich, hoehe_mm: h, lage: li, nuten });
   }
-  // n > 3: alle Kombinationen in lexikographischer Folge, die erste mit kleinstem Hoechstabstand.
-  /** @type {number[]|null} */
-  let bestSeq = null; let bestGap = Infinity;
-  const k = n - 2;
-  const wahl = [];
-  const lauf = (start) => {
-    if (wahl.length === k) {
-      const seq = [a, ...wahl, b];
-      let g = 0;
-      for (let i = 1; i < seq.length; i++) g = Math.max(g, seq[i] - seq[i - 1]);
-      if (g < bestGap - 1e-9) { bestGap = g; bestSeq = seq; }
-      return;
-    }
-    for (let i = start; i <= innen.length - (k - wahl.length); i++) {
-      wahl.push(innen[i]); lauf(i + 1); wahl.pop();
-    }
-  };
-  lauf(0);
-  return bestSeq || [a, b];
+  return aus.sort((a, b) => a.x0 - b.x0);
+}
+
+/** Mindestabstand zweier Schrauben innerhalb eines Blechs (mm), T81 Runde 2 (Felix 16.12.2026). */
+export const ABDECKBLECH_SCHRAUBEN_MINDESTABSTAND_MM = 250;
+
+/**
+ * Schraubenlöcher wählen (T81, Runde 2 Felix 16.12.2026): aus den nutzbaren Lochpositionen
+ * (aufsteigend) bis zu `n` Stück, je zwei Schrauben mindestens 250 mm auseinander (nie zwei
+ * benachbarte Löcher).
+ * 1 → erstes nutzbares Loch. ≥ 2 → erstes (a) und letztes (b); liegen beide näher als 250 mm
+ * (nebeneinander), nur a + Hinweis „nebeneinander“. 3 → dazu das nutzbare Loch mit ≥ 250 mm zu a
+ * und b am nächsten zur Mitte (Gleichstand links); gibt es keins, nur a und b + „zu_wenig“.
+ * > 3 → erstes + letztes, der Rest so, dass der größte Abstand minimal wird (Gleichstand: die
+ * links liegende Wahl), nur Folgen mit allen Abständen ≥ 250; geht es mit der Sollzahl nicht,
+ * mit weniger + „zu_wenig“. Nur ein nutzbares Loch bei Soll ≥ 2 ⇒ dieses + „zu_wenig“.
+ * @param {number[]} nutz @param {number} n
+ * @returns {{schrauben:number[], hinweis:null|"kein_loch"|"zu_wenig"|"nebeneinander"}}
+ */
+export function abdeckblechSchraubenRegel(nutz, n) {
+  const MIN = ABDECKBLECH_SCHRAUBEN_MINDESTABSTAND_MM - 1e-9;
+  if (!nutz.length || n <= 0) return { schrauben: [], hinweis: "kein_loch" };
+  const a = nutz[0], b = nutz[nutz.length - 1];
+  if (n === 1) return { schrauben: [a], hinweis: null };
+  if (nutz.length === 1) return { schrauben: [a], hinweis: "zu_wenig" };
+  if (b - a < MIN) return { schrauben: [a], hinweis: "nebeneinander" };
+  if (n === 2) return { schrauben: [a, b], hinweis: null };
+  const innen = nutz.slice(1, -1).filter((x) => x - a >= MIN && b - x >= MIN);
+  for (let k = n - 2; k >= 1; k--) {
+    /** @type {number[]|null} */
+    let bestSeq = null; let bestKey = Infinity; let bestPos = Infinity;
+    const wahl = [];
+    const lauf = (start) => {
+      if (wahl.length === k) {
+        const seq = [a, ...wahl, b];
+        let g = 0;
+        for (let i = 1; i < seq.length; i++) {
+          const d = seq[i] - seq[i - 1];
+          if (d < MIN) return;
+          g = Math.max(g, d);
+        }
+        if (k === 1) {
+          // eine Mittelschraube: am naechsten zur Mitte, Gleichstand links
+          const d = Math.abs(wahl[0] - (a + b) / 2);
+          if (d < bestKey - 1e-9 || (Math.abs(d - bestKey) <= 1e-9 && wahl[0] < bestPos)) {
+            bestKey = d; bestPos = wahl[0]; bestSeq = seq;
+          }
+        } else if (g < bestKey - 1e-9) { bestKey = g; bestSeq = seq; }
+        return;
+      }
+      for (let i = start; i <= innen.length - (k - wahl.length); i++) {
+        wahl.push(innen[i]); lauf(i + 1); wahl.pop();
+      }
+    };
+    lauf(0);
+    if (bestSeq) return { schrauben: bestSeq, hinweis: k === n - 2 ? null : "zu_wenig" };
+  }
+  return { schrauben: [a, b], hinweis: "zu_wenig" };
+}
+
+/** Nur die gewählten Löcher aus `abdeckblechSchraubenRegel`. @param {number[]} nutz @param {number} n */
+export function abdeckblechSchraubenWahl(nutz, n) {
+  return abdeckblechSchraubenRegel(nutz, n).schrauben;
+}
+
+/** Text eines Blechhinweises (Prüfhinweis und Vorbereitungsliste, ohne Großschreibung). */
+export function abdeckblechHinweisText(hinweis, jeSeite, soll) {
+  if (hinweis === "kein_loch") return "kein nutzbares Loch";
+  if (hinweis === "nebeneinander") return `${jeSeite} statt ${soll} Schrauben: nutzbare Löcher liegen nebeneinander`;
+  if (hinweis === "zu_wenig") return `nur ${jeSeite} von ${soll} Schrauben setzbar`;
+  return null;
 }
 
 /**
@@ -872,7 +940,7 @@ export function wandNrAusName(name) {
  *   bauteil_mm:number, art:"standard"|"sonder", std_mm:number, soll:number,
  *   loecher:Array<{pos_mm:number, status:"nut"|"stoss"|"kein_stein", schraube:boolean}>,
  *   schrauben_mm:number[], je_seite:number, gesamt:number,
- *   hinweis:null|"kein_loch"|"zu_wenig", hinweis_text:string|null}>,
+ *   hinweis:null|"kein_loch"|"zu_wenig"|"nebeneinander", hinweis_text:string|null}>,
  *   luecken:Array<{x0_mm:number, x1_mm:number, laenge_mm:number}>,
  *   schrauben_gesamt:number, soll:Record<string,number>}}
  */
@@ -890,15 +958,13 @@ export function abdeckblechBelegung(w, soll = _abdeckSoll) {
       loecher.push({ pos_mm: pos, status: abdeckblechLochStatus(w, t.x0_mm + pos), schraube: false });
     }
     const nutz = loecher.filter((l) => l.status === "nut").map((l) => l.pos_mm);
-    const schrauben = abdeckblechSchraubenWahl(nutz, sollN);
+    const { schrauben, hinweis } = abdeckblechSchraubenRegel(nutz, sollN);
     for (const l of loecher) l.schraube = schrauben.includes(l.pos_mm);
-    const hinweis = !schrauben.length ? "kein_loch" : (schrauben.length < sollN ? "zu_wenig" : null);
     return {
       nr: i + 1, x0_mm: t.x0_mm, x1_mm: t.x0_mm + t.raster_mm, raster_mm: t.raster_mm,
       bauteil_mm: t.bauteil_mm, art: t.art, std_mm: std, soll: sollN, loecher,
       schrauben_mm: schrauben, je_seite: schrauben.length, gesamt: 2 * schrauben.length, hinweis,
-      hinweis_text: hinweis === "kein_loch" ? "kein nutzbares Loch"
-        : hinweis === "zu_wenig" ? `nur ${schrauben.length} von ${sollN} Schrauben setzbar` : null,
+      hinweis_text: abdeckblechHinweisText(hinweis, schrauben.length, sollN),
     };
   });
   // Auslassungen: Strecken der Wand ohne Blech (Aussparung [A-29], Kürzung an der Verzahnung).
