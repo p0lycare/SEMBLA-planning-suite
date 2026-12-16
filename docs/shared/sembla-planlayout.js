@@ -660,6 +660,28 @@ function _ketteV(x, ys, werte, farbe, textFarbe) {
   return s;
 }
 
+/**
+ * Waagrechte steigende Bemassung (Bundmass, DIN 406; Felix 16.12.2026): EINE Masslinie vom
+ * Ursprung (Kreis) bis zum letzten Punkt, Teilstrich je Punkt, Masszahl um 90° gedreht
+ * (von unten lesbar) mittig UNTER dem Strich, beginnend `ausgleich_text_luft` unter der Linie.
+ * @param {number} x0 Papier-x des Nullpunkts @param {number[]} xs Papier-x der Punkte
+ * @param {number[]} werte Abstand ab Nullpunkt (mm) je Punkt
+ */
+function _bundH(x0, xs, y, werte, farbe, textFarbe) {
+  const fs = FS(ST.schrift.grund), sw = LW(ST.linie.mittel), t = A.massstrich;
+  const xe = Math.max(x0, ...xs);
+  let s = _linie(x0, y, xe, y, farbe, sw)
+    + `<circle class="pl-bund-ursprung" cx="${_n(x0)}" cy="${_n(y)}" r="${_n(A.bund_ursprung_r)}" `
+    + `fill="none" stroke="${farbe}" stroke-width="${_n(LW(ST.linie.symbol))}"/>`;
+  xs.forEach((x, i) => {
+    s += _linie(x, y - t / 2, x, y + t / 2, farbe, LW(ST.linie.symbol));
+    // gedreht um −90°: die Schrift liegt links der Grundlinie → um die halbe Versalhoehe nach rechts
+    s += _text(x + fs * VERSAL / 2, y + A.ausgleich_text_luft, _mm(werte[i]),
+      { anker: "end", farbe: textFarbe, dreh: -90 });
+  });
+  return s;
+}
+
 // ------------------------------------------------------------------ Wandansicht
 
 /** Lokale Wandoberkante an x (Staffelung) — wie `_obenBei` in sembla-zeichnung.js. */
@@ -771,6 +793,31 @@ export function ausgleichslageKante(w, kanten = wandLagenKanten(w)) {
 /** Bis zu diesem Massstab (1:n) steht die Kette der Ausgleichsbleche im Plan (Runde 4; 1:30 statt
  *  1:20 seit Felix Bauroth 14.12.2026, z. B. „Auf A3 einpassen“ bis 1:30). */
 export const AUSGLEICH_KETTE_BIS_MASSTAB = 30;
+
+/**
+ * Bundmass der Ausgleichsbleche (Felix 16.12.2026): Nullpunkt = linke Kante des ERSTEN unteren
+ * Spannblechs (kleinstes `x0_mm` aus `bodenblechTeile`, ohne Blechdaten der Wandanfang 0), Punkte
+ * = Plattenachsen aus `w.ausgleichspunkte` (unveraendert aus dem Rechenkern), Werte = Abstand ab
+ * Nullpunkt. Beispiel 2500-mm-Wand ohne Aussparung: 25, 331, 638, …, 2475.
+ * @returns {{null_mm:number, punkte_mm:number[], werte_mm:number[]}}
+ */
+export function ausgleichBundmass(w) {
+  const L = +w.length_mm || 0;
+  const teile = bodenblechTeile(w).filter((t) => Number.isFinite(t.x0_mm));
+  const null_mm = teile.length ? Math.min(...teile.map((t) => t.x0_mm)) : 0;
+  const punkte_mm = [...new Set((w.ausgleichspunkte || [])
+    .map((p) => Math.min(Math.max(+p.x_mm, 0), L)).filter(Number.isFinite))].sort((a, b) => a - b);
+  return { null_mm, punkte_mm, werte_mm: punkte_mm.map((x) => Math.round((x - null_mm) * 10) / 10) };
+}
+
+/** Wie weit die Ketten unter dem Bundmass nachruecken (Papier-mm): die laengste senkrechte Zahl
+ *  plus Luft muss ueber der Zahl der Spannblechkette enden. */
+export function ausgleichBundPlatz(bund) {
+  const fs = FS(ST.schrift.grund);
+  const tw = Math.max(0, ...bund.werte_mm.map((v) => _tb(_mm(v), fs)));
+  const ende = A.ausgleich_kette_abstand + A.ausgleich_text_luft + tw + A.ausgleich_kette_luft;
+  return Math.max(0, Math.round((ende + fs * VERSAL / 2 - A.blech_kette_abstand) * 100) / 100);
+}
 
 export function wandAnsichtSvg(w, x0, yb, o = {}) {
   const sc = 1 / (o.masstab || A.masstab), G = w.grid_mm || 125, L = w.length_mm, H = w.height_mm;
@@ -935,23 +982,29 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
 
   // 10) Bemassung
   //  unten: Ausgleichsbleche (Unterlegplatten, K2 Felix 13.12.2026), Bodenblechkette, Gesamtlaenge.
-  //  Bemasst wird auf die Plattenachse; seit 14.12.2026 liegt die Randplatte 25 mm innerhalb der
-  //  Blechkante, die Kette beginnt/endet deshalb mit dem 25-mm-Randmass (0 und L bleiben Bezug).
-  const ausgl = [...new Set([0, L, ...(w.ausgleichspunkte || [])
-    .map((p) => Math.min(Math.max(+p.x_mm, 0), L)).filter(Number.isFinite)])].sort((a, b) => a - b);
+  //  Felix 16.12.2026: Bundmass (steigende Bemassung, DIN 406) statt Kettenmass — EINE Masslinie
+  //  mit Ursprungskreis an der linken Kante des ersten Spannblechs unten (auch wenn es wegen einer
+  //  Aussparung erst nach dem Wandanfang beginnt), Teilstrich je Platte (Plattenachse), Masszahl
+  //  = Abstand ab Nullpunkt, senkrecht am Strich. Kein eigener Wert am Wandende (steht in der
+  //  Gesamtlaengenkette). Die Ketten darunter ruecken um `dyUnten` nach, damit die senkrechten
+  //  Zahlen frei stehen.
   // Runde 4 (Felix 13.12.2026): die Kette der Ausgleichsbleche nur bis 1:30 (14.12.2026, vorher
   // 1:20) — bei kleineren Massstaeben (z. B. „Auf A3 einpassen“ 1:40) wird sie zu eng und entfaellt.
   const mitAusglKette = (o.masstab || A.masstab) <= AUSGLEICH_KETTE_BIS_MASSTAB;
-  if (mitAusglKette && (w.ausgleichspunkte || []).length && ausgl.length > 1) {
-    s += `<g class="pl-ausgleich-kette">${_ketteH(ausgl.map(X), yb + A.ausgleich_kette_abstand,
-      ausgl.slice(1).map((v, i) => v - ausgl[i]), F.mass, F.mass_text)}</g>`;
+  const bund = mitAusglKette ? ausgleichBundmass(w) : null;
+  let dyUnten = 0;
+  if (bund && bund.punkte_mm.length) {
+    const yk = yb + A.ausgleich_kette_abstand;
+    s += `<g class="pl-ausgleich-kette">${_bundH(X(bund.null_mm), bund.punkte_mm.map(X), yk, bund.werte_mm,
+      F.mass, F.mass_text)}</g>`;
+    dyUnten = ausgleichBundPlatz(bund);
   }
   const kette = bodenblechKette(w);
   if (kette.length) {
     const xs = [X(kette[0].x0_mm), ...kette.map((g) => X(g.x1_mm))];
-    s += _ketteH(xs, yb + A.blech_kette_abstand, kette.map((g) => g.x1_mm - g.x0_mm), F.mass, F.mass_text);
+    s += _ketteH(xs, yb + A.blech_kette_abstand + dyUnten, kette.map((g) => g.x1_mm - g.x0_mm), F.mass, F.mass_text);
   }
-  s += _ketteH([X(0), X(L)], yb + A.gesamt_kette_abstand, [L], F.mass, F.mass_text);
+  s += _ketteH([X(0), X(L)], yb + A.gesamt_kette_abstand + dyUnten, [L], F.mass, F.mass_text);
   //  links: Gesamthoehe und Oeffnungshoehen
   const HK = _hketten(w, OPS.length > 0);
   s += _ketteV(X(0) - HK.gesamt, [Y(0), Y(H)], [H], F.mass, F.mass_text);
@@ -1024,7 +1077,7 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
   //     „|“ Spannachse (Schraube + Kopplungsmutter), „T“ mit Deckenanschluss, „○“ leeres Loch.
   //     Wo kein Blech liegt (Aussparung, [A-28]), gibt es kein Loch und keine Nummer.
   const loecher = achsleisteLoecher(w);
-  const ya = yb + A.achsleiste_abstand, yn = yb + A.achsnr_abstand;
+  const ya = yb + A.achsleiste_abstand + dyUnten, yn = yb + A.achsnr_abstand + dyUnten;
   let leiste = "";
   loecher.forEach((l, i) => {
     const x = X(l.x_mm);

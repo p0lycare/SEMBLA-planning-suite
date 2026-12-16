@@ -83,7 +83,13 @@ export const PLANSTIL = Object.freeze({
     kopf_text_luft: 1.5,               // K3: Mindestabstand zweier Kopfbeschriftungen
     ausgleichslage_deckung: 0.35,      // K3/K5: Deckkraft der (schwarzen) Schraffur der Ausgleichslage
     ausgleichslage_hkette_abstand: 9,  // K3: Kette Ausgleichslage + Rest (links, innen)
-    ausgleich_kette_abstand: 6.4,      // K2: Kette der Ausgleichsbleche (Unterlegplatten)
+    // K2: Kette der Ausgleichsbleche (Unterlegplatten); seit Felix 16.12.2026 Bundmass mit
+    // senkrechten Zahlen UNTER der Linie — die Ketten darunter ruecken dafuer nach
+    // (`ausgleichBundPlatz` in sembla-planlayout.js), der untere Rand reicht weiter aus.
+    ausgleich_kette_abstand: 5.0,
+    ausgleich_text_luft: 0.8,          // Masslinie ↔ Anfang der senkrechten Zahl
+    ausgleich_kette_luft: 1.2,         // Ende der senkrechten Zahl ↔ Zahl der Spannblechkette
+    bund_ursprung_r: 0.6,              // Ursprungskreis der steigenden Bemassung (DIN 406)
     blech_kette_abstand: 11,           // Kette Spannblech unten unter der Wand
     gesamt_kette_abstand: 16.8,        // Gesamtlaenge unter der Wand
     achsleiste_abstand: 21,            // Achsleiste (Symbole) unter der Wand

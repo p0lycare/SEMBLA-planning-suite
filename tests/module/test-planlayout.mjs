@@ -125,12 +125,45 @@ ok("Ausgleichsblech-Kette bis 1:30 ja (20/25/30), ab 1:40 (Auf A3 einpassen) nei
   && [20, 25, 30].every((m) => PL.wandAnsichtSvg(W1, 0, 0, { masstab: m }).includes("pl-ausgleich-kette"))
   && [40, 50].every((m) => !PL.wandAnsichtSvg(W1, 0, 0, { masstab: m }).includes("pl-ausgleich-kette"))
   && sEin.inhalt.includes("pl-ausgleich-kette") === (sEin.masstab <= 30) && sEin.masstab > 20);
-// Fassung 14.12.2026: bemasst wird auf die Plattenachse, die Randplatte liegt 25 mm innen — die
-// Kette beginnt mit 0 → 25 und endet mit L−25 → L.
-ok("Ausgleichsblech-Kette: Randmasse 25 mm an beiden Enden",
-  (() => { const g = (PL.wandAnsichtSvg(W1, 0, 0, { masstab: 20 }).match(/<g class="pl-ausgleich-kette">([\s\S]*?)<\/g>/) || [])[1] || "";
-    const z = [...g.matchAll(/>([0-9.]+)<\/text>/g)].map((m) => m[1]);
-    return z.length === W1.ausgleichspunkte.length + 1 && z[0] === "25" && z[z.length - 1] === "25"; })());
+// Felix 16.12.2026: Bundmass (steigende Bemassung, DIN 406) statt Kettenmass — EINE Masslinie mit
+// Ursprungskreis an der linken Kante des ersten unteren Spannblechs, je Platte ein Teilstrich und
+// der Abstand ab Nullpunkt senkrecht am Strich; kein eigener Wert am Wandende.
+const bundZahlen = (sv) => { const i = sv.indexOf('<g class="pl-ausgleich-kette">');
+  const g = i < 0 ? "" : sv.slice(i, sv.indexOf("</g></g>", i) + 8);   // innere Zahlgruppen + Kette
+  return { g, z: [...g.matchAll(/rotate\(-90\)"><text[^>]*>([0-9,]+)<\/text>/g)].map((m) => m[1]) }; };
+{
+  const w25 = buildWall("B", 2500, 3000, [], null, { rod_lengths_mm: [1050, 820], rod_rest_mm: 100 });
+  const bm = PL.ausgleichBundmass(w25), { g, z } = bundZahlen(PL.wandAnsichtSvg(w25, 0, 0, { masstab: 20 }));
+  ok("Bundmass Ausgleichsbleche: Nullpunkt Blechkante, je Platte ein senkrechter Wert ab Nullpunkt",
+    bm.null_mm === 0 && bm.werte_mm.length === w25.ausgleichspunkte.length
+    && bm.werte_mm[0] === 25 && bm.werte_mm[bm.werte_mm.length - 1] === 2475
+    && bm.werte_mm.every((v, i) => v === w25.ausgleichspunkte[i].x_mm)
+    && JSON.stringify(z) === JSON.stringify(bm.werte_mm.map(String)));
+  ok("Bundmass: EINE Masslinie, Ursprungskreis, kein Wert am Wandende (2500 steht nur in der Gesamtlaenge)",
+    (g.match(/<circle class="pl-bund-ursprung"/g) || []).length === 1 && !z.includes("2500")
+    && (g.match(/<line /g) || []).length === 1 + z.length);
+  // Aussparung am Wandanfang (Felder 0 und 1): das Blech beginnt bei 250 mm — dort liegt der Nullpunkt.
+  const wA = buildWall("B", 2500, 3000, [], null, { rod_lengths_mm: [1050, 820], rod_rest_mm: 100,
+    base_plate_aussparungen_grid: [0, 1] });
+  const bA = PL.ausgleichBundmass(wA);
+  ok("Bundmass mit Aussparung am Anfang: Nullpunkt = linke Kante des ersten Spannblechs",
+    bA.null_mm === 250 && bA.werte_mm[0] === 25
+    && bA.werte_mm.every((v, i) => Math.abs(v - (wA.ausgleichspunkte[i].x_mm - 250)) < 1e-9)
+    && /<circle class="pl-bund-ursprung" cx="12\.5"/.test(PL.wandAnsichtSvg(wA, 0, 0, { masstab: 20 })));
+  // Platz: die senkrechten Zahlen kollidieren nicht mit der Spannblechkette, die Ketten darunter
+  // ruecken nach, die Blatthoehe bleibt (3-m-Wand auf A3 bei 1:20).
+  const dy = PL.ausgleichBundPlatz(bm), A = PLANSTIL.ansicht;
+  const fs = 8 * 25.4 / 72, ende = A.ausgleich_kette_abstand + A.ausgleich_text_luft + 4 * 0.556 * fs;
+  ok("Bundmass: Spannblechkette, Gesamtlaenge und Achsleiste ruecken nach, Blatt bleibt A3",
+    dy > 0 && A.blech_kette_abstand + dy - fs * 0.36 > ende
+    && A.achsnr_abstand + dy < PL.ANSICHT_RAND.unten - 3
+    && PL.wandmontageplanSeite(w25, { kopf: {} }).papier_mm.h === 297
+    && PL.wandmontageplanSeite(W1, { kopf: {} }).papier_mm.h === 297);
+  const ohne = PL.wandAnsichtSvg(w25, 0, 0, { masstab: 40 }), mit = PL.wandAnsichtSvg(w25, 0, 0, { masstab: 20 });
+  const yAchsnr = (sv) => +(/<g class="pl-achsleiste">[\s\S]*?<text x="[\d.]+" y="([\d.]+)"/.exec(sv) || [])[1];
+  ok("Bundmass: ohne Kette (1:40) ruecken die unteren Ketten nicht",
+    Math.abs(yAchsnr(ohne) - A.achsnr_abstand) < 1e-6 && Math.abs(yAchsnr(mit) - A.achsnr_abstand - dy) < 1e-6);
+}
 const SL = SLZ.map((r) => r.label);
 ok("Stueckliste Runde 3: je Stange eine Zeile mit den vormontierten Teilen (Unten/Mitte/Oben)",
   SL.includes("Gewindestange Unten 1.050 mm mit Kopplungsmutter (vormontiert)")

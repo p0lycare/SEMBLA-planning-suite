@@ -690,7 +690,12 @@ Nur Anzeigenamen — Rollen-IDs (`blech_boden`, `kupplung_fuss`, `senkkopf`) und
 steht „Bodenblech“ weiter als Fachbegriff in Kommentaren und Bezeichnern. Die **Kette der
 Ausgleichsbleche** im Wandmontageplan bleibt schwarz und steht bis **1:30** (`AUSGLEICH_KETTE_BIS_MASSTAB`,
 seit 14.12.2026, vorher 1:20), bei kleineren Maßstäben („Auf A3 einpassen“ ab 1:40) entfällt sie.
-Bemaßt wird auf die Plattenachse; die Kette beginnt/endet mit dem 25-mm-Randmaß (0 → 25, L−25 → L).
+Bemaßt wird auf die Plattenachse. **Seit Felix Bauroth 16.12.2026 als Bundmaß** (steigende Bemaßung, DIN 406)
+statt Kettenmaß: **eine** Maßlinie mit Ursprungskreis, Nullpunkt **immer** die linke Kante des ersten unteren
+Spannblechs (kleinstes `x0_mm` aus `bodenblechTeile`, also auch hinter einer Aussparung), je Platte ein Teilstrich und
+der Abstand ab Nullpunkt senkrecht darunter (`ausgleichBundmass`, `_bundH`); kein Wert am Wandende (steht in der
+Gesamtlänge). Damit die senkrechten Zahlen frei stehen, rücken Spannblechkette, Gesamtlänge und Achsleiste um
+`ausgleichBundPlatz` nach unten (nur wenn die Kette steht); `ANSICHT_RAND.unten` reicht dafür, das Blatt bleibt A3.
 Gezeichnet wird die Platte weiter als Symbol (`SYMBOL.ausgleich`, Dreieck), nicht mit ihrem mm-Maß.
 
 **Feste Stangenfolge (Regel [Z-9], Miro R01 / Felix Bauroth, 28.10.2026).** Unter dem Reststück

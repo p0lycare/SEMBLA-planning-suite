@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261216-01",
+    datum: "2026-12-16",
+    typ: "feature",
+    issue: 107,
+    titel: "Wandmontageplan: Ausgleichsbleche als Bundmaß (steigend ab linker Kante des ersten Spannblechs) statt Kettenmaß",
+    testbitte: "Zeichnungsexport (neues Layout) bei 1:20/1:30: eine Maßlinie mit Ursprungskreis, je Platte ein senkrechter Wert "
+      + "ab Nullpunkt (2,5-m-Wand: 25 … 2475); mit Aussparung am Anfang beginnt sie am Blech; nichts überlappt",
+  },
+  {
     id: "chg-20261214-02",
     datum: "2026-12-14",
     typ: "feature",
