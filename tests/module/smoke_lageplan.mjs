@@ -1172,8 +1172,8 @@ ok('[#59] die fixierte Wand selbst wird ganz normal gezeichnet',
 
   // --- Der Faktor ist reine Anzeige --------------------------------------
   wrap.clientWidth = 5000;
-  ok('[#89] ein breites Fenster vergroessert das Blatt nicht (Faktor bleibt 1)',
-    lp.setzeVorschauMassstab().skala === 1);
+  ok('[#89] ein breites Fenster vergroessert das Blatt (Faktor > 1, Felix 16.12.)',
+    lp.setzeVorschauMassstab().skala > 1);
   wrap.clientWidth = 0;
   ok('[#89] ohne bekannte Breite bleibt der Faktor deterministisch 1 — nichts geraten',
     lp.setzeVorschauMassstab().skala === 1);

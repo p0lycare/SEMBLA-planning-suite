@@ -2166,8 +2166,8 @@ t("Anti-Drift: das Blatt rechnet die Massgeometrie nicht selbst",
     && /--lpskala/.test(modul));
   t("#89 im Druck wird der Bildschirmfaktor zurueckgenommen",
     /@media print\{[\s\S]*?transform:none/.test(modul));
-  t("#89 der Bildschirmfaktor vergroessert nie (Math.min(1, …))",
-    /Math\.min\(1,\s*verf\s*\/\s*\(innen\.w\s*\*\s*PX_JE_MM\)\)/.test(modul));
+  t("#89 der Bildschirmfaktor passt in Breite und Fensterhoehe ein (Math.min(sB, sH), Felix 16.12.)",
+    /Math\.min\(sB,\s*sH\)/.test(modul) && /innerHeight/.test(modul));
 }
 
 // --- Startlage der Verzahnung (L1/L2) im Lageplan (Felix Bauroth 30.11.2026) ----------------

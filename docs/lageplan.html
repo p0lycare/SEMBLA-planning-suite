@@ -5,10 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SEMBLA · Positionsplan des Geschosses</title>
 <style>
-  .wrap{display:flex;gap:18px;padding:14px 20px 22px;align-items:flex-start;flex-wrap:wrap;max-width:1320px;margin:0 auto}
+  .wrap{display:flex;gap:18px;padding:14px 20px 22px;align-items:flex-start;flex-wrap:wrap}
   .panel{background:var(--sb-panel);border:1px solid var(--sb-line);border-radius:12px;padding:16px 18px}
   .controls{width:320px;flex:0 0 320px}
   .stage{flex:1 1 700px;min-width:520px}
+  /* Linkes Panel scrollt separat (Felix, Todoist 6j9rg4QR4gpQ79c5), wie in wandplanung.html:
+     ab 980px unter der Kopfleiste angeheftet (--sb-navh, gemessen), darunter untereinander. */
+  @media (min-width:980px){
+    .controls{position:sticky;top:calc(var(--sb-navh,46px) + 18px);
+      max-height:calc(100vh - var(--sb-navh,46px) - 36px);overflow-y:auto;
+      overscroll-behavior:contain;scrollbar-gutter:stable}
+  }
   h2{font-size:13px;text-transform:uppercase;letter-spacing:.6px;color:var(--sb-muted);margin:0 0 10px}
   .btnrow{display:flex;gap:8px;margin-top:14px}
   button{flex:1;padding:9px;border:1px solid var(--sb-line);background:#fff;border-radius:7px;font-size:13px;cursor:pointer;font-weight:550}
@@ -413,7 +420,23 @@ function setzeVorschauMassstab(){
   const innen = LP.blattInnen(OPT ? OPT.format : 'a3');
   const wrap = $('lp-blatt');
   const verf = wrap.clientWidth || 0;
-  const skala = verf > 0 ? Math.min(1, verf / (innen.w * PX_JE_MM)) : 1;
+  // Einpassen in Breite UND Fensterhöhe (Felix): die Vorschau ist höchstens so hoch wie das
+  // Fenster unter Kopfleiste, Überschrift und Toolbar. Nur Anzeige, nie im Export.
+  const nav = document.querySelector('.sb-nav');
+  const navh = nav ? nav.offsetHeight : 0;
+  if (nav && document.documentElement.style.setProperty)
+    document.documentElement.style.setProperty('--sb-navh', navh + 'px');
+  let verfH = 0;
+  if (wrap.getBoundingClientRect && window.innerHeight) {
+    const oben = wrap.getBoundingClientRect().top;
+    const stage = wrap.parentElement;
+    const stageOben = stage && stage.getBoundingClientRect ? stage.getBoundingClientRect().top : oben;
+    const kopf = Math.max(0, oben - stageOben);
+    verfH = Math.max(240, window.innerHeight - navh - 18 - kopf - 18 - 16);
+  }
+  const sB = verf > 0 ? verf / (innen.w * PX_JE_MM) : 1;
+  const sH = verfH > 0 ? verfH / (innen.h * PX_JE_MM) : Infinity;
+  const skala = verf > 0 ? Math.min(sB, sH) : 1;
   GEO = { format: OPT ? OPT.format : 'a3', breite_mm: innen.w, hoehe_mm: innen.h, skala };
   ansichtSetzen();
   // `transform` trägt keine Layouthöhe — der Rahmen bekommt die skalierte Blatthöhe
