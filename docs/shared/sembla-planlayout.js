@@ -344,8 +344,11 @@ export function stangenZeile(it) {
  * Abweichungen, damit die Werker sehen, was sie heraussuchen muessen:
  * - je Gewindestange EINE Zeile mit ihren vormontierten Teilen (`stangenZeile`);
  * - Teile, die an einer Stange vormontiert sind (`bestandteil`: Kopplungsmutter Stangenstoss,
- *   Einlegeblech, Mutter), stehen NICHT noch einmal; nur ihr loser Rest (`lose` > 0) bekommt
- *   eine eigene Zeile. Lose Teile (z. B. Kopplungsmutter Fuss) bleiben eigene Zeilen.
+ *   Mutter des Zwischenspannpunkts), stehen NICHT noch einmal; nur ihr loser Rest (`lose` > 0)
+ *   bekommt eine eigene Zeile. Lose Teile (z. B. Kopplungsmutter Fuss) bleiben eigene Zeilen.
+ * - Das Einlegeblech ist NICHT vormontiert (Felix Bauroth 16.12.2026): eigene Zeile mit voller
+ *   Menge, in der Gruppe der Gewindestangen direkt nach den Stangen (Reihenfolge aus
+ *   `semblaBomItems`, Gruppe `_SL_STANGE`).
  * Die Position reist fuer das Symbol mit.
  * @returns {Array<{label:string, menge:string, item:any}>}
  */

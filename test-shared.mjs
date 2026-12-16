@@ -66,14 +66,17 @@ for(const [name,l,h,ops] of cases){
       && mu[0].mass_mm===undefined && mu[0].fertigmass_mm===undefined; })());
   t(name+" · semblaBom fuehrt die Punktzahl selbst",
     b.zwischenpunkte===wirksameZwischenpunkte(w).length);
-  // Runde 3 (Montagereihenfolge): Einlegeblech und Mutter stehen als vormontierte Teile direkt
-  // unter den Gewindestangen-Baugruppen (hinter der Kopplungsmutter Stangenstoss), danach das
-  // Spannstueck; der Deckenanschluss schliesst die Liste ab.
-  t(name+" · Einlegeblech und Mutter stehen unter den Gewindestangen, vor dem Spannstueck", (()=>{
-    const its=semblaBomItems(w), ks=its.map(it=>it.key), i=ks.indexOf('einlegeblech');
+  // Runde 3 (Montagereihenfolge): die Mutter des Zwischenspannpunkts steht als vormontiertes Teil
+  // direkt unter den Gewindestangen-Baugruppen (hinter der Kopplungsmutter Stangenstoss), danach
+  // das Spannstueck. Felix 16.12.2026: das Einlegeblech ist NICHT vormontiert und folgt als loses
+  // Teil direkt auf die Gewindestangen-Zeilen; der Deckenanschluss schliesst die Liste ab.
+  t(name+" · Mutter unter den Gewindestangen vor dem Spannstueck, Einlegeblech direkt danach", (()=>{
+    const its=semblaBomItems(w), ks=its.map(it=>it.key), i=ks.indexOf('zp_mutter');
     const dc=ks.slice(ks.length-(b.deckenanschlusspunkte>0?DC_KEYS.length:0));
-    return i>0 && ks[i-1]==='kupplung' && ks[i+1]==='zp_mutter'
-      && (b.stangenRest.length ? ks[i+2]==='rod_rest' : true)
+    const e=i+1+(b.stangenRest.length?1:0);
+    return i>0 && ks[i-1]==='kupplung'
+      && (b.stangenRest.length ? ks[i+1]==='rod_rest' : true)
+      && ks[e]==='einlegeblech'
       && its.slice(0, i-1).some(it=>/^gs_/.test(it.key))
       && dc.join()===DC_KEYS.slice(0, b.deckenanschlusspunkte>0?DC_KEYS.length:0).join(); })());
   // [P-24]/#95 Deckenanschluss: je Verwendungsstelle EINE Position, Menge = Stueckzahl je Punkt

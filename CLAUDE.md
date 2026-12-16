@@ -641,14 +641,22 @@ Legenden benutzt): unterstes = **Unten**, oberstes unter dem Spannstück = **Obe
 Oben), dazwischen **Mitte** — Schreibweise **„Gewindestange Unten / Mitte / Oben“, alle groß**
 (Runde 3; `STANGEN_TYP_LABEL`, Kurzform `STANGEN_TYP_KURZ`). Die **Ausstattung folgt dem Verbauten**
 (`einbauteile()` setzt `typ`, `kopplungsmutter`, `einlegeblech`): Kopplungsmutter an jedem Stück mit
-einem Stück darüber, Einlegeblech + Mutter an dem Stück, auf dem der Zwischenspannpunkt liegt.
+einem Stück darüber, die Mutter des Zwischenspannpunkts an dem Stück, auf dem der Punkt liegt. **Das
+Einlegeblech ist NICHT vormontiert** (Felix Bauroth 16.12.2026, Korrektur der T10-Annahme), die Mutter
+dafür bleibt es; das Feld `einlegeblech` am Stück heißt aus Bestandsgründen weiter so und zählt die
+Zwischenspannpunkte (= vormontierte Muttern).
 **Der Name nennt nur, was vormontiert dran ist** (`stangenBezeichnung()`, EIN Wortlaut für Tool und
-Plan: „Gewindestange Mitte 105 cm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)“) —
-nie „ohne …“. Abweichende Ausstattung bildet eigene Positionen (Schlüssel `gs_<typ>[_eb|_ohne_eb|_ohne_km]`,
-`stangenBaugruppe()`; `abweichung` ist nur noch ein Merker für die Sortierung). `rolle` =
-`rod_std`/`rod_sonder` (Preis der Stange, [P-14]); `kupplung` („vormontiert an der Gewindestange“),
-`einlegeblech`/`zp_mutter` („vormontiert an Gewindestange Mitte …“) bleiben eigene Positionen mit
-`bestandteil: true`, den Kernmengen und `lose` (an keiner Stange vormontiert) — keine Doppelzählung;
+Plan: „Gewindestange Mitte 1.050 mm mit Kopplungsmutter und Mutter (vormontiert)“, Zwischenspannpunkt
+auf Unten/Oben ⇒ „Gewindestange Oben … mit Mutter (vormontiert)“) — nie „ohne …“, nie das Einlegeblech.
+Abweichende Ausstattung bildet eigene Positionen (Schlüssel `gs_<typ>[_eb|_ohne_eb|_ohne_km]`,
+`stangenBaugruppe()`; `abweichung` ist nur noch ein Merker für die Sortierung). Die Kürzel `_eb` bleiben
+(stabile Positionskennungen [P-20]), bezeichnen seit 16.12.2026 aber die vormontierte **Mutter**. `rolle` =
+`rod_std`/`rod_sonder` (Preis der Stange, [P-14]); `kupplung` („vormontiert an der Gewindestange“) und
+`zp_mutter` („vormontiert an Gewindestange Mitte …“) bleiben eigene Positionen mit `bestandteil: true`,
+den Kernmengen und `lose` (an keiner Stange vormontiert) — keine Doppelzählung. **[A-25]** `einlegeblech`
+(„Einlegeblech (Zwischenspannpunkt)“, Menge = Zahl der Zwischenspannpunkte) ist seit 16.12.2026 **kein**
+Bestandteil mehr: eigene Position direkt hinter den Gewindestangen (nach dem Spannstück, vor dem
+Abdeckblech), im Wandmontageplan eigene Zeile mit voller Menge in der Gruppe der Gewindestangen;
 `kupplung_fuss` bleibt eigenständig (Bodenanschluss). Mengenkennung `key@Fertigmaß` ⇒ gespeicherte
 Übersteuerungen auf `rod_std@…`/`rod_sonder@…` werden „nicht zuordenbar“ gemeldet. Legenden
 (Modul 1/5/7, Wandmontageplan) nennen je Länge die Typen („Gewindestange 1050 mm (Unten, Mitte)“).
@@ -661,7 +669,7 @@ Dazu im Deckenanschluss **Halterung Seitenverkleidung** (`dc_halterung_seitenver
 13.12.2026).** `_flachePositionen()` liefert die Positionen in **Montagereihenfolge**, jede
 Baugruppe mit ihren Teilen darunter: Bodenanschluss (Bodenblech, Ausgleichsblech, Fußschraube,
 Kopplungsmutter Fuß) → Steine + Stoßfugendichtung → Seitenanschluss → Gewindestangen (Unten, Mitte,
-Oben, darunter Kopplungsmutter Stangenstoß, Einlegeblech, Mutter, dann Spannstück) → **Abdeckblech**
+Oben, darunter Kopplungsmutter Stangenstoß, Mutter, dann Spannstück, dann das lose Einlegeblech) → **Abdeckblech**
 → Spannplatte, Spannmutter, Spannblech oben → Deckenanschluss. Modul 4 rückt `bestandteil`-Zeilen ein
 (`stuecklistePositionen` reicht `bestandteil` durch). Das **Abdeckblech** liegt auf der
 Steinoberkante unter den Spannplatten. **Runde 4 (Felix 13.12.2026):** Abdeckblech und **Spannblech
@@ -1522,7 +1530,7 @@ Bodenblech liegt (`bodenblechAussparungen`). (5) Wandart aus `WANDART_TEXT` (ein
 Schallschutzanforderung (`w.schallschutz === true`, noch ohne Eingabe), „Stoßfugenabdichtung: <Produkt>“
 aus `ABDICHTUNG_TEXT`. (6) Stückliste: `stuecklistenZeilen(w)` = `bomZeilen(w)` in Montagereihenfolge, die Gewindestangen
 nach Stück benannt (`stangenZeile` → `stangenBezeichnung`, Runde 3): „Gewindestange Unten/Mitte/Oben
-<L> cm mit Kopplungsmutter[, Einlegeblech und Mutter] (vormontiert)“, „Spannstück <L> cm“ — gelesen aus
+<L> mm mit Kopplungsmutter[ und Mutter] (vormontiert)“, „Spannstück <L> cm“ — gelesen aus
 `typ`/`baugruppe` der T10-Positionen, Mengen unverändert; vormontierte Teile (`bestandteil`) stehen
 nicht noch einmal, nur ein loser Rest („(lose)“, `STANGEN_ZEILE_TEXT.lose`).
 **Korrekturrunde 2 (T6, Felix Bauroth 13.12.2026).** Wandmontageplan: Spannstück liegt vor Spannplatte und

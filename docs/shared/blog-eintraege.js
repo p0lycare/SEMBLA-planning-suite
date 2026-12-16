@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261216-03",
+    datum: "2026-12-16",
+    typ: "fix",
+    issue: 77,
+    titel: "Stückliste: Einlegeblech nicht mehr an der Gewindestange vormontiert – eigene Zeile direkt nach den Gewindestangen",
+    testbitte: "Wand 3,0 m: „Gewindestange Mitte 1.050 mm mit Kopplungsmutter und Mutter (vormontiert)“; Einlegeblech "
+      + "(Zwischenspannpunkt) mit voller Menge hinter den Stangen, im Tool und im Wandmontageplan",
+  },
+  {
     id: "chg-20261216-02",
     datum: "2026-12-16",
     typ: "fix",

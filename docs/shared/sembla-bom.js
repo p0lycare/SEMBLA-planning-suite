@@ -121,8 +121,8 @@ export function einbauteilId(k, segment, stueck) {
 // Die Gewindestangen kommen als VORMONTIERTE BAUGRUPPEN auf die Baustelle, je POSITION in der
 // Spannachse (Segment) ein Typ:
 //   „Gewindestange Unten“ — unterstes Stück, l = 1050 + Kopplungsmutter
-//   „Gewindestange Mitte“ — Stücke dazwischen, l = 1050 + Kopplungsmutter + Einlegeblech +
-//                           Mutter M10 DIN 934 darüber (Zwischenspannpunkt)
+//   „Gewindestange Mitte“ — Stücke dazwischen, l = 1050 + Kopplungsmutter + Mutter M10 DIN 934
+//                           des Zwischenspannpunkts (das Einlegeblech darunter ist LOSE, s. u.)
 //   „Gewindestange Oben“  — oberstes Stück unter dem Spannstück, l = 820 + Kopplungsmutter;
 //                           kürzer bei Ausgleichslage oder unter Durchbrüchen (Sonderzuschnitt)
 //   „Spannstück“          — darüber als letztes Stück (l = 100, Katalogrolle `rod_rest`)
@@ -134,13 +134,17 @@ export function einbauteilId(k, segment, stueck) {
 //   - Kopplungsmutter: an jedem Stück, über dem in diesem Segment ein weiteres Stück sitzt
 //     (Summe = `bom.verbindungsmuttern` des Rechenkerns, Σ(Stücke − 1)). Die Kopplungsmutter am
 //     unteren Spannblech (Fuß) gehört keiner Baugruppe an und bleibt eigene Position.
-//   - Einlegeblech + Mutter: an dem Stück, auf dessen Länge der Zwischenspannpunkt des
+//   - Mutter des Zwischenspannpunkts: an dem Stück, auf dessen Länge der Zwischenspannpunkt des
 //     Rechenkerns liegt ([A-15], `wirksameZwischenpunkte`). Ein Punkt genau auf einem Stoß (nur
 //     bei Konflikten möglich, [Z-7] sperrt das sonst) bleibt keiner Baugruppe zugeordnet.
+//   - Einlegeblech (Felix Bauroth 16.12.2026): NICHT an der Stange vormontiert — es wird auf der
+//     Baustelle eingelegt und steht als eigene, lose Position direkt hinter den Gewindestangen.
+//     Das Feld `einlegeblech` eines Stücks heißt aus Bestandsgründen weiter so, zählt aber die
+//     Zwischenspannpunkte auf diesem Stück = die daran vormontierten MUTTERN.
 // Runde 3 (Felix Bauroth 13.12.2026): Schreibweise „Gewindestange Unten / Mitte / Oben“ (alle drei
 // groß, einheitlich). Der Name nennt die vormontierten Teile, die WIRKLICH an der Stange sitzen
-// („… mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)“) — Fehlendes wird NIE genannt
-// (kein „ohne Einlegeblech“). Unterschiedliche Ausstattung bildet weiter eigene Positionen; die
+// („… mit Kopplungsmutter und Mutter (vormontiert)“, seit 16.12.2026 ohne Einlegeblech) —
+// Fehlendes wird NIE genannt (kein „ohne Mutter“). Unterschiedliche Ausstattung bildet weiter eigene Positionen; die
 // Mengen von Kopplungsmutter, Einlegeblech und Mutter bleiben exakt die des Rechenkerns (keine
 // Doppelzählung, nichts erfunden). Sonderfälle der Einlegeblech-Lage (Wände < 2,1 m bzw.
 // > 3,4 m) sind für RWA nicht relevant und fachlich offen (später klären).
@@ -161,7 +165,10 @@ export const STANGEN_TEIL_TEXT = Object.freeze({
   sonder: "Sonderzuschnitt",
 });
 
-/** Regelaufbau je Typ: Kopplungsmutter ja/nein, Zahl der Einlegebleche (T10, Felix 13.12.). */
+/**
+ * Regelaufbau je Typ: Kopplungsmutter ja/nein, Zahl der Zwischenspannpunkte (= vormontierte Muttern;
+ * Feldname `einlegeblech` aus Bestandsgründen, T10, Felix 13.12.; Einlegeblech lose seit 16.12.).
+ */
 export const STANGEN_TYP_REGEL = Object.freeze({
   unten: Object.freeze({ kopplungsmutter: true, einlegeblech: 0 }),
   mitte: Object.freeze({ kopplungsmutter: true, einlegeblech: 1 }),
@@ -206,7 +213,9 @@ function _typUndAusstattung(seg, zp) {
 /**
  * Schlüssel und Bestandteile einer Baugruppen-Position: Typ plus — nur bei Abweichung vom
  * Regelaufbau — die Abweichung im SCHLÜSSEL. Der Schlüssel ist zugleich Teil der Positionskennung
- * ([P-20]: `key@Fertigmaß`) und muss deshalb Typ UND Ausstattung tragen. Sichtbar wird die
+ * ([P-20]: `key@Fertigmaß`) und muss deshalb Typ UND Ausstattung tragen. Die Kürzel `_eb`/
+ * `_ohne_eb`/`_eb<n>` bleiben (stabile Positionskennungen), stehen aber seit 16.12.2026 für die
+ * vormontierte MUTTER des Zwischenspannpunkts — das Einlegeblech selbst ist lose. Sichtbar wird die
  * Abweichung nicht mehr als „ohne …“, sondern allein über die genannten vormontierten Teile
  * (`teile`, Runde 3). `abweichung` bleibt als Merker (true/false) für die Sortierung.
  * @param {{typ:string,kopplungsmutter:boolean,einlegeblech:number}} t
@@ -229,8 +238,9 @@ export function stangenBaugruppe(t) {
 }
 
 /**
- * Die vormontierten Teile einer Stange, Reihenfolge wie im Leitfaden: Kopplungsmutter,
- * Einlegeblech, Mutter darüber. Genannt wird nur, was wirklich dran ist.
+ * Die vormontierten Teile einer Stange, Reihenfolge wie im Leitfaden: Kopplungsmutter, Mutter
+ * des Zwischenspannpunkts. Genannt wird nur, was wirklich dran ist. Das Einlegeblech ist NICHT
+ * vormontiert (Felix Bauroth 16.12.2026) und erscheint hier nie.
  * @param {{kopplungsmutter:boolean,einlegeblech:number}} t
  * @returns {string[]}
  */
@@ -238,16 +248,16 @@ export function stangenTeile(t) {
   const T = STANGEN_TEIL_TEXT, teile = [];
   if (t.kopplungsmutter) teile.push(T.kopplungsmutter);
   const n = +t.einlegeblech || 0;
-  if (n === 1) teile.push(T.einlegeblech, T.mutter);
-  else if (n > 1) teile.push(n + " " + T.einlegebleche, n + " " + T.muttern);
+  if (n === 1) teile.push(T.mutter);
+  else if (n > 1) teile.push(n + " " + T.muttern);
   return teile;
 }
 
 /**
  * Bezeichnung einer Gewindestangen-Baugruppe — EIN Wortlaut für die Stückliste im Tool und im
  * Plan (Runde 3, Felix Bauroth 13.12.2026): Typ, Länge, ggf. „Sonderzuschnitt“, dann die
- * vormontierten Teile, die wirklich dran sind: „Gewindestange Mitte 1.050 mm mit Kopplungsmutter,
- * Einlegeblech und Mutter (vormontiert)“, „Gewindestange Oben 820 mm mit Kopplungsmutter
+ * vormontierten Teile, die wirklich dran sind: „Gewindestange Mitte 1.050 mm mit Kopplungsmutter
+ * und Mutter (vormontiert)“ (Felix 16.12.2026: das Einlegeblech ist lose), „Gewindestange Oben 820 mm mit Kopplungsmutter
  * (vormontiert)“. Ohne vormontiertes Teil endet der Name nach der Länge — nie „ohne …“.
  * @param {{typ:string,art?:string,len_mm:number,kopplungsmutter:boolean,einlegeblech:number}} e
  */
@@ -296,7 +306,7 @@ export function einbauteile(w) {
   const rodFallback = (w && w.rod_mm) || 1100;
   const wand = wandReferenz(w);
   // T10 Baugruppen (Felix Bauroth 13.12.2026): die Zwischenspannpunkte des Rechenkerns, um je
-  // Stueck festzustellen, ob Einlegeblech + Mutter auf IHM sitzen (s. `_typUndAusstattung`).
+  // Stueck festzustellen, ob die Mutter des Zwischenspannpunkts auf IHM sitzt (s. `_typUndAusstattung`).
   const zpAlle = wirksameZwischenpunkte(w);
   for (const col of ((w && w.tension_columns) || [])) {
     const segs = col.segments || [];
@@ -853,7 +863,7 @@ function _flachePositionen(w, b) {
   // T10 (Felix Bauroth 13.12.2026): die Stangen stehen als VORMONTIERTE BAUGRUPPEN je Typ
   // (unten/Mitte/oben, s. `_typUndAusstattung`) — je Typ, Ausstattung und Fertigmass eine Position.
   // `rolle` bleibt die Katalogrolle der STANGE (`rod_std`/`rod_sonder`): bepreist wird die Stange,
-  // Kopplungsmutter, Einlegeblech und Mutter behalten ihre eigenen (als Bestandteil benannten)
+  // Kopplungsmutter und Mutter behalten ihre eigenen (als Bestandteil benannten)
   // Positionen mit den Mengen des Rechenkerns — nichts wird doppelt gezaehlt. Ohne jedes Stueck
   // (Altbestand ohne Zerlegung) bleibt die fruehere Menge-0-Zeile stehen.
   // Runde 3 (Felix Bauroth 13.12.2026): der Name nennt die vormontierten Teile, die dran sind
@@ -1026,22 +1036,16 @@ function _flachePositionen(w, b) {
     // und genau EINE Mutter ([A-14]/[A-16]) — zwei GETRENNTE Positionen, weil es zwei
     // verschiedene Bauteile aus zwei verschiedenen Kategorien sind (Blech/Platte bzw.
     // Verbrauchsmaterial) und [P-14] je Position genau ein Katalogprodukt auflöst.
-    // Die Stelle ist bewusst gewaehlt: unmittelbar hinter der Ankergruppe (Spannmutter,
-    // Spannplatte, Unterlegscheibe) und VOR der Bodenblechgruppe. Damit bleiben die nach [A-18]
-    // benannte Nachbarschaft Bodenblech → Ausgleichsblech → Spannblech oben und die geprüfte Lage der
-    // Dichtstreifen am Listenende ([A-6]) unberührt; jede bestehende Position behält ihre
-    // relative Ordnung.
     // Kein `mass_mm`/`fertigmass_mm`: die Rollen haben keinen Maß-Diskriminator, weil es keinen
-    // maßgebenden WANDwert gibt, an dem sich Blech oder Mutter messen liessen (anders als
-    // Bodenblech ↔ Modullaenge oder Stange ↔ Stangenlaenge) — ein Maß hier waere ein erfundener
-    // Bezug. Auch NICHT `nachrichtlich`: das sind echte Einbaupositionen und keine zweite
-    // Ausdrucksform einer schon gezaehlten Ware ([A-6]) — sie werden regulaer bepreist ([P-14]).
-    // Ein Zwischenspannpunkt ist KEIN Anker: `spannplatten`/`spannmuttern` aus [A-2]/[A-3]
-    // bleiben davon unberührt, und die Bauteile werden mit ihnen nicht zusammengelegt.
-    // T10: Einlegeblech und Mutter sind Bestandteil der Gewindestangen-Baugruppe, auf der der
-    // Punkt liegt (Regel „Gewindestange Mitte“). Menge unveraendert die des Kerns; liegt ein
-    // Punkt keiner Stange zu (Konfliktsegment ohne Stuecke, Punkt auf einem Stoss), wird der
-    // lose Teil benannt.
+    // maßgebenden WANDwert gibt, an dem sich Blech oder Mutter messen liessen — ein Maß hier waere
+    // ein erfundener Bezug. Auch NICHT `nachrichtlich`: das sind echte Einbaupositionen ([A-6]),
+    // sie werden regulaer bepreist ([P-14]). Ein Zwischenspannpunkt ist KEIN Anker:
+    // `spannplatten`/`spannmuttern` aus [A-2]/[A-3] bleiben davon unberührt.
+    // Die MUTTER ist Bestandteil der Gewindestangen-Baugruppe, auf der der Punkt liegt (Regel
+    // „Gewindestange Mitte“, T10). Menge unveraendert die des Kerns; liegt ein Punkt keiner Stange
+    // zu (Konfliktsegment ohne Stuecke, Punkt auf einem Stoss), wird der lose Teil benannt.
+    // Das EINLEGEBLECH ist NICHT vormontiert (Felix Bauroth 16.12.2026) — es steht weiter unten
+    // als eigene Position (`einlegeblechItem`) direkt hinter den Gewindestangen.
     ...(() => {
       const lose = Math.max(0, b.zwischenpunkte - (b.eb_in_baugruppen || 0));
       const typen = ["unten", "mitte", "oben"].filter((t) => b.stangenBaugruppen
@@ -1050,13 +1054,18 @@ function _flachePositionen(w, b) {
         ? ", vormontiert an Gewindestange " + typen.join("/") + (lose ? ", " + lose + " lose" : "")
         : "";
       return [
-        { key: "einlegeblech", label: "Einlegeblech (Zwischenspannpunkt" + zus + ")", unit: "Stk",
-          menge: b.zwischenpunkte, bestandteil: true, lose },
         { key: "zp_mutter", label: "Mutter Einlegeblech M10,8 DIN 934 (von oben" + zus + ")", unit: "Stk",
           menge: b.zwischenpunkte, bestandteil: true, lose },
       ];
     })(),
     ...rodRestItems,
+    // [A-25] Einlegeblech (Felix Bauroth 16.12.2026): LOSES Teil, eigene Position mit der vollen
+    // Menge (= Zahl der wirksamen Zwischenspannpunkte). „Einlegebleche gehören zu den
+    // Gewindestangen“: die Position steht direkt hinter den Gewindestangen-Zeilen (Baugruppen,
+    // vormontierte Teile, Spannstück) und VOR dem Abdeckblech. Alle uebrigen Positionen behalten
+    // ihre relative Ordnung ([A-18]: Bodenblech → Ausgleichsblech; [A-6]: Dichtstreifen).
+    { key: "einlegeblech", label: "Einlegeblech (Zwischenspannpunkt)", unit: "Stk",
+      menge: b.zwischenpunkte },
     // 5) Baugruppe Abdeckblech
     // Runde 3 (Felix Bauroth 13.12.2026) Baugruppe ABDECKBLECH auf der Steinoberkante (unter den
     // Spannplatten): je Laenge eine Position wie beim Bodenblech, darunter die Gipsfaserstreifen

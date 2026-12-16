@@ -512,8 +512,9 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
     N>0 && bl.length===1 && mu.length===1
     && bl[0].unit==='Stk' && mu[0].unit==='Stk'
     && bl[0].menge===N && mu[0].menge===N
-    // T10: Bestandteil der Gewindestangen-Baugruppe, auf der der Punkt liegt.
-    && /^Einlegeblech \(Zwischenspannpunkt, vormontiert an Gewindestange /.test(bl[0].label)
+    // T10: die Mutter ist Bestandteil der Gewindestangen-Baugruppe, auf der der Punkt liegt;
+    // das Einlegeblech ist NICHT vormontiert (Felix 16.12.2026) und kein Bestandteil.
+    && bl[0].label==='Einlegeblech (Zwischenspannpunkt)' && !bl[0].bestandteil && mu[0].bestandteil
     && /^Mutter Einlegeblech M10,8 DIN 934 \(von oben, vormontiert an Gewindestange /.test(mu[0].label))());
   ok('#93 die Menge folgt den Punkten — fuer mehrere Laengen und Hoehen', (()=>
     [[1000,2600],[2000,2600],[3250,3000],[4500,2600]].every(([L,H])=>{
@@ -577,10 +578,13 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
       const x=r.find(y=>y.key===k); return x.menge===0 && x.ep===null && x.gp===null; }); })());
   // Die Positionen sind rein ADDITIV — Stelle benannt, alle uebrigen Werte gleich.
   // Runde 3 (Montagereihenfolge): Einlegeblech und Mutter direkt unter den Gewindestangen.
-  ok('#93 Stelle: unter den Gewindestangen-Baugruppen, hinter der Kopplungsmutter Stangenstoß', (()=>{
-    const ks=pz.map(r=>r.key), i=ks.indexOf('einlegeblech');
-    return i>0 && ks[i-1]==='kupplung' && ks[i+1]==='zp_mutter'
-      && ks.slice(0,i).some(k=>/^gs_/.test(k)); })());
+  // Felix 16.12.2026: Mutter (vormontiert) hinter der Kopplungsmutter Stangenstoß; das lose
+  // Einlegeblech direkt hinter den Gewindestangen-Zeilen (nach dem Spannstueck, falls vorhanden).
+  ok('#93 Stelle: Mutter hinter der Kopplungsmutter Stangenstoß, Einlegeblech direkt nach den Gewindestangen', (()=>{
+    const ks=pz.map(r=>r.key), i=ks.indexOf('zp_mutter'), e=ks.indexOf('einlegeblech');
+    const stange=k=>/^gs_/.test(k)||k==='rod_rest'||k==='kupplung'||k==='zp_mutter';
+    return i>0 && ks[i-1]==='kupplung' && e>i && ks.slice(i+1,e).every(stange)
+      && ks.slice(0,i).some(k=>/^gs_/.test(k)) && !ks.slice(e+1).some(stange); })());
   ok('#93 Nachbarschaft Spannblech unten -> Ausgleichsblech bleibt unberührt ([A-18])', (()=>{
     const ks=pz.map(r=>r.key), i=ks.indexOf('ausgleichsblech');
     return i>0 && (ks[i-1]==='blech_boden' || ks[i-1]==='blech_boden_sonder'); })());

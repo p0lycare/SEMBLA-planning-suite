@@ -212,14 +212,28 @@ const bundZahlen = (sv) => { const i = sv.indexOf('<g class="pl-ausgleich-kette"
 const SL = SLZ.map((r) => r.label);
 ok("Stueckliste Runde 3: je Stange eine Zeile mit den vormontierten Teilen (Unten/Mitte/Oben)",
   SL.includes("Gewindestange Unten 1.050 mm mit Kopplungsmutter (vormontiert)")
-  && SL.includes("Gewindestange Mitte 1.050 mm mit Kopplungsmutter, Einlegeblech und Mutter (vormontiert)")
+  && SL.includes("Gewindestange Mitte 1.050 mm mit Kopplungsmutter und Mutter (vormontiert)")
   && SL.includes("Gewindestange Oben 820 mm mit Kopplungsmutter (vormontiert)")
   && SL.includes("Spannstück 100 mm")
   && SL.some((l) => /^Gewindestange Oben [\d.]+ mm Sonderzuschnitt mit Kopplungsmutter \(vormontiert\)$/.test(l))
   && !SL.some((l) => /ohne/.test(l)));
 ok("Stueckliste Runde 3: vormontierte Teile nicht doppelt, lose Teile (Kopplungsmutter am Spannblech) eigene Zeile",
-  !SL.some((l) => /^Kopplungsmutter Stangenstoß|^Einlegeblech|^Mutter Einlegeblech/.test(l))
+  !SL.some((l) => /^Kopplungsmutter Stangenstoß|^Mutter Einlegeblech/.test(l))
   && SL.includes("Kopplungsmutter (Spannblech unten)"));
+// Felix 16.12.2026: das Einlegeblech ist NICHT vormontiert — eigene Zeile mit voller Menge, in der
+// Gruppe der Gewindestangen direkt nach den Gewindestangen-Zeilen; nirgends „vormontiert“.
+{
+  const iEb = SLZ.findIndex((r) => r.item && r.item.key === "einlegeblech");
+  const ebBom = semblaBomItems(W1).find((it) => it.key === "einlegeblech");
+  const istStange = (r) => r && r.item && (/^gs_/.test(r.item.key) || r.item.key === "rod_rest");
+  ok("Stueckliste 16.12.: Einlegeblech eigene Zeile, volle Menge, direkt nach den Gewindestangen",
+    iEb > 0 && SLZ[iEb].label === "Einlegeblech (Zwischenspannpunkt)"
+    && ebBom.menge > 0 && SLZ[iEb].item.menge === ebBom.menge
+    && SLZ[iEb].menge === bomZeilen(W1).find((r) => /^Einlegeblech/.test(r.label)).menge
+    && istStange(SLZ[iEb - 1]) && !SLZ.slice(iEb + 1).some(istStange)
+    && SLZ.filter((r) => /Einlegeblech/.test(r.label)).length === 1
+    && !SL.some((l) => /Einlegeblech[^)]*vormontiert/.test(l)));
+}
 // Runde 4 (Felix 13.12.2026, 20:53): „Spannblech unten“ statt „Fuß“ ueberall — Plan und Tool gleich.
 ok("Runde 4 Stueckliste: „Spannblech unten“ statt „Fuß“ in Plan und Tool",
   SL.includes("Sechskantschraube M10×25 (Spannblech unten)") && !SL.some((l) => /Fuß|Bodenblech/.test(l))

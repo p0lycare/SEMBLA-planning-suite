@@ -1482,7 +1482,9 @@ ok('erneuter Klick auf „Importieren" speichert nicht doppelt',
   // Spannblech oben schliessen sich aus, die Baugruppe entfaellt hier also ganz.
   const ABDECK = rsMw.filter(r => /^(abdeckblech|gipsfaser_abdeckblech|bohrschraube_gipsfaser)$/.test(r.key))
     .map(r => r.key);
-  const OFFEN_ERWARTET = ['ausgleichsblech', 'einlegeblech', 'zp_mutter', ...ABDECK,
+  // Felix 16.12.2026: das Einlegeblech ist nicht vormontiert und steht hinter den Gewindestangen,
+  // also hinter der (vormontierten) Mutter.
+  const OFFEN_ERWARTET = ['ausgleichsblech', 'zp_mutter', 'einlegeblech', ...ABDECK,
     'dc_winkel_wand', 'dc_winkel_decke', 'dc_schraube', 'dc_scheibe', 'dc_anker',
     'dc_bohrschraube', 'dc_scheibe_bohr', 'dc_halterung_seitenverkleidung'];
   ok('Vorlage + Standardkatalog: alles loest auf ausser den nicht gewaehlten Bauteilen (#96/#93/#95, T10, Runde 3/4)',
