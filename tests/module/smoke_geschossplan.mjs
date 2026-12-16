@@ -8150,8 +8150,13 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   store.verorteWand(idA, gsG, { name: 'G20 A', lage: { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 16 } });
   // B: zwei regelkonforme Durchbrüche (Rand 3, Höhe 2), beide OBEN OFFEN — ein Durchbruch mit
   // Steinen darüber trüge seit 02.12.2026 den [G-22]-Hinweis „nicht oben offen“ ⇒ nicht rot.
-  const idB = store.speichere('G20 B', buildWall('G20 B', 2000, 2800,
-    [new Opening(3, 6, 12, 14, 'durchbruch'), new Opening(12, 13, 12, 14, 'durchbruch')]));
+  // T81 (16.12.2026): das Abdeckblech ganz ueber dem oben offenen Durchbruch hat kein nutzbares
+  // Loch (kein Stein darunter) — fachlich richtig ein Pruefhinweis. Er ist hier quittiert, weil
+  // dieser Fall allein die Durchbruch-Kennzeichnung prueft.
+  const wB = buildWall('G20 B', 2000, 2800,
+    [new Opening(3, 6, 12, 14, 'durchbruch'), new Opening(12, 13, 12, 14, 'durchbruch')]);
+  const idB = store.speichere('G20 B', { ...wB, pruefvermerke: PH.abdeckblechHinweise(wB).reduce((l, h) =>
+    PH.setzeVermerk(l, { art: h.art, fingerabdruck: h.fingerabdruck, kuerzel: 'T', datum: '2026-12-16' }), []) });
   store.verorteWand(idB, gsG, { name: 'G20 B', lage: { start_mm: { x: 0, y: 2062.5 }, richtung: 'x', laenge_grid: 16 } });
   // C: nur Tür nah am Rand — Türen zählen nicht ⇒ keine Kennzeichnung.
   const idC = store.speichere('G20 C', buildWall('G20 C', 2000, 2800, [new Opening(0, 2, 0, 10, 'tuer')]));
@@ -8222,8 +8227,9 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   // S: Bodenblech bewusst nur 625 ⇒ Sonderzuschnitt [A-10]; O: ohne Befund.
   const idS = store.speichere('Rot S', buildWall('Rot S', 3000, 2600, [], null, { ...ST, blech_lengths_mm: [625] }));
   store.verorteWand(idS, gsR, { name: 'Rot S', lage: { start_mm: { x: 0, y: 62.5 }, richtung: 'x', laenge_grid: 24 } });
-  const idO = store.speichere('Rot O', buildWall('Rot O', 3000, 2600, [], null, ST));
-  store.verorteWand(idO, gsR, { name: 'Rot O', lage: { start_mm: { x: 0, y: 2062.5 }, richtung: 'x', laenge_grid: 24 } });
+  // T81: 3000 mm traegt seit 16.12.2026 zu Recht einen Abdeckblech-Hinweis — glatte Wand 3250 mm.
+  const idO = store.speichere('Rot O', buildWall('Rot O', 3250, 2600, [], null, ST));
+  store.verorteWand(idO, gsR, { name: 'Rot O', lage: { start_mm: { x: 0, y: 2062.5 }, richtung: 'x', laenge_grid: 26 } });
   await warte();
   GP.werkzeug('auswahl'); GP.zeigeAlles(); GP.render();
   const zeile = id => ((liste().split('<div class="gp-eintrag">').find(z => z.includes(`data-wand="${id}"`))) || '');

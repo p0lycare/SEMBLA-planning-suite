@@ -127,15 +127,19 @@ ok("Runde 4 Stueckliste: keine Dicht-Gesamtlaenge",
   ok("16.12. Stueckliste: Reihenfolge Abdeckbleche, Gipsfaserstreifen, Bohrschraube",
     ab.length >= 3 && ab.every((l, i) => i === 0 || art(ab[i - 1]) <= art(l))
     && art(ab[ab.length - 1]) === 2);
-  // Wand mit Sonderzuschnitt (nur 1.250er Bleche): Bleche beider Arten zuerst, dann beide Streifen
+  // Wand mit Sonderzuschnitt (nur 1.250er Bleche). T81 (Felix 16.12.2026): der Sonderzuschnitt
+  // wird aus dem naechstgroesseren Standardblech geschnitten und steht als dieses in der Liste.
   const WS = buildWall("Sonder", 2000, 2600, [], null, { blech_lengths_mm: [1250] });
-  const ls = PL.stuecklistenZeilen(WS).map((r) => r.label);
+  const zs = PL.stuecklistenZeilen(WS);
+  const ls = zs.map((r) => r.label);
   const i = (re) => ls.findIndex((l) => re.test(l));
-  ok("16.12. Stueckliste Sonderzuschnitt: Abdeckbleche, dann Gipsfaserstreifen je Laenge, dann Bohrschraube",
-    i(/^Abdeckblech Sonderzuschnitt [\d.]+ mm$/) > i(/^Abdeckblech 1\.250 mm$/)
-    && i(/^Gipsfaserstreifen 1\.250 mm$/) > i(/^Abdeckblech Sonderzuschnitt/)
-    && i(/^Gipsfaserstreifen Sonderzuschnitt [\d.]+ mm$/) > i(/^Gipsfaserstreifen 1\.250 mm$/)
-    && i(/^Bohrschraube Gipsfaserstreifen$/) > i(/^Gipsfaserstreifen Sonderzuschnitt/));
+  const mengeVon = (re) => { const z = zs.find((r) => re.test(r.label)); return z ? parseInt(z.menge, 10) : 0; };
+  ok("16.12./T81 Stueckliste Sonderzuschnitt: als 1.250er Abdeckblech, dann Gipsfaserstreifen, dann Bohrschraube",
+    WS.base_plate.teile.some((t) => t.art === "sonder") && i(/^(Abdeckblech|Gipsfaserstreifen) Sonderzuschnitt/) < 0
+    && mengeVon(/^Abdeckblech 1\.250 mm$/) === WS.base_plate.teile.length
+    && mengeVon(/^Gipsfaserstreifen 1\.250 mm$/) === 2 * WS.base_plate.teile.length
+    && i(/^Gipsfaserstreifen 1\.250 mm$/) > i(/^Abdeckblech 1\.250 mm$/)
+    && i(/^Bohrschraube Gipsfaserstreifen$/) > i(/^Gipsfaserstreifen 1\.250 mm$/));
   const sb = semblaBomItems(WS).find((it) => it.key === "blech_boden_sonder");
   ok("16.12. Stueckliste: Spannblech unten Sonderzuschnitt nur mit Bauteilmass",
     !!sb && ls.includes(`Spannblech unten Sonderzuschnitt ${Math.round(sb.fertigmass_mm).toLocaleString("de-DE")} mm`)
