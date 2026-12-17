@@ -3513,6 +3513,54 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
       GP.undoStand.undo === undoVorCore + 1);
   }
 
+  // (f2) T102: Nenn-Vorspannung = feste Planungsangabe. Sammel-Uebernahme aendert NUR dieses
+  //      Merkmal (keine Neurechnung), Leeren entfernt es, Neurechnung fuehrt es unveraendert mit.
+  {
+    $('gp-sammel-topconn-an').checked = false; $('gp-sammel-topconn-an').dispatch('change');
+    $('gp-sammel-ueber-an').checked = false; $('gp-sammel-ueber-an').dispatch('change');
+    $('gp-sammel-blech-an').checked = false; $('gp-sammel-blech-an').dispatch('change');
+    ok('T102 Ist-Anzeige: nicht gesetzt, Feld leer',
+      /nicht gesetzt/.test($('gp-sammel-nennvorsp-ist').innerHTML) && $('gp-sammel-nennvorsp').value === '');
+    const vor = ids111.map(id => JSON.parse(JSON.stringify(we111(id))));
+    const undoVor = GP.undoStand.undo;
+    $('gp-sammel-nennvorsp-an').checked = true; $('gp-sammel-nennvorsp-an').dispatch('change');
+    $('gp-sammel-nennvorsp').value = '-5';
+    $('gp-sammel-go').dispatch('click');
+    await warte();
+    ok('T102 unzulaessiger Wert wird benannt abgewiesen, nichts geaendert',
+      /Nenn-Vorspannung/.test($('gp-msg').textContent)
+      && ids111.every((id, i) => JSON.stringify(we111(id)) === JSON.stringify(vor[i]))
+      && GP.undoStand.undo === undoVor);
+    $('gp-sammel-nennvorsp').value = '35';
+    $('gp-sammel-go').dispatch('click');
+    await warte();
+    ok('T102 Sammel-Uebernahme setzt nennvorspannung_kN und aendert NICHTS anderes',
+      ids111.every((id, i) => {
+        const nach = JSON.parse(JSON.stringify(we111(id)));
+        if (nach.nennvorspannung_kN !== 35) return false;
+        delete nach.nennvorspannung_kN;
+        return JSON.stringify(nach) === JSON.stringify(vor[i]);
+      }) && GP.undoStand.undo === undoVor + 1);
+    // Neurechnung (Ueberstand) fuehrt das Merkmal unveraendert mit; force_kN bleibt.
+    const nachSetzen = ids111.map(id => JSON.parse(JSON.stringify(we111(id))));
+    $('gp-sammel-nennvorsp-an').checked = false; $('gp-sammel-nennvorsp-an').dispatch('change');
+    $('gp-sammel-ueber-an').checked = true; $('gp-sammel-ueber-an').dispatch('change');
+    $('gp-sammel-ueber').value = '16';
+    $('gp-sammel-go').dispatch('click');
+    await warte();
+    ok('T102 Neurechnung fuehrt nennvorspannung_kN unveraendert mit',
+      ids111.every((id, i) => we111(id).nennvorspannung_kN === 35
+        && we111(id).prestress.force_kN === nachSetzen[i].prestress.force_kN));
+    $('gp-sammel-ueber-an').checked = false; $('gp-sammel-ueber-an').dispatch('change');
+    $('gp-sammel-nennvorsp-an').checked = true; $('gp-sammel-nennvorsp-an').dispatch('change');
+    $('gp-sammel-nennvorsp').value = '';
+    $('gp-sammel-go').dispatch('click');
+    await warte();
+    ok('T102 Haekchen mit leerem Feld entfernt das Merkmal',
+      ids111.every(id => !('nennvorspannung_kN' in we111(id))));
+    $('gp-sammel-nennvorsp-an').checked = false; $('gp-sammel-nennvorsp-an').dispatch('change');
+  }
+
   // (g) Must-not: kein neues gespeichertes Feld, kein Versionssprung, und das
   //     Schliessen des Popups schreibt nichts.
   {

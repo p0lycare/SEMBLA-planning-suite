@@ -471,6 +471,7 @@ let aktWandtyp=null;
 // [P-25] Prüfvermerke des Wandelements: wie der Wandtyp hängen sie nicht am Core und werden nach
 // jeder Auslegung wieder angehängt. `null` = Feld fehlt (Altbestand, nichts geprüft).
 let aktPruefvermerke=null;
+let aktNennvorsp=null;   // T102: Nenn-Vorspannung [kN] (reine Planungsangabe, nur mitgefuehrt)
 // Baustein der Prüfhinweise (sembla-pruefhinweise.js); fehlt er, gibt es keine Quittierung.
 let PH=null;
 const SIDE_LABEL={fassade:'Fassade',innenausbau:'Innenausbau',sicht:'Sichtfläche',installation:'Installation'};
@@ -847,6 +848,8 @@ function run(){
     zeigeZerlegung(null, err);
     return; }
   RESULT.wandelement.wandtyp=aktWandtyp;       // Wandtyp des Elements unveraendert mitfuehren
+  // T102: Nenn-Vorspannung (Planungsangabe fuer die RWA) unveraendert mitfuehren — hier kein Feld.
+  if(aktNennvorsp!=null) RESULT.wandelement.nennvorspannung_kN=aktNennvorsp;
   // [P-25] Prüfvermerke unverändert mitführen — ein leerer Stand schreibt kein Feld.
   if(Array.isArray(aktPruefvermerke) && aktPruefvermerke.length) RESULT.wandelement.pruefvermerke=aktPruefvermerke.slice();
   // [A-6]/#71: Die Abdichtung ist ein Fachmerkmal DIESER Wand und wird hier gewaehlt. Sie
@@ -2011,7 +2014,7 @@ function setupStoreSync(){
       const we=store.aktivesWandelement&&store.aktivesWandelement();
       aktName=(e&&e.name)||(we&&we.name)||'Wand';
       if(we){ loadFromStore(we); saveHint('Aktives Wandelement geladen: '+aktName); }
-      else { standBasis=undefined; hatWand=false; aktWandtyp=null; aktPruefvermerke=null; renderLeer(); saveHint('Kein aktives Wandelement — bitte in Modul 0 („Start“) anlegen und aktiv setzen.'); }
+      else { standBasis=undefined; hatWand=false; aktWandtyp=null; aktPruefvermerke=null; aktNennvorsp=null; renderLeer(); saveHint('Kein aktives Wandelement — bitte in Modul 0 („Start“) anlegen und aktiv setzen.'); }
       return;
     }
     // Dieselbe Wand, aber ihr Wandelement hat sich anderswo geändert (anderer Tab):
@@ -2028,7 +2031,7 @@ function loadInitial(){
   if(e&&e.name) aktName=e.name;
   else if(we&&we.name) aktName=we.name;
   if(we){ loadFromStore(we); saveHint('Aktives Wandelement geladen: '+aktName); }
-  else { hatWand=false; aktWandtyp=null; aktPruefvermerke=null; renderSteps(); renderOps(); renderInterlocks(); renderLeer(); saveHint('Kein aktives Wandelement — bitte in Modul 0 („Start") anlegen und aktiv setzen.'); }
+  else { hatWand=false; aktWandtyp=null; aktPruefvermerke=null; aktNennvorsp=null; renderSteps(); renderOps(); renderInterlocks(); renderLeer(); saveHint('Kein aktives Wandelement — bitte in Modul 0 („Start") anlegen und aktiv setzen.'); }
 }
 
 // ---------- Laden / Export (Datei) ----------
@@ -2037,6 +2040,7 @@ function applyWand(w){
   aktWandtyp=w.wandtyp;                          // read-only mitgefuehrt (keine Auswahl in Modul 1)
   // [P-25] Prüfvermerke werden übernommen, wie sie gespeichert sind (auch unzulässige — benannt,
   // nie still gelöscht); fehlt das Feld, ist nichts geprüft.
+  aktNennvorsp=(w.nennvorspannung_kN!=null&&Number.isFinite(+w.nennvorspannung_kN)&&+w.nennvorspannung_kN>0)?+w.nennvorspannung_kN:null;
   aktPruefvermerke=Array.isArray(w.pruefvermerke)?w.pruefvermerke.slice():(w.pruefvermerke!=null?[w.pruefvermerke]:null);
   // [A-6]/#71: Die Abdichtung wird HIER gewaehlt; ein Wandelement ohne das Feld (Altbestand,
   // frisch gezeichnete Wand) gilt beim Lesen als „nicht abgedichtet“ — normalisiert, nicht

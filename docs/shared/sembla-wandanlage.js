@@ -584,6 +584,8 @@ export function wandelementAktualisiert(wandelement, eingaben, katalog, engine) 
   if (we.anschlussbauteile != null) neu.anschlussbauteile = { ...we.anschlussbauteile };
   // [P-25] Prüfvermerke reisen unverändert mit (nur wenn vorhanden) — damit jeder Leser der
   // frischen Sicht (Geschossplan) sie gegen den frischen Befund halten kann.
+  // T102: Nenn-Vorspannung (Planungsangabe fuer die RWA) reist unveraendert mit (nur wenn gesetzt).
+  if (we.nennvorspannung_kN != null) neu.nennvorspannung_kN = we.nennvorspannung_kN;
   if (we.pruefvermerke != null) neu.pruefvermerke = we.pruefvermerke;
   return { wandelement: neu, aktualisiert: true, grund: null, fehlend: [], vorgaben };
 }
@@ -1156,6 +1158,7 @@ export function rechneWandelementAufLaenge(el, laengeGrid, o) {
   neu.brandklasse = we.brandklasse;
   if (we.anschlussfugen != null) neu.anschlussfugen = store.normAnschlussfugen(we.anschlussfugen);
   if (we.anschlussbauteile != null) neu.anschlussbauteile = store.normAnschlussbauteile(we.anschlussbauteile);
+  if (we.nennvorspannung_kN != null) neu.nennvorspannung_kN = we.nennvorspannung_kN;  // T102
   if (we.pruefvermerke != null) neu.pruefvermerke = we.pruefvermerke;
   return neu;
 }

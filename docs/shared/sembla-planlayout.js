@@ -158,6 +158,10 @@ export const HINWEISE_ARTEN = Object.freeze(["wand", "positionsplan"]);
 
 /** Nenn-Vorspannung der Wand in kN oder null. @param {any} w */
 function _vorspannungKN(w) {
+  // T102: die feste Planungsangabe `nennvorspannung_kN` hat Vorrang; fehlt sie, gilt die Auslegungskraft.
+  if (w && w.nennvorspannung_kN != null && Number.isFinite(+w.nennvorspannung_kN) && +w.nennvorspannung_kN > 0) {
+    return +w.nennvorspannung_kN;
+  }
   return w && w.prestress && w.prestress.force_kN != null && Number.isFinite(+w.prestress.force_kN)
     ? +w.prestress.force_kN : null;
 }

@@ -257,6 +257,12 @@ ok("Wandenden: Fugen und angrenzendes Bauteil (K4: Rohbau benannt), Verzahnung m
   t1.includes("Fuge 15mm") && t1.includes("Fuge 7,5mm") && t1.includes("ANGRENZENDES BAUTEIL: ROHBAU")
   && t1.includes("Verzahnung Wand_EG-02"));
 ok("Hinweise: Nenn-Vorspannung aus dem Wandelement", t1.includes("Nenn-Vorspannung 20 kN."));
+{ // T102: feste Planungsangabe hat Vorrang vor force_kN; ohne sie bleibt force_kN
+  const w = { prestress: { force_kN: 20 } };
+  ok("T102 Vorspannungszeile: ohne nennvorspannung_kN gilt force_kN", PL.vorspannungZeile(w) === "Nenn-Vorspannung 20 kN.");
+  ok("T102 Vorspannungszeile: nennvorspannung_kN hat Vorrang", PL.vorspannungZeile({ ...w, nennvorspannung_kN: 35 }) === "Nenn-Vorspannung 35 kN.");
+  ok("T102 Vorspannungszeile: ungueltiger Wert faellt auf force_kN zurueck", PL.vorspannungZeile({ ...w, nennvorspannung_kN: 0 }) === "Nenn-Vorspannung 20 kN.");
+}
 const pp = neu.seiten[0].inhalt;
 ok("Positionsplan: je verorteter Wand eine Nummernblase (F30 schwarz)",
   ["01", "02", "03", "04", "05"].every((n) => text(pp).includes(n))

@@ -524,8 +524,8 @@
            Fokus, Auswahl und Behandler. Die IDs stehen fest im Markup und werden nicht
            erzeugt — nur so ist das Popup über denselben Weg bedienbar wie jedes andere
            Bedienelement der Seite.
-           Geführt werden GENAU ZEHN allgemeine Wandmerkmale (seit #136 auch die
-           Ausgleichslage) und seit #139 die NUMMERIERTEN Zwischenspannbleche. Die übrigen
+           Geführt werden die allgemeinen Wandmerkmale (seit #136 auch die
+           Ausgleichslage, seit T102 die Nenn-Vorspannung als reine Planungsangabe) und seit #139 die NUMMERIERTEN Zwischenspannbleche. Die übrigen
            geometrie- und positionsabhängigen Angaben (Länge, Lage, Öffnungen, Durchbrüche,
            Staffelungen, Verzahnungen, manuelle Spannachsen) sind ausdrücklich
            NICHT dabei, und eine gemeinsame Produktauswahl ebenfalls nicht.
@@ -677,6 +677,12 @@
             <input type="checkbox" id="gp-sammel-ueber-an"><span>Überstand Spannstück<span class="ax-sr"> ändern</span></span></label>
           <input id="gp-sammel-ueber" type="number" step="1" min="0" disabled>
           <span class="sist" id="gp-sammel-ueber-ist">–</span>
+        </div>
+        <div class="sfeld">
+          <label class="chk" id="gp-sammel-nennvorsp-lab" for="gp-sammel-nennvorsp-an">
+            <input type="checkbox" id="gp-sammel-nennvorsp-an"><span>Nenn-Vorspannung<span class="ax-sr"> ändern</span></span></label>
+          <input id="gp-sammel-nennvorsp" type="number" step="5" min="0" disabled placeholder="leer = entfernen">
+          <span class="sist" id="gp-sammel-nennvorsp-ist">–</span>
         </div>
         <div class="skopf">Seiten / Oberfläche</div>
         <div class="sfeld">
@@ -3547,6 +3553,25 @@ const SAMMEL_FELDER = [
         : { wert: v };
     },
     setze: (vorg, v) => { vorg.prestress.rod_overhang_mm = v; } },
+
+  // T102 (Felix 17.12.): Nenn-Vorspannung = FIXE PLANUNGSANGABE fuer die RWA. Kein Nachweis,
+  // keine Neuauslegung: `core: false` — geschrieben wird nur `nennvorspannung_kN` am Wandelement,
+  // Straenge, `prestress.force_kN`, Modus, Bauteile und Stueckliste bleiben unberuehrt.
+  // Haekchen + leeres Feld = Merkmal entfernen (Wert null).
+  { id: 'nennvorsp', name: 'Nenn-Vorspannung', core: false, wahl: false,
+    einheit: 'kN',
+    hinweis: 'Nenn-Vorspannung als feste Planungsangabe (für die RWA), positive Zahl in kN. Sie ist kein Nachweis und ändert weder Auslegung noch Spannkraft noch Stückliste; erscheint im Wandmontageplan. Häkchen mit leerem Feld entfernt die Angabe.',
+    lies: we => (we.nennvorspannung_kN != null && Number.isFinite(+we.nennvorspannung_kN) && +we.nennvorspannung_kN > 0)
+      ? +we.nennvorspannung_kN : '',
+    text: v => (v === '' || v == null) ? 'nicht gesetzt' : `${v} kN`,
+    pruefe: (roh) => {
+      if (roh === '') return { wert: null };
+      const v = Number(String(roh).replace(',', '.'));
+      return (!Number.isFinite(v) || v <= 0)
+        ? { fehler: `die Nenn-Vorspannung muss eine positive Zahl in kN sein — „${roh}“ passt nicht (leer entfernt die Angabe).` }
+        : { wert: v };
+    },
+    setze: (neu, v) => { if (v == null) delete neu.nennvorspannung_kN; else neu.nennvorspannung_kN = v; } },
 ];
 
 /**
