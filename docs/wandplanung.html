@@ -110,7 +110,6 @@
   .pl-chip b{margin-right:3px;font-variant-numeric:tabular-nums}
   .pl-chip.warn{border-color:#f2b8b5;color:#b42318}.pl-chip.warn.an{background:#b42318;color:#fff}
   .pl-chip.hinw{border-color:#f5d48a;color:#92600a}.pl-chip.hinw.an{background:#d97706;color:#fff;border-color:#d97706}
-  .pl-chip.durch{border-color:#99d5db;color:#0e7490}.pl-chip.durch.an{background:#0e7490;color:#fff}
   .pl-chip.man{border-color:#c4b5fd;color:#6d28d9}.pl-chip.man.an{background:#6d28d9;color:#fff}
   .pl-chip.alle.an{background:#374151;color:#fff;border-color:#374151}
   .pl-chip.null{opacity:.45}
@@ -125,10 +124,11 @@
   .pl-liste .pl-sym{font-size:12px;text-align:center}
   .pl-liste .ph-geprueft{color:#9ca3af}
   .pl-liste .ph-vermerk{color:#6b7280;font-size:11.5px;white-space:nowrap}
+  .pl-liste .pl-rechts{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+  .pl-liste .ph-knopf{margin:0;padding:0 7px;font-size:11px;line-height:17px}
   .pl-liste .pl-leer{padding:6px 10px;color:#6b7280;cursor:default}
   .pl-liste[data-filter="warn"] [data-kat]:not([data-kat="warn"]),
   .pl-liste[data-filter="hinw"] [data-kat]:not([data-kat="hinw"]),
-  .pl-liste[data-filter="durch"] [data-kat]:not([data-kat="durch"]),
   .pl-liste[data-filter="man"] [data-kat]:not([data-kat="man"]){display:none}
   .planbox{position:relative}
   .planbox>svg.pl-schicht{position:absolute;left:0;top:0;background:none;pointer-events:none}
@@ -394,7 +394,7 @@
       <span class="badge" id="statusBadge">–</span>
       <span class="badge man" id="achsBadge" hidden></span>
       <span class="k" id="dims" style="color:var(--sb-muted);font-size:13px"></span>
-      <!-- T114 Prüfleiste: Zähler Warnungen · Prüfhinweise · Durchbrüche · manuell angepasst -->
+      <!-- T114 Prüfleiste: Zähler Warnungen · Prüfhinweise · manuell angepasst -->
       <span class="pruefleiste" id="pruefLeiste" role="group" aria-label="Prüfleiste"></span>
       <label class="mini" style="margin-left:auto;display:flex;align-items:center;gap:5px;cursor:pointer" id="showDim-lab"><input type="checkbox" id="showDim" checked> Maße</label>
       <label class="mini" style="display:flex;align-items:center;gap:5px;cursor:pointer" id="showRaster-lab"><input type="checkbox" id="showRaster"> Raster</label>
@@ -2024,39 +2024,68 @@ function renderPruefhinweise(box, eintraege, w){
 }
 
 // ---------- Prüfleiste (T114, Felix Bauroth 18.12.2026) ----------
-// Statuszeile: Zähler Warnungen · Prüfhinweise · Durchbrüche · manuell angepasst (+ „alle“).
-// Klick auf einen Zähler klappt darunter die Liste auf (Zustand als Bedienvorliebe gemerkt).
-// Klick auf einen Eintrag oder ein Warndreieck öffnet das kleine Fenster an der Stelle in der
-// Zeichnung: Prüfhinweise werden dort quittiert (dieselbe Logik wie bisher: markiereGeprueft →
-// PH.setzeVermerk → run()). Klassifizierung/Zählung/Orte: sembla-pruefleiste.js.
+// Statuszeile: Zähler Warnungen · Prüfhinweise · manuell angepasst (+ „alle“); der Zähler
+// „Durchbrüche“ entfällt (Abnahme Felix 18.12.). Klick auf einen Zähler klappt darunter die
+// Liste auf (Zustand als Bedienvorliebe gemerkt). Zähler und Liste kommen aus EINER Liste
+// (PL.listenEintraege). Klick auf einen Eintrag oder ein Warndreieck öffnet das kleine Fenster an
+// der Stelle in der Zeichnung; quittiert wird dort oder direkt mit dem Knopf „geprüft“ in der
+// Zeile (dieselbe Logik wie bisher: markiereGeprueft → PH.setzeVermerk → run()).
+// Klassifizierung/Zählung/Orte: sembla-pruefleiste.js.
 // Nur Bildschirm: die Warndreiecke liegen in einer eigenen Schicht (#plSchicht) über der
 // Ansicht, nicht im Zeichnungs-SVG; Modul 7 und der Druck enthalten nichts davon.
-let PL_WARNS=[], PL_VZ=[], PL_DB=[], PL_MAN=[];
+let PL_WARNS=[], PL_VZ=[], PL_MAN=[];
 let plFilter='', plSel=null, plGebunden=false;
-const PL_SYM={warn:'▲',hinw:'▲',durch:'▭',man:'✎'};
-const PL_FARBE={warn:'#d92d20',hinw:'#ea8a0a',grau:'#9ca3af',durch:'#0e7490',man:'#6d28d9'};
-/** Alle Einträge der Leiste in Anzeigereihenfolge. */
+const PL_SYM={warn:'▲',hinw:'▲',man:'✎'};
+const PL_FARBE={warn:'#d92d20',hinw:'#ea8a0a',grau:'#9ca3af',man:'#6d28d9'};
+/** Alle Einträge der Leiste in Anzeigereihenfolge — dieselbe Liste, aus der die Zähler kommen. */
 function plEintraege(){
-  const vz=PL_VZ.filter(n=>n.kat!=='info').map(n=>({...n, kat:'warn', verzahnung:true}));
-  return [
-    ...PL_WARNS.filter(n=>n.kat==='warn'), ...vz,
-    ...PL_WARNS.filter(n=>n.kat==='hinw'),
-    ...PL_DB.map(d=>({id:'durch:'+d.id, kat:'durch', titel:d.titel, text:d.titel, orte:d.orte, durchbruch:d.durchbruch})),
-    ...PL_MAN.map(m=>({id:'man:'+m.id, kat:'man', titel:m.titel, text:m.text, kennung:m.regel, orte:m.orte})),
-  ];
+  const man=PL_MAN.map(m=>({id:'man:'+m.id, titel:m.titel, text:m.text, kennung:m.regel, orte:m.orte}));
+  if(PL&&PL.listenEintraege) return PL.listenEintraege({warns:PL_WARNS, verzahnung:PL_VZ, manuell:man});
+  return [...PL_WARNS.filter(n=>n.kat==='warn'), ...PL_VZ.filter(n=>n.kat!=='info').map(n=>({...n,kat:'warn',verzahnung:true})),
+    ...PL_WARNS.filter(n=>n.kat==='hinw'), ...man.map(m=>({...m,kat:'man'}))];
+}
+// „manuell angepasst“ markiert nur, was von der Auto-Verteilung abweicht (Abnahme 18.12.). Die
+// Auto-Verteilung entsteht aus derselben Vorgabe ohne den jeweiligen Override — gerechnet nur,
+// wenn der Zähler aufgeklappt bzw. ein Eintrag gewählt ist, und je Auslegung einmal (gemerkt).
+let PL_REF=null, PL_REF_W=null;
+function plAutoRef(w){
+  if(!w||!w.prestress) return null;
+  if(PL_REF_W===w) return PL_REF;
+  const ps=w.prestress, ref={};
+  const rechne=v=>{ try{ const r=($('modus').value==='auto'?autoAuslegung:nachweisPruefen)(v); return r&&r.wandelement; }catch(e){ return null; } };
+  if(Array.isArray(ps.columns_grid)&&ps.columns_grid.length){
+    const v=vorgaben(); delete v.prestress.columns_grid;
+    const r=rechne(v); if(r&&Array.isArray(r.tension_columns)) ref.achsen_k=r.tension_columns.map(c=>c.k);
+  }
+  if(Array.isArray(ps.deckenanschluss_grid)||Array.isArray(ps.ausgleich_override_mm)){
+    // Spannachsen bleiben wie gesetzt: verglichen wird mit dem, was Auto auf DIESEN Achsen täte.
+    const v=vorgaben(); delete v.prestress.deckenanschluss_grid; delete v.prestress.ausgleich_override_mm;
+    const r=rechne(v);
+    if(r&&Array.isArray(r.deckenanschlusspunkte)) ref.decke_k=r.deckenanschlusspunkte.map(p=>p.k);
+    if(r&&Array.isArray(r.ausgleichspunkte)) ref.ausgleich_mm=r.ausgleichspunkte.map(p=>p.x_mm);
+  }
+  PL_REF_W=w; PL_REF=ref;
+  return ref;
+}
+function plManuell(w){
+  if(!w||!PL||!PL.manuellEintraege) return [];
+  const brauchtRef=plFilter==='man'||(typeof plSel==='string'&&plSel.startsWith('man:'));
+  return PL.manuellEintraege(w, brauchtRef?plAutoRef(w):null);
 }
 function plFinde(id){ return plEintraege().find(e=>e.id===id)||null; }
 function plKennung(e){ return e.kennung||((PL&&PL.regelKennung)?PL.regelKennung(e.text):''); }
 function plFarbe(e){ return e.geprueft?PL_FARBE.grau:(PL_FARBE[e.kat]||PL_FARBE.hinw); }
 /** Leiste und Liste zeichnen (nach jeder Auslegung bzw. beim Leeren). */
 function renderPruefleiste(w){
-  PL_DB=(w&&PL&&PL.durchbruchEintraege)?PL.durchbruchEintraege(w):[];
-  PL_MAN=(w&&PL&&PL.manuellEintraege)?PL.manuellEintraege(w):[];
-  const z=(PL&&PL.zaehle)?PL.zaehle({warns:PL_WARNS, verzahnung:PL_VZ, durchbrueche:PL_DB, manuell:PL_MAN})
-    :{warn:PL_WARNS.filter(n=>n.kat==='warn').length, hinw:PL_WARNS.filter(n=>n.kat==='hinw'&&!n.geprueft).length, durch:0, man:0};
+  if(plFilter==='durch') plFilter='';   // früherer Zähler „Durchbrüche“ (entfallen)
+  PL_MAN=plManuell(w);
+  // Zähler und Liste aus derselben Quelle: was gezählt ist, steht in der Liste.
+  const es=plEintraege();
+  const z=(PL&&PL.zaehle)?PL.zaehle(es)
+    :{warn:es.filter(n=>n.kat==='warn'&&!n.geprueft).length, hinw:es.filter(n=>n.kat==='hinw'&&!n.geprueft).length, man:es.filter(n=>n.kat==='man').length};
   const leiste=$('pruefLeiste');
   if(leiste){
-    const ZL=(PL&&PL.ZAEHLER)||[{kat:'warn',label:'Warnungen'},{kat:'hinw',label:'Prüfhinweise'},{kat:'durch',label:'Durchbrüche'},{kat:'man',label:'manuell angepasst'}];
+    const ZL=(PL&&PL.ZAEHLER)||[{kat:'warn',label:'Warnungen'},{kat:'hinw',label:'Prüfhinweise'},{kat:'man',label:'manuell angepasst'}];
     leiste.innerHTML=ZL.map(d=>{ const n=z[d.kat]||0;
       return '<button type="button" class="pl-chip '+d.kat+(plFilter===d.kat?' an':'')+(n?'':' null')+'" data-f="'+d.kat+'"'
         +' aria-pressed="'+(plFilter===d.kat)+'" aria-controls="warns">'
@@ -2075,10 +2104,13 @@ function renderPlListe(){
     const txt='<span class="ph-text">'+phEsc(e.titel||e.text)+'</span>';
     const sel=(plSel===e.id)?' sel':'';
     const id=' data-kat="'+e.kat+'" data-id="'+escP(e.id)+'"';
+    // Abnahme 18.12.: je quittierbarem Prüfhinweis rechts direkt „geprüft“ bzw. „Prüfung aufheben“.
     if(e.quittierbar&&e.vermerk) return '<div class="ph ph-geprueft" data-art="'+escP(e.art)+'" data-pruef-auf="'+escP(e.art)+'"'+id+'>'
-      +sym+k+txt+'<span class="ph-vermerk">✓ '+escP(PH.vermerkText(e.vermerk))+'</span></div>';
+      +sym+k+txt+'<span class="pl-rechts"><span class="ph-vermerk">✓ '+escP(PH.vermerkText(e.vermerk))+'</span>'
+      +'<button type="button" class="mini ph-knopf" data-pl-auf="'+escP(e.id)+'" aria-label="Prüfvermerk aufheben">Prüfung aufheben</button></span></div>';
     if(e.quittierbar) return '<div class="ph'+sel+'" data-art="'+escP(e.art)+'" data-pruef="'+escP(e.art)+'" data-fp="'+escP(e.fp)+'"'+id+'>'
-      +sym+k+txt+'<span></span></div>';
+      +sym+k+txt+'<span class="pl-rechts"><button type="button" class="mini ph-knopf" data-pl-quit="'+escP(e.id)+'"'
+      +' aria-label="Hinweis als geprüft markieren (gespeichertes Kürzel, heutiges Datum)">geprüft</button></span></div>';
     return '<div class="ph'+sel+'"'+id+'>'+sym+k+txt+'<span class="ph-vermerk">'+(e.verzahnung?'Verzahnung':'')+'</span></div>';
   });
   const leer=plFilter&&plFilter!=='alle'&&!es.some(e=>e.kat===plFilter);
@@ -2090,19 +2122,36 @@ function setzePlFilter(f){
   plFilter=(f&&f!==plFilter)?f:'';
   if(store&&store.setzePruefleisteFilter) store.setzePruefleisteFilter(plFilter);
   renderPruefleiste(RESULT&&RESULT.wandelement);
-  if(hatWand&&RESULT&&RESULT.wandelement) draw(RESULT.wandelement);   // Markierung Durchbrüche/manuell
+  if(hatWand&&RESULT&&RESULT.wandelement) draw(RESULT.wandelement);   // Markierung manuell
 }
 function plLeisteKlick(ev){
   const t=ev&&ev.target; const b=t&&typeof t.closest==='function'?t.closest('[data-f]'):t;
   const f=b&&b.dataset&&b.dataset.f; if(!f) return;
   setzePlFilter(f);
 }
-/** Klick in die Liste: Eintrag öffnet das Fenster; ohne Zeile (delegierte Knöpfe) wie bisher. */
+/** Klick in die Liste: Knopf quittiert bzw. hebt auf; Eintrag öffnet das Fenster; ohne Zeile wie bisher. */
 function plListeKlick(ev){
   const t=ev&&ev.target;
+  const knopf=(t&&typeof t.closest==='function')?t.closest('[data-pl-quit],[data-pl-auf]'):null;
+  if(knopf){ if(ev.stopPropagation) ev.stopPropagation(); plZeilenKnopf(knopf); return; }
   const zeile=(t&&typeof t.closest==='function')?t.closest('[data-id]'):null;
   if(zeile){ plOeffne(zeile.dataset.id, zeile); return; }
   phKlick(ev);
+}
+
+/**
+ * Knopf in der Zeile: „geprüft“ quittiert mit dem gespeicherten Prüfkürzel; fehlt es (oder ist
+ * es unzulässig), öffnet das Fenster zur Eingabe. „Prüfung aufheben“ hebt den Vermerk auf.
+ */
+function plZeilenKnopf(knopf){
+  const ds=(knopf&&knopf.dataset)||{};
+  if(ds.plAuf){ const e=plFinde(ds.plAuf); if(e&&e.quittierbar) hebePruefungAuf(e.art); return; }
+  const e=plFinde(ds.plQuit); if(!e||!e.quittierbar) return;
+  const k=String(($('pruefKuerzel').value||'').trim()||((store&&store.pruefKuerzel)?store.pruefKuerzel():''));
+  const zeile=(typeof knopf.closest==='function')?knopf.closest('[data-id]'):null;
+  if(!k){ plOeffne(e.id, zeile); return; }
+  $('pruefKuerzel').value=k;
+  if(!markiereGeprueft(e.art, e.fp)) plOeffne(e.id, zeile);   // Kürzel unzulässig: Fenster zeigt den Grund
 }
 
 // --- Warndreiecke (eigene Bildschirmschicht über der Ansicht) ---
@@ -2124,14 +2173,12 @@ function zeichnePlSchicht(P, vbW, vbH, passiv){
   const R=11;   // Radius des Markers in viewBox-Einheiten (bei 100 % = px)
   for(const e of plEintraege()){
     const sel=(plSel===e.id);
-    if(e.kat==='durch'||e.kat==='man'){
-      // Durchbrüche/manuell: kein Warndreieck — markiert, solange ihr Zähler aufgeklappt bzw.
-      // der Eintrag gewählt ist (gewählt kräftiger).
+    if(e.kat==='man'){
+      // manuell: kein Warndreieck — markiert (nur die von Auto abweichenden Punkte), solange der
+      // Zähler aufgeklappt bzw. der Eintrag gewählt ist (gewählt kräftiger).
       if(!sel && plFilter!==e.kat) continue;
       const farbe=sel?'#2563eb':PL_FARBE[e.kat], sw=sel?3:2;
-      if(e.durchbruch){ const d=e.durchbruch, x0=P.X(d.g0*GRID), x1=P.X(d.g1*GRID);
-        s+=`<rect class="pl-db${sel?' sel':''}" x="${Math.min(x0,x1)-3}" y="${P.Y(P.OK(d.l1))-3}" width="${Math.abs(x1-x0)+6}" height="${(P.OK(d.l1)-P.OK(d.l0))*P.sc+6}" fill="none" stroke="${farbe}" stroke-width="${sw}" rx="3"/>`; }
-      else for(const o of e.orte){ const z=hoehe(o); if(z==null) continue;
+      for(const o of e.orte){ const z=hoehe(o); if(z==null) continue;
         s+=`<circle cx="${P.X(o.x_mm)}" cy="${P.Y(z)}" r="${R+3}" fill="none" stroke="${farbe}" stroke-width="${sw}" stroke-dasharray="${sel?'':'4 3'}"/>`; }
       continue;
     }
@@ -2154,21 +2201,20 @@ function plSchichtKlick(ev){
 // --- Quittierfenster ---
 let plPopId=null, plPopAnker=null;
 function plOeffne(id, anker){
-  const e=plFinde(id); if(!e) return;
+  let e=plFinde(id); if(!e) return;
   plSel=id; plPopId=id;
+  // manuell: mit Auto-Referenz neu bilden (nur die abweichenden Punkte markieren).
+  if(e.kat==='man'&&RESULT&&RESULT.wandelement){ PL_MAN=plManuell(RESULT.wandelement); e=plFinde(id)||e; }
   // Anker: das Warndreieck in der Zeichnung, sonst die Zeile bzw. die Leiste.
   const mk=(typeof document.querySelector==='function')?document.querySelector('#plSchicht .pl-mk[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]'):null;
   plPopAnker=(anker&&anker.classList&&anker.classList.contains('pl-mk'))?anker:(mk||anker||$('pruefLeiste'));
-  if(e.kat==='durch'||e.kat==='man') plPopAnker=anker||$('pruefLeiste');
+  if(e.kat==='man') plPopAnker=anker||$('pruefLeiste');
   if(RESULT&&RESULT.wandelement) draw(RESULT.wandelement);   // Auswahl in der Schicht zeigen
   renderPlListe();
   // Nach dem Neuzeichnen den frischen Marker als Anker nehmen.
-  if(e.kat!=='durch'&&e.kat!=='man'&&typeof document.querySelector==='function'){
+  if(e.kat!=='man'&&typeof document.querySelector==='function'){
     const neu=document.querySelector('#plSchicht .pl-mk[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]');
     if(neu) plPopAnker=neu;
-  }
-  if(e.kat==='durch'&&typeof document.querySelector==='function'){
-    const r=document.querySelector('#plSchicht rect.pl-db.sel'); if(r) plPopAnker=r;
   }
   // Liegt die Stelle außerhalb des sichtbaren Ausschnitts, dorthin rollen.
   if(plPopAnker&&plPopAnker.ownerSVGElement&&typeof plPopAnker.scrollIntoView==='function')
@@ -2177,7 +2223,7 @@ function plOeffne(id, anker){
 }
 function plPopFuellen(e){
   const pop=$('plPop'); if(!pop) return;
-  $('plTitel').textContent=(plKennung(e)?plKennung(e)+' · ':'')+({warn:'Warnung',hinw:e.geprueft?'Prüfhinweis (geprüft)':'Prüfhinweis',durch:'Durchbruch',man:'manuell angepasst'}[e.kat]||'');
+  $('plTitel').textContent=(plKennung(e)?plKennung(e)+' · ':'')+({warn:'Warnung',hinw:e.geprueft?'Prüfhinweis (geprüft)':'Prüfhinweis',man:'manuell angepasst'}[e.kat]||'');
   $('plText').textContent=String(e.text).replace(/^[⚠✖ℹ]\s*/,'');
   $('plVermerk').hidden=!(e.quittierbar&&e.vermerk);
   $('plVermerk').textContent=(e.quittierbar&&e.vermerk)?'✓ '+PH.vermerkText(e.vermerk):'';

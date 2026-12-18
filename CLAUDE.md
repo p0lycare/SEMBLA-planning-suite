@@ -2333,9 +2333,11 @@ werden — in beide Richtungen —, aufzuzählen ist aber nichts, und das Weglas
      `quittiere`, `hebeAuf`, `GESCHOSS_FREIGABE_ARTEN`); eigene Tests (`tests/module/test-pruefvermerk.mjs`).
    - `sembla-pruefleiste.js` — **Prüfleiste Modul 1** (T114, Felix 18.12.2026), rein: Klassifizierung
      (`fehler` = Warnung, `hinweis`/Text = Prüfhinweis, ℹ zählt nicht; offene Verzahnungsmeldungen
-     zählen bei den Warnungen, geprüfte Hinweise nirgends), `zaehle`, Einträge „Durchbrüche“
-     (`durchbruchEintraege`) und „manuell angepasst“ (`manuellEintraege`: `columns_grid`,
-     `deckenanschluss_grid`, `zwischenpunkte_mm`, `ausgleich_override_mm`) und der **Ort** eines
+     zählen bei den Warnungen, geprüfte Hinweise nirgends), EINE Eintragsliste `listenEintraege`,
+     aus der Zähler (`zaehle`) UND Liste kommen (normierte Einträge: `kat` gilt), Einträge „manuell
+     angepasst“ (`manuellEintraege`: `columns_grid`, `deckenanschluss_grid`, `zwischenpunkte_mm`,
+     `ausgleich_override_mm`; markiert wird nur die Abweichung von der Auto-Verteilung, die Modul 1
+     ohne den Override nachrechnet, `abweichung`). Kein Zähler „Durchbrüche“ (Abnahme 18.12.). Der **Ort** eines
      Befunds in Wand-mm (`orte`, `ortHoehe`) für das Warndreieck. Modul 1 zeichnet die Dreiecke in
      einer eigenen Bildschirmschicht `#plSchicht` über der Ansicht (nicht im Zeichnungs-SVG, nicht
      im Druck, Modul 7 liest nichts davon); die Liste ist weiter `#warns` (Quittieren über

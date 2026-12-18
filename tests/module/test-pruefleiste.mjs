@@ -3,10 +3,12 @@
 //
 // Geprüft wird:
 //   * Klassifizierung: fehler → Warnung, hinweis/Text → Prüfhinweis, ℹ → nichts;
-//   * Zählung: geprüfte Prüfhinweise zählen nicht, Verzahnungsmeldungen zählen bei den Warnungen;
-//   * „Durchbrüche“ = alle Durchbrüche der Wand (Türen/Fenster nicht);
+//   * Zählung aus derselben Liste wie die Anzeige (jeder gezählte Eintrag steht drin; Fall aus
+//     Felix' Screenshot 18.12.: normiertes ℹ der Verzahnung wurde gezählt, aber nicht gelistet);
+//     geprüfte Prüfhinweise zählen nicht, Verzahnungsmeldungen zählen bei den Warnungen;
+//     kein Zähler „Durchbrüche“ mehr;
 //   * „manuell angepasst“ = Spannachsen, Deckenanschluss, Zwischenspannpunkte, Ausgleichspunkte
-//     (leere Override-Liste zählt mit, Aussparungen nicht);
+//     (leere Override-Liste zählt mit, Aussparungen nicht); markiert nur die Abweichung von Auto;
 //   * Orte: Spannachse k (x = 62,5 + 125·k), Lage, Durchbruch, Deckenanschluss (oben),
 //     Ausgleichspunkt (Wandfuß); ohne Daten kein Ort; Höhenauflösung `ortHoehe`.
 //
@@ -24,34 +26,53 @@ ok("hinweis(art) ⇒ Prüfhinweis", PL.kategorie({ art: "z5_zuschnitt", text: "x
 ok("bloßer Text ⇒ Prüfhinweis", PL.kategorie("⚠ irgendwas") === "hinw");
 ok("ℹ ⇒ zählt nirgends", PL.kategorie({ text: "ℹ x", info: true }) === "info");
 
-// ---------------------------------------------------------------- Zählung
+// ---------------------------------------------------------------- Zählung = Liste
 {
   const z = PL.zaehle({
     warns: [{ fehler: true }, { fehler: true }, { art: "a" }, { art: "b", geprueft: true }, { info: true }, { art: "c" }],
     verzahnung: [{ fehler: true }, { art: "g12_verzahnung" }, { art: "g21_wechselseitig", geprueft: true }, { info: true }],
-    durchbrueche: [{}, {}], manuell: [{}],
+    manuell: [{}],
   });
   ok("Warnungen: 2 fehler + 2 offene Verzahnungsmeldungen", z.warn === 4);
   ok("Prüfhinweise: geprüfte zählen nicht, ℹ nicht", z.hinw === 2);
-  ok("Durchbrüche/manuell: Anzahl der Einträge", z.durch === 2 && z.man === 1);
+  ok("manuell: Anzahl der Einträge; kein Zähler Durchbrüche", z.man === 1 && !("durch" in z));
   const leer = PL.zaehle();
-  ok("ohne Einträge alles 0", leer.warn === 0 && leer.hinw === 0 && leer.durch === 0 && leer.man === 0);
+  ok("ohne Einträge alles 0", leer.warn === 0 && leer.hinw === 0 && leer.man === 0);
+}
+{
+  // Abnahme 18.12. (Screenshot Felix): Wand 0,375 m mit Verzahnung — der Zähler zeigte
+  // „1 Warnungen“, die Liste unter „Warnungen“ war leer. Die Einträge kommen NORMIERT an (Feld
+  // `kat`, kein `info`/`fehler` mehr); der ℹ-Eintrag „Spannblech unten unter Verzahnung entfällt“
+  // wurde gezählt, aber nicht gelistet. Nachgebaut mit erfundenen Daten.
+  const warns = [
+    { id: "warns:0", kat: "hinw", art: "a26_deckenanschluss_rand", text: "⚠ Deckenanschluss [A-26]: …", quittierbar: true, geprueft: false },
+    { id: "warns:1", kat: "hinw", art: "a26_deckenanschluss_abstand", text: "⚠ Deckenanschluss [A-26]: …", quittierbar: true, geprueft: false },
+    { id: "warns:2", kat: "hinw", art: "g17_ausgleichslage", text: "⚠ Ausgleichslage [G-17]: …", quittierbar: true, geprueft: true },
+  ];
+  const verzahnung = [{ id: "interlockWarns:0", kat: "info", text: "ℹ Spannblech unten unter Verzahnung 1 (Raster 0–1) entfällt …" }];
+  const manuell = [{ id: "man:man_decke", titel: "Deckenanschluss manuell (2)" }];
+  const liste = PL.listenEintraege({ warns, verzahnung, manuell });
+  const z = PL.zaehle(liste);
+  ok("Screenshot-Fall: ℹ der Verzahnung zählt NICHT als Warnung", z.warn === 0 && z.hinw === 2 && z.man === 1);
+  ok("Screenshot-Fall: ℹ steht nicht in der Liste", !liste.some(e => e.id === "interlockWarns:0"));
+  ok("normierter Fehler (kat 'warn') zählt als Warnung, nicht als Prüfhinweis",
+    PL.zaehle({ warns: [{ id: "warns:0", kat: "warn", text: "⚠ Versatz" }] }).warn === 1
+    && PL.zaehle({ warns: [{ id: "warns:0", kat: "warn", text: "⚠ Versatz" }] }).hinw === 0);
+  // Regel: jeder gezählte Eintrag steht in der Liste (je Kategorie, auch gemischte Quellen).
+  const quellen = {
+    warns: [{ kat: "warn" }, { kat: "hinw" }, { kat: "hinw", geprueft: true }, { kat: "info" }, { fehler: true }, { info: true }, "⚠ Text"],
+    verzahnung: [{ kat: "info" }, { kat: "warn" }, { kat: "hinw", art: "g12_verzahnung" }, { info: true }, { fehler: true }],
+    manuell: [{}, {}],
+  };
+  const L = PL.listenEintraege(quellen), Z = PL.zaehle(quellen);
+  ok("jeder gezählte Eintrag steht in der Liste (Zähler = offene Einträge je Kategorie)",
+    ["warn", "hinw", "man"].every(k => Z[k] === L.filter(e => e.kat === k && (k === "man" || !e.geprueft)).length)
+    && Z.warn === 5 && Z.hinw === 2 && !L.some(e => e.kat === "info"));
 }
 ok("Regelkennung aus dem Text", PL.regelKennung("⚠ Deckenanschluss [A-26]: …") === "A-26"
   && PL.regelKennung("⚠ Geteilt [K-13.1]") === "K-13.1" && PL.regelKennung("ohne") === "");
-ok("Zähler in fester Reihenfolge", PL.ZAEHLER.map(z => z.kat).join(",") === "warn,hinw,durch,man");
-
-// ---------------------------------------------------------------- Durchbrüche
-{
-  const w = buildWall("T", 4000, 2600, [new Opening(4, 8, 2, 4, "durchbruch"), new Opening(20, 27, 0, 10, "tuer"),
-    new Opening(12, 14, 5, 6, "durchbruch")]);
-  const db = PL.durchbruchEintraege(w);
-  ok("Durchbrüche: nur art 'durchbruch', sortiert", db.length === 2 && db[0].durchbruch.g0 === 4 && db[1].durchbruch.g0 === 12);
-  ok("Durchbruch-Titel nennt Breite, Lagen, Raster", db[0].titel === "Durchbruch 0,50 m breit, Lage 3–4 (Raster 4–8)"
-    && db[1].titel === "Durchbruch 0,25 m breit, Lage 6 (Raster 12–14)");
-  ok("Durchbruch-Ort: Mitte, Lagen l0–l1", db[0].orte[0].x_mm === 750 && db[0].orte[0].lage === 2 && db[0].orte[0].lage_bis === 4);
-  ok("ohne Wand keine Durchbrüche", PL.durchbruchEintraege(null).length === 0);
-}
+ok("Zähler in fester Reihenfolge, ohne Durchbrüche", PL.ZAEHLER.map(z => z.kat).join(",") === "warn,hinw,man"
+  && !("durchbruchEintraege" in PL));
 
 // ---------------------------------------------------------------- manuell angepasst
 {
@@ -60,11 +81,24 @@ ok("Zähler in fester Reihenfolge", PL.ZAEHLER.map(z => z.kat).join(",") === "wa
     ausgleich_override_mm: [300, 900], base_plate_aussparungen_grid: [3] } };
   const m = PL.manuellEintraege(w);
   ok("vier Arten manuell (Aussparung zählt nicht)", m.map(x => x.id).join(",") === "man_achsen,man_decke,man_zp,man_ag");
-  ok("Spannachsen manuell (n) mit Orten auf den Achsen", m[0].titel === "Spannachsen manuell (2)"
-    && m[0].orte.map(o => o.x_mm).join(",") === "187.5,687.5");
+  ok("ohne Auto-Referenz: alle gesetzten Achsen markiert (und so benannt)", m[0].titel === "Spannachsen manuell (2)"
+    && m[0].orte.map(o => o.x_mm).join(",") === "187.5,687.5" && m[0].markiert === "alle" && /alle gesetzten/.test(m[0].text));
   ok("leere Deckenanschluss-Liste ist eine Aussage („keiner“)", m[1].titel === "Deckenanschluss manuell: keiner");
   ok("Ausgleichspunkte manuell: Orte am Wandfuß", m[3].orte.every(o => o.z_mm === 0) && m[3].orte[1].x_mm === 900);
   ok("columns_grid leer ⇒ nicht manuell", PL.manuellEintraege({ prestress: { columns_grid: [] } }).length === 0);
+  // Mit Auto-Referenz: nur die Abweichung markiert.
+  const w2 = { prestress: { columns_grid: [1, 4, 7, 9], deckenanschluss_grid: [2, 6], ausgleich_override_mm: [100, 420.4, 800] } };
+  const r = PL.manuellEintraege(w2, { achsen_k: [1, 5, 9], decke_k: [2, 7], ausgleich_mm: [100, 420, 700] });
+  ok("Spannachsen: nur die von Auto abweichenden markiert (k 4, 7), entfallene (k 5) benannt",
+    r[0].markiert === "abweichend" && r[0].orte.map(o => o.x_mm).join(",") === [PL.achsX(4), PL.achsX(7)].join(",")
+    && /entfallen bei 0,69 m/.test(r[0].text));
+  ok("Deckenanschluss: nur der manuell gewählte Punkt (k 6), oben", r[1].orte.length === 1
+    && r[1].orte[0].x_mm === PL.achsX(6) && r[1].orte[0].oben);
+  ok("Ausgleichspunkte: Toleranz 0,5 mm, nur 800 markiert", r[2].orte.map(o => o.x_mm).join(",") === "800");
+  const gl = PL.manuellEintraege({ prestress: { columns_grid: [1, 5] } }, { achsen_k: [1, 5] });
+  ok("manuell = Auto: gezählt, aber nichts markiert", gl.length === 1 && gl[0].orte.length === 0 && /nichts markiert/.test(gl[0].text));
+  const d = PL.abweichung([1, 2, 3], [2, 3, 4]);
+  ok("abweichung: dazu/weg", d.dazu.join() === "1" && d.weg.join() === "4");
 }
 
 // ---------------------------------------------------------------- Orte

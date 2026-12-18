@@ -2653,9 +2653,9 @@ export function setzePruefKuerzel(k) {
 // ---------------------------------------------------------------------------
 // Bedienvorliebe: aufgeklappte Liste der Prüfleiste (Modul 1, T114, Felix 18.12.2026)
 // ---------------------------------------------------------------------------
-// Welcher Zähler der Prüfleiste aufgeklappt ist ('warn' | 'hinw' | 'durch' | 'man' | 'alle'),
+// Welcher Zähler der Prüfleiste aufgeklappt ist ('warn' | 'hinw' | 'man' | 'alle'),
 // leer = zu. Nur dieser Browser, KEINE Planungsdaten (wie Tooltips/Prüfkürzel).
-const PRUEFLEISTE_FILTER = ["warn", "hinw", "durch", "man", "alle"];
+const PRUEFLEISTE_FILTER = ["warn", "hinw", "man", "alle"];   // „durch“ entfallen (18.12.)
 
 /** Aufgeklappter Zähler der Prüfleiste ('' = zugeklappt). */
 export function pruefleisteFilter() {

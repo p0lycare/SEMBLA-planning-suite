@@ -5448,8 +5448,9 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   const zahl=kat=>{ const m=LEISTE.innerHTML.match(new RegExp('data-f="'+kat+'"[^>]*>(?:<b>(\\d+)</b>)?')); return m?(+(m[1]||0)):null; };
   const wT=Object.assign(buildWall('Wand T114',2000,2600,[]),{wandtyp:'ohne_wind'});
   const idT=store.speichere('Wand T114', wT); store.setzeAktiv(idT); globalThis.window.__wpInit();
-  ok('T114 Leiste: vier Zähler + „alle“, ohne Befund keine Zahl (leer, blass)',
-    ['warn','hinw','durch','man','alle'].every(k=>LEISTE.innerHTML.includes('data-f="'+k+'"'))
+  ok('T114 Leiste: drei Zähler + „alle“ (kein Zähler „Durchbrüche“), ohne Befund keine Zahl (leer, blass)',
+    ['warn','hinw','man','alle'].every(k=>LEISTE.innerHTML.includes('data-f="'+k+'"'))
+    && !LEISTE.innerHTML.includes('data-f="durch"') && !/Durchbrüche/.test(LEISTE.innerHTML)
     && zahl('warn')===0 && zahl('man')===0 && /pl-chip man null/.test(LEISTE.innerHTML));
   WP.setManualCols([1]);
   const nH=zahl('hinw');
@@ -5477,6 +5478,72 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   ok('T114 zweiter Klick auf denselben Zähler klappt zu', !/offen/.test(WARN.className) && store.pruefleisteFilter()==='');
   POP.hidden=true;
   WP.setManualCols(null);
+
+  // Abnahme 18.12. (2) Zähler und Liste aus derselben Quelle. Fall aus Felix' Screenshot
+  // (nachgebaut): Wand 0,375 m (Höhe hier 2,80 m statt 2,955 m ohne Ausgleichslage) mit Verzahnung am Wandanfang — der ℹ-Eintrag „Spannblech unten
+  // unter Verzahnung entfällt“ wurde als Warnung gezählt, stand aber nicht in der Liste.
+  const zeilen=kat=>(WARN.innerHTML.match(new RegExp('<div class="ph(?! ph-geprueft)[^"]*"[^>]*data-kat="'+kat+'"','g'))||[]).length;
+  const gleich=()=>['warn','hinw','man'].every(k=>zahl(k)===zeilen(k));
+  const wS=Object.assign(buildWall('Wand T114s',375,2800,[]),{wandtyp:'ohne_wind'});
+  const idS=store.speichere('Wand T114s', wS); store.setzeAktiv(idS); globalThis.window.__wpInit();
+  WP.interlocks.length=0; WP.interlocks.push({ g0:0, breite:1, start_parity:1 }); WP.renderInterlocks(); WP.run();
+  ok('T114 Screenshot-Fall: ℹ der Verzahnung steht links, zählt nicht als Warnung',
+    /Spannblech unten unter Verzahnung 1/.test(document.getElementById('interlockWarns').innerHTML)
+    && zahl('warn')===zeilen('warn') && !/Spannblech unten unter Verzahnung/.test(WARN.innerHTML));
+  WP.setManualDc([...WP.deckenanschlusspunkte.map(p=>p.k)]);
+  ok('T114 jeder gezählte Eintrag steht in der Liste (Warnungen, Prüfhinweise, manuell)', gleich() && zahl('man')===1);
+  WP.interlocks.length=0; WP.renderInterlocks(); WP.setManualDc(null);
+
+  // (3) „manuell angepasst“ markiert nur die von Auto abweichenden Achsen bzw. Punkte.
+  store.setzeAktiv(idT); globalThis.window.__wpInit();
+  if(store.pruefleisteFilter()) LEISTE.dispatch('click',{target:{dataset:{f:store.pruefleisteFilter()}}});
+  const autoK=WP.wirksameCols.slice();
+  const frei=[...Array(16).keys()].find(k=>k>0&&!autoK.includes(k));
+  WP.setManualCols([...autoK, frei]);
+  LEISTE.dispatch('click',{target:{dataset:{f:'man'}}});
+  const kreise=()=>(SCH.innerHTML.match(/<circle [^>]*stroke="#6d28d9"/g)||[]).length;
+  const ersterKreisX=()=>{ const m=SCH.innerHTML.match(/<circle cx="([\d.]+)"[^>]*stroke="#6d28d9"/); return m?+m[1]:null; };
+  ok('T114 manuell: von den Spannachsen nur die zusätzlich gesetzte markiert (nicht alle)',
+    autoK.length>=2 && kreise()===1);
+  { const t={dataset:{id:'man:man_achsen'}, closest:sel=>sel==='[data-id]'?t:null};
+    WARN.dispatch('click',{target:t});
+    ok('T114 manuell: das Fenster nennt, was markiert ist (Abweichung von Auto)',
+      /Abweichend von Auto: gesetzt bei/.test(document.getElementById('plText').textContent)
+      && (SCH.innerHTML.match(/<circle [^>]*stroke="#2563eb"/g)||[]).length===1);
+    document.getElementById('plZu').dispatch('click'); }
+  WP.setManualCols(null);
+  const autoDc=WP.deckenanschlusspunkte.map(p=>p.k), achsen=WP.wirksameCols;
+  const ersatz=achsen.find(k=>!autoDc.includes(k)&&k>0&&k<15);
+  WP.setManualDc([...autoDc.slice(1), ersatz].sort((a,b)=>a-b));
+  ok('T114 manuell: Deckenanschluss — nur der von Hand gewählte Punkt markiert',
+    autoDc.length>=2 && ersatz!=null && kreise()===1);
+  WP.setManualDc(autoDc);
+  ok('T114 manuell: Override = Auto ⇒ gezählt, aber nichts markiert', zahl('man')===1 && kreise()===0);
+  WP.setManualDc(null);
+  LEISTE.dispatch('click',{target:{dataset:{f:'man'}}});
+
+  // (4) Knopf „geprüft“ bzw. „Prüfung aufheben“ direkt in der Zeile (jeder Filter, auch „alle“).
+  WP.setManualCols([1]);
+  LEISTE.dispatch('click',{target:{dataset:{f:'alle'}}});
+  const idQ=(WARN.innerHTML.match(/data-pl-quit="([^"]+)"/)||[])[1];
+  const zeileQ=()=>(WARN.innerHTML.match(new RegExp('<div class="[^"]*"[^>]*data-id="'+idQ+'">.*?</div>'))||[''])[0];
+  const knopf=ds=>{ const t={dataset:ds, closest:sel=>/data-pl-/.test(sel)?t:null}; WARN.dispatch('click',{target:t}); };
+  ok('T114 Liste „alle“: Zeile des Prüfhinweises trägt rechts den Knopf „geprüft“',
+    !!idQ && /<span class="pl-rechts"><button[^>]*data-pl-quit="[^"]+"[^>]*>geprüft<\/button><\/span>/.test(zeileQ()));
+  store.setzePruefKuerzel(''); KZ.value=''; POP.hidden=true;
+  knopf({plQuit:idQ});
+  ok('T114 Knopf ohne gespeichertes Kürzel: öffnet das Fenster zur Eingabe, nichts quittiert',
+    POP.hidden===false && !/ph-geprueft/.test(zeileQ()));
+  POP.hidden=true; store.setzePruefKuerzel('FB'); KZ.value='';
+  const vorQ=zahl('hinw');
+  knopf({plQuit:idQ});
+  ok('T114 Knopf mit gespeichertem Kürzel: quittiert direkt (FB), Zähler sinkt, „Prüfung aufheben“ daneben',
+    zahl('hinw')===vorQ-1 && /class="ph ph-geprueft"/.test(zeileQ())
+    && /✓ geprüft von FB[^<]*<\/span><button[^>]*data-pl-auf="[^"]+"[^>]*>Prüfung aufheben<\/button>/.test(zeileQ()));
+  knopf({plAuf:idQ});
+  ok('T114 „Prüfung aufheben“ in der Zeile: Hinweis wieder offen', zahl('hinw')===vorQ && /data-pl-quit=/.test(zeileQ()));
+  LEISTE.dispatch('click',{target:{dataset:{f:'alle'}}});
+  POP.hidden=true; WP.setManualCols(null);
   store.setzeAktiv(idA); globalThis.window.__wpInit();
 }
 

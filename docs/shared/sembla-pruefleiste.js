@@ -1,16 +1,17 @@
 // SEMBLA — Prüfleiste in Modul 1 (T114, Felix Bauroth 18.12.2026).
 //
-// Die Statuszeile über der Wandansicht zählt kompakt: Warnungen · Prüfhinweise · Durchbrüche ·
-// manuell angepasst. Ein Klick auf einen Zähler klappt die Liste darunter auf; ein Prüfhinweis
-// wird im kleinen Fenster an seiner Stelle in der Zeichnung quittiert. Dieser Baustein ist der
-// DOM-freie Teil: Klassifizierung, Zählung, die Einträge „Durchbrüche“ und „manuell angepasst“
-// und der ORT eines Befunds in Wand-mm (für das Warndreieck in der Ansicht).
+// Die Statuszeile über der Wandansicht zählt kompakt: Warnungen · Prüfhinweise · manuell
+// angepasst (Durchbrüche als eigener Zähler entfallen, Felix 18.12. Abnahme; ihre Hinweise
+// [G-20]/[G-22] bleiben Prüfhinweise). Ein Klick auf einen Zähler klappt die Liste darunter auf;
+// ein Prüfhinweis wird direkt in der Liste oder im kleinen Fenster an seiner Stelle quittiert.
+// Dieser Baustein ist der DOM-freie Teil: Klassifizierung, die EINE Eintragsliste (aus ihr
+// kommen Zähler UND Liste), die Einträge „manuell angepasst“ und der ORT eines Befunds in Wand-mm.
 //
 // Klassifizierung ([P-25]):
 //   Warnung     = `fehler(…)` der Warnliste (Wand nicht baubar, nicht quittierbar) plus jede
 //                 offene Meldung der Verzahnung (`#interlockWarns`, bleibt links stehen).
 //   Prüfhinweis = `hinweis(art, …)` bzw. Text-Hinweis (quittierbar). Geprüfte zählen NICHT mit.
-//   ℹ-Einträge (info) zählen nirgends.
+//   ℹ-Einträge (info) zählen nirgends und stehen nicht in der Liste.
 //
 // Ort: `{x_mm, z_mm?, lage?, lage_bis?, kante?, oben?, mitte?}` in Wand-mm (x ab Wandanfang,
 // Vorderseite). Aufgelöst wird z erst in der Ansicht (Lagenkanten, gestufte Oberkante):
@@ -27,37 +28,56 @@ export const FELD_MM = 125;
 export const ACHS_OFFSET_MM = 62.5;
 export const achsX = (k) => ACHS_OFFSET_MM + FELD_MM * k;
 
-/** Die vier Zähler der Leiste (Reihenfolge = Anzeige) und ihre Beschriftung. */
+/** Die Zähler der Leiste (Reihenfolge = Anzeige) und ihre Beschriftung. */
 export const ZAEHLER = Object.freeze([
   { kat: "warn", label: "Warnungen", eins: "Warnung" },
   { kat: "hinw", label: "Prüfhinweise", eins: "Prüfhinweis" },
-  { kat: "durch", label: "Durchbrüche", eins: "Durchbruch" },
   { kat: "man", label: "manuell angepasst", eins: "manuell angepasst" },
 ]);
 
-/** Kategorie eines Eintrags der Warnliste: 'warn' | 'hinw' | 'info'. */
+/**
+ * Kategorie eines Eintrags: 'warn' | 'hinw' | 'info' (| 'man').
+ * Ein schon normierter Eintrag trägt sie als `kat` — die gilt (Abnahme 18.12.: normierte ℹ-
+ * Einträge der Verzahnung haben kein Feld `info` mehr und wurden sonst als Warnung gezählt,
+ * standen aber nicht in der Liste).
+ */
 export function kategorie(e) {
   if (!e || typeof e === "string") return "hinw";
+  if (e.kat) return e.kat;
   if (e.info) return "info";
   if (e.fehler) return "warn";
   return "hinw";
 }
 
 /**
- * Zähler der Leiste.
- * @param {{warns?:object[], verzahnung?:object[], durchbrueche?:object[], manuell?:object[]}} q
- *   warns/verzahnung: Einträge mit `fehler`/`info`/`geprueft` (geprueft = gültiger Vermerk).
+ * Die EINE Liste der Prüfleiste in Anzeigereihenfolge: Warnungen (Warnliste, dann Verzahnung),
+ * Prüfhinweise, manuell angepasst. ℹ-Einträge fehlen. Zähler (`zaehle`) und die aufgeklappte
+ * Liste lesen beide diese Liste — was gezählt ist, steht auch drin.
+ * @param {{warns?:object[], verzahnung?:object[], manuell?:object[]}} q
  */
-export function zaehle({ warns = [], verzahnung = [], durchbrueche = [], manuell = [] } = {}) {
-  let warn = 0, hinw = 0;
-  for (const e of warns) {
-    const k = kategorie(e);
-    if (k === "warn") warn++;
-    else if (k === "hinw" && !e.geprueft) hinw++;
+export function listenEintraege({ warns = [], verzahnung = [], manuell = [] } = {}) {
+  const mit = (e, kat, extra) => ({ ...(typeof e === "string" ? { text: e } : e), kat, ...extra });
+  const W = warns.map((e) => [e, kategorie(e)]);
+  return [
+    ...W.filter(([, k]) => k === "warn").map(([e]) => mit(e, "warn")),
+    ...verzahnung.filter((e) => kategorie(e) !== "info").map((e) => mit(e, "warn", { verzahnung: true })),
+    ...W.filter(([, k]) => k === "hinw").map(([e]) => mit(e, "hinw")),
+    ...manuell.map((m) => ({ ...m, kat: "man" })),
+  ];
+}
+
+/**
+ * Zähler der Leiste aus der Liste (`listenEintraege`) bzw. aus deren Quellen.
+ * Geprüfte (`geprueft`) zählen weder als Warnung noch als Prüfhinweis.
+ */
+export function zaehle(q = {}) {
+  const liste = Array.isArray(q) ? q : listenEintraege(q);
+  const z = { warn: 0, hinw: 0, man: 0 };
+  for (const e of liste) {
+    if (e.kat === "man") z.man++;
+    else if ((e.kat === "warn" || e.kat === "hinw") && !e.geprueft) z[e.kat]++;
   }
-  // Verzahnung: jede offene Meldung zählt bei den Warnungen (Felix 18.12.), ℹ und Geprüftes nicht.
-  for (const e of verzahnung) if (kategorie(e) !== "info" && !e.geprueft) warn++;
-  return { warn, hinw, durch: durchbrueche.length, man: manuell.length };
+  return z;
 }
 
 /** Regelkennung aus dem Hinweistext („[A-26]“ → „A-26“), sonst ''. */
@@ -68,20 +88,16 @@ export function regelKennung(text) {
 
 const fmtM = (mm) => (Math.round(mm) / 1000).toFixed(2).replace(".", ",");
 
-/** Alle Durchbrüche der Wand (`openings` mit art 'durchbruch') als Einträge der Liste. */
-export function durchbruchEintraege(w) {
-  const ops = (w && Array.isArray(w.openings)) ? w.openings : [];
-  return ops.filter((o) => o && o.art === "durchbruch"
-    && [o.g0, o.g1, o.l0, o.l1].every(Number.isInteger) && o.g1 > o.g0 && o.l1 > o.l0)
-    .map((o) => ({ g0: o.g0, g1: o.g1, l0: o.l0, l1: o.l1 }))
-    .sort((a, b) => a.g0 - b.g0 || a.l0 - b.l0)
-    .map((d, i) => ({
-      id: "db" + i,
-      titel: `Durchbruch ${fmtM((d.g1 - d.g0) * FELD_MM)} m breit, Lage ${d.l0 + 1}`
-        + (d.l1 - d.l0 > 1 ? `–${d.l1}` : "") + ` (Raster ${d.g0}–${d.g1})`,
-      durchbruch: d,
-      orte: [{ x_mm: (d.g0 + d.g1) / 2 * FELD_MM, lage: d.l0, lage_bis: d.l1 }],
-    }));
+/**
+ * Abweichung einer manuellen Liste von der Auto-Verteilung: `dazu` = manuell gesetzt, aber
+ * nicht in Auto; `weg` = in Auto, manuell entfernt. `tol` für mm-Werte (Ausgleichspunkte).
+ */
+export function abweichung(manuell = [], auto = [], tol = 0) {
+  const gleich = (a, b) => Math.abs(a - b) <= tol;
+  return {
+    dazu: manuell.filter((m) => !auto.some((a) => gleich(a, m))),
+    weg: auto.filter((a) => !manuell.some((m) => gleich(a, m))),
+  };
 }
 
 /**
@@ -89,28 +105,55 @@ export function durchbruchEintraege(w) {
  * Deckenanschluss-Override [A-27], manuelle Zwischenspannpunkte [A-17], manuelle
  * Ausgleichspunkte [A-24]. Eine leere Override-Liste ist eine echte Aussage („keiner“) und
  * zählt mit. Nicht: Startlage Aussparung. Gelesen wird das GERECHNETE Wandelement.
+ *
+ * Markiert (Orte) wird nur, was von der Auto-Verteilung ABWEICHT (Abnahme 18.12.): `auto` bringt
+ * die Auto-Verteilung derselben Wand mit (`achsen_k` ohne Spannachsen-Override; `decke_k`,
+ * `ausgleich_mm` mit den gesetzten Spannachsen, aber ohne den jeweiligen Override). Fehlt sie
+ * für eine Art, sind alle gesetzten Punkte markiert (`markiert: 'alle'`, im Text benannt).
+ * Zwischenspannpunkte haben keine Markierung (Höhen auf allen Achsen, kein einzelner Ort).
+ * @param {object} w gerechnetes Wandelement
+ * @param {{achsen_k?:number[], decke_k?:number[], ausgleich_mm?:number[]}} [auto]
  */
-export function manuellEintraege(w) {
+export function manuellEintraege(w, auto = null) {
   const ps = (w && w.prestress) || {};
+  const A = auto || {};
   const aus = [];
+  const liste = (xs, f) => xs.map(f).join(", ");
+  // Gemeinsamer Text zur Abweichung; `fx` formatiert einen Wert, `wort` benennt die Punkte.
+  const abw = (man, ref, fx, tol, ort) => {
+    if (!Array.isArray(ref)) return { orte: man.map(ort), markiert: "alle",
+      zusatz: " Markiert sind alle gesetzten Punkte (Auto-Verteilung nicht ermittelbar)." };
+    const d = abweichung(man, ref, tol);
+    if (!d.dazu.length && !d.weg.length) return { orte: [], markiert: "keine", zusatz: " Entspricht der Auto-Verteilung — nichts markiert." };
+    return { orte: d.dazu.map(ort), markiert: "abweichend", dazu: d.dazu, weg: d.weg,
+      zusatz: " Abweichend von Auto" + (d.dazu.length ? ": gesetzt bei " + liste(d.dazu, fx) + " (markiert)" : "")
+        + (d.weg.length ? (d.dazu.length ? "; " : ": ") + "entfallen bei " + liste(d.weg, fx) : "") + "." };
+  };
+  const mK = (k) => fmtM(achsX(k)) + " m";
   const cg = ps.columns_grid;
-  if (Array.isArray(cg) && cg.length) aus.push({
-    id: "man_achsen", regel: "V-9",
-    titel: `Spannachsen manuell (${cg.length})`,
-    text: `Spannachsen von Hand gesetzt bei ${cg.map((k) => fmtM(achsX(k)) + " m").join(", ")} — die `
-      + "automatische Verteilung ist aus. „Zurück zu Auto“ setzt zurück.",
-    orte: cg.map((k) => ({ x_mm: achsX(k), mitte: true })),
-  });
+  if (Array.isArray(cg) && cg.length) {
+    const r = abw(cg, A.achsen_k, mK, 0, (k) => ({ x_mm: achsX(k), mitte: true }));
+    aus.push({
+      id: "man_achsen", regel: "V-9",
+      titel: `Spannachsen manuell (${cg.length})`,
+      text: `Spannachsen von Hand gesetzt bei ${liste(cg, mK)} — die `
+        + "automatische Verteilung ist aus. „Zurück zu Auto“ setzt zurück." + r.zusatz,
+      orte: r.orte, markiert: r.markiert,
+    });
+  }
   const dc = ps.deckenanschluss_grid;
-  if (Array.isArray(dc)) aus.push({
-    id: "man_decke", regel: "A-27",
-    titel: dc.length ? `Deckenanschluss manuell (${dc.length})` : "Deckenanschluss manuell: keiner",
-    text: dc.length
-      ? `Deckenanschluss von Hand auf ${dc.length === 1 ? "der Spannachse" : "den Spannachsen"} bei `
-        + dc.map((k) => fmtM(achsX(k)) + " m").join(", ") + " gesetzt (statt automatisch verteilt)."
-      : "Deckenanschluss von Hand entfernt: kein Anschluss (statt automatisch verteilt).",
-    orte: dc.map((k) => ({ x_mm: achsX(k), oben: true })),
-  });
+  if (Array.isArray(dc)) {
+    const r = abw(dc, A.decke_k, mK, 0, (k) => ({ x_mm: achsX(k), oben: true }));
+    aus.push({
+      id: "man_decke", regel: "A-27",
+      titel: dc.length ? `Deckenanschluss manuell (${dc.length})` : "Deckenanschluss manuell: keiner",
+      text: (dc.length
+        ? `Deckenanschluss von Hand auf ${dc.length === 1 ? "der Spannachse" : "den Spannachsen"} bei `
+          + liste(dc, mK) + " gesetzt (statt automatisch verteilt)."
+        : "Deckenanschluss von Hand entfernt: kein Anschluss (statt automatisch verteilt).") + r.zusatz,
+      orte: r.orte, markiert: r.markiert,
+    });
+  }
   const zp = ps.zwischenpunkte_mm;
   if (Array.isArray(zp)) aus.push({
     id: "man_zp", regel: "A-17",
@@ -118,17 +161,20 @@ export function manuellEintraege(w) {
     text: zp.length
       ? "Zwischenspannpunkte von Hand gesetzt auf " + zp.map((z) => fmtM(z) + " m").join(", ") + " Höhe."
       : "Zwischenspannpunkte von Hand entfernt: keine (statt automatisch).",
-    orte: [],
+    orte: [], markiert: "keine",
   });
   const ag = ps.ausgleich_override_mm;
-  if (Array.isArray(ag)) aus.push({
-    id: "man_ag", regel: "A-24",
-    titel: ag.length ? `Ausgleichspunkte manuell (${ag.length})` : "Ausgleichspunkte manuell: keine",
-    text: ag.length
-      ? "Ausgleichspunkte von Hand gesetzt bei " + ag.map((x) => fmtM(x) + " m").join(", ") + "."
-      : "Ausgleichspunkte von Hand entfernt: keine (statt automatisch verteilt).",
-    orte: ag.map((x) => ({ x_mm: x, z_mm: 0 })),
-  });
+  if (Array.isArray(ag)) {
+    const r = abw(ag, A.ausgleich_mm, (x) => fmtM(x) + " m", 0.5, (x) => ({ x_mm: x, z_mm: 0 }));
+    aus.push({
+      id: "man_ag", regel: "A-24",
+      titel: ag.length ? `Ausgleichspunkte manuell (${ag.length})` : "Ausgleichspunkte manuell: keine",
+      text: (ag.length
+        ? "Ausgleichspunkte von Hand gesetzt bei " + ag.map((x) => fmtM(x) + " m").join(", ") + "."
+        : "Ausgleichspunkte von Hand entfernt: keine (statt automatisch verteilt).") + r.zusatz,
+      orte: r.orte, markiert: r.markiert,
+    });
+  }
   return aus;
 }
 
