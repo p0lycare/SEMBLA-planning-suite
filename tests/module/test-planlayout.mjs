@@ -25,6 +25,7 @@ import { semblaBomItems } from "../../docs/shared/sembla-bom.js";
 import { testprojekt } from "./planlayout-testprojekt.mjs";
 import { anschlussEnden } from "../../docs/shared/sembla-anschluss.js";
 import * as KAT from "../../docs/shared/sembla-katalog.js";
+import { ANSCHLUSSFUGE } from "../../docs/shared/sembla-automass.js";
 
 const checks = []; const ok = (n, c) => checks.push([n, !!c]);
 const text = (s) => [...s.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]
@@ -496,6 +497,37 @@ ok("Modul 7/9 und der bisherige Export haengen nicht an der neuen Stiltabelle",
 ok("Kopfdaten: die neuen Projektinfos sind zulaessige Felder der Projektmappe",
   ["bauvorhaben", "projekt_nr", "freigabe", "datum"].every((k) => MAPPE.KOPFDATEN_FELDER.includes(k))
   && MAPPE.kopfdaten(T.mappe).projekt_nr === "P-0000");
+
+// --- T106 (Felix Bauroth 18.12.2026): Anschlussfugen und Legende im Positionsplan --------------
+{
+  const FA = ANSCHLUSSFUGE;
+  const mit = (af) => PDF.blaetterFuerGeschoss({ ...T, planlayout: "neu",
+    elemente: T.elemente.map((e) => e.id !== "w1" ? e : { ...e, wandelement: { ...e.wandelement, anschlussfugen: af } }) }).seiten[0].inhalt;
+  const fugen = (svg) => [...svg.matchAll(/class="ppfuge" data-wand="(\w+)" data-fuge="(\w+)" data-fugentyp="(\w+)"/g)]
+    .map((m) => `${m[1]}:${m[2]}:${m[3]}`);
+  const beide = mit({ links: "brandschutz", rechts: "stoss" });
+  ok("T106 Fugen: Flaeche je Wandende, Farben aus ANSCHLUSSFUGE (rot/blau)",
+    JSON.stringify(fugen(beide)) === JSON.stringify(["w1:links:brandschutz", "w1:rechts:stoss"])
+    && beide.includes(`fill="${FA.brandschutz.farbe}"`) && beide.includes(`fill="${FA.stoss.farbe}"`));
+  const breiten = (svg) => [...svg.matchAll(/<g class="ppfuge"[^>]*><rect [^>]*width="([\d.]+)" height="([\d.]+)"/g)];
+  ok("T106 Fugen: beide gleich breit und deutlich sichtbar (>= 1 mm)",
+    breiten(beide).length === 2 && new Set(breiten(beide).map((m) => Math.min(+m[1], +m[2]))).size === 1
+    && Math.min(+breiten(beide)[0][1], +breiten(beide)[0][2]) >= 1);
+  ok("T106 Legende: zweite Spalte „Brandschutzfuge (15 mm)“ und „Stoßfuge (7,5 mm)“",
+    text(beide).includes("Brandschutzfuge (15 mm)") && text(beide).includes("Stoßfuge (7,5 mm)")
+    && (beide.match(/class="ppfuge-legende"/g) || []).length === 2);
+  const nurStoss = mit({ links: "stoss", rechts: "stoss" });
+  ok("T106 Legende: nur vorkommende Arten (nur Stossfuge)",
+    text(nurStoss).includes("Stoßfuge (7,5 mm)") && !text(nurStoss).includes("Brandschutzfuge (15 mm)"));
+  const keine = mit({ links: "keine", rechts: "keine" });
+  const ohne = PDF.blaetterFuerGeschoss({ ...T, planlayout: "neu",
+    elemente: T.elemente.map((e) => e.id !== "w1" ? e : { ...e, wandelement: { ...e.wandelement, anschlussfugen: undefined } }) }).seiten[0].inhalt;
+  ok("T106 ohne Fugen: keine Flaechen, keine Legendeneintraege, Blatt gleich wie ohne Angabe",
+    fugen(keine).length === 0 && !/ppfuge/.test(keine) && !text(keine).some((z) => /fuge \(/.test(z)) && keine === ohne);
+  ok("T106 die vier bisherigen Legendenzeilen bleiben",
+    ["Der Pfeil zeigt immer auf die Vorderseite der Wand", "SEMBLA-Wand ohne besondere Anforderungen",
+      "SEMBLA-Wand mit F30 Brandschutzanforderung", "Verzahnter Stoß"].every((z) => text(keine).includes(z)));
+}
 
 // --- Ausgabe ----------------------------------------------------------------------
 let bad = 0;

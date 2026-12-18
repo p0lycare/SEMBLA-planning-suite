@@ -38,7 +38,7 @@ import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
 import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung, kimmsteinBezeichnung,
   kimmsteinZuschnittBezeichnung, abdeckblechBelegung, abdeckblechNummer, abdeckblechSteinreihe } from "./sembla-bom.js";
 import { standardOptionen as lpStandard } from "./sembla-lageplan.js";
-import { verzahnteEnden } from "./sembla-automass.js";
+import { verzahnteEnden, ANSCHLUSSFUGE } from "./sembla-automass.js";
 
 // ------------------------------------------------------------------ Grundlagen
 
@@ -1802,6 +1802,9 @@ export function wandmontageplanSeite(w, p = {}) {
 const PP = Object.freeze({ fx: 20.0, fy: 10.0, fw: 390.8, fh: 222.1, kopf: 7.3,
   uy: 237.1, uh: 50.1, lb: 131.0, hx: 156.4, hb: 70.6, rand: 8 });
 
+/** Breite der Anschlussfugen-Flaeche im Positionsplan (Papier-mm), beide Arten gleich (T106). */
+const PP_FUGE_B = 1.5;
+
 function _blase(cx, cy, nr, f30) {
   const r = SY.blase_r, fs = SY.blase_fs * 25.4 / 72;
   return `<circle cx="${_n(cx)}" cy="${_n(cy)}" r="${_n(r)}" fill="${f30 ? F.pp_blase : F.pp_blase_f0}" `
@@ -1909,6 +1912,25 @@ export function positionsplanSeite(daten, p = {}) {
         { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.mittel) });
     }
   }
+  // Anschlussfugen je Wandende (T106, Felix 18.12.2026): schmale farbige Flaeche quer ueber die
+  // Wanddicke, buendig AUSSEN an der Stirnseite (wie im Lageplan); Farben aus ANSCHLUSSFUGE
+  // (Brandschutzfuge rot, Stossfuge blau), beide gleich breit. Nur Darstellung. An verzahnten
+  // Enden gibt es keine Fuge (`w.fugen` aus lageplanDaten()).
+  const fugenVorkommen = new Set();
+  for (const w of waende) {
+    if (!w.fugen) continue;
+    const r = w.rechteck, lxr = w.richtung ? w.richtung === "x" : (r.x_max - r.x_min) >= (r.y_max - r.y_min);
+    const x = X(r.x_min), y = Y(r.y_min), ww = (r.x_max - r.x_min) / m, hh = (r.y_max - r.y_min) / m;
+    for (const ende of /** @type {const} */ (["links", "rechts"])) {
+      const typ = w.fugen[ende];
+      if (!typ || !ANSCHLUSSFUGE[typ]) continue;
+      fugenVorkommen.add(typ);
+      const min = ende === "links", fb = PP_FUGE_B;
+      const fx = lxr ? (min ? x - fb : x + ww) : x, fy = lxr ? y : (min ? y - fb : y + hh);
+      z += `<g class="ppfuge" data-wand="${_esc(w.id)}" data-fuge="${ende}" data-fugentyp="${typ}">`
+        + _rect(fx, fy, lxr ? fb : ww, lxr ? hh : fb, { fill: ANSCHLUSSFUGE[typ].farbe }) + `</g>`;
+    }
+  }
   // Nummernblasen mit Pfeil auf die Vorderseite
   for (const w of waende) {
     if (w.nr == null) continue;
@@ -1966,6 +1988,20 @@ export function positionsplanSeite(daten, p = {}) {
       lg += _rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.fein) });
     }
     lg += _text(tx, y + fs * 0.35, "Verzahnter Stoß");
+  }
+  // Zweite Spalte rechts: Anschlussfugen, nur die im Blatt vorkommenden Arten (T106)
+  {
+    const sx = lx + 84.5, fsw = 8;
+    let zi = 0;
+    for (const typ of /** @type {const} */ (["brandschutz", "stoss"])) {
+      if (!fugenVorkommen.has(typ)) continue;
+      const y = yk + zi * rh + rh / 2;
+      lg += `<g class="ppfuge-legende" data-fugentyp="${typ}">`
+        + _rect(sx, y - PP_FUGE_B / 2 - 1.2, fsw, PP_FUGE_B + 2.4, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
+        + _rect(sx + fsw, y - PP_FUGE_B / 2 - 1.2, PP_FUGE_B, PP_FUGE_B + 2.4, { fill: ANSCHLUSSFUGE[typ].farbe }) + `</g>`
+        + _text(sx + fsw + PP_FUGE_B + 2, y + fs * 0.35, typ === "brandschutz" ? "Brandschutzfuge (15 mm)" : "Stoßfuge (7,5 mm)");
+      zi++;
+    }
   }
   s += lg;
   const hk = _hinweiskasten(PP.hx, PP.uy, PP.hb, PP.uh, hinweiseText("positionsplan", kopf.hinweise),
