@@ -99,7 +99,8 @@ const K_AKTIV_GS = "sembla:aktiv:geschoss";
 const K_UI_TOOLTIPS = "sembla:ui:tooltips";  // Bedienvorliebe (Tooltips an/aus), keine Planungsdaten
 const K_UI_PRUEFKUERZEL = "sembla:ui:pruefkuerzel";  // zuletzt benutztes Prueferkuerzel ([P-25]), Bedienvorliebe
 const K_UI_GP_ANSICHT = "sembla:ui:gp-ansicht";      // Ansichtsschalter des Geschossplans (Modul 0.5), Bedienvorliebe
-const K_UI_WP_PANEL = "sembla:ui:wp-panel";        // auf-/zugeklappte Bereiche im Bedienpanel von Modul 1, Bedienvorliebe
+const K_UI_WP_PANEL = "sembla:ui:wp-panel";
+const K_UI_WP_PRUEFLEISTE = "sembla:ui:wp-pruefleiste";  // aufgeklappte Liste der Prüfleiste in Modul 1 (T114), Bedienvorliebe        // auf-/zugeklappte Bereiche im Bedienpanel von Modul 1, Bedienvorliebe
 const K_UI_PLAN_LOGO = "sembla:ui:plan-logo";   // K3 (Felix 14.12.2026): Logo im Plankopf, nur lokal
 const K_UI_LP_DARSTELLUNG = "sembla:ui:lp-darstellung"; // Darstellung des Positionsplans (Modul 9 + Export Modul 0), Bedienvorliebe
 
@@ -2646,6 +2647,29 @@ export function setzePruefKuerzel(k) {
   try {
     if (t) localStorage.setItem(K_UI_PRUEFKUERZEL, t);
     else localStorage.removeItem(K_UI_PRUEFKUERZEL);
+  } catch { /* Vorliebe ist entbehrlich */ }
+}
+
+// ---------------------------------------------------------------------------
+// Bedienvorliebe: aufgeklappte Liste der Prüfleiste (Modul 1, T114, Felix 18.12.2026)
+// ---------------------------------------------------------------------------
+// Welcher Zähler der Prüfleiste aufgeklappt ist ('warn' | 'hinw' | 'durch' | 'man' | 'alle'),
+// leer = zu. Nur dieser Browser, KEINE Planungsdaten (wie Tooltips/Prüfkürzel).
+const PRUEFLEISTE_FILTER = ["warn", "hinw", "durch", "man", "alle"];
+
+/** Aufgeklappter Zähler der Prüfleiste ('' = zugeklappt). */
+export function pruefleisteFilter() {
+  try {
+    const f = localStorage.getItem(K_UI_WP_PRUEFLEISTE) || "";
+    return PRUEFLEISTE_FILTER.includes(f) ? f : "";
+  } catch { return ""; }
+}
+
+/** Zähler aufklappen bzw. mit '' / null zuklappen. Unbekannte Werte klappen zu. */
+export function setzePruefleisteFilter(f) {
+  try {
+    if (PRUEFLEISTE_FILTER.includes(f)) localStorage.setItem(K_UI_WP_PRUEFLEISTE, f);
+    else localStorage.removeItem(K_UI_WP_PRUEFLEISTE);
   } catch { /* Vorliebe ist entbehrlich */ }
 }
 

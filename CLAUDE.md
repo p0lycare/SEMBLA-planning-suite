@@ -2331,6 +2331,16 @@ werden — in beide Richtungen —, aufzuzählen ist aber nichts, und das Weglas
      `validation`, Fingerabdruck, Kürzel-/Datumsprüfung, Vermerke setzen/aufheben (rein). Genutzt
      von Modul 1, lesbar für den Geschossplan; Sammelprüfung in Modul 0 (T87: `sammelUebersicht`,
      `quittiere`, `hebeAuf`, `GESCHOSS_FREIGABE_ARTEN`); eigene Tests (`tests/module/test-pruefvermerk.mjs`).
+   - `sembla-pruefleiste.js` — **Prüfleiste Modul 1** (T114, Felix 18.12.2026), rein: Klassifizierung
+     (`fehler` = Warnung, `hinweis`/Text = Prüfhinweis, ℹ zählt nicht; offene Verzahnungsmeldungen
+     zählen bei den Warnungen, geprüfte Hinweise nirgends), `zaehle`, Einträge „Durchbrüche“
+     (`durchbruchEintraege`) und „manuell angepasst“ (`manuellEintraege`: `columns_grid`,
+     `deckenanschluss_grid`, `zwischenpunkte_mm`, `ausgleich_override_mm`) und der **Ort** eines
+     Befunds in Wand-mm (`orte`, `ortHoehe`) für das Warndreieck. Modul 1 zeichnet die Dreiecke in
+     einer eigenen Bildschirmschicht `#plSchicht` über der Ansicht (nicht im Zeichnungs-SVG, nicht
+     im Druck, Modul 7 liest nichts davon); die Liste ist weiter `#warns` (Quittieren über
+     `markiereGeprueft`, Kürzelfeld im Quittierfenster `#plPop`). Auf/Zu der Liste als
+     Bedienvorliebe `store.pruefleisteFilter()`. Eigene Tests (`tests/module/test-pruefleiste.mjs`).
    - `storage.js` — localStorage-Schicht (Elemente, aktiv-Zeiger, **`eingaben`-Modell**, OBJ-Geometrie,
      **Katalogspeicher** (`listeKataloge`/`katalogNachId`/`katalogStatus`/`setzeProjektKatalog`;
      seit #108 schreibt `setzeKatalog(kat, {zuordnen})` wahlweise **ohne** Zuordnung, und

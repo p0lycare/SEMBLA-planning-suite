@@ -100,6 +100,54 @@
   .pruefkopf{margin-top:8px;font-size:12px;color:#5b6470;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
   .pruefkopf input{width:6em}
   .pruefkopf .pruefmsg{color:var(--sb-warn)}
+  .pruefkopf[hidden]{display:none}
+  /* T114 Prüfleiste (Felix 18.12.2026): Zähler in der Statuszeile, Liste darunter aufklappbar,
+     Warndreiecke als eigene Bildschirmschicht über der Ansicht, Quittieren im kleinen Fenster.
+     Nur Bildschirm: nichts davon steht im Zeichnungsblatt (Modul 7) oder im Druck. */
+  .pruefleiste{display:inline-flex;gap:4px;align-items:center;flex-wrap:nowrap}
+  .pl-chip{border:1px solid #d1d5db;background:#fff;border-radius:14px;padding:1px 8px;font:inherit;
+    font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap;color:#374151}
+  .pl-chip b{margin-right:3px;font-variant-numeric:tabular-nums}
+  .pl-chip.warn{border-color:#f2b8b5;color:#b42318}.pl-chip.warn.an{background:#b42318;color:#fff}
+  .pl-chip.hinw{border-color:#f5d48a;color:#92600a}.pl-chip.hinw.an{background:#d97706;color:#fff;border-color:#d97706}
+  .pl-chip.durch{border-color:#99d5db;color:#0e7490}.pl-chip.durch.an{background:#0e7490;color:#fff}
+  .pl-chip.man{border-color:#c4b5fd;color:#6d28d9}.pl-chip.man.an{background:#6d28d9;color:#fff}
+  .pl-chip.alle.an{background:#374151;color:#fff;border-color:#374151}
+  .pl-chip.null{opacity:.45}
+  .pl-liste{display:none;margin-top:4px;border:1px solid var(--sb-line);border-radius:8px;max-height:190px;
+    overflow:auto;font-size:12.5px;background:#fff}
+  .pl-liste.offen{display:block}
+  .pl-liste .ph{display:grid;grid-template-columns:18px 52px minmax(0,1fr) auto;gap:8px;align-items:center;
+    margin:0;padding:3px 10px;border-bottom:1px solid #f1f3f5;cursor:pointer;color:#1f2937}
+  .pl-liste .ph:hover,.pl-liste .ph.sel{background:#eef4ff}
+  .pl-liste .ph .ph-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pl-liste .pl-k{color:#6b7280;font-size:11.5px}
+  .pl-liste .pl-sym{font-size:12px;text-align:center}
+  .pl-liste .ph-geprueft{color:#9ca3af}
+  .pl-liste .ph-vermerk{color:#6b7280;font-size:11.5px;white-space:nowrap}
+  .pl-liste .pl-leer{padding:6px 10px;color:#6b7280;cursor:default}
+  .pl-liste[data-filter="warn"] [data-kat]:not([data-kat="warn"]),
+  .pl-liste[data-filter="hinw"] [data-kat]:not([data-kat="hinw"]),
+  .pl-liste[data-filter="durch"] [data-kat]:not([data-kat="durch"]),
+  .pl-liste[data-filter="man"] [data-kat]:not([data-kat="man"]){display:none}
+  .planbox{position:relative}
+  .planbox>svg.pl-schicht{position:absolute;left:0;top:0;background:none;pointer-events:none}
+  .pl-schicht .pl-mk{pointer-events:auto;cursor:pointer}
+  .pl-schicht.passiv .pl-mk{pointer-events:none;opacity:.5}
+  .pl-pop{position:fixed;z-index:60;width:290px;background:#fff;border:1px solid #9ca3af;border-radius:8px;
+    box-shadow:0 6px 20px rgba(0,0,0,.2);padding:9px 12px;font-size:12.5px;color:#1f2937}
+  .pl-pop[hidden]{display:none}
+  .pl-pop h4{margin:0 22px 4px 0;font-size:13px}
+  .pl-pop .pl-t{margin-bottom:8px;max-height:160px;overflow:auto}
+  .pl-pop .pl-zu{position:absolute;right:6px;top:4px;border:0;background:none;font-size:17px;cursor:pointer;color:#6b7280;padding:0 4px}
+  .pl-pop label{display:block;color:#6b7280;font-size:11.5px;margin-bottom:2px}
+  .pl-pop input{width:80px;padding:3px 6px;margin-right:6px;text-transform:uppercase}
+  .pl-pop .pl-gp{color:#4b5563;background:#f3f4f6;border-radius:5px;padding:5px 8px;margin-bottom:6px}
+  .pl-pop .pl-wn{color:#b42318;font-weight:600}
+  .pl-pop .pruefmsg{display:block;color:var(--sb-warn);margin-top:4px}
+  .pl-pop .pl-hilfe{color:#6b7280;font-size:11px;margin-top:6px}
+  .pl-pop [hidden]{display:none}
+  @media print{ .pruefleiste,.pl-liste,.pl-schicht,.pl-pop{display:none !important} }
   /* Zuschnittlegende (Issue #63): eigener Bereich AUSSERHALB des Plan-SVG. Im Bild lag sie im
      46-px-Kopfraum und verdeckte dort Reststueck-Ueberstand ([Z-6]), Spannblech oben/Spannplatten,
      Achsgriffe und Bemassung. Farben/Texte bleiben die geteilten Werte aus sembla-montage.js. */
@@ -346,6 +394,8 @@
       <span class="badge" id="statusBadge">–</span>
       <span class="badge man" id="achsBadge" hidden></span>
       <span class="k" id="dims" style="color:var(--sb-muted);font-size:13px"></span>
+      <!-- T114 Prüfleiste: Zähler Warnungen · Prüfhinweise · Durchbrüche · manuell angepasst -->
+      <span class="pruefleiste" id="pruefLeiste" role="group" aria-label="Prüfleiste"></span>
       <label class="mini" style="margin-left:auto;display:flex;align-items:center;gap:5px;cursor:pointer" id="showDim-lab"><input type="checkbox" id="showDim" checked> Maße</label>
       <label class="mini" style="display:flex;align-items:center;gap:5px;cursor:pointer" id="showRaster-lab"><input type="checkbox" id="showRaster"> Raster</label>
       <button id="viewToggle" class="mini">Ansicht: Vorderseite</button>
@@ -357,17 +407,32 @@
         <button type="button" id="zoomFit" class="mini">Einpassen</button>
       </span>
     </div>
-    <div class="planbox" id="planBox">
-      <svg id="plan" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet"></svg>
-    </div>
-    <div class="zlegende" id="zLegende"></div>
+    <!-- T114 Liste der Prüfleiste (ersetzt die Warnliste unter der Zeichnung); zu, bis ein Zähler
+         angeklickt ist. Die Kennung `warns` bleibt: dieselbe Liste, nur anders dargestellt. -->
+    <div class="pl-liste" id="warns" role="status"></div>
     <div class="pruefkopf" id="pruefKopf" hidden>
-      <label>Prüfkürzel <input id="pruefKuerzel" size="6" autocomplete="off" spellcheck="false"></label>
-      <span class="pruefhilfe">„geprüft“ markiert einen Hinweis mit Kürzel und heutigem Datum; ändert sich Wand oder Hinweis, ist er wieder aktiv. Nur hier sichtbar, nicht auf dem Zeichnungsblatt.</span>
-      <span class="pruefmsg" id="pruefMsg" role="alert"></span>
       <span class="pruefmsg" id="pruefUngueltig"></span>
     </div>
-    <div class="warns" id="warns" role="status"></div>
+    <div class="planbox" id="planBox">
+      <svg id="plan" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet"></svg>
+      <svg id="plSchicht" class="pl-schicht" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg>
+    </div>
+    <div class="zlegende" id="zLegende"></div>
+    <!-- T114 Quittierfenster: öffnet an der Stelle in der Zeichnung (bzw. an der Liste). -->
+    <div class="pl-pop" id="plPop" role="dialog" aria-labelledby="plTitel" hidden>
+      <button type="button" class="pl-zu" id="plZu" aria-label="Schließen">×</button>
+      <h4 id="plTitel"></h4>
+      <div class="pl-t" id="plText"></div>
+      <div class="pl-gp" id="plVermerk" hidden></div>
+      <button type="button" class="mini" id="plAuf" hidden>Prüfung aufheben</button>
+      <div id="plQuit" hidden>
+        <label for="pruefKuerzel">Kürzel</label>
+        <input id="pruefKuerzel" size="6" autocomplete="off" spellcheck="false"><button type="button" class="primary mini" id="plOk">geprüft</button>
+        <span class="pruefmsg" id="pruefMsg" role="alert"></span>
+        <div class="pl-hilfe">Ändert sich Wand oder Hinweis, ist er wieder aktiv. Nur hier sichtbar, nicht auf dem Zeichnungsblatt.</div>
+      </div>
+      <div class="pl-wn" id="plWarn" hidden>Nicht quittierbar – Wand so nicht baubar.</div>
+    </div>
 
     <div style="display:flex;gap:22px;flex-wrap:wrap;margin-top:14px">
       <div style="flex:1 1 200px">
@@ -474,6 +539,8 @@ let aktPruefvermerke=null;
 let aktNennvorsp=null;   // T102: Nenn-Vorspannung [kN] (reine Planungsangabe, nur mitgefuehrt)
 // Baustein der Prüfhinweise (sembla-pruefhinweise.js); fehlt er, gibt es keine Quittierung.
 let PH=null;
+// T114 Prüfleiste: Zählung, Klassifizierung, Orte (sembla-pruefleiste.js, DOM-frei).
+let PL=null;
 const SIDE_LABEL={fassade:'Fassade',innenausbau:'Innenausbau',sicht:'Sichtfläche',installation:'Installation'};
 let openings=[], stepsArr=[], interlocksArr=[], VIEW='vorne', RESULT=null;
 // [A-33] Lesende Sicht auf RESULT mit den geteilten Spannpunkten an Verzahnungen (aus Geschoss,
@@ -842,7 +909,8 @@ function run(){
   catch(e){ err=e; }
   if(err){ $('statusBadge').className='badge no'; $('statusBadge').textContent='Eingabe ungültig';
     renderAchsHinweis(null);
-    $('warns').textContent=err.message; PH_AKTUELL.warns=[]; syncPruefKopf();
+    PH_AKTUELL.warns=[]; PL_WARNS=[{id:'warns:0',kat:'warn',text:String(err.message),orte:[]}]; PL_VZ=[];
+    renderPruefleiste(null); plSchichtLeeren(); syncPruefKopf();
     // #136 Der Höhenkonflikt ist BENANNT (`grund`), nicht aus dem Meldungstext geraten: die
     // eingegebene Zielhöhe bleibt unverändert stehen und wird NIE ins Raster gerundet ([P-9]).
     zeigeZerlegung(null, err);
@@ -947,17 +1015,20 @@ function run(){
   // Wand nicht baubar (nicht quittierbar — beheben, nicht abhaken), und ein bloßer Text ist ein
   // Prüfhinweis ohne eigene Art (quittierbar über seinen Wortlaut).
   const warns=[];
-  const hinweis=(art,text)=>warns.push({art,text}), fehler=text=>warns.push({text,fehler:true});
+  // T114: jeder Eintrag trägt seine Orte (Warndreieck in der Ansicht); ohne Ort nur die Zeile.
+  const plOrte=(schl,daten)=>(PL&&PL.orte)?PL.orte(schl,w,daten):[];
+  const hinweis=(art,text,daten)=>warns.push({art,text,orte:plOrte(art,daten)}),
+    fehler=(text,schl,daten)=>warns.push({text,fehler:true,orte:schl?plOrte(schl,daten):[]});
   if(vv.invalid_segments.length) fehler('⚠ Ungültiges Maß: Abschnitt mit '+vv.invalid_segments[0].breite_grid+' Rastern.');
   if(!vv.versatz_ok && vv.versatz_violations && vv.versatz_violations.length){
     const vo=vv.versatz_violations[0];
     fehler('⚠ Versatz-Verletzung an '+vv.versatz_violations.length+' Stelle(n) – z. B. zwischen Lage '
-      +(vo.zwischen_lagen[0]+1)+' und '+(vo.zwischen_lagen[1]+1)+' (Stoßfuge im selben Raster, Mindestversatz 1 Raster unterschritten).');
+      +(vo.zwischen_lagen[0]+1)+' und '+(vo.zwischen_lagen[1]+1)+' (Stoßfuge im selben Raster, Mindestversatz 1 Raster unterschritten).','versatz');
   }
   // [G-22] Steg mit 2 Feldern zwischen zwei oben offenen Durchbrüchen: Baubarkeitsfehler (nicht
   // quittierbar). Ist er der EINZIGE Grund, entfällt die allgemeine Segment-Meldung.
   const dbFehler=(PH&&PH.durchbruchFehler)?PH.durchbruchFehler(w):[];
-  for(const f of dbFehler) fehler(f.text);
+  for(const f of dbFehler) fehler(f.text,'g22_steg',f.daten);
   if(!vv.buildable && !(dbFehler.length && !vv.invalid_segments.length)) fehler('⚠ Wand strukturell nicht baubar (ungültige Vorspann-Segmente).');
   // [Z-5] Zuschnitt-Konflikt: der Vorratssatz lässt kein einbaubares Fertigmaß zu. Sichtbar
   // gemeldet statt still ein nicht einbaubares Kurzstück auszugeben.
@@ -1041,7 +1112,7 @@ function run(){
   if(bku.length) fehler('⚠ Spannblech unten [A-29]: '+bku.length+' Bereich(e) zwischen den '
     +'Aussparungen zu kurz für ein Spannblech unten (z. B. '+fmt(bku[0].laenge_mm/10,1)+' cm ab '
     +fmt(bku[0].x0_mm/10,1)+' cm) — kein Blech überbrückt die Lücke; Aussparung ändern oder '
-    +'kürzere Standardlänge wählen.');
+    +'kürzere Standardlänge wählen.','a29_bereich');
   // [A-10] (Felix Bauroth 08.12.2026) Jeder Bodenblech-Sonderzuschnitt ist ein quittierbarer
   // Prüfhinweis: der Bereich geht mit den zulässigen Standardlängen nicht exakt auf. Er bleibt in
   // der Stückliste und ist im Bild und auf den Plänen rot markiert (`bodenblechSvg()`).
@@ -1084,10 +1155,11 @@ function run(){
   // [G-20] Grenzwerte der Durchbrüche (Felix Bauroth 01.12.2026): je Verstoß ein quittierbarer
   // Prüfhinweis, kein Fehler. Die Regel lebt allein in sembla-durchbruch.js — derselbe Befund,
   // den der Geschossplan liest (Kennzeichnung „Durchbrüche (n)“, rote Wand bei offenem Hinweis).
-  if(PH&&PH.durchbruchHinweise) for(const h of PH.durchbruchHinweise(w)) hinweis(h.art,h.text);
+  if(PH&&PH.durchbruchHinweise) for(const h of PH.durchbruchHinweise(w)) hinweis(h.art,h.text,h.daten);
   // T81 Abdeckbleche: Blech mit weniger nutzbaren Löchern als Soll bzw. ohne nutzbares Loch.
-  if(PH&&PH.abdeckblechHinweise) for(const h of PH.abdeckblechHinweise(w)) hinweis(h.art,h.text);
-  renderPruefhinweise($('warns'), warns, w);
+  if(PH&&PH.abdeckblechHinweise) for(const h of PH.abdeckblechHinweise(w)) hinweis(h.art,h.text,h.daten);
+  // T114: die Warnliste steht in der Prüfleiste (gezeichnet unten, nach der Verzahnung).
+  PL_WARNS=phNormiere('warns', warns, w);
   renderAchsHinweis(w);
   // [A-33] Geteilte Spannpunkte: frisch aus Geschoss + Partnerwand, nie gespeichert.
   SICHT=null;
@@ -1096,7 +1168,9 @@ function run(){
   }
   // Verzahnungs-Validierung anzeigen ([G-10]/[G-11]/[G-12])
   renderInterlockWarns(vv);
+  renderPruefleiste(w);
   draw(w);
+  plPopNachRun();
   renderZpHinweis();
   renderAgHinweis();
   renderDcHinweis();
@@ -1112,7 +1186,8 @@ function run(){
 function renderLeer(){
   RESULT=null;
   $('statusBadge').className='badge'; $('statusBadge').textContent='Neu';
-  $('warns').textContent=''; PH_AKTUELL.warns=[]; PH_AKTUELL.interlockWarns=[]; syncPruefKopf();
+  PH_AKTUELL.warns=[]; PH_AKTUELL.interlockWarns=[]; PL_WARNS=[]; PL_VZ=[];
+  renderPruefleiste(null); plSchichtLeeren(); syncPruefKopf();
   renderAchsHinweis(null);
   $('zerlegung').innerHTML=''; $('ausgleichHinweis').innerHTML='';   // #136 kein Ergebnis, keine Zerlegung
   ['dims','rSp','rStrands','rN','rGrid','rSteine'].forEach(id=>$(id).textContent='—');
@@ -1611,6 +1686,8 @@ function draw(w){
         s+=seitenanschlussSvg(xe,Y(p.z_mm),xe<xo?-1:1,SPANN_EINHEIT.ansicht,{klasse:'sa',seite:p.seite}); }
       s+='</g>'; } }
   svg.innerHTML=s;
+  // T114 Warndreiecke der Prüfleiste: eigene Bildschirmschicht, NICHT im Zeichnungs-SVG.
+  zeichnePlSchicht({X,Y,H,sc,N:w.N_grid,topH,KA,OK}, vbW, vbH, editMode||axisEdit||zpEdit||agEdit||dcEdit||asEdit);
   // Ganz zuletzt: ohne eigene Zoomwahl die Ansicht einpassen, damit die Wand VOLLSTAENDIG zu
   // sehen ist (#106). Erst hier stehen viewBox-Masse und Anzeigebreite fest.
   zoomNachzeichnen();
@@ -1851,22 +1928,24 @@ function vzBlechText(h){
 function renderInterlockWarns(vv){
   const box=$('interlockWarns'); if(!box) return;
   const warns=[];
+  const wI=RESULT&&RESULT.wandelement;
+  const plO=(schl,daten)=>(PL&&PL.orte&&wI)?PL.orte(schl,wI,daten):[];
   const feh=vv.interlock_fehler||[];
   for(const f of feh){
     const txt=INTERLOCK_GRUND[f.grund]||f.grund;
     const pos=f.bereich?` (Raster ${f.bereich.g0}–${f.bereich.g1})`:'';
     const nr=interlockNr(f.bereich);
-    warns.push({art:'g12_verzahnung', text:'⚠ '+(nr?'Verzahnung '+nr:'Verzahnung')+' abgewiesen: '+txt+pos});
+    warns.push({art:'g12_verzahnung', text:'⚠ '+(nr?'Verzahnung '+nr:'Verzahnung')+' abgewiesen: '+txt+pos, orte:plO('g12_verzahnung',f.bereich)});
   }
   const inv=vv.interlock_invalid_segments||[];
-  for(const s of inv) warns.push({fehler:true, text:'⚠ Restbreite nicht baubar: Lage '+(s.lage+1)+', Raster '+s.start_grid+', '+s.breite_grid+' Raster'});
+  for(const s of inv) warns.push({fehler:true, text:'⚠ Restbreite nicht baubar: Lage '+(s.lage+1)+', Raster '+s.start_grid+', '+s.breite_grid+' Raster', orte:plO('verzahnung_rest',s)});
   // [G-21] T-Anschluss: Fehler (keine Variante geht auf, nicht quittierbar) und im Ausweichfall
   // (Brückenstein wechselseitig) ein quittierbarer Prüfhinweis — Wortlaut aus sembla-pruefhinweise.js.
   const tFT=f=>(PH&&PH.tAnschlussFehlerText)?PH.tAnschlussFehlerText(f):'T-Anschluss bei Raster '+f.g0+'–'+f.g1+': '+f.grund+' [G-21]';
   const tHT=t=>(PH&&PH.tAnschlussHinweisText)?PH.tAnschlussHinweisText(t):'T-Anschluss bei Raster '+t.g0+'–'+t.g1+': Brückenstein wechselseitig [G-21]';
-  for(const f of (vv.t_anschluss_fehler||[])) warns.push({fehler:true, text:'✖ Fehler: '+tFT(f)});
+  for(const f of (vv.t_anschluss_fehler||[])) warns.push({fehler:true, text:'✖ Fehler: '+tFT(f), orte:plO('g21_fehler',f)});
   for(const t of (vv.t_anschluss||[])) if(t.variante==='wechselseitig')
-    warns.push({art:'g21_wechselseitig', text:'⚠ '+tHT(t)});
+    warns.push({art:'g21_wechselseitig', text:'⚠ '+tHT(t), orte:plO('g21_wechselseitig',t)});
   // [A-32] Bodenblech im Verband: die abgeleitete Kürzung wird benannt (Hinweis), die nicht
   // sauber lösbaren Fälle als Warnung zur manuellen Prüfung — im Wortlaut je Grund.
   const bp=(RESULT&&RESULT.wandelement&&RESULT.wandelement.base_plate)||{};
@@ -1883,12 +1962,12 @@ function renderInterlockWarns(vv){
     if(h.grund==='achse_auf_partnerblech' && gsp.some(p=>p.k===h.k)) continue;
     // [P-25] Je Grund eine quittierbare Art; die Achse auf dem Partnerblech ist nur ℹ.
     warns.push(h.grund==='achse_auf_partnerblech' ? {info:true, text:vzBlechText(h)}
-      : {art:'a32_'+h.grund, text:vzBlechText(h)});
+      : {art:'a32_'+h.grund, text:vzBlechText(h), orte:plO('a32_'+h.grund,h)});
   }
   // Geteilte Spannpunkte entstehen aus dem Geschoss ([K-13.1]) — nicht aus diesem Wandelement;
   // „Zuordnung offen“ ist ein Fehler nach [N-7]. Beides nicht quittierbar.
   for(const p of gsp) warns.push({info:true, text:(p.fuehrt||p.unverortet?'ℹ ':'⚠ ')+spannpunktHinweis(p)});
-  renderPruefhinweise(box, warns, RESULT&&RESULT.wandelement);
+  PL_VZ=renderPruefhinweise(box, warns, RESULT&&RESULT.wandelement);
 }
 
 // ---------- Prüfvermerke ([P-25], Felix Bauroth 06./10.11.2026) ----------
@@ -1901,36 +1980,264 @@ function renderInterlockWarns(vv){
 // Zuletzt gezeigte quittierbare Hinweise je Kasten: { <kasten-id>: [{art, fp}] }.
 const PH_AKTUELL={};
 function phArten(){ return [...new Set(Object.values(PH_AKTUELL).flat().map(h=>h.art))]; }
-/** Eine Warnliste in einen Kasten zeichnen — je quittierbarem Hinweis mit Knopf bzw. Vermerk. */
-function renderPruefhinweise(box, eintraege, w){
-  if(!box) return;
+/**
+ * Einträge einer Warnliste normieren (T114): Kategorie, Art, Fingerabdruck, gültiger Vermerk,
+ * Orte. Merkt die quittierbaren Hinweise des Kastens in `PH_AKTUELL` (wie bisher).
+ */
+function phNormiere(boxId, eintraege, w){
   const liste=[];
-  const zeilen=eintraege.map(e=>{
+  const aus=(eintraege||[]).map((e,i)=>{
     if(typeof e==='string') e={text:e};
-    // Textinhalt: nur &<> maskieren (Anführungszeichen bleiben lesbar wie bisher).
-    const txt='<span class="ph-text">'+String(e.text).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))+'</span>';
-    if(e.fehler||e.info||!PH||!w) return '<div class="ph">'+txt+'</div>';
+    const n={id:boxId+':'+i, text:String(e.text), orte:e.orte||[], kat:e.info?'info':(e.fehler?'warn':'hinw')};
+    if(e.fehler||e.info||!PH||!w){ if(!e.fehler&&!e.info) n.kat='hinw'; return n; }
     const art=e.art||PH.textArt(e.text);
     const fp=(e.art&&PH.abdruckFuerArt(w,e.art))||PH.fingerabdruck(art,e.text,w);
     liste.push({art,fp});
-    const v=PH.vermerkFuer({pruefvermerke:aktPruefvermerke},art,fp);
-    if(v) return '<div class="ph ph-geprueft" data-art="'+escP(art)+'">'+txt
-      +' <span class="ph-vermerk">✓ '+escP(PH.vermerkText(v))+'</span>'
-      +' <button type="button" class="mini ph-knopf" data-pruef-auf="'+escP(art)+'"'
+    n.art=art; n.fp=fp; n.quittierbar=true;
+    n.vermerk=PH.vermerkFuer({pruefvermerke:aktPruefvermerke},art,fp)||null;
+    n.geprueft=!!n.vermerk;
+    return n;
+  });
+  PH_AKTUELL[boxId]=liste;
+  return aus;
+}
+const phEsc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+/** Eine Warnliste in einen Kasten zeichnen — je quittierbarem Hinweis mit Knopf bzw. Vermerk. */
+function renderPruefhinweise(box, eintraege, w){
+  if(!box) return [];
+  const norm=phNormiere(box.id, eintraege, w);
+  const zeilen=norm.map(n=>{
+    // Textinhalt: nur &<> maskieren (Anführungszeichen bleiben lesbar wie bisher).
+    const txt='<span class="ph-text">'+phEsc(n.text)+'</span>';
+    if(!n.quittierbar) return '<div class="ph">'+txt+'</div>';
+    if(n.vermerk) return '<div class="ph ph-geprueft" data-art="'+escP(n.art)+'">'+txt
+      +' <span class="ph-vermerk">✓ '+escP(PH.vermerkText(n.vermerk))+'</span>'
+      +' <button type="button" class="mini ph-knopf" data-pruef-auf="'+escP(n.art)+'"'
       +' aria-label="Prüfvermerk aufheben">Prüfung aufheben</button></div>';
-    return '<div class="ph" data-art="'+escP(art)+'">'+txt
-      +' <button type="button" class="mini ph-knopf" data-pruef="'+escP(art)+'" data-fp="'+escP(fp)+'"'
+    return '<div class="ph" data-art="'+escP(n.art)+'">'+txt
+      +' <button type="button" class="mini ph-knopf" data-pruef="'+escP(n.art)+'" data-fp="'+escP(n.fp)+'"'
       +' aria-label="Hinweis als geprüft markieren (Kürzel und heutiges Datum)">geprüft</button></div>';
   });
-  PH_AKTUELL[box.id]=liste;
   box.innerHTML=zeilen.join('');
   syncPruefKopf();
+  return norm;
+}
+
+// ---------- Prüfleiste (T114, Felix Bauroth 18.12.2026) ----------
+// Statuszeile: Zähler Warnungen · Prüfhinweise · Durchbrüche · manuell angepasst (+ „alle“).
+// Klick auf einen Zähler klappt darunter die Liste auf (Zustand als Bedienvorliebe gemerkt).
+// Klick auf einen Eintrag oder ein Warndreieck öffnet das kleine Fenster an der Stelle in der
+// Zeichnung: Prüfhinweise werden dort quittiert (dieselbe Logik wie bisher: markiereGeprueft →
+// PH.setzeVermerk → run()). Klassifizierung/Zählung/Orte: sembla-pruefleiste.js.
+// Nur Bildschirm: die Warndreiecke liegen in einer eigenen Schicht (#plSchicht) über der
+// Ansicht, nicht im Zeichnungs-SVG; Modul 7 und der Druck enthalten nichts davon.
+let PL_WARNS=[], PL_VZ=[], PL_DB=[], PL_MAN=[];
+let plFilter='', plSel=null, plGebunden=false;
+const PL_SYM={warn:'▲',hinw:'▲',durch:'▭',man:'✎'};
+const PL_FARBE={warn:'#d92d20',hinw:'#ea8a0a',grau:'#9ca3af',durch:'#0e7490',man:'#6d28d9'};
+/** Alle Einträge der Leiste in Anzeigereihenfolge. */
+function plEintraege(){
+  const vz=PL_VZ.filter(n=>n.kat!=='info').map(n=>({...n, kat:'warn', verzahnung:true}));
+  return [
+    ...PL_WARNS.filter(n=>n.kat==='warn'), ...vz,
+    ...PL_WARNS.filter(n=>n.kat==='hinw'),
+    ...PL_DB.map(d=>({id:'durch:'+d.id, kat:'durch', titel:d.titel, text:d.titel, orte:d.orte, durchbruch:d.durchbruch})),
+    ...PL_MAN.map(m=>({id:'man:'+m.id, kat:'man', titel:m.titel, text:m.text, kennung:m.regel, orte:m.orte})),
+  ];
+}
+function plFinde(id){ return plEintraege().find(e=>e.id===id)||null; }
+function plKennung(e){ return e.kennung||((PL&&PL.regelKennung)?PL.regelKennung(e.text):''); }
+function plFarbe(e){ return e.geprueft?PL_FARBE.grau:(PL_FARBE[e.kat]||PL_FARBE.hinw); }
+/** Leiste und Liste zeichnen (nach jeder Auslegung bzw. beim Leeren). */
+function renderPruefleiste(w){
+  PL_DB=(w&&PL&&PL.durchbruchEintraege)?PL.durchbruchEintraege(w):[];
+  PL_MAN=(w&&PL&&PL.manuellEintraege)?PL.manuellEintraege(w):[];
+  const z=(PL&&PL.zaehle)?PL.zaehle({warns:PL_WARNS, verzahnung:PL_VZ, durchbrueche:PL_DB, manuell:PL_MAN})
+    :{warn:PL_WARNS.filter(n=>n.kat==='warn').length, hinw:PL_WARNS.filter(n=>n.kat==='hinw'&&!n.geprueft).length, durch:0, man:0};
+  const leiste=$('pruefLeiste');
+  if(leiste){
+    const ZL=(PL&&PL.ZAEHLER)||[{kat:'warn',label:'Warnungen'},{kat:'hinw',label:'Prüfhinweise'},{kat:'durch',label:'Durchbrüche'},{kat:'man',label:'manuell angepasst'}];
+    leiste.innerHTML=ZL.map(d=>{ const n=z[d.kat]||0;
+      return '<button type="button" class="pl-chip '+d.kat+(plFilter===d.kat?' an':'')+(n?'':' null')+'" data-f="'+d.kat+'"'
+        +' aria-pressed="'+(plFilter===d.kat)+'" aria-controls="warns">'
+        +(n?'<b>'+n+'</b>'+d.label:d.label)+'</button>'; }).join('')
+      +'<button type="button" class="pl-chip alle'+(plFilter==='alle'?' an':'')+'" data-f="alle" aria-pressed="'+(plFilter==='alle')+'" aria-controls="warns">alle</button>';
+  }
+  renderPlListe();
+}
+/** Die Liste unter der Leiste (#warns): alle Einträge, gefiltert per CSS (data-filter). */
+function renderPlListe(){
+  const box=$('warns'); if(!box) return;
+  const es=plEintraege();
+  const zeilen=es.map(e=>{
+    const sym='<span class="pl-sym" style="color:'+plFarbe(e)+'">'+(PL_SYM[e.kat]||'▲')+'</span>';
+    const k='<span class="pl-k">'+escP(plKennung(e))+'</span>';
+    const txt='<span class="ph-text">'+phEsc(e.titel||e.text)+'</span>';
+    const sel=(plSel===e.id)?' sel':'';
+    const id=' data-kat="'+e.kat+'" data-id="'+escP(e.id)+'"';
+    if(e.quittierbar&&e.vermerk) return '<div class="ph ph-geprueft" data-art="'+escP(e.art)+'" data-pruef-auf="'+escP(e.art)+'"'+id+'>'
+      +sym+k+txt+'<span class="ph-vermerk">✓ '+escP(PH.vermerkText(e.vermerk))+'</span></div>';
+    if(e.quittierbar) return '<div class="ph'+sel+'" data-art="'+escP(e.art)+'" data-pruef="'+escP(e.art)+'" data-fp="'+escP(e.fp)+'"'+id+'>'
+      +sym+k+txt+'<span></span></div>';
+    return '<div class="ph'+sel+'"'+id+'>'+sym+k+txt+'<span class="ph-vermerk">'+(e.verzahnung?'Verzahnung':'')+'</span></div>';
+  });
+  const leer=plFilter&&plFilter!=='alle'&&!es.some(e=>e.kat===plFilter);
+  box.innerHTML=zeilen.join('')+(leer||(!es.length&&plFilter)?'<div class="pl-leer">Keine Einträge.</div>':'');
+  box.className='pl-liste'+(plFilter?' offen':'');
+  if(box.setAttribute) box.setAttribute('data-filter', plFilter||'');
+}
+function setzePlFilter(f){
+  plFilter=(f&&f!==plFilter)?f:'';
+  if(store&&store.setzePruefleisteFilter) store.setzePruefleisteFilter(plFilter);
+  renderPruefleiste(RESULT&&RESULT.wandelement);
+  if(hatWand&&RESULT&&RESULT.wandelement) draw(RESULT.wandelement);   // Markierung Durchbrüche/manuell
+}
+function plLeisteKlick(ev){
+  const t=ev&&ev.target; const b=t&&typeof t.closest==='function'?t.closest('[data-f]'):t;
+  const f=b&&b.dataset&&b.dataset.f; if(!f) return;
+  setzePlFilter(f);
+}
+/** Klick in die Liste: Eintrag öffnet das Fenster; ohne Zeile (delegierte Knöpfe) wie bisher. */
+function plListeKlick(ev){
+  const t=ev&&ev.target;
+  const zeile=(t&&typeof t.closest==='function')?t.closest('[data-id]'):null;
+  if(zeile){ plOeffne(zeile.dataset.id, zeile); return; }
+  phKlick(ev);
+}
+
+// --- Warndreiecke (eigene Bildschirmschicht über der Ansicht) ---
+const PL_ICON='<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>'
+  +'<line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>';
+function plSchichtLeeren(){ const g=$('plSchicht'); if(g) g.innerHTML=''; }
+/**
+ * Am Ende von draw(): Schicht deckungsgleich zur Ansicht (gleicher viewBox, gleiche Breite) und
+ * je verortetem Befund ein Warndreieck. `P` = {X, Y, H, topH, KA, OK} aus draw().
+ */
+function zeichnePlSchicht(P, vbW, vbH, passiv){
+  const g=$('plSchicht'); if(!g) return;
+  g.setAttribute('viewBox','0 0 '+vbW+' '+vbH);
+  g.style.width=`calc(${vbW}px * var(--zoom))`;
+  if(g.setAttribute) g.setAttribute('class','pl-schicht'+(passiv?' passiv':''));
+  const hoehe=o=>(PL&&PL.ortHoehe)?PL.ortHoehe(o,{kante:P.OK, lage:P.KA, H:P.H,
+    oben:x=>P.topH(Math.max(0,Math.min(P.N-1,Math.floor(x/GRID))))}):null;
+  let s='';
+  const R=11;   // Radius des Markers in viewBox-Einheiten (bei 100 % = px)
+  for(const e of plEintraege()){
+    const sel=(plSel===e.id);
+    if(e.kat==='durch'||e.kat==='man'){
+      // Durchbrüche/manuell: kein Warndreieck — markiert, solange ihr Zähler aufgeklappt bzw.
+      // der Eintrag gewählt ist (gewählt kräftiger).
+      if(!sel && plFilter!==e.kat) continue;
+      const farbe=sel?'#2563eb':PL_FARBE[e.kat], sw=sel?3:2;
+      if(e.durchbruch){ const d=e.durchbruch, x0=P.X(d.g0*GRID), x1=P.X(d.g1*GRID);
+        s+=`<rect class="pl-db${sel?' sel':''}" x="${Math.min(x0,x1)-3}" y="${P.Y(P.OK(d.l1))-3}" width="${Math.abs(x1-x0)+6}" height="${(P.OK(d.l1)-P.OK(d.l0))*P.sc+6}" fill="none" stroke="${farbe}" stroke-width="${sw}" rx="3"/>`; }
+      else for(const o of e.orte){ const z=hoehe(o); if(z==null) continue;
+        s+=`<circle cx="${P.X(o.x_mm)}" cy="${P.Y(z)}" r="${R+3}" fill="none" stroke="${farbe}" stroke-width="${sw}" stroke-dasharray="${sel?'':'4 3'}"/>`; }
+      continue;
+    }
+    const farbe=plFarbe(e);
+    (e.orte||[]).forEach((o,i)=>{ const z=hoehe(o); if(z==null) return;
+      const cx=P.X(o.x_mm), cy=P.Y(z);
+      s+=`<g class="pl-mk" data-id="${escP(e.id)}" data-ort="${i}" transform="translate(${cx-R} ${cy-R})" color="${farbe}">`
+        +`<title>${phEsc(e.text)}</title>`
+        +`<circle cx="${R}" cy="${R}" r="${R}" fill="#fff" stroke="${sel?'#2563eb':'rgba(0,0,0,.18)'}" stroke-width="${sel?2.5:1}"/>`
+        +`<g transform="translate(${R-8} ${R-8.5}) scale(0.68)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${PL_ICON}</g></g>`; });
+  }
+  g.innerHTML=s;
+}
+function plSchichtKlick(ev){
+  const t=ev&&ev.target; const mk=(t&&typeof t.closest==='function')?t.closest('.pl-mk'):null;
+  if(!mk) return;
+  ev.stopPropagation(); plOeffne(mk.getAttribute('data-id'), mk);
+}
+
+// --- Quittierfenster ---
+let plPopId=null, plPopAnker=null;
+function plOeffne(id, anker){
+  const e=plFinde(id); if(!e) return;
+  plSel=id; plPopId=id;
+  // Anker: das Warndreieck in der Zeichnung, sonst die Zeile bzw. die Leiste.
+  const mk=(typeof document.querySelector==='function')?document.querySelector('#plSchicht .pl-mk[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]'):null;
+  plPopAnker=(anker&&anker.classList&&anker.classList.contains('pl-mk'))?anker:(mk||anker||$('pruefLeiste'));
+  if(e.kat==='durch'||e.kat==='man') plPopAnker=anker||$('pruefLeiste');
+  if(RESULT&&RESULT.wandelement) draw(RESULT.wandelement);   // Auswahl in der Schicht zeigen
+  renderPlListe();
+  // Nach dem Neuzeichnen den frischen Marker als Anker nehmen.
+  if(e.kat!=='durch'&&e.kat!=='man'&&typeof document.querySelector==='function'){
+    const neu=document.querySelector('#plSchicht .pl-mk[data-id="'+(window.CSS&&CSS.escape?CSS.escape(id):id)+'"]');
+    if(neu) plPopAnker=neu;
+  }
+  if(e.kat==='durch'&&typeof document.querySelector==='function'){
+    const r=document.querySelector('#plSchicht rect.pl-db.sel'); if(r) plPopAnker=r;
+  }
+  // Liegt die Stelle außerhalb des sichtbaren Ausschnitts, dorthin rollen.
+  if(plPopAnker&&plPopAnker.ownerSVGElement&&typeof plPopAnker.scrollIntoView==='function')
+    plPopAnker.scrollIntoView({block:'nearest',inline:'nearest'});
+  plPopFuellen(e);
+}
+function plPopFuellen(e){
+  const pop=$('plPop'); if(!pop) return;
+  $('plTitel').textContent=(plKennung(e)?plKennung(e)+' · ':'')+({warn:'Warnung',hinw:e.geprueft?'Prüfhinweis (geprüft)':'Prüfhinweis',durch:'Durchbruch',man:'manuell angepasst'}[e.kat]||'');
+  $('plText').textContent=String(e.text).replace(/^[⚠✖ℹ]\s*/,'');
+  $('plVermerk').hidden=!(e.quittierbar&&e.vermerk);
+  $('plVermerk').textContent=(e.quittierbar&&e.vermerk)?'✓ '+PH.vermerkText(e.vermerk):'';
+  $('plAuf').hidden=!(e.quittierbar&&e.vermerk);
+  $('plQuit').hidden=!(e.quittierbar&&!e.vermerk);
+  $('plWarn').hidden=!(e.kat==='warn'&&!e.quittierbar);
+  $('pruefMsg').textContent='';
+  if(e.quittierbar&&!e.vermerk&&!String($('pruefKuerzel').value||'').trim()&&store&&store.pruefKuerzel)
+    $('pruefKuerzel').value=store.pruefKuerzel();
+  pop.hidden=false;
+  plPopPosition();
+  if(e.quittierbar&&!e.vermerk&&$('pruefKuerzel').focus) $('pruefKuerzel').focus();
+}
+function plPopPosition(){
+  const pop=$('plPop'); if(!pop||pop.hidden||!plPopAnker||typeof plPopAnker.getBoundingClientRect!=='function') return;
+  const r=plPopAnker.getBoundingClientRect(), bw=290, vw=(window.innerWidth||1440), vh=(window.innerHeight||900);
+  const ph=(pop.offsetHeight||180);
+  let left, top;
+  if(plPopAnker.ownerSVGElement){
+    // An der Stelle in der Zeichnung: rechts daneben, sonst links.
+    left=(r.right+10+bw<=vw)?r.right+10:Math.max(8,r.left-bw-10);
+    top=Math.max(8,Math.min(vh-ph-8,(r.top||0)-8));
+  } else {
+    // Ohne Ort: unter der Zeile bzw. der Leiste.
+    left=Math.max(8,Math.min(vw-bw-8,(r.left||0)+40));
+    top=Math.max(8,Math.min(vh-ph-8,(r.bottom||0)+4));
+  }
+  pop.style.left=left+'px'; pop.style.top=top+'px';
+}
+function plSchliessen(){
+  const pop=$('plPop'); if(pop) pop.hidden=true;
+  const war=plSel; plPopId=null; plSel=null; plPopAnker=null;
+  if(war!=null){ if(RESULT&&RESULT.wandelement) draw(RESULT.wandelement); renderPlListe(); }
+}
+/** Nach jeder Auslegung: offenes Fenster mit dem frischen Stand füllen bzw. schließen. */
+function plPopNachRun(){
+  if(!plPopId) return;
+  const e=plFinde(plPopId);
+  if(!e){ plSchliessen(); return; }
+  if(plPopAnker&&plPopAnker.isConnected===false){
+    const neu=(typeof document.querySelector==='function')?document.querySelector('#plSchicht .pl-mk[data-id="'+plPopId+'"]'):null;
+    plPopAnker=neu||$('pruefLeiste');
+  }
+  plPopFuellen(e);
+}
+function plOkKlick(){
+  const e=plFinde(plPopId); if(!e||!e.quittierbar) return;
+  if(markiereGeprueft(e.art, e.fp)) plSchliessen();   // nach „geprüft“ schließt das Fenster
+}
+function plAufKlick(){
+  const e=plFinde(plPopId); if(!e||!e.quittierbar) return;
+  hebePruefungAuf(e.art);
 }
 /** Kürzelfeld nur zeigen, wenn es etwas zu quittieren gibt; unzulässige Vermerke benennen. */
 function syncPruefKopf(){
   const kopf=$('pruefKopf'); if(!kopf) return;
-  kopf.hidden=!(PH && hatWand && phArten().length);
+  // T114: Das Kürzelfeld steht im Quittierfenster; hier bleibt nur die Meldung unzulässiger
+  // gespeicherter Vermerke (sichtbar nur, wenn es welche gibt).
   const ung=(PH&&aktPruefvermerke)?PH.pruefvermerke({pruefvermerke:aktPruefvermerke}).ungueltig.length:0;
+  kopf.hidden=!(PH && hatWand && ung);
   $('pruefUngueltig').textContent=ung?('⚠ '+ung+' gespeicherte(r) Prüfvermerk(e) unzulässig — nicht angewandt, nicht gelöscht.'):'';
 }
 /** Knopf „geprüft“ / „Prüfung aufheben“ (delegiert an beiden Kästen). */
@@ -3201,7 +3508,25 @@ function bindEvents(){
   $('viewToggle').addEventListener('click',()=>{ VIEW=VIEW==='vorne'?'hinten':'vorne'; $('viewToggle').textContent='Ansicht: '+(VIEW==='vorne'?'Vorderseite':'Rückseite'); run(); });
   $('run').addEventListener('click',run);
   // [P-25] Knöpfe „geprüft“/„Prüfung aufheben“ entstehen bei jedem Rendern neu — delegiert.
-  $('warns').addEventListener('click',phKlick);
+  $('warns').addEventListener('click',plListeKlick);
+  // T114 Prüfleiste: Zähler, Warndreiecke, Quittierfenster (einmal gebunden — die Zähler
+  // schalten um, ein zweiter Hörer höbe jeden Klick wieder auf).
+  if(!plGebunden){ plGebunden=true;
+  $('pruefLeiste').addEventListener('click',plLeisteKlick);
+  $('plSchicht').addEventListener('click',plSchichtKlick);
+  $('plZu').addEventListener('click',plSchliessen);
+  $('plOk').addEventListener('click',plOkKlick);
+  $('plAuf').addEventListener('click',plAufKlick);
+  $('plPop').addEventListener('click',e=>{ if(e&&e.stopPropagation) e.stopPropagation(); });
+  $('pruefKuerzel').addEventListener('keydown',e=>{ if(e&&e.key==='Enter') plOkKlick(); });
+  if(typeof document.addEventListener==='function'){
+    // Klick daneben schließt das Fenster (nicht auf Leiste, Liste oder Warndreieck).
+    document.addEventListener('click',e=>{ if(!plPopId) return; const t=e&&e.target;
+      if(t&&typeof t.closest==='function'&&t.closest('#plPop,#warns,#pruefLeiste,.pl-mk')) return; plSchliessen(); });
+    document.addEventListener('keydown',e=>{ if(e&&e.key==='Escape'&&plPopId) plSchliessen(); });
+  }
+  if(typeof window.addEventListener==='function'){ window.addEventListener('resize',plPopPosition); window.addEventListener('scroll',plPopPosition,true); }
+  }
   $('interlockWarns').addEventListener('click',phKlick);
   $('pruefKuerzel').addEventListener('input',()=>{ $('pruefMsg').textContent=''; if(AX) AX.ungueltig($('pruefKuerzel'), null); });
   $('zoomIn').addEventListener('click',()=>zoomSchritt(+1));
@@ -3260,6 +3585,7 @@ window.__wpInit=function(){
   oeffneReparatur=S.oeffneReparatur;
   AX=S.AX;
   PH=S.PH||null;
+  PL=S.PL||null;
   wandLagenKanten=S.wandLagenKanten; lagenOberkanteMm=S.lagenOberkanteMm;
   STUECK_FARBE=S.STUECK_FARBE; STUECK_LABEL=S.STUECK_LABEL; stueckFarbe=S.stueckFarbe;
   stangenStuecke=S.stangenStuecke; stangenFarbFolge=S.stangenFarbFolge; stangenLegende=S.stangenLegende;
@@ -3288,6 +3614,7 @@ window.__wpInit=function(){
   bindProdukte();
   // [P-25] Zuletzt benutztes Prüferkürzel dieses Browsers vorbelegen (Bedienvorliebe).
   if(store&&store.pruefKuerzel) $('pruefKuerzel').value=store.pruefKuerzel();
+  plFilter=(store&&store.pruefleisteFilter)?store.pruefleisteFilter():'';
   // #144/#145 Namen und Beschreibungen der festen Bedienelemente stehen VOR dem ersten
   // Rendern — die gerenderten Zeilen bringen ihre eigenen mit.
   axBenennen();
@@ -3358,7 +3685,9 @@ window.__wpInit=function(){
   import { mountNavbar } from './shared/navbar.js';
   // [P-25] Prüfhinweise und Prüfvermerke — der gemeinsame, DOM-freie Baustein.
   import * as PH from './shared/sembla-pruefhinweise.js';
-  window.SEMBLA = { buildWall, Opening, GRID, COURSE, autoAuslegung, nachweisPruefen, store, KAT, AX, PH,
+  // T114 Prüfleiste (Zählung, Klassifizierung, Orte der Warndreiecke).
+  import * as PL from './shared/sembla-pruefleiste.js';
+  window.SEMBLA = { buildWall, Opening, GRID, COURSE, autoAuslegung, nachweisPruefen, store, KAT, AX, PH, PL,
                     wandLagenKanten, lagenOberkanteMm,
                     ROLLE_RECHNUNG, AUSGLEICH_KONFLIKT, ausgleichSteinHoehen, hoehenZerlegung,
                     oeffneReparatur,

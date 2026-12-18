@@ -155,7 +155,9 @@ globalThis.window.SEMBLA={ buildWall, Opening, GRID, COURSE, autoAuslegung, nach
   wandLagenKanten, lagenOberkanteMm: MONT.lagenOberkanteMm,
   wirksameZwischenpunkte,
   // [P-25] Prüfhinweise und Prüfvermerke — der gemeinsame Baustein, wie im Browser.
-  PH: await import("../../docs/shared/sembla-pruefhinweise.js") };
+  PH: await import("../../docs/shared/sembla-pruefhinweise.js"),
+  // T114 Prüfleiste — wie im Browser.
+  PL: await import("../../docs/shared/sembla-pruefleiste.js") };
 
 eval(script);
 globalThis.window.__wpInit();
@@ -5338,8 +5340,10 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
     !('pruefvermerke' in gespeichert()) && !aktiv(ART) && !/ph-geprueft/.test(WARN.innerHTML));
   // Manuelle Spannachse (nur eine) ⇒ Steine ohne Achse [V-9]/[V-2] — ein echter Prüfhinweis.
   WP.setManualCols([1]);
-  ok('[P-25] Prüfhinweis [V-9] steht aktiv mit Knopf „geprüft“, Kürzelfeld sichtbar',
-    aktiv(ART) && /Spannachsen \[V-9\]/.test(WARN.textContent) && KOPF.hidden===false
+  // T114: das Kürzelfeld steht im Quittierfenster der Prüfleiste; der Kopf meldet nur noch
+  // unzulässige gespeicherte Vermerke.
+  ok('[P-25] Prüfhinweis [V-9] steht aktiv (quittierbar), Kopf ohne unzulässige Vermerke zu',
+    aktiv(ART) && /Spannachsen \[V-9\]/.test(WARN.textContent) && KOPF.hidden===true
     && !geprueft(ART) && WP.RESULT.wandelement.validation.ungehaltene_steine.length>0);
   ok('[P-25] Fehler (nicht baubar) haben keinen Knopf — Versatz/Maß/Baubarkeit/[A-29]',
     /fehler\('⚠ Ungültiges Maß/.test(html) && /fehler\('⚠ Versatz-Verletzung/.test(html)
@@ -5418,8 +5422,8 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   ok('[P-25] Ursache weg (Auto-Achsen): der [V-9]-Hinweis ist verschwunden',
     !/v9_ungehaltene_steine/.test(WARN.innerHTML) && !/Spannachsen \[V-9\]/.test(WARN.textContent));
   // Kürzelfeld nur, wenn es etwas zu quittieren gibt.
-  ok('[P-25] Kürzelfeld folgt den quittierbaren Hinweisen',
-    KOPF.hidden===!/data-pruef(-auf)?=/.test(WARN.innerHTML+document.getElementById('interlockWarns').innerHTML));
+  ok('[P-25] Kopf (T114: nur unzulässige Vermerke) bleibt ohne solche zu',
+    KOPF.hidden===true && document.getElementById('pruefUngueltig').textContent==='');
 
   // Ein unzulässiger gespeicherter Vermerk zählt nicht als Prüfung und wird benannt, nicht gelöscht.
   const wU=Object.assign(buildWall('Wand P25b',2000,2600,[]),{wandtyp:'ohne_wind',
@@ -5428,7 +5432,51 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   const idU=store.speichere('Wand P25b', wU); store.setzeAktiv(idU); globalThis.window.__wpInit();
   ok('[P-25] unzulässiger gespeicherter Vermerk: Hinweis aktiv, benannt, nicht gelöscht',
     aktiv(ART) && /unzulässig/.test(document.getElementById('pruefUngueltig').textContent)
+    && document.getElementById('pruefKopf').hidden===false
     && store.holeElement(idU).wandelement.pruefvermerke.length===1);
+  store.setzeAktiv(idA); globalThis.window.__wpInit();
+}
+
+// T114 Prüfleiste (Felix 18.12.2026): Zähler in der Statuszeile, Liste (#warns) aufklappbar,
+// Warndreiecke in eigener Bildschirmschicht (#plSchicht, nicht im Zeichnungs-SVG), Quittieren im
+// Fenster über dieselbe Logik (markiereGeprueft). Geprüfte zählen nicht mit.
+{
+  const LEISTE=document.getElementById('pruefLeiste'), WARN=document.getElementById('warns');
+  const SCH=document.getElementById('plSchicht'), PLAN=document.getElementById('plan');
+  const KZ=document.getElementById('pruefKuerzel'), POP=document.getElementById('plPop');
+  const ART='v9_ungehaltene_steine';
+  const zahl=kat=>{ const m=LEISTE.innerHTML.match(new RegExp('data-f="'+kat+'"[^>]*>(?:<b>(\\d+)</b>)?')); return m?(+(m[1]||0)):null; };
+  const wT=Object.assign(buildWall('Wand T114',2000,2600,[]),{wandtyp:'ohne_wind'});
+  const idT=store.speichere('Wand T114', wT); store.setzeAktiv(idT); globalThis.window.__wpInit();
+  ok('T114 Leiste: vier Zähler + „alle“, ohne Befund keine Zahl (leer, blass)',
+    ['warn','hinw','durch','man','alle'].every(k=>LEISTE.innerHTML.includes('data-f="'+k+'"'))
+    && zahl('warn')===0 && zahl('man')===0 && /pl-chip man null/.test(LEISTE.innerHTML));
+  WP.setManualCols([1]);
+  const nH=zahl('hinw');
+  ok('T114 manuelle Spannachse: „manuell angepasst“ 1, [V-9] zählt als Prüfhinweis',
+    zahl('man')===1 && nH>=1 && /Spannachsen manuell \(1\)/.test(WARN.textContent)
+    && new RegExp('data-pruef="'+ART+'" data-fp=').test(WARN.innerHTML)
+    && /data-kat="hinw"/.test(WARN.innerHTML) && /data-kat="man"/.test(WARN.innerHTML));
+  ok('T114 Warndreieck für [V-9] in der Bildschirmschicht, nie im Zeichnungs-SVG',
+    /class="pl-mk"/.test(SCH.innerHTML) && SCH.innerHTML.includes('color="#ea8a0a"')
+    && !/pl-mk|pl-schicht/.test(PLAN.innerHTML));
+  ok('T114 Liste zu, bis ein Zähler angeklickt ist',
+    !/offen/.test(WARN.className) && WARN.getAttribute('data-filter')==='');
+  LEISTE.dispatch('click',{target:{dataset:{f:'hinw'}}});
+  ok('T114 Klick auf „Prüfhinweise“ klappt die Liste auf und merkt es (Bedienvorliebe)',
+    /pl-liste offen/.test(WARN.className) && WARN.getAttribute('data-filter')==='hinw'
+    && store.pruefleisteFilter()==='hinw' && /pl-chip hinw an/.test(LEISTE.innerHTML));
+  globalThis.window.__wpInit();
+  ok('T114 nach dem Neuladen bleibt die Liste auf', /pl-liste offen/.test(WARN.className));
+  KZ.value='FB';
+  WARN.dispatch('click',{target:{dataset:{pruef:ART, fp:WP.RESULT&&(WARN.innerHTML.match(new RegExp('data-pruef="'+ART+'" data-fp="([0-9a-f]+)"'))||[])[1]}}});
+  ok('T114 quittiert: Prüfhinweis zählt nicht mehr, steht grau in der Liste, Dreieck grau',
+    zahl('hinw')===nH-1 && new RegExp('class="ph ph-geprueft" data-art="'+ART+'"').test(WARN.innerHTML)
+    && SCH.innerHTML.includes('color="#9ca3af"'));
+  LEISTE.dispatch('click',{target:{dataset:{f:'hinw'}}});
+  ok('T114 zweiter Klick auf denselben Zähler klappt zu', !/offen/.test(WARN.className) && store.pruefleisteFilter()==='');
+  POP.hidden=true;
+  WP.setManualCols(null);
   store.setzeAktiv(idA); globalThis.window.__wpInit();
 }
 
