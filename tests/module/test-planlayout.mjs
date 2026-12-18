@@ -510,9 +510,10 @@ ok("Kopfdaten: die neuen Projektinfos sind zulaessige Felder der Projektmappe",
     JSON.stringify(fugen(beide)) === JSON.stringify(["w1:links:brandschutz", "w1:rechts:stoss"])
     && beide.includes(`fill="${FA.brandschutz.farbe}"`) && beide.includes(`fill="${FA.stoss.farbe}"`));
   const breiten = (svg) => [...svg.matchAll(/<g class="ppfuge"[^>]*><rect [^>]*width="([\d.]+)" height="([\d.]+)"/g)];
-  ok("T106 Fugen: beide gleich breit und deutlich sichtbar (>= 1 mm)",
+  ok("T106 Fugen: beide gleich breit (0,5–0,7 mm), innerhalb des Wandumrisses",
     breiten(beide).length === 2 && new Set(breiten(beide).map((m) => Math.min(+m[1], +m[2]))).size === 1
-    && Math.min(+breiten(beide)[0][1], +breiten(beide)[0][2]) >= 1);
+    && Math.min(+breiten(beide)[0][1], +breiten(beide)[0][2]) >= 0.5
+    && Math.min(+breiten(beide)[0][1], +breiten(beide)[0][2]) <= 0.7);
   ok("T106 Legende: zweite Spalte „Brandschutzfuge (15 mm)“ und „Stoßfuge (7,5 mm)“",
     text(beide).includes("Brandschutzfuge (15 mm)") && text(beide).includes("Stoßfuge (7,5 mm)")
     && (beide.match(/class="ppfuge-legende"/g) || []).length === 2);

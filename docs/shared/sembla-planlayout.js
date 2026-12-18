@@ -1803,7 +1803,7 @@ const PP = Object.freeze({ fx: 20.0, fy: 10.0, fw: 390.8, fh: 222.1, kopf: 7.3,
   uy: 237.1, uh: 50.1, lb: 131.0, hx: 156.4, hb: 70.6, rand: 8 });
 
 /** Breite der Anschlussfugen-Flaeche im Positionsplan (Papier-mm), beide Arten gleich (T106). */
-const PP_FUGE_B = 1.5;
+const PP_FUGE_B = 0.6;
 
 function _blase(cx, cy, nr, f30) {
   const r = SY.blase_r, fs = SY.blase_fs * 25.4 / 72;
@@ -1912,8 +1912,8 @@ export function positionsplanSeite(daten, p = {}) {
         { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.mittel) });
     }
   }
-  // Anschlussfugen je Wandende (T106, Felix 18.12.2026): schmale farbige Flaeche quer ueber die
-  // Wanddicke, buendig AUSSEN an der Stirnseite (wie im Lageplan); Farben aus ANSCHLUSSFUGE
+  // Anschlussfugen je Wandende (T106, Felix 18.12.2026): schmaler farbiger Streifen quer ueber die
+  // Wanddicke, INNERHALB des Wandumrisses buendig an der Stirnkante (Wandlaenge unveraendert), ueber Schraffur und Rand; Farben aus ANSCHLUSSFUGE
   // (Brandschutzfuge rot, Stossfuge blau), beide gleich breit. Nur Darstellung. An verzahnten
   // Enden gibt es keine Fuge (`w.fugen` aus lageplanDaten()).
   const fugenVorkommen = new Set();
@@ -1925,8 +1925,8 @@ export function positionsplanSeite(daten, p = {}) {
       const typ = w.fugen[ende];
       if (!typ || !ANSCHLUSSFUGE[typ]) continue;
       fugenVorkommen.add(typ);
-      const min = ende === "links", fb = PP_FUGE_B;
-      const fx = lxr ? (min ? x - fb : x + ww) : x, fy = lxr ? y : (min ? y - fb : y + hh);
+      const min = ende === "links", fb = Math.min(PP_FUGE_B, lxr ? ww : hh);
+      const fx = lxr ? (min ? x : x + ww - fb) : x, fy = lxr ? y : (min ? y : y + hh - fb);
       z += `<g class="ppfuge" data-wand="${_esc(w.id)}" data-fuge="${ende}" data-fugentyp="${typ}">`
         + _rect(fx, fy, lxr ? fb : ww, lxr ? hh : fb, { fill: ANSCHLUSSFUGE[typ].farbe }) + `</g>`;
     }
@@ -1991,15 +1991,15 @@ export function positionsplanSeite(daten, p = {}) {
   }
   // Zweite Spalte rechts: Anschlussfugen, nur die im Blatt vorkommenden Arten (T106)
   {
-    const sx = lx + 84.5, fsw = 8;
+    const sx = lx + 84, fsw = 8.5;
     let zi = 0;
     for (const typ of /** @type {const} */ (["brandschutz", "stoss"])) {
       if (!fugenVorkommen.has(typ)) continue;
       const y = yk + zi * rh + rh / 2;
       lg += `<g class="ppfuge-legende" data-fugentyp="${typ}">`
-        + _rect(sx, y - PP_FUGE_B / 2 - 1.2, fsw, PP_FUGE_B + 2.4, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
-        + _rect(sx + fsw, y - PP_FUGE_B / 2 - 1.2, PP_FUGE_B, PP_FUGE_B + 2.4, { fill: ANSCHLUSSFUGE[typ].farbe }) + `</g>`
-        + _text(sx + fsw + PP_FUGE_B + 2, y + fs * 0.35, typ === "brandschutz" ? "Brandschutzfuge (15 mm)" : "Stoßfuge (7,5 mm)");
+        + _rect(sx, y - 1.55, fsw, 3.1, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
+        + _rect(sx + fsw - PP_FUGE_B, y - 1.55, PP_FUGE_B, 3.1, { fill: ANSCHLUSSFUGE[typ].farbe }) + `</g>`
+        + _text(sx + fsw + 3, y + fs * 0.35, typ === "brandschutz" ? "Brandschutzfuge (15 mm)" : "Stoßfuge (7,5 mm)");
       zi++;
     }
   }
