@@ -550,11 +550,36 @@ ok("Kopfdaten: die neuen Projektinfos sind zulaessige Felder der Projektmappe",
   ok("T106 Fugen: Flaeche je Wandende, Farben aus ANSCHLUSSFUGE (rot/blau)",
     JSON.stringify(fugen(beide)) === JSON.stringify(["w1:links:brandschutz", "w1:rechts:stoss"])
     && beide.includes(`fill="${FA.brandschutz.farbe}"`) && beide.includes(`fill="${FA.stoss.farbe}"`));
-  const breiten = (svg) => [...svg.matchAll(/<g class="ppfuge"[^>]*><rect [^>]*width="([\d.]+)" height="([\d.]+)"/g)];
-  ok("T106 Fugen: beide gleich breit (0,5–0,7 mm), innerhalb des Wandumrisses",
-    breiten(beide).length === 2 && new Set(breiten(beide).map((m) => Math.min(+m[1], +m[2]))).size === 1
-    && Math.min(+breiten(beide)[0][1], +breiten(beide)[0][2]) >= 0.5
-    && Math.min(+breiten(beide)[0][1], +breiten(beide)[0][2]) <= 0.7);
+  const rects = (svg) => [...svg.matchAll(/<g class="ppfuge"[^>]*><rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)"/g)]
+    .map((m) => ({ x: +m[1], y: +m[2], w: +m[3], h: +m[4] }));
+  const rr = rects(beide);
+  ok("T106 v3 Fugen: beide gleich gross, 0,4 mm tief in Wandlaengsrichtung",
+    rr.length === 2 && rr.every((r) => Math.abs(r.w - 0.4) < 1e-6) && Math.abs(rr[0].h - rr[1].h) < 1e-6);
+  // Geometrie: T-Stoss (Wand a laeuft durch, Wand b stoesst von unten an, ueberlappt a)
+  const rect = (x0, y0, x1, y1) => ({ x_min: x0, y_min: y0, x_max: x1, y_max: y1 });
+  const dt = { geschoss: { name: "EG" }, verzahnungen: [], waende: [
+    { id: "a", nr: 1, richtung: "x", rechteck: rect(0, 0, 4000, 100), fugen: { links: "stoss", rechts: null } },
+    { id: "b", nr: 2, richtung: "y", rechteck: rect(1950, 0, 2050, 3000), fugen: { links: "stoss", rechts: "brandschutz" } },
+    { id: "c", nr: 3, richtung: "y", rechteck: rect(3000, 100, 3100, 2000), fugen: { links: "stoss", rechts: null } },
+  ] };
+  const svgT = PL.positionsplanSeite(dt, {}).inhalt;
+  const gf = (id, ende) => rects(svgT)[["a:links", "b:links", "b:rechts", "c:links"].indexOf(`${id}:${ende}`)];
+  const fb = gf("b", "links"), fa = gf("a", "links"), fc = gf("c", "links");
+  // Wand b (y-Richtung, links = y_min=0): ueberlappt Wand a (y 0..100) → Streifen beginnt an a's Unterkante (y=100)
+  // Papiermassstab m: Quer-/Laengsmasse aus dem Blatt ableiten
+  ok("T106 v3 T-Stoss: Streifen von Wand b liegt nicht auf der durchlaufenden Wand a",
+    fb && fc && fb.h === 0.4 && fa.w === 0.4);
+  const waerea = [...svgT.matchAll(/<rect x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" fill="#d7dbe0"/g)].map((m) => ({ x: +m[1], y: +m[2], w: +m[3], h: +m[4] }));
+  const wa = waerea[0];
+  ok("T106 v3 T-Stoss: b-Streifen beginnt an der Unterkante von a (kein Ueberstand auf a), c stoesst an",
+    Math.abs(fb.y - (wa.y + wa.h)) < 0.01 && Math.abs(fc.y - (wa.y + wa.h)) < 0.01);
+  ok("T106 v3 freies Wandende: Streifen deckt die Stirnkontur (reicht 0,065 mm ueber die Wandkante hinaus), Breite = Dicke + Kontur",
+    Math.abs(fa.x - (wa.x - 0.065)) < 0.01 && Math.abs(fa.h - (wa.h + 0.13)) < 0.01);
+  ok("T106 v3 Strichstaerken: Kontur 0,13 mm, F30-Schraffur 0,06 mm grau",
+    svgT.includes('stroke-width="0.13"') && !svgT.includes('stroke-width="0.18"'));
+  const f30 = PL.positionsplanSeite({ ...dt, waende: dt.waende.map((w) => w.id === "a" ? { ...w, brandklasse: "F30" } : w) }, {}).inhalt;
+  ok("T106 v3 F30-Schraffur: 0,06 mm, grau statt schwarz",
+    /<line [^>]*stroke="#8a8f96" stroke-width="0.06"/.test(f30) || /stroke="#8a8f96"[^>]*stroke-width="0.06"/.test(f30));
   ok("T106 Legende: zweite Spalte „Brandschutzfuge (15 mm)“ und „Stoßfuge (7,5 mm)“",
     text(beide).includes("Brandschutzfuge (15 mm)") && text(beide).includes("Stoßfuge (7,5 mm)")
     && (beide.match(/class="ppfuge-legende"/g) || []).length === 2);
@@ -566,8 +591,8 @@ ok("Kopfdaten: die neuen Projektinfos sind zulaessige Felder der Projektmappe",
     elemente: T.elemente.map((e) => e.id !== "w1" ? e : { ...e, wandelement: { ...e.wandelement, anschlussfugen: undefined } }) }).seiten[0].inhalt;
   ok("T106 ohne Fugen: keine Flaechen, keine Legendeneintraege, Blatt gleich wie ohne Angabe",
     fugen(keine).length === 0 && !/ppfuge/.test(keine) && !text(keine).some((z) => /fuge \(/.test(z)) && keine === ohne);
-  ok("T106 die vier bisherigen Legendenzeilen bleiben",
-    ["Der Pfeil zeigt immer auf die Vorderseite der Wand", "SEMBLA-Wand ohne besondere Anforderungen",
+  ok("T106 v3 Legende zweispaltig: Ueberschriften „Wände“ / „Wandstöße“ und alle Eintraege",
+    ["Wände", "Wandstöße", "Pfeil zur Vorderseite der Wand", "SEMBLA-Wand ohne besondere Anforderungen",
       "SEMBLA-Wand mit F30 Brandschutzanforderung", "Verzahnter Stoß"].every((z) => text(keine).includes(z)));
 }
 

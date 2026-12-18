@@ -1836,8 +1836,16 @@ export function wandmontageplanSeite(w, p = {}) {
 const PP = Object.freeze({ fx: 20.0, fy: 10.0, fw: 390.8, fh: 222.1, kopf: 7.3,
   uy: 237.1, uh: 50.1, lb: 131.0, hx: 156.4, hb: 70.6, rand: 8 });
 
-/** Breite der Anschlussfugen-Flaeche im Positionsplan (Papier-mm), beide Arten gleich (T106). */
-const PP_FUGE_B = 0.6;
+/** Anschlussfugen-Streifen im Positionsplan (Papier-mm, T106 v3): Tiefe in Wandlaengsrichtung, beide Arten gleich. */
+const PP_FUGE_T = 0.4;
+/** Wandkontur / F30-Schraffur nur im Positionsplan (Papier-mm, T106 v3). */
+const PP_KONTUR = 0.13, PP_SCHRAFFUR_SW = 0.06;
+
+/** Wand laeuft in Plan-x-Richtung? */
+function _ppLaengsX(w) {
+  const r = w.rechteck;
+  return w.richtung ? w.richtung === "x" : (r.x_max - r.x_min) >= (r.y_max - r.y_min);
+}
 
 function _blase(cx, cy, nr, f30) {
   const r = SY.blase_r, fs = SY.blase_fs * 25.4 / 72;
@@ -1932,9 +1940,9 @@ export function positionsplanSeite(daten, p = {}) {
     const r = w.rechteck, x = X(r.x_min), y = Y(r.y_min), ww = (r.x_max - r.x_min) / m, hh = (r.y_max - r.y_min) / m;
     z += _rect(x, y, ww, hh, { fill: F.pp_wand });
     if (normBrandklasse(w.brandklasse) === "F30") {
-      z += _schraffur(x, y, ww, hh, F.pp_schraffur, Math.max(0.6, Math.min(ww, hh) * 0.9), LW(ST.linie.fein));
+      z += _schraffur(x, y, ww, hh, F.pp_schraffur, Math.max(0.6, Math.min(ww, hh) * 0.9), PP_SCHRAFFUR_SW);
     }
-    z += _rect(x, y, ww, hh, { stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) });
+    z += _rect(x, y, ww, hh, { stroke: F.pp_wand_rand, sw: PP_KONTUR });
   }
   // Verzahnungen: gruene Marke, die der Geometrie folgt (K2, Felix 13.12.2026) — T-Stoss als
   // gruenes T, Ecke als gruenes L (`verzahnungsMarke`)
@@ -1946,23 +1954,40 @@ export function positionsplanSeite(daten, p = {}) {
         { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.mittel) });
     }
   }
-  // Anschlussfugen je Wandende (T106, Felix 18.12.2026): schmaler farbiger Streifen quer ueber die
-  // Wanddicke, INNERHALB des Wandumrisses buendig an der Stirnkante (Wandlaenge unveraendert), ueber Schraffur und Rand; Farben aus ANSCHLUSSFUGE
-  // (Brandschutzfuge rot, Stossfuge blau), beide gleich breit. Nur Darstellung. An verzahnten
-  // Enden gibt es keine Fuge (`w.fugen` aus lageplanDaten()).
+  // Anschlussfugen je Wandende (T106, Felix 18.12.2026, v3): farbiger Streifen ueber die volle
+  // Wanddicke EINSCHLIESSLICH Kontur, `PP_FUGE_T` tief (Wandlaengsrichtung), buendig am Wandende auf
+  // der eigenen Wand, ohne Abstand, ueber der Kontur. Freies Wandende: der Streifen deckt die
+  // Stirnkontur mit ab. T-Stoss/Ecke: der Streifen beginnt an der Aussenkante der anderen Wand und
+  // liegt nur auf dem Teil der eigenen Wand ausserhalb davon. Farben aus ANSCHLUSSFUGE (Brandschutz-
+  // fuge rot, Stossfuge blau), beide gleich breit. Nur Darstellung; an verzahnten Enden keine Fuge.
   const fugenVorkommen = new Set();
   for (const w of waende) {
     if (!w.fugen) continue;
-    const r = w.rechteck, lxr = w.richtung ? w.richtung === "x" : (r.x_max - r.x_min) >= (r.y_max - r.y_min);
-    const x = X(r.x_min), y = Y(r.y_min), ww = (r.x_max - r.x_min) / m, hh = (r.y_max - r.y_min) / m;
+    const r = w.rechteck, lxr = _ppLaengsX(w);
+    const a0 = lxr ? r.x_min : r.y_min, a1 = lxr ? r.x_max : r.y_max;      // Laengsachse (Modell)
+    const q0 = lxr ? r.y_min : r.x_min, q1 = lxr ? r.y_max : r.x_max;      // Querachse
     for (const ende of /** @type {const} */ (["links", "rechts"])) {
       const typ = w.fugen[ende];
       if (!typ || !ANSCHLUSSFUGE[typ]) continue;
       fugenVorkommen.add(typ);
-      const min = ende === "links", fb = Math.min(PP_FUGE_B, lxr ? ww : hh);
-      const fx = lxr ? (min ? x : x + ww - fb) : x, fy = lxr ? y : (min ? y : y + hh - fb);
-      z += `<g class="ppfuge" data-wand="${_esc(w.id)}" data-fuge="${ende}" data-fugentyp="${typ}">`
-        + _rect(fx, fy, lxr ? fb : ww, lxr ? hh : fb, { fill: ANSCHLUSSFUGE[typ].farbe }) + `</g>`;
+      const min = ende === "links";
+      let e = min ? a0 : a1, frei = true;
+      for (const o of waende) {
+        if (o === w || !o.rechteck || _ppLaengsX(o) === lxr) continue;
+        const ro = o.rechteck, o0 = lxr ? ro.x_min : ro.y_min, o1 = lxr ? ro.x_max : ro.y_max;
+        const p0 = lxr ? ro.y_min : ro.x_min, p1 = lxr ? ro.y_max : ro.x_max;
+        if (!(Math.min(q1, p1) - Math.max(q0, p0) > 1e-6)) continue;       // liegt nicht quer vor dem Ende
+        if (min ? (o0 <= e + 1e-6 && o1 >= e - 1e-6) : (o1 >= e - 1e-6 && o0 <= e + 1e-6)) {
+          frei = false;
+          e = min ? Math.max(e, Math.min(o1, a1)) : Math.min(e, Math.max(o0, a0));
+        }
+      }
+      const eP = lxr ? X(e) : Y(e);
+      const l0 = (min ? eP : eP - PP_FUGE_T) - (frei ? (min ? PP_KONTUR / 2 : -PP_KONTUR / 2) : 0);
+      const lq0 = (lxr ? Y(q0) : X(q0)) - PP_KONTUR / 2, lqw = (q1 - q0) / m + PP_KONTUR;
+      z += `<g class="ppfuge" data-wand="${_esc(w.id)}" data-fuge="${ende}" data-fugentyp="${typ}" data-tiefe="${PP_FUGE_T}">`
+        + (lxr ? _rect(l0, lq0, PP_FUGE_T, lqw, { fill: ANSCHLUSSFUGE[typ].farbe })
+          : _rect(lq0, l0, lqw, PP_FUGE_T, { fill: ANSCHLUSSFUGE[typ].farbe })) + `</g>`;
     }
   }
   // Nummernblasen mit Pfeil auf die Vorderseite
@@ -1985,55 +2010,60 @@ export function positionsplanSeite(daten, p = {}) {
     + _linie(PP.fx, PP.fy + PP.kopf, PP.fx + PP.fw, PP.fy + PP.kopf, F.rahmen, LW(ST.linie.rahmen_pp));
   s += _text(PP.fx + 3.7, PP.fy + 5.3, titel, { fs: FS(ST.schrift.blatttitel), fett: true });
 
-  // Legende: Ueberschrift „Zeichenerklärung“ im Feld (K2), darunter vier Zeilen
+  // Legende: Ueberschrift „Zeichenerklärung“ im Feld (K2), darunter zwei Spalten mit Ueberschrift
+  // (T106 v3): links „Wände“, rechts „Wandstöße“ (Fugen nur, wenn im Blatt vorhanden)
   const lx = PP.fx, ly = PP.uy, kt = _kastenTitel(lx, ly, KASTEN_TITEL.legende);
   const yk = kt.weiter - FS(ST.schrift.grund) * ST.schrift.zeile_faktor + 0.4;   // Linie unter der Ueberschrift
-  const rh = (ly + PP.uh - yk) / 4;
+  const fs = FS(ST.schrift.grund), kh = 5.2, rh = (ly + PP.uh - yk - kh) / 3, y0 = yk + kh;
+  const c2 = lx + 85;                                                   // Spaltentrenner
   let lg = _rahmen(lx, ly, PP.lb, PP.uh) + kt.svg;
-  for (let i = 0; i < 4; i++) lg += _linie(lx, yk + i * rh, lx + PP.lb, yk + i * rh, F.rahmen, LW(ST.linie.rahmen));
-  const tx = lx + 18.7, fs = FS(ST.schrift.grund);
-  // 1: Pfeil zur Vorderseite
-  lg += `<circle cx="${_n(lx + 5.2)}" cy="${_n(yk + rh / 2)}" r="${_n(SY.blase_r)}" fill="${F.pp_blase_f0}" stroke="${F.pp_blase}" `
-    + `stroke-width="${_n(LW(ST.linie.mittel))}"/>` + _pfeil(lx + 7.6, yk + rh / 2, lx + 11.4, yk + rh / 2)
-    + _text(tx, yk + rh / 2 + fs * 0.35, "Der Pfeil zeigt immer auf die Vorderseite der Wand");
-  // 2: SEMBLA-Wand ohne besondere Anforderungen
+  lg += _linie(lx, yk, lx + PP.lb, yk, F.rahmen, LW(ST.linie.rahmen))
+    + _linie(lx, y0, lx + PP.lb, y0, F.rahmen, LW(ST.linie.rahmen))
+    + _linie(c2, yk, c2, ly + PP.uh, F.rahmen, LW(ST.linie.rahmen));
+  lg += _text(lx + 2.9, yk + kh / 2 + fs * 0.35, "Wände", { fett: true })
+    + _text(c2 + 2.9, yk + kh / 2 + fs * 0.35, "Wandstöße", { fett: true });
+  const tx = lx + 17.5, wr = (x, y, w, h) => _rect(x, y, w, h, { fill: F.pp_wand }), kr = (x, y, w, h) => _rect(x, y, w, h, { stroke: F.pp_wand_rand, sw: PP_KONTUR });
+  // links 1: Pfeil zur Vorderseite
+  lg += `<circle cx="${_n(lx + 5.2)}" cy="${_n(y0 + rh / 2)}" r="${_n(SY.blase_r)}" fill="${F.pp_blase_f0}" stroke="${F.pp_blase}" `
+    + `stroke-width="${_n(LW(ST.linie.mittel))}"/>` + _pfeil(lx + 7.6, y0 + rh / 2, lx + 11.4, y0 + rh / 2)
+    + _text(tx, y0 + rh / 2 + fs * 0.35, "Pfeil zur Vorderseite der Wand");
+  // links 2: SEMBLA-Wand ohne besondere Anforderungen
   {
-    const y = yk + rh;
+    const y = y0 + rh;
     lg += _blase(lx + 5.2, y + 3.3, "18", false) + _pfeil(lx + 7.6, y + 3.3, lx + 11.4, y + 3.3)
-      + _rect(lx + 2.9, y + 6.8, 13.3, 3.1, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
+      + wr(lx + 2.9, y + 6.8, 13.3, 3.1) + kr(lx + 2.9, y + 6.8, 13.3, 3.1)
       + _text(tx, y + rh / 2 + fs * 0.35, "SEMBLA-Wand ohne besondere Anforderungen");
   }
-  // 3: F30
+  // links 3: F30
   {
-    const y = yk + 2 * rh;
+    const y = y0 + 2 * rh;
     lg += _blase(lx + 5.2, y + 3.3, "35", true) + _pfeil(lx + 7.6, y + 3.3, lx + 11.4, y + 3.3)
-      + _rect(lx + 2.9, y + 6.8, 13.3, 3.1, { fill: F.pp_wand })
-      + _schraffur(lx + 2.9, y + 6.8, 13.3, 3.1, F.pp_schraffur, 2.6, LW(ST.linie.mittel))
-      + _rect(lx + 2.9, y + 6.8, 13.3, 3.1, { stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
+      + wr(lx + 2.9, y + 6.8, 13.3, 3.1)
+      + _schraffur(lx + 2.9, y + 6.8, 13.3, 3.1, F.pp_schraffur, 2.6, PP_SCHRAFFUR_SW)
+      + kr(lx + 2.9, y + 6.8, 13.3, 3.1)
       + _text(tx, y + rh / 2 + fs * 0.35, "SEMBLA-Wand mit F30 Brandschutzanforderung");
   }
-  // 4: Verzahnter Stoss — Zeichen wie im Plan (T an zwei kleinen Wandstuecken)
+  // rechts: Wandstoesse
   {
-    const y = yk + 3 * rh + rh / 2, d = 2.0, cx = lx + 9.5;
-    lg += _rect(lx + 2.9, y - 2.6, 13.3, d, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
-      + _rect(cx - d / 2, y - 0.6, d, 3.4, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) });
-    for (const r of verzahnungsMarke({ x_min: lx + 2.9, x_max: lx + 16.2, y_min: y - 2.6, y_max: y - 0.6 },
-      { x_min: cx - d / 2, x_max: cx + d / 2, y_min: y - 2.6, y_max: y + 2.8 })) {
-      lg += _rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.fein) });
-    }
-    lg += _text(tx, y + fs * 0.35, "Verzahnter Stoß");
-  }
-  // Zweite Spalte rechts: Anschlussfugen, nur die im Blatt vorkommenden Arten (T106)
-  {
-    const sx = lx + 84, fsw = 8.5;
+    const sx = c2 + 2.4, rx = c2 + 11.5, wl = 7.0, wd = 3.1;
     let zi = 0;
+    // Verzahnter Stoss — Zeichen wie im Plan (T an zwei kleinen Wandstuecken)
+    {
+      const y = y0 + rh / 2, d = 2.0, cx = sx + wl / 2;
+      lg += wr(sx, y - 2.6, wl, d) + kr(sx, y - 2.6, wl, d) + wr(cx - d / 2, y - 0.6, d, 3.4) + kr(cx - d / 2, y - 0.6, d, 3.4);
+      for (const r of verzahnungsMarke({ x_min: sx, x_max: sx + wl, y_min: y - 2.6, y_max: y - 0.6 },
+        { x_min: cx - d / 2, x_max: cx + d / 2, y_min: y - 2.6, y_max: y + 2.8 })) {
+        lg += _rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: PP_KONTUR });
+      }
+      lg += _text(rx, y + fs * 0.35, "Verzahnter Stoß");
+      zi++;
+    }
     for (const typ of /** @type {const} */ (["brandschutz", "stoss"])) {
       if (!fugenVorkommen.has(typ)) continue;
-      const y = yk + zi * rh + rh / 2;
-      lg += `<g class="ppfuge-legende" data-fugentyp="${typ}">`
-        + _rect(sx, y - 1.55, fsw, 3.1, { fill: F.pp_wand, stroke: F.pp_wand_rand, sw: LW(ST.linie.mittel) })
-        + _rect(sx + fsw - PP_FUGE_B, y - 1.55, PP_FUGE_B, 3.1, { fill: ANSCHLUSSFUGE[typ].farbe }) + `</g>`
-        + _text(sx + fsw + 3, y + fs * 0.35, typ === "brandschutz" ? "Brandschutzfuge (15 mm)" : "Stoßfuge (7,5 mm)");
+      const y = y0 + zi * rh + rh / 2;
+      lg += `<g class="ppfuge-legende" data-fugentyp="${typ}">` + wr(sx, y - wd / 2, wl, wd) + kr(sx, y - wd / 2, wl, wd)
+        + _rect(sx + wl - PP_KONTUR / 2, y - wd / 2 - PP_KONTUR / 2, PP_FUGE_T, wd + PP_KONTUR, { fill: ANSCHLUSSFUGE[typ].farbe }) + `</g>`
+        + _text(rx, y + fs * 0.35, typ === "brandschutz" ? "Brandschutzfuge (15 mm)" : "Stoßfuge (7,5 mm)");
       zi++;
     }
   }
