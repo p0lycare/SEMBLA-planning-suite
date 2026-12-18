@@ -54,7 +54,8 @@ export const PLANSTIL = Object.freeze({
     spannplatte: "#14559c", bodenblech: "#5b6673", bodenblech_rand: "#3a4350",
     blechstoss: "#ffffff", ausgleich: "#000000", deckenanschluss: "#000000", seitenanschluss: "#000000",
     // Bemassung
-    mass: "#46505e", mass_text: "#000000", oeffnung: "#0e9aa7", lagennummer: "#8f96a0",
+    // T103 (Felix 17.12.2026): Masslinien und Masskanten schwarz statt grau (#46505e)
+    mass: "#000000", mass_text: "#000000", oeffnung: "#0e9aa7", lagennummer: "#8f96a0",
     achse: "#46505e",
     // Wandenden / Fugen / Verzahnung
     fuge_brandschutz: "#ff0000", fuge_stoss: "#676767", verzahnung: "#8b5cf6",
@@ -83,13 +84,14 @@ export const PLANSTIL = Object.freeze({
     kopf_text_luft: 1.5,               // K3: Mindestabstand zweier Kopfbeschriftungen
     ausgleichslage_deckung: 0.35,      // K3/K5: Deckkraft der (schwarzen) Schraffur der Ausgleichslage
     ausgleichslage_hkette_abstand: 9,  // K3: Kette Ausgleichslage + Rest (links, innen)
-    // K2: Kette der Ausgleichsbleche (Unterlegplatten); seit Felix 16.12.2026 Bundmass mit
-    // senkrechten Zahlen UNTER der Linie — die Ketten darunter ruecken dafuer nach
+    // K2: Kette der Ausgleichsbleche (Unterlegplatten); seit Felix 16.12.2026 Bundmass. T103
+    // (Felix 17.12.2026): Zahlen waagrecht mittig UNTER dem Teilstrich; wuerden sich zwei Zahlen
+    // zu nahe kommen, rueckt die zweite eine Zeile tiefer. Die Ketten darunter ruecken nach
     // (`ausgleichBundPlatz` in sembla-planlayout.js), der untere Rand reicht weiter aus.
     ausgleich_kette_abstand: 5.0,
-    ausgleich_text_luft: 0.8,          // Masslinie ↔ Anfang der senkrechten Zahl
-    ausgleich_kette_luft: 1.2,         // Ende der senkrechten Zahl ↔ Zahl der Spannblechkette
-    bund_ursprung_r: 0.6,              // Ursprungskreis der steigenden Bemassung (DIN 406)
+    ausgleich_text_luft: 0.8,          // Masslinie ↔ Oberkante der Zahl
+    ausgleich_kette_luft: 3.0,         // Grundlinie der untersten Zahl ↔ Oberkante Zahl der Spannblechkette (T103: mehr Luft wie Vorlage)
+    bund_text_abstand: 2.0,            // T103: Mindestabstand zweier Zahlen nebeneinander
     blech_kette_abstand: 11,           // Kette Spannblech unten unter der Wand
     gesamt_kette_abstand: 16.8,        // Gesamtlaenge unter der Wand
     achsleiste_abstand: 21,            // Achsleiste (Symbole) unter der Wand

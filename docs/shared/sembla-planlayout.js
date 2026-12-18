@@ -617,7 +617,7 @@ function _slSymbol(label, x, y, w, folge, it) {
     // T10: die Baugruppen tragen den Typ vor der Laenge („Gewindestange Mitte 1.050 mm …“, K5 mm).
     const m = /Gewindestange\s+(?:(?:Unten|Mitte|Oben)\s+)?([\d.]+)\s*mm/.exec(label);
     const len = m ? parseInt(m[1].replace(/\./g, ""), 10) : null;
-    return sq(len ? stueckFarbe("standard", len, folge) : F.mass);
+    return sq(len ? stueckFarbe("standard", len, folge) : F.achse);   // grau wie bisher (T103: F.mass jetzt schwarz)
   }
   if (/^Kopplungsmutter/.test(label)) return SYMBOL.kupplung(x, y);
   if (/^Sechskantschraube/.test(label)) return SYMBOL.schraube(x, y + 1.3);
@@ -643,8 +643,10 @@ function _slMasse(kompakt) {
   const fs = FS(ST.schrift.grund);
   return kompakt
     ? { fs, zl: fs * ST.schrift.zeile_faktor * SL_KOMPAKT.zeile_faktor, zeile: B.sl_zeile * SL_KOMPAKT.zeile,
-      luft: 1.4 * SL_KOMPAKT.zeile, oben: 1.2 * SL_KOMPAKT.zeile, trenn: 0.4 }
-    : { fs, zl: fs * ST.schrift.zeile_faktor, zeile: B.sl_zeile, luft: 1.8, oben: 1.2, trenn: 0.6 };
+      luft: 1.4 * SL_KOMPAKT.zeile, oben: 1.2 * SL_KOMPAKT.zeile,
+      trenn_oben: SL_GRUPPE_LUFT.kompakt, trenn: 0.4 + SL_GRUPPE_LUFT.kompakt }
+    : { fs, zl: fs * ST.schrift.zeile_faktor, zeile: B.sl_zeile, luft: 1.8, oben: 1.2,
+      trenn_oben: SL_GRUPPE_LUFT.normal, trenn: 0.6 + SL_GRUPPE_LUFT.normal };
 }
 
 /**
@@ -652,6 +654,12 @@ function _slMasse(kompakt) {
  * stark wie die Rahmenlinie; zwischen den Teilen die feine graue Linie.
  */
 export const SL_LINIE = Object.freeze({ gruppe: ST.linie.rahmen, teil: ST.linie.fein });
+
+/**
+ * T103 (Felix 17.12.2026): zusaetzliche Luft (Papier-mm) ueber UND unter der Baugruppenlinie;
+ * `trenn_oben` steht vor der Linie, `trenn` (bisher 0,6 bzw. 0,4) plus dieselbe Luft danach.
+ */
+export const SL_GRUPPE_LUFT = Object.freeze({ normal: 0.7, kompakt: 0.5 });
 
 /** Wie stark die Stueckliste zusammenruecken darf, bevor das Blatt waechst (Runde 4). */
 export const SL_KOMPAKT = Object.freeze({ zeile: 0.84, zeile_faktor: 0.92 });
@@ -666,7 +674,7 @@ function _slBedarf(w, kompakt) {
   let yy = B.kopf_h + M.oben, letzte = null, deckenKopf = false;
   for (const r of stuecklistenZeilen(w)) {
     const g = _slGruppe(r);
-    if (letzte && g !== letzte) yy += M.trenn;
+    if (letzte && g !== letzte) yy += M.trenn_oben + M.trenn;
     letzte = g;
     let label = r.label, einzug = 0;
     if (g === "decke") {
@@ -734,6 +742,7 @@ function _stueckliste(x, y, h, w, laengen, kompakt = false) {
     // Textspalte (tx) bis zur rechten Kante der Mengenspalte (mx) — Nachkorrektur Felix 16.12.;
     // auch im Deckenanschluss (Beginn tx, ohne Einzug).
     if (letzteGruppe && g !== letzteGruppe) {
+      yy += M.trenn_oben;
       s += `<g class="pl-sl-gruppe">${_linie(x, yy, x + W, yy, F.rahmen, LW(SL_LINIE.gruppe))}</g>`;
       yy += M.trenn;
     } else if (letzteGruppe) {
@@ -821,23 +830,42 @@ function _ketteV(x, ys, werte, farbe, textFarbe) {
 }
 
 /**
+ * Zeile je Masszahl des Bundmasses (T103, Felix 17.12.2026): die Zahlen stehen waagrecht mittig
+ * unter ihrem Teilstrich; kaeme eine Zahl ihrer linken Nachbarin in derselben Zeile naeher als
+ * `bund_text_abstand`, rueckt sie eine Zeile tiefer (dieselbe Schriftgroesse). Gierig von links:
+ * erste Zeile, in der sie frei steht.
+ * @param {number[]} xs Papier-x der Punkte (aufsteigend) @param {number[]} werte mm je Punkt
+ * @returns {number[]} Zeilenindex (0 = direkt unter der Linie) je Punkt
+ */
+function _bundZeilen(xs, werte) {
+  const fs = FS(ST.schrift.grund), rechts = [];
+  return xs.map((x, i) => {
+    const b = _tb(_mm(werte[i]), fs), l = x - b / 2;
+    let z = 0;
+    while (rechts[z] != null && l < rechts[z] + A.bund_text_abstand) z++;
+    rechts[z] = x + b / 2;
+    return z;
+  });
+}
+
+/**
  * Waagrechte steigende Bemassung (Bundmass, DIN 406; Felix 16.12.2026): EINE Masslinie vom
- * Ursprung (Kreis) bis zum letzten Punkt, Teilstrich je Punkt, Masszahl um 90° gedreht
- * (von unten lesbar) mittig UNTER dem Strich, beginnend `ausgleich_text_luft` unter der Linie.
+ * Nullpunkt bis zum letzten Punkt, Teilstrich je Punkt. T103 (Felix 17.12.2026): am Nullpunkt
+ * derselbe kurze Teilstrich wie an den anderen Punkten (kein Ursprungskreis, keine „0“), Masszahl
+ * waagrecht mittig UNTER dem Strich, `ausgleich_text_luft` unter der Linie; zu enge Zahlen eine
+ * Zeile tiefer (`_bundZeilen`).
  * @param {number} x0 Papier-x des Nullpunkts @param {number[]} xs Papier-x der Punkte
  * @param {number[]} werte Abstand ab Nullpunkt (mm) je Punkt
  */
 function _bundH(x0, xs, y, werte, farbe, textFarbe) {
   const fs = FS(ST.schrift.grund), sw = LW(ST.linie.mittel), t = A.massstrich;
-  const xe = Math.max(x0, ...xs);
+  const xe = Math.max(x0, ...xs), zeilen = _bundZeilen(xs, werte);
+  const y1 = y + A.ausgleich_text_luft + fs * VERSAL, zl = fs * ST.schrift.zeile_faktor;
   let s = _linie(x0, y, xe, y, farbe, sw)
-    + `<circle class="pl-bund-ursprung" cx="${_n(x0)}" cy="${_n(y)}" r="${_n(A.bund_ursprung_r)}" `
-    + `fill="none" stroke="${farbe}" stroke-width="${_n(LW(ST.linie.symbol))}"/>`;
+    + `<g class="pl-bund-null">${_linie(x0, y - t / 2, x0, y + t / 2, farbe, LW(ST.linie.symbol))}</g>`;
   xs.forEach((x, i) => {
     s += _linie(x, y - t / 2, x, y + t / 2, farbe, LW(ST.linie.symbol));
-    // gedreht um −90°: die Schrift liegt links der Grundlinie → um die halbe Versalhoehe nach rechts
-    s += _text(x + fs * VERSAL / 2, y + A.ausgleich_text_luft, _mm(werte[i]),
-      { anker: "end", farbe: textFarbe, dreh: -90 });
+    s += _text(x, y1 + zeilen[i] * zl, _mm(werte[i]), { anker: "middle", farbe: textFarbe });
   });
   return s;
 }
@@ -970,12 +998,18 @@ export function ausgleichBundmass(w) {
   return { null_mm, punkte_mm, werte_mm: punkte_mm.map((x) => Math.round((x - null_mm) * 10) / 10) };
 }
 
-/** Wie weit die Ketten unter dem Bundmass nachruecken (Papier-mm): die laengste senkrechte Zahl
- *  plus Luft muss ueber der Zahl der Spannblechkette enden. */
-export function ausgleichBundPlatz(bund) {
+/** Zeilen der Bundmass-Zahlen bei Massstab 1:`masstab` (T103): Index je Punkt, 0 = oberste. */
+export function ausgleichBundZeilen(bund, masstab = A.masstab) {
+  return _bundZeilen(bund.punkte_mm.map((x) => x / masstab), bund.werte_mm);
+}
+
+/** Wie weit die Ketten unter dem Bundmass nachruecken (Papier-mm): die unterste Zeile der
+ *  waagrechten Zahlen plus Luft muss ueber der Zahl der Spannblechkette enden (T103). */
+export function ausgleichBundPlatz(bund, masstab = A.masstab) {
   const fs = FS(ST.schrift.grund);
-  const tw = Math.max(0, ...bund.werte_mm.map((v) => _tb(_mm(v), fs)));
-  const ende = A.ausgleich_kette_abstand + A.ausgleich_text_luft + tw + A.ausgleich_kette_luft;
+  const n = Math.max(0, ...ausgleichBundZeilen(bund, masstab));
+  const ende = A.ausgleich_kette_abstand + A.ausgleich_text_luft + fs * VERSAL
+    + n * fs * ST.schrift.zeile_faktor + A.ausgleich_kette_luft;
   return Math.max(0, Math.round((ende + fs * VERSAL / 2 - A.blech_kette_abstand) * 100) / 100);
 }
 
@@ -1143,11 +1177,11 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
   // 10) Bemassung
   //  unten: Ausgleichsbleche (Unterlegplatten, K2 Felix 13.12.2026), Bodenblechkette, Gesamtlaenge.
   //  Felix 16.12.2026: Bundmass (steigende Bemassung, DIN 406) statt Kettenmass — EINE Masslinie
-  //  mit Ursprungskreis an der linken Kante des ersten Spannblechs unten (auch wenn es wegen einer
+  //  mit Nullpunkt an der linken Kante des ersten Spannblechs unten (auch wenn es wegen einer
   //  Aussparung erst nach dem Wandanfang beginnt), Teilstrich je Platte (Plattenachse), Masszahl
-  //  = Abstand ab Nullpunkt, senkrecht am Strich. Kein eigener Wert am Wandende (steht in der
-  //  Gesamtlaengenkette). Die Ketten darunter ruecken um `dyUnten` nach, damit die senkrechten
-  //  Zahlen frei stehen.
+  //  = Abstand ab Nullpunkt. T103 (Felix 17.12.2026): Nullpunkt als Teilstrich ohne „0“, Zahlen
+  //  waagrecht darunter, zu enge eine Zeile tiefer. Kein eigener Wert am Wandende (steht in der
+  //  Gesamtlaengenkette). Die Ketten darunter ruecken um `dyUnten` nach, damit die Zahlen frei stehen.
   // Runde 4 (Felix 13.12.2026): die Kette der Ausgleichsbleche nur bis 1:30 (14.12.2026, vorher
   // 1:20) — bei kleineren Massstaeben (z. B. „Auf A3 einpassen“ 1:40) wird sie zu eng und entfaellt.
   const mitAusglKette = (o.masstab || A.masstab) <= AUSGLEICH_KETTE_BIS_MASSTAB;
@@ -1157,7 +1191,7 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
     const yk = yb + A.ausgleich_kette_abstand;
     s += `<g class="pl-ausgleich-kette">${_bundH(X(bund.null_mm), bund.punkte_mm.map(X), yk, bund.werte_mm,
       F.mass, F.mass_text)}</g>`;
-    dyUnten = ausgleichBundPlatz(bund);
+    dyUnten = ausgleichBundPlatz(bund, o.masstab || A.masstab);
   }
   const kette = bodenblechKette(w);
   if (kette.length) {

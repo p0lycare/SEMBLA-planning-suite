@@ -729,6 +729,14 @@ der Abstand ab Nullpunkt senkrecht darunter (`ausgleichBundmass`, `_bundH`); kei
 Gesamtlänge). Damit die senkrechten Zahlen frei stehen, rücken Spannblechkette, Gesamtlänge und Achsleiste um
 `ausgleichBundPlatz` nach unten (nur wenn die Kette steht); `ANSICHT_RAND.unten` reicht dafür, das Blatt bleibt A3.
 Gezeichnet wird die Platte weiter als Symbol (`SYMBOL.ausgleich`, Dreieck), nicht mit ihrem mm-Maß.
+**T103 (Felix 17.12.2026), nur Darstellung:** Bemaßung im neuen Planlayout schwarz (`PLANSTIL.farbe.mass`
+`#000000`, Linienstärken unverändert; die Stückliste nimmt für Stangen ohne Standardlänge weiter das Grau
+`farbe.achse`). Bundmaß: Nullpunkt als kurzer Teilstrich wie an den anderen Punkten (`pl-bund-null`, kein
+Ursprungskreis, keine „0“), Zahlen **waagrecht** mittig unter dem Teilstrich; kämen sich zwei Zahlen näher als
+`ansicht.bund_text_abstand` (2 mm), rückt die rechte eine Zeile tiefer (`ausgleichBundZeilen`, gleiche Schrift;
+im Referenzprojekt nur 2 Stellen). `ausgleichBundPlatz(bund, masstab)` rechnet mit der untersten Zeile. Stückliste:
+über und unter der Baugruppenlinie je `SL_GRUPPE_LUFT` (0,7 mm, kompakt 0,5) mehr Luft; Gruppenlinie
+`linie.rahmen` 0,5 pt ≈ 0,18 mm, Teillinie `linie.fein` 0,25 pt ≈ 0,09 mm, beide Rahmengrau.
 
 **Feste Stangenfolge (Regel [Z-9], Miro R01 / Felix Bauroth, 28.10.2026).** Unter dem Reststück
 (dem **Spannstück**) liegt je Segment mit Oberkantenbezug eine **feste** Folge: die **größte gewählte

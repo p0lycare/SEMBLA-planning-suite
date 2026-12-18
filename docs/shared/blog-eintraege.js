@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261218-01",
+    datum: "2026-12-18",
+    typ: "fix",
+    issue: 107,
+    titel: "Wandmontageplan: Bemaßung schwarz, Bundmaß-Zahlen waagrecht, Nullpunkt als Strich; Stückliste luftiger",
+    testbitte: "Zeichnungsexport (neues Layout): Maßlinien schwarz, Bundmaß-Werte waagrecht, zu enge eine Zeile tiefer, "
+      + "kein Kreis am Nullpunkt; Stückliste mit mehr Luft an den Baugruppenlinien",
+  },
+  {
     id: "chg-20261216-05",
     datum: "2026-12-16",
     typ: "feature",

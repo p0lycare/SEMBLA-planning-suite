@@ -166,6 +166,24 @@ ok("Runde 4 Stueckliste: keine Dicht-Gesamtlaenge",
   ok("16.12. Trennlinien: Teillinien von Textspalte bis Mengenkante, gleich im Deckenanschluss",
     te.length > 0 && tp.every((l) => Math.abs(l.x1 - (gp[0].x1 + PLANSTIL.blatt.sl_text_x)) < 1e-3
       && Math.abs(l.x2 - (gp[0].x2 - PLANSTIL.blatt.sl_menge_rechts)) < 1e-3));
+  // T103 (Felix 17.12.2026): Baugruppenlinie wie der Rahmen (Rahmengrau, ~0,18 mm), Teillinie fein
+  // grau (~0,09 mm); ueber und unter der Baugruppenlinie je 0,7 mm mehr Luft; „Deckenanschluss“ nicht fett.
+  const ly = (cls) => [...sv.matchAll(new RegExp(`<g class="${cls}"><line [^>]*y1="([\\d.]+)"[^>]*stroke="([^"]+)" stroke-width="([\\d.]+)"`, "g"))]
+    .map((m) => ({ y: +m[1], f: m[2], sw: +m[3] }));
+  const gy = ly("pl-sl-gruppe"), ty = ly("pl-sl-teil"), alle = [...gy, ...ty].map((l) => l.y).sort((a, b) => a - b);
+  const B = PLANSTIL.blatt, M0 = B.sl_zeile;
+  const txS = gp[0].x1 + B.sl_text_x;   // nur Texte der Stueckliste (Textspalte)
+  const tY = [...sv.matchAll(/<text x="([\d.]+)" y="([\d.]+)"/g)].filter((m) => Math.abs(+m[1] - txS) < 0.01).map((m) => +m[2]);
+  const nachGruppe = gy.map((g) => Math.min(...tY.filter((y) => y > g.y)) - g.y);
+  const vorGruppe = gy.map((g) => g.y - Math.max(...alle.filter((y) => y < g.y - 1e-6)));
+  ok("T103 Stueckliste: Gruppenlinie rahmengrau 0,18 mm, Teillinie grau 0,09 mm",
+    gy.every((l) => l.f === PLANSTIL.farbe.rahmen && Math.abs(l.sw - 0.176) < 0.005)
+    && ty.every((l) => l.f === PLANSTIL.farbe.rahmen && Math.abs(l.sw - 0.088) < 0.005));
+  ok("T103 Stueckliste: je 0,7 mm mehr Luft ueber und unter der Baugruppenlinie",
+    PL.SL_GRUPPE_LUFT.normal === 0.7 && gy.length > 0
+    && nachGruppe.every((d) => Math.abs(d - (0.6 + 0.7 + M0 - 1.6)) < 0.01)
+    && vorGruppe.every((d) => d >= M0 + 0.7 - 0.01)
+    && /<text [^>]*>Deckenanschluss<\/text>/.test(sv) && !/font-weight="700"[^>]*>Deckenanschluss</.test(sv));
 }
 // Korrektur Stueckliste (Felix 16.12.2026): Spannblech unten im Plan ohne Klammerzusatz.
 ok("16.12. Stueckliste: Spannblech unten nur mit Laenge, Sonderzuschnitt mit Bauteilmass",
@@ -183,11 +201,14 @@ ok("Ausgleichsblech-Kette bis 1:30 ja (20/25/30), ab 1:40 (Auf A3 einpassen) nei
   && [40, 50].every((m) => !PL.wandAnsichtSvg(W1, 0, 0, { masstab: m }).includes("pl-ausgleich-kette"))
   && sEin.inhalt.includes("pl-ausgleich-kette") === (sEin.masstab <= 30) && sEin.masstab > 20);
 // Felix 16.12.2026: Bundmass (steigende Bemassung, DIN 406) statt Kettenmass — EINE Masslinie mit
-// Ursprungskreis an der linken Kante des ersten unteren Spannblechs, je Platte ein Teilstrich und
-// der Abstand ab Nullpunkt senkrecht am Strich; kein eigener Wert am Wandende.
+// Nullpunkt an der linken Kante des ersten unteren Spannblechs, je Platte ein Teilstrich und
+// der Abstand ab Nullpunkt; kein eigener Wert am Wandende. T103 (Felix 17.12.2026): Nullpunkt als
+// Teilstrich (kein Kreis, keine „0“), Zahlen waagrecht mittig unter dem Strich.
 const bundZahlen = (sv) => { const i = sv.indexOf('<g class="pl-ausgleich-kette">');
-  const g = i < 0 ? "" : sv.slice(i, sv.indexOf("</g></g>", i) + 8);   // innere Zahlgruppen + Kette
-  return { g, z: [...g.matchAll(/rotate\(-90\)"><text[^>]*>([0-9,]+)<\/text>/g)].map((m) => m[1]) }; };
+  const j = i < 0 ? -1 : sv.indexOf("</g>", sv.indexOf('<g class="pl-bund-null">', i)) + 4;
+  const g = i < 0 ? "" : sv.slice(i, sv.indexOf("</g>", j) + 4);   // Null-Teilstrich + Kette
+  const t = [...g.matchAll(/<text x="([-\d.]+)" y="([-\d.]+)"[^>]*text-anchor="middle">([0-9,]+)<\/text>/g)];
+  return { g, z: t.map((m) => m[3]), tx: t.map((m) => +m[1]), ty: t.map((m) => +m[2]) }; };
 {
   const w25 = buildWall("B", 2500, 3000, [], null, { rod_lengths_mm: [1050, 820], rod_rest_mm: 100 });
   const bm = PL.ausgleichBundmass(w25), { g, z } = bundZahlen(PL.wandAnsichtSvg(w25, 0, 0, { masstab: 20 }));
@@ -196,9 +217,10 @@ const bundZahlen = (sv) => { const i = sv.indexOf('<g class="pl-ausgleich-kette"
     && bm.werte_mm[0] === 25 && bm.werte_mm[bm.werte_mm.length - 1] === 2475
     && bm.werte_mm.every((v, i) => v === w25.ausgleichspunkte[i].x_mm)
     && JSON.stringify(z) === JSON.stringify(bm.werte_mm.map(String)));
-  ok("Bundmass: EINE Masslinie, Ursprungskreis, kein Wert am Wandende (2500 steht nur in der Gesamtlaenge)",
-    (g.match(/<circle class="pl-bund-ursprung"/g) || []).length === 1 && !z.includes("2500")
-    && (g.match(/<line /g) || []).length === 1 + z.length);
+  ok("Bundmass: EINE Masslinie, Null-Teilstrich ohne Kreis und ohne „0“, kein Wert am Wandende",
+    !g.includes("<circle") && (g.match(/<g class="pl-bund-null"><line /g) || []).length === 1
+    && !z.includes("2500") && !z.includes("0")
+    && (g.match(/<line /g) || []).length === 2 + z.length && !g.includes("rotate("));
   // Aussparung am Wandanfang (Felder 0 und 1): das Blech beginnt bei 250 mm — dort liegt der Nullpunkt.
   const wA = buildWall("B", 2500, 3000, [], null, { rod_lengths_mm: [1050, 820], rod_rest_mm: 100,
     base_plate_aussparungen_grid: [0, 1] });
@@ -206,11 +228,11 @@ const bundZahlen = (sv) => { const i = sv.indexOf('<g class="pl-ausgleich-kette"
   ok("Bundmass mit Aussparung am Anfang: Nullpunkt = linke Kante des ersten Spannblechs",
     bA.null_mm === 250 && bA.werte_mm[0] === 25
     && bA.werte_mm.every((v, i) => Math.abs(v - (wA.ausgleichspunkte[i].x_mm - 250)) < 1e-9)
-    && /<circle class="pl-bund-ursprung" cx="12\.5"/.test(PL.wandAnsichtSvg(wA, 0, 0, { masstab: 20 })));
+    && /<g class="pl-bund-null"><line x1="12\.5" y1="[-\d.]+" x2="12\.5"/.test(PL.wandAnsichtSvg(wA, 0, 0, { masstab: 20 })));
   // Platz: die senkrechten Zahlen kollidieren nicht mit der Spannblechkette, die Ketten darunter
   // ruecken nach, die Blatthoehe bleibt (3-m-Wand auf A3 bei 1:20).
   const dy = PL.ausgleichBundPlatz(bm), A = PLANSTIL.ansicht;
-  const fs = 8 * 25.4 / 72, ende = A.ausgleich_kette_abstand + A.ausgleich_text_luft + 4 * 0.556 * fs;
+  const fs = 8 * 25.4 / 72, ende = A.ausgleich_kette_abstand + A.ausgleich_text_luft + 0.72 * fs;
   ok("Bundmass: Spannblechkette, Gesamtlaenge und Achsleiste ruecken nach, Blatt bleibt A3",
     dy > 0 && A.blech_kette_abstand + dy - fs * 0.36 > ende
     && A.achsnr_abstand + dy < PL.ANSICHT_RAND.unten - 3
@@ -220,6 +242,25 @@ const bundZahlen = (sv) => { const i = sv.indexOf('<g class="pl-ausgleich-kette"
   const yAchsnr = (sv) => +(/<g class="pl-achsleiste">[\s\S]*?<text x="[\d.]+" y="([\d.]+)"/.exec(sv) || [])[1];
   ok("Bundmass: ohne Kette (1:40) ruecken die unteren Ketten nicht",
     Math.abs(yAchsnr(ohne) - A.achsnr_abstand) < 1e-6 && Math.abs(yAchsnr(mit) - A.achsnr_abstand - dy) < 1e-6);
+  // T103 (Felix 17.12.2026): waagrechte Zahlen mittig unter dem Teilstrich; zwei Platten nur 150 mm
+  // auseinander (vierstellig so eng wie 10875/11062 im Referenzprojekt: 187 mm, fuenfstellig) → die
+  // zweite Zahl eine Zeile tiefer, gleiche Schrift; keine zwei Zahlen einer Zeile ueberlappen; die
+  // Ketten darunter ruecken um eine Zeile weiter nach.
+  const eng = { ...w25, ausgleichspunkte: [{ x_mm: 25 }, { x_mm: 1875 }, { x_mm: 2025 }, { x_mm: 2475 }] };
+  const be = PL.ausgleichBundmass(eng), ze = PL.ausgleichBundZeilen(be, 20);
+  const r = bundZahlen(PL.wandAnsichtSvg(eng, 0, 0, { masstab: 20 }));
+  const zl = fs * 1.2, tbx = (t) => t.length * 0.556 * fs;
+  const frei = (q) => q.z.every((t, i) => q.z.every((u, k) => k <= i || Math.abs(q.ty[i] - q.ty[k]) > 1e-6
+    || Math.abs(q.tx[i] - q.tx[k]) >= (tbx(t) + tbx(u)) / 2 + A.bund_text_abstand - 1e-6));
+  ok("T103 Bundmass: enge Zahlen eine Zeile tiefer (gleiche Schrift), sonst eine Zeile, nie Ueberlappung",
+    JSON.stringify(ze) === "[0,0,1,0]" && Math.abs(r.ty[2] - r.ty[1] - zl) < 1e-2 && r.ty[0] === r.ty[1]
+    && r.tx.every((x, i) => Math.abs(x - be.punkte_mm[i] / 20) < 1e-2) && frei(r)
+    && PL.ausgleichBundZeilen(bm, 20).every((v) => v === 0) && frei(bundZahlen(mit))
+    && Math.abs(PL.ausgleichBundPlatz(be, 20) - dy - zl) < 0.02
+    && new Set(r.g.match(/font-size="[\d.]+"/g)).size === 1);
+  ok("T103 Bemassung schwarz (Masslinien und Teilstriche), Teilstriche wie bisher 1 pt",
+    PLANSTIL.farbe.mass === "#000000" && !mit.includes('stroke="#46505e" stroke-width="0.18"')
+    && /<g class="pl-bund-null"><line [^>]*stroke="#000000" stroke-width="0\.35/.test(mit));
 }
 const SL = SLZ.map((r) => r.label);
 ok("Stueckliste Runde 3: je Stange eine Zeile mit den vormontierten Teilen (Unten/Mitte/Oben)",
