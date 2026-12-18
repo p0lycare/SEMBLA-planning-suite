@@ -14,7 +14,7 @@ import {
   lagenOberkantenInnen, autoZwischenpunkt, normZwischenpunkte, zwischenpunkteSegment,
   wirksameZwischenpunkte, vorgabeZwischenpunkt, COURSE,
   lagenKanten, wandLagenKanten, hoehenZerlegung, AUSGLEICH_KONFLIKT,
-  AUSGLEICH_ACHSVERSATZ, AUSGLEICH_MAX_ABSTAND, AUSGLEICH_ACHSMASS, AUSGLEICH_PLATTE_B,
+  AUSGLEICH_ACHSVERSATZ, AUSGLEICH_MAX_ABSTAND, AUSGLEICH_RASTER, rundeAusgleich, AUSGLEICH_ACHSMASS, AUSGLEICH_PLATTE_B,
   AUSGLEICH_KANTENABSTAND, verteileAusgleichspunkte, normAusgleichspunkte, ausgleichAbstandBefunde,
   DECKENANSCHLUSS_MAX_MM, verteileDeckenanschluss, deckenanschlussLuecken, normDeckenanschluss,
   DECKENANSCHLUSS_RANDFELD, deckenanschlussRand, deckenanschlussAbstand,
@@ -1726,8 +1726,9 @@ t("[A-20]/[A-21] 3,25-m-Wand: Randplatten 25 mm innen, Stoesse, Abstand <= 350 (
   deepEqual(js.ausgleichspunkte, orakelRand(arg).ausgleichspunkte);
   // Fassung 14.12.2026 (Felix): Plattenachse 25 mm vom Blechrand (10 mm Kante + 30/2), je Luecke
   // die kleinste Zahl Auffuellungen mit Abstand <= 350 mm. Vorher: 10 Punkte (3 je Meter) ab 0.
+  // Felix 18.12.2026: danach auf volle 5 mm gerundet (vorher 331/638/944/…/2287/2612/2919).
   deepEqual(js.ausgleichspunkte.map((p) => p.x_mm),
-    [25, 331, 638, 944, 1250, 1438, 1625, 1812, 2000, 2287, 2612, 2919, 3225]);
+    [25, 330, 640, 945, 1250, 1440, 1625, 1810, 2000, 2285, 2610, 2920, 3225]);
   deepEqual(js.ausgleichspunkte.filter((p) => p.art === "wandende").map((p) => p.x_mm),
     [AUSGLEICH_ACHSMASS, arg.length_mm - AUSGLEICH_ACHSMASS]);
   // [A-21] Jede Bodenblech-Stossmitte traegt einen Pflichtpunkt. Diese Wand hat echte Stoesse
@@ -1737,11 +1738,13 @@ t("[A-20]/[A-21] 3,25-m-Wand: Randplatten 25 mm innen, Stoesse, Abstand <= 350 (
   for (const x of stoesse)
     assert(js.ausgleichspunkte.some((p) => p.x_mm === x && p.art === "blechstoss"),
       "Pflichtpunkt fehlt an der Stossmitte " + x);
-  // Aufsteigend, innerhalb der Wand, Abstand nie ueber 350 mm.
+  // Aufsteigend, innerhalb der Wand, Abstand nie ueber 350 mm (nach der 5-mm-Rundung hoechstens
+  // 355 mm, Felix 18.12.2026: so gewollt, keine Neuberechnung).
   for (let i = 1; i < js.ausgleichspunkte.length; i++) {
     assert(js.ausgleichspunkte[i].x_mm > js.ausgleichspunkte[i - 1].x_mm,
       "nicht aufsteigend bei " + i);
-    assert(js.ausgleichspunkte[i].x_mm - js.ausgleichspunkte[i - 1].x_mm <= AUSGLEICH_MAX_ABSTAND,
+    assert(js.ausgleichspunkte[i].x_mm % AUSGLEICH_RASTER === 0, "nicht auf 5 mm bei " + i);
+    assert(js.ausgleichspunkte[i].x_mm - js.ausgleichspunkte[i - 1].x_mm <= AUSGLEICH_MAX_ABSTAND + AUSGLEICH_RASTER,
       "Abstand > 350 bei " + i);
   }
   // Zweimal rechnen ergibt dieselbe Liste (reine Funktion, kein Zustand).
@@ -1762,9 +1765,11 @@ t("[A-23] keine Platte liegt naeher als 25 mm an einer Spannachse (Core == Orake
       const d = Math.min(...achsen.map((xa) => Math.abs(xa - p.x_mm)));
       assert(d >= AUSGLEICH_ACHSVERSATZ, `L=${n * GRID}, x=${p.x_mm}: Abstand ${d}`);
       // Felix 08.12.2026: jede Auffuellung liegt auf einem GANZEN Millimeter — auch die geklemmte
-      // (Achse 62,5 + 125k ± 25 waere ein halber; gerundet wird von der Achse weg, also 25,5 mm).
+      // (Achse 62,5 + 125k ± 25 waere ein halber). Seit 18.12.2026 auf vollen 5 mm, von der
+      // Achse weg gerundet (87,5 → 90, 37,5 → 35): die geklemmte liegt also 27,5 mm daneben.
       assert(Number.isInteger(p.x_mm), `L=${n * GRID}: x=${p.x_mm} nicht ganzzahlig`);
-      if (d === AUSGLEICH_ACHSVERSATZ + 0.5) geklemmt++;
+      assert(p.x_mm % AUSGLEICH_RASTER === 0, `L=${n * GRID}: x=${p.x_mm} nicht auf 5 mm`);
+      if (d === AUSGLEICH_ACHSVERSATZ + 2.5) geklemmt++;
       geprueft++;
     }
   }
@@ -2468,12 +2473,14 @@ t("#136 ohne aktivierte Ausgleichslage bleibt die Wandhoehe ein Vielfaches der L
 // Fortgeschrieben 14.12.2026 (Felix, Ausgleichsplatten 30 x 100): gewollt geaendert sind NUR die
 // `ausgleichspunkte` (Randplatten 25 mm innen, Abstand <= 350 mm, 25 mm zur Spannachse) — gegen
 // 8a92ff6 Feld fuer Feld verglichen; Verband, Achsen, BOM und Validierung unveraendert.
+// Fortgeschrieben 18.12.2026 (Felix, Positionen auf volle 5 mm): gewollt geaendert sind NUR die
+// `ausgleichspunkte` (z. B. 537 → 535, 1037 → 1035, 338 → 340) — gegen 144434d Feld fuer Feld verglichen.
 const STRUKTUR_VOR_136 = {
   ref1_glatte_wand: "a78be8a439e7f9d1926e85f17fde7518d0cc48cd63860ea188e26cf57220c6d2",
-  ref2_wand_tuer: "9c8e585697de4bfe5977df99879c8cc11c09dede0bfe889aa4be7546f2fc57a2",
-  ref3_wand_fenster: "fffb6d8837fc6d6fb252831801d409d711059b730c2a612702e0acb257941a75",
-  staffel: "960566a05e4df3d6de4c21dcd88a1439c527287e6ea637ed483be1f1c02a2ce6",
-  zuschnitt: "5061d42b8a1a1bd91f89a166bdfba156ad3551006b5e4363292e4ed596efe6a6",
+  ref2_wand_tuer: "a400792d778292e00a82412675b1d4c665343ce40fa27ce23f0b2c800bb11a1b",
+  ref3_wand_fenster: "5cef1b3c0ae8c460b3afbea87f68659990a7273071d4afe877a694f25a4d5c12",
+  staffel: "c7b4c3f16bbdb19ff4911291fc87ac1d9e0e5551dd8ef193f87390a233e3b3bb",
+  zuschnitt: "6f605cf01fb2cc3a80469dfbadcb5ca0f47caa53307595d3b163d7328641e915",
 };
 const VERGLEICHSWAENDE = {
   ref1_glatte_wand: () => buildReference("ref1_glatte_wand"),
@@ -2903,12 +2910,35 @@ t("[A-23] geklemmte Auffuellung: ganze Millimeter, von der Achse weg (Felix 08.1
     assert(normAusgleichspunkte(xs, w.length_mm).fehler.length === 0, "Uebernahme abgewiesen");
     const ax = w.tension_columns.map(c => c.x_mm);
     for (const p of w.ausgleichspunkte) if (p.art === "auffuellung"
-      && Math.min(...ax.map(a => Math.abs(a - p.x_mm))) === AUSGLEICH_ACHSVERSATZ + 0.5) geklemmt++;
+      && Math.min(...ax.map(a => Math.abs(a - p.x_mm))) === AUSGLEICH_ACHSVERSATZ + 2.5) geklemmt++;
   }
   assert(geklemmt > 0, "keine geklemmte Auffuellung in der Reihe");
   // Links der Achse wird abgerundet (weg von der Achse): Achse 187,5, Punkt bei 170 -> 167.
   const l = verteileAusgleichspunkte(1000, [], [187.5], AUSGLEICH_ACHSVERSATZ, null).map(p => p.x_mm);
   for (const x of l) assert(Number.isInteger(x) && Math.abs(x - 187.5) >= AUSGLEICH_ACHSVERSATZ, JSON.stringify(l));
+});
+t("Ausgleichspunkte auf vollen 5 mm, geklemmte von der Achse weg gerundet (Felix 18.12.2026)", () => {
+  // Gerundet wird NACH dem Setzen: zur naechsten 5-mm-Stelle, eine per Achsversatz geschobene
+  // Auffuellung von der Spannachse weg. Pflichtpunkte liegen schon auf 5 mm.
+  assert(rundeAusgleich(5358) === 5360 && rundeAusgleich(5357) === 5355 && rundeAusgleich(5352) === 5350 && rundeAusgleich(5355) === 5355, "naechste");
+  assert(rundeAusgleich(88, 1) === 90 && rundeAusgleich(37, -1) === 35 && rundeAusgleich(912, -1) === 910, "weg");
+  // Rechts der Achse 1062,5 geklemmt: 1087,5 → 1090; links: 1037,5 → 1035 (ref2: 1037 → 1035).
+  const r = buildReference("ref2_wand_tuer").ausgleichspunkte.map(p => p.x_mm);
+  assert(r.includes(1035) && !r.includes(1037), r.join());
+  for (let n = 2; n <= 64; n++) {
+    const w = buildWall("r5", n * GRID, 2600, []);
+    const ax = w.tension_columns.map(c => c.x_mm);
+    for (const p of w.ausgleichspunkte) {
+      assert(p.x_mm % AUSGLEICH_RASTER === 0, `L=${n * GRID}: ${p.x_mm}`);
+      assert(Math.min(...ax.map(a => Math.abs(a - p.x_mm))) >= AUSGLEICH_ACHSVERSATZ, `Achse ${p.x_mm}`);
+    }
+  }
+  // [A-24] Aeltere gespeicherte manuelle Punkte neben dem Raster bleiben stehen, werden aber benannt.
+  deepEqual(ausgleichAbstandBefunde([25, 337, 640], [], 1000).filter(b => b.grund === "nicht_5mm"),
+    [{ grund: "nicht_5mm", x_mm: 337, abstand_mm: 2 }]);
+  const m = buildWall("m5", 1000, 2600, [], null, { ausgleich_override_mm: [25, 337, 640, 975] });
+  assert(m.ausgleichspunkte.map(p => p.x_mm).join() === "25,337,640,975", "manuell geaendert");
+  assert((m.validation.ausgleich_abstand || []).some(b => b.grund === "nicht_5mm" && b.x_mm === 337), "kein Hinweis");
 });
 t("[A-31] Hoechstabstand und Achsversatz gelten INNERHALB des Bereichs", () => {
   // Fassung 14.12.2026: in jedem Bereich liegen die Platten hoechstens 350 mm auseinander und
@@ -3000,7 +3030,7 @@ t("[A-20]…[A-23] 1250er Blech: Randplatten 25/1225, drei Auffuellungen, alle A
   const w = agFall(1250);
   deepEqual(w.base_plate.teile.map((tl) => tl.raster_mm), [1250]);
   const xs = w.ausgleichspunkte.map((p) => p.x_mm);
-  deepEqual(xs, [25, 325, 625, 912, 1225]);
+  deepEqual(xs, [25, 325, 625, 910, 1225]);   // 912 → 910 (geklemmt, von der Achse weg, 18.12.)
   // Zwei Auffuellungen reichten nicht (1200 / 3 = 400 > 350): die drei sind die kleinste Zahl.
   for (let i = 1; i < xs.length; i++) assert(xs[i] - xs[i - 1] <= AUSGLEICH_MAX_ABSTAND, String(xs));
   const ax = w.tension_columns.map((c) => c.x_mm);
@@ -3011,9 +3041,9 @@ t("[A-20]…[A-23] Wand mit Stoss: Platte mittig ueber dem Stoss, je Luecke eige
   const w = agFall(1500);
   deepEqual(w.base_plate.teile.map((tl) => tl.raster_mm), [1250, 250]);
   deepEqual(w.ausgleichspunkte.map((p) => p.x_mm + ":" + p.art),
-    ["25:wandende", "338:auffuellung", "638:auffuellung", "963:auffuellung", "1250:blechstoss", "1475:wandende"]);
-  // Reine Funktion ohne Spannachsen: gleichmaessig, Stoss bleibt fest.
-  deepEqual(verteileAusgleichspunkte(1500, [1250], []).map((p) => p.x_mm), [25, 331, 638, 944, 1250, 1475]);
+    ["25:wandende", "340:auffuellung", "640:auffuellung", "965:auffuellung", "1250:blechstoss", "1475:wandende"]);
+  // Reine Funktion ohne Spannachsen: gleichmaessig, Stoss bleibt fest; auf 5 mm (18.12.).
+  deepEqual(verteileAusgleichspunkte(1500, [1250], []).map((p) => p.x_mm), [25, 330, 640, 945, 1250, 1475]);
 });
 
 t("[A-20]…[A-23] Aussparung: Randplatten 25 mm innerhalb der Aussparungskanten, nichts darin", () => {
@@ -3526,7 +3556,8 @@ t("[V-14] EG-27 nachgebaut: Verzahnungsachse 30 automatisch, keine Doppelachse 3
   // [A-22] Das 250er Blech (2500–2750) traegt nur seine beiden Stossplatten (Fassung 14.12.2026:
   // Randplatten 25 mm innen, Abstand <= 350 mm, 25 mm zur Spannachse).
   const ag = w.ausgleichspunkte.map(p => p.x_mm);
-  assert(ag.join() === "25,331,638,963,1250,1562,1875,2188,2500,2750,3062,3375,3688,4000,4287,4612,4912,5225", ag.join());
+  // Felix 18.12.2026: auf volle 5 mm gerundet (vorher 331/638/963/1562/2188/3062/3688/4287/4612/4912).
+  assert(ag.join() === "25,330,640,965,1250,1560,1875,2190,2500,2750,3060,3375,3690,4000,4285,4610,4910,5225", ag.join());
   assert(!ag.some(x => x > 2500 && x < 2750), "Platte im 250er Blech");
   // Manuell gespeicherte Achsen bleiben manuell ([V-9]) — auch mit Verzahnung.
   const cg = [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 30, 31, 34, 37, 39, 41];
@@ -3565,7 +3596,8 @@ t("[A-20]/[A-22] Plattenabstand hoechstens 350 mm, kleinste Zahl Auffuellungen (
     const p = w.ausgleichspunkte, ax = w.tension_columns.map(c => c.x_mm);
     for (let i = 1; i < p.length; i++) {
       const d = p[i].x_mm - p[i - 1].x_mm;
-      assert(d > 0 && d <= AUSGLEICH_MAX_ABSTAND, `L=${n * GRID} ${bl}: ${p[i - 1].x_mm}→${p[i].x_mm}`);
+      // Nach der 5-mm-Rundung (Felix 18.12.2026) ist 355 statt 350 erlaubt — keine Neuberechnung.
+      assert(d > 0 && d <= AUSGLEICH_MAX_ABSTAND + AUSGLEICH_RASTER, `L=${n * GRID} ${bl}: ${p[i - 1].x_mm}→${p[i].x_mm}`);
       // Kleinste Zahl: liegen zwei Pflichtpunkte hoechstens 350 mm auseinander, kommt nichts dazu.
       if (p[i].art === "auffuellung" && p[i - 1].art !== "auffuellung") {
         let j = i; while (p[j].art === "auffuellung") j++;
@@ -3582,7 +3614,7 @@ t("[A-20]/[A-22] Plattenabstand hoechstens 350 mm, kleinste Zahl Auffuellungen (
       assert(!p.some(q => q.x_mm > tl.x0_mm + 25 && q.x_mm < tl.x0_mm + 225), `Platte im 250er Blech (L=${n * GRID})`);
   }
   const r = buildReference("ref2_wand_tuer").ausgleichspunkte.map(p => p.x_mm);
-  assert(r.join() === "25,375,537,750,1037,1362,1662,1975", r.join());
+  assert(r.join() === "25,375,535,750,1035,1360,1660,1975", r.join());   // 5 mm, Felix 18.12.
 });
 
 // ---------------------------------------------------------------------------

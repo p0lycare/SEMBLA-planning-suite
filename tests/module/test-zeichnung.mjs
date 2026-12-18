@@ -2394,7 +2394,10 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // 2026-12-14 (Felix, Ausgleichsplatten 30 x 100, Hoechstabstand 350 mm) alle vier neu
     // eingefroren: allein die Ausgleichspunkt-Marken (9 -> 11, Rand 25 mm innen) und im Blatt die
     // Menge „Ausgleichsblech 9× -> 11×“ — gegen den Stand davor Element fuer Element verglichen.
-    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "e6c191259f8c62f4"
+    // 2026-12-18 (Felix, Ausgleichspunkte auf volle 5 mm) alle vier neu eingefroren: allein die
+    // Ausgleichspunkt-Marken um <= 2 mm verschoben (5 Dreiecke) — gegen 144434d Element fuer
+    // Element verglichen, sonst zeichengleich.
+    kurz(ohneKette(Z.zeichnungSvg(W136r, {}).svg)) === "96b80ff1abeecba5"
     // 2026-10-07 ([D-4], Stangenfarben je Laenge): das Blatt-HTML neu eingefroren — geaendert
     // ist allein die Legende („Gewindestange 1100 mm" statt „Gewindestange (Standardlänge)",
     // kein Reststueck-Eintrag mehr, weil diese Wand keines hat). Das SVG ist unveraendert.
@@ -2420,9 +2423,9 @@ ok("Modul 7 skaliert nur den Bildschirm (ein Faktor auf das ganze Blatt)",
     // eingefroren: allein die Mengentabelle — Stangennamen „mit Kopplungsmutter und Mutter“ bzw.
     // „mit Mutter (vormontiert)“, Einlegeblech als eigene Zeile ohne „vormontiert“ hinter der
     // Mutter — gegen den Stand davor Zeile fuer Zeile verglichen; SVG unveraendert.
-    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "69b5abe407d7bee1"
-    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "c1cdab4aade72c8c"
-    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "d8878b946169a852");
+    && kurz(ohneKette(Z.blattHtml(W136r, standardEingaben(), {}).html)) === "4edcda527c8a4be0"
+    && kurz(Z.zeichnungSvg(W136r, {}).svg) === "b49d5c74a8ae7960"
+    && kurz(Z.blattHtml(W136r, standardEingaben(), {}).html) === "0eef3452311f152d");
   ok("[#136] Nicht-Ziel: ohne Ausgleichslage entsteht keine Ausgleichs-Massangabe",
     !Z.zeichnungSvg(W136r, {}).svg.includes("ausgleichslage"));
 

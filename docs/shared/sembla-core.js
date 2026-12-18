@@ -53,6 +53,7 @@ export const AUSGLEICH_KANTENABSTAND = 10;    // lichter Abstand Plattenkante �
 export const AUSGLEICH_ACHSMASS = AUSGLEICH_KANTENABSTAND + AUSGLEICH_PLATTE_B / 2;
 export const AUSGLEICH_ACHSVERSATZ = AUSGLEICH_ACHSMASS; // Mindestabstand Plattenachse – Spannachse ([A-23])
 export const AUSGLEICH_MAX_ABSTAND = 350;     // hoechster Abstand Plattenachse – Plattenachse ([A-20]/[A-22])
+export const AUSGLEICH_RASTER = 5;           // Positionen der Ausgleichspunkte auf volle 5 mm (Felix 18.12.2026)
 export const DECKENANSCHLUSS_MAX_MM = 1125;  // groesster Abstand benachbarter Deckenanschluesse ([A-26])
 export const DECKENANSCHLUSS_RANDFELD = 3;   // spaetestens in diesem Feld vom Wandende, nie in Feld 1 ([A-26])
 export const DECKENANSCHLUSS_DA3_AB_FELDERN = 3;   // DA 3 (nie Feld 1) gilt erst ab dieser Rasterbreite ([A-26])
@@ -1021,6 +1022,13 @@ export function zerlegeBodenblech(lengthMm, laengenMm, stossGrid = [], aussparun
 // naeher, wird sie auf diesen Abstand gesetzt (auf ganze Millimeter von der Achse weg gerundet).
 // Pflichtpunkte brauchen keinen Versatz: Blechraender und Stoesse liegen auf dem 125-mm-Raster,
 // die Spannachsen auf 62,5 + 125k — der kleinste Abstand ist also 62,5 − 25 = 37,5 mm.
+//
+// Rundung auf volle 5 mm (Felix Bauroth 18.12.2026, Todoist „Ausgleichsplatten: Positionen auf
+// 5 mm runden"): Die Punkte werden nach den Regeln oben gesetzt und DANACH nur gerundet — auf
+// die naechsten AUSGLEICH_RASTER (5 mm), z. B. 5358 → 5360. Keine zweite Pruefrunde, keine
+// Neuberechnung: wird ein Abstand dadurch 355 statt 350 mm, ist das so gewollt (kein Hinweis).
+// Eine per Achsversatz [A-23] neben eine Spannachse gesetzte Auffuellung wird VON DER ACHSE WEG
+// gerundet (87,5 → 90, 37,5 → 35). Pflichtpunkte liegen schon auf 5 mm — dort ein No-op.
 
 /**
  * [A-23] Eine Auffuellung mindestens `versatzMm` neben der naechsten Spannachse halten.
@@ -1068,8 +1076,10 @@ function bereichsAusgleichspunkte(x0Mm, x1Mm, lengthMm, stossXMm, achsenXMm, ver
   const stellen = [...pflicht.keys()].sort((a, b) => a - b);
 
   const out = [];
+  // Pflichtpunkte liegen auf dem 5-mm-Raster (125k ± 25 bzw. 125k); gerundet wird trotzdem,
+  // damit die Ausgabe auch bei ungewoehnlichen Bereichsgrenzen sicher auf 5 mm liegt (No-op).
   for (let i = 0; i < stellen.length; i++) {
-    out.push({ x_mm: stellen[i], art: pflicht.get(stellen[i]) });
+    out.push({ x_mm: rundeAusgleich(stellen[i]), art: pflicht.get(stellen[i]) });
     if (i + 1 >= stellen.length) continue;
     for (const x of auffuellung(stellen[i], stellen[i + 1], achsenXMm, versatzMm))
       out.push({ x_mm: x, art: "auffuellung" });
@@ -1077,28 +1087,45 @@ function bereichsAusgleichspunkte(x0Mm, x1Mm, lengthMm, stossXMm, achsenXMm, ver
   return out;
 }
 
+/** Auf volle AUSGLEICH_RASTER (5 mm) runden (Felix 18.12.2026). `richtung` < 0 rundet ab,
+ *  > 0 auf, 0 zur naechsten Stelle. Eingaben sind ganze Millimeter; die naechste Stelle ist
+ *  dort immer eindeutig (kein Gleichstand bei 5 mm), JS und Python rechnen also bit-gleich. */
+export function rundeAusgleich(xMm, richtung = 0) {
+  const r = AUSGLEICH_RASTER;
+  if (richtung < 0) return Math.floor(xMm / r) * r;
+  if (richtung > 0) return Math.ceil(xMm / r) * r;
+  return Math.floor((xMm + r / 2) / r) * r;
+}
+
 /** [A-22]/[A-23] Lagen von `n` Auffuellungen in der Luecke [a, b]: gleichmaessig geteilt, dann
  *  mit Achsversatz. Gleiches Muster wie `balancedFill()` — JS und Python runden bit-gleich
- *  (`pyRound` ist Pythons `round`, half-to-even). */
+ *  (`pyRound` ist Pythons `round`, half-to-even). `roh` sind die Lagen VOR dem Achsversatz
+ *  (fuer die Rundungsrichtung, Felix 18.12.2026). */
 function auffuellLagen(a, b, n, achsenXMm, versatzMm) {
-  const out = [];
-  for (let j = 1; j <= n; j++)
-    out.push(achsversatz(pyRound(a + (b - a) * j / (n + 1)), achsenXMm, versatzMm));
-  return out;
+  const lagen = [], roh = [];
+  for (let j = 1; j <= n; j++) {
+    const x = pyRound(a + (b - a) * j / (n + 1));
+    roh.push(x);
+    lagen.push(achsversatz(x, achsenXMm, versatzMm));
+  }
+  return { lagen, roh };
 }
 
 /** [A-20]/[A-22] Auffuellungen der Luecke [a, b] zwischen zwei Pflichtpunkten: die KLEINSTE
  *  Zahl n >= 0, bei der benachbarte Plattenachsen (Pflichtpunkte eingeschlossen) nach dem
  *  Achsversatz hoechstens AUSGLEICH_MAX_ABSTAND auseinanderliegen. Die Suche endet sicher:
  *  Runden (<= 0,5) und Versatz (< versatzMm + 1) verschieben einen Punkt um weniger als
- *  versatzMm + 1,5; ab einer Teilung (b-a)/(n+1) <= 350 − 2·(versatzMm + 1,5) passt jede Lage. */
+ *  versatzMm + 1,5; ab einer Teilung (b-a)/(n+1) <= 350 − 2·(versatzMm + 1,5) passt jede Lage.
+ *  Erst die gefundene Verteilung wird auf 5 mm gerundet (Felix 18.12.2026) — geprueft wird
+ *  ungerundet; ein per Achsversatz geschobener Punkt rundet in Schieberichtung, also von der
+ *  Spannachse weg. */
 function auffuellung(a, b, achsenXMm, versatzMm) {
   for (let n = 0; ; n++) {
-    const lagen = auffuellLagen(a, b, n, achsenXMm, versatzMm);
+    const { lagen, roh } = auffuellLagen(a, b, n, achsenXMm, versatzMm);
     const x = [a, ...lagen, b];
     let ok = true;
     for (let i = 1; i < x.length; i++) if (x[i] - x[i - 1] > AUSGLEICH_MAX_ABSTAND) { ok = false; break; }
-    if (ok || n > b - a) return lagen;
+    if (ok || n > b - a) return lagen.map((v, j) => rundeAusgleich(v, Math.sign(v - roh[j])));
   }
 }
 
@@ -1136,7 +1163,8 @@ export function verteileAusgleichspunkte(lengthMm, stossXMm = [], achsenXMm = []
  * Verteilregeln verletzt: zwei benachbarte Punkte im selben belegten Bereich weiter als
  * AUSGLEICH_MAX_ABSTAND auseinander (`abstand_gross`), ein Punkt naeher als AUSGLEICH_ACHSMASS
  * an einer Spannachse (`achse_nah`) oder an einem Blechrand bzw. in einer Aussparung
- * (`rand_nah`). Reine Funktion; ohne Befund die leere Liste.
+ * (`rand_nah`), sowie ein Punkt, der nicht auf vollen 5 mm liegt (`nicht_5mm`, Felix 18.12.2026:
+ * aeltere gespeicherte Werte bleiben stehen). Reine Funktion; ohne Befund die leere Liste.
  * @param {number[]} punkte normalisierte manuelle Punkte (aufsteigend, ganzzahlig)
  * @param {number[]} achsenXMm Spannachsen @param {number} lengthMm Wandlaenge
  * @param {Array<{x0_mm:number,x1_mm:number}>|null} bereiche belegte Bodenblechbereiche
@@ -1151,6 +1179,9 @@ export function ausgleichAbstandBefunde(punkte, achsenXMm, lengthMm, bereiche = 
     const x = punkte[i];
     const bi = bereichVon(x);
     if (bi < 0) { out.push({ grund: "rand_nah", x_mm: x, abstand_mm: 0 }); continue; }
+    // Felix 18.12.2026: neue Punkte entstehen auf vollen 5 mm; aeltere gespeicherte Werte
+    // daneben bleiben stehen und werden nur benannt.
+    if (x % AUSGLEICH_RASTER !== 0) out.push({ grund: "nicht_5mm", x_mm: x, abstand_mm: x % AUSGLEICH_RASTER });
     const rand = Math.min(x - B[bi].x0_mm, B[bi].x1_mm - x);
     if (rand < AUSGLEICH_ACHSMASS) out.push({ grund: "rand_nah", x_mm: x, abstand_mm: rand });
     if ((achsenXMm || []).length) {

@@ -5042,7 +5042,9 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
       // -> „Spannblech unten – Dicke offen“ (gegen den Stand davor verglichen).
       // 2026-12-14 (Felix, Ausgleichsplatten 30 x 100, Hoechstabstand 350 mm): allein die
       // Ausgleichspunkt-Marken (7 statt 6, Rand 25 mm innen); Element fuer Element gegen ecd50db1273f2e0a verglichen.
-      hash140(svg140())==='67c95f9a756cdeeb');
+      // 2026-12-18 (Felix, Ausgleichspunkte auf volle 5 mm): allein 5 Ausgleichspunkt-Marken um
+      // <= 2 mm verschoben; Element fuer Element gegen 67c95f9a756cdeeb verglichen.
+      hash140(svg140())==='1021c572a66eb563');
   }
   // Gegenprobe: das Zeichnen hat KEINE Rechenwirkung — das gespeicherte Wandelement und die
   // Stueckliste bleiben unberuehrt.

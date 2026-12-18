@@ -1060,10 +1060,12 @@ function run(){
   if(agf.length) hinweis('a24_ausgleichspunkt','⚠ Ausgleichspunkte [A-24]: '+agf.length+' Wert(e) abgewiesen ('
     +AG_GRUND[agf[0].grund]+', z. B. '+agf[0].wert+' mm) — nicht angewandt, nichts gerundet.');
   // [A-24] (Felix 14.12.2026) Manuelle Punkte gelten wie gesetzt; benannt wird, was gegen den
-  // Höchstabstand 350 mm oder das Achsmaß 25 mm (Blechrand, Spannachse) verstößt.
+  // Höchstabstand 350 mm oder das Achsmaß 25 mm (Blechrand, Spannachse) verstößt; seit 18.12.2026
+  // auch ältere gespeicherte Punkte, die nicht auf vollen 5 mm liegen (sie bleiben stehen).
   const aga=vv.ausgleich_abstand||[];
   if(aga.length) hinweis('a24_ausgleich_abstand','⚠ Ausgleichspunkte [A-24] (manuell): '+aga.map(b=>
-    b.grund==='abstand_gross'?('Abstand '+b.x_mm+'–'+b.bis_mm+' mm = '+b.abstand_mm+' mm > 350 mm')
+    b.grund==='nicht_5mm'?(b.x_mm+' mm liegt nicht auf 5 mm')
+    :b.grund==='abstand_gross'?('Abstand '+b.x_mm+'–'+b.bis_mm+' mm = '+b.abstand_mm+' mm > 350 mm')
     :b.grund==='achse_nah'?(b.x_mm+' mm liegt '+fmt(b.abstand_mm,1)+' mm neben einer Spannachse (mind. 25 mm)')
     :(b.x_mm+' mm liegt '+(b.abstand_mm>0?b.abstand_mm+' mm':'nicht')+' innerhalb des Spannblechs unten (mind. 25 mm vom Rand)')
   ).join('; ')+' — Punkte gelten wie gesetzt, bitte prüfen oder „Zurück zu Auto“.');
@@ -3086,9 +3088,11 @@ function renderZpHinweis(){
 // Zellteilung, in der die Punkte lägen — sie sitzen frei auf ganzen Millimetern. „Außerhalb der
 // Fangweite" heißt deshalb schlicht „weit genug weg", und dort entsteht ein neuer Punkt.
 function fangAgMm(){ return GRID/2; }     // 62,5 mm
-/** Zeigerposition -> Wandmillimeter längs, auf ganze Millimeter der Wand geklemmt ([A-24]). */
+/** Zeigerposition -> Wandmillimeter längs, auf volle 5 mm gerundet (Felix 18.12.2026, vorher ganze
+ *  Millimeter) und in die Wand geklemmt ([A-24]). Die Wandlänge ist ein Vielfaches von 125 mm,
+ *  beide Klemmgrenzen liegen also selbst auf 5 mm. */
 function pxToXag(e){ if(!LASTDRAW) return 0;
-  return Math.max(0, Math.min(LASTDRAW.L, Math.round(pxToXmm(e)))); }
+  return Math.max(0, Math.min(LASTDRAW.L, Math.round(pxToXmm(e)/5)*5)); }
 /** Vorhandene Punktlage innerhalb der Fangweite (Wandmillimeter) — sonst null. */
 function agImFang(e){
   const x=pxToXmm(e); let best=null, bd=Infinity;

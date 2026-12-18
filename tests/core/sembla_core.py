@@ -73,6 +73,7 @@ AUSGLEICH_KANTENABSTAND = 10   # mm lichter Abstand Plattenkante – Blechrand b
 AUSGLEICH_ACHSMASS = AUSGLEICH_KANTENABSTAND + AUSGLEICH_PLATTE_B // 2   # 25 mm
 AUSGLEICH_ACHSVERSATZ = AUSGLEICH_ACHSMASS  # mm Mindestabstand Plattenachse – Spannachse ([A-23])
 AUSGLEICH_MAX_ABSTAND = 350    # mm hoechster Abstand Plattenachse – Plattenachse ([A-20]/[A-22])
+AUSGLEICH_RASTER = 5           # mm, Positionen der Ausgleichspunkte auf volle 5 mm (Felix 18.12.2026)
 DECKENANSCHLUSS_MAX_MM = 1125  # groesster Abstand benachbarter Deckenanschluesse ([A-26])
 DECKENANSCHLUSS_RANDFELD = 3   # spaetestens in diesem Feld vom Wandende, nie in Feld 1 ([A-26])
 DECKENANSCHLUSS_DA3_AB_FELDERN = 3   # DA 3 (nie Feld 1) gilt erst ab dieser Rasterbreite ([A-26])
@@ -637,6 +638,12 @@ class Opening:
 # NIE verschoben. [A-20]/[A-22] Je Luecke die KLEINSTE Zahl gleichmaessig verteilter
 # Auffuellungen mit Plattenabstand <= 350 mm (nach dem Achsversatz). [A-23] Eine Auffuellung
 # haelt mindestens 25 mm zur naechsten Spannachse (ganze Millimeter, von der Achse weg).
+#
+# Rundung auf volle 5 mm (Felix Bauroth 18.12.2026): Die Punkte werden nach den Regeln oben
+# gesetzt und DANACH nur gerundet — auf die naechsten AUSGLEICH_RASTER (5 mm), z. B. 5358 → 5360.
+# Keine zweite Pruefrunde, keine Neuberechnung (355 statt 350 mm ist so gewollt). Eine per
+# Achsversatz [A-23] geschobene Auffuellung rundet von der Achse weg (87,5 → 90, 37,5 → 35).
+# Pflichtpunkte liegen schon auf 5 mm — dort ein No-op.
 
 def _achsversatz(x_mm, achsen_x_mm, versatz_mm):
     """[A-23] Eine Auffuellung mindestens `versatz_mm` neben der naechsten Spannachse halten."""
@@ -667,7 +674,7 @@ def _bereichs_ausgleichspunkte(x0_mm, x1_mm, length_mm, stoss_x_mm, achsen_x_mm,
     stellen = sorted(pflicht)
     out = []
     for i, x0 in enumerate(stellen):
-        out.append({"x_mm": x0, "art": pflicht[x0]})
+        out.append({"x_mm": runde_ausgleich(x0), "art": pflicht[x0]})
         if i + 1 >= len(stellen):
             continue
         for x in _auffuellung(x0, stellen[i + 1], achsen_x_mm, versatz_mm):
@@ -675,20 +682,34 @@ def _bereichs_ausgleichspunkte(x0_mm, x1_mm, length_mm, stoss_x_mm, achsen_x_mm,
     return out
 
 
+def runde_ausgleich(x_mm, richtung=0):
+    """Auf volle AUSGLEICH_RASTER (5 mm) runden (Felix 18.12.2026); richtung < 0 ab, > 0 auf,
+    0 zur naechsten Stelle. Bit-gleich zu rundeAusgleich() in docs/shared/sembla-core.js."""
+    r = AUSGLEICH_RASTER
+    if richtung < 0:
+        return math.floor(x_mm / r) * r
+    if richtung > 0:
+        return math.ceil(x_mm / r) * r
+    return math.floor((x_mm + r / 2) / r) * r
+
+
 def _auffuell_lagen(a, b, n, achsen_x_mm, versatz_mm):
-    """[A-22]/[A-23] n Auffuellungen gleichmaessig in [a, b], dann mit Achsversatz."""
-    return [_achsversatz(round(a + (b - a) * j / (n + 1)), achsen_x_mm, versatz_mm)
-            for j in range(1, n + 1)]
+    """[A-22]/[A-23] n Auffuellungen gleichmaessig in [a, b], dann mit Achsversatz.
+    Liefert (lagen, roh) — roh = vor dem Achsversatz (Rundungsrichtung, Felix 18.12.2026)."""
+    roh = [round(a + (b - a) * j / (n + 1)) for j in range(1, n + 1)]
+    return [_achsversatz(x, achsen_x_mm, versatz_mm) for x in roh], roh
 
 
 def _auffuellung(a, b, achsen_x_mm, versatz_mm):
     """[A-20]/[A-22] Kleinste Zahl Auffuellungen in [a, b] mit Plattenabstand <= 350 mm."""
     n = 0
     while True:
-        lagen = _auffuell_lagen(a, b, n, achsen_x_mm, versatz_mm)
+        lagen, roh = _auffuell_lagen(a, b, n, achsen_x_mm, versatz_mm)
         x = [a] + lagen + [b]
         if all(x[i] - x[i - 1] <= AUSGLEICH_MAX_ABSTAND for i in range(1, len(x))) or n > b - a:
-            return lagen
+            # Erst die gefundene Verteilung auf 5 mm runden (Felix 18.12.2026); ein per
+            # Achsversatz geschobener Punkt rundet in Schieberichtung, von der Achse weg.
+            return [runde_ausgleich(v, (v > r) - (v < r)) for v, r in zip(lagen, roh)]
         n += 1
 
 
@@ -715,7 +736,7 @@ def ausgleich_abstand_befunde(punkte, achsen_x_mm, length_mm, bereiche=None):
     Bit-genaues Gegenstueck zu ausgleichAbstandBefunde() in docs/shared/sembla-core.js: die
     Punkte gelten wie gesetzt, benannt wird `abstand_gross` (> 350 mm im selben Bereich),
     `achse_nah` (< 25 mm zur Spannachse) und `rand_nah` (< 25 mm zum Blechrand oder in einer
-    Aussparung).
+    Aussparung) sowie `nicht_5mm` (Punkt nicht auf vollen 5 mm, Felix 18.12.2026).
     """
     B = list(bereiche) if bereiche else [{"x0_mm": 0, "x1_mm": length_mm}]
 
@@ -731,6 +752,8 @@ def ausgleich_abstand_befunde(punkte, achsen_x_mm, length_mm, bereiche=None):
         if bi < 0:
             out.append({"grund": "rand_nah", "x_mm": x, "abstand_mm": 0})
             continue
+        if x % AUSGLEICH_RASTER != 0:
+            out.append({"grund": "nicht_5mm", "x_mm": x, "abstand_mm": x % AUSGLEICH_RASTER})
         rand = min(x - B[bi]["x0_mm"], B[bi]["x1_mm"] - x)
         if rand < AUSGLEICH_ACHSMASS:
             out.append({"grund": "rand_nah", "x_mm": x, "abstand_mm": rand})

@@ -472,6 +472,17 @@ Beispiel 3,0-m-Wand (1250+1250+250+250): vorher 0/417/833/1250/1667/2083/2500/27
 (nur `ausgleichspunkte` geändert). Tests: Block „AUSGLEICHSPLATTEN Fassung 14.12.2026“ und „[A-20]/[A-22]
 Plattenabstand höchstens 350 mm …“ in `test-sembla-core.mjs`, `TestAusgleichsplatten30x100` in
 `test_sembla_core.py`, EG-27 nachgebaut.
+**Rundung auf volle 5 mm (Felix Bauroth 18.12.2026, Todoist „Ausgleichsplatten: Positionen auf 5 mm
+runden“).** Erst nach den Regeln oben setzen, **danach nur runden** (`rundeAusgleich`, `AUSGLEICH_RASTER`
+= 5, Core + Orakel bit-gleich): zur nächsten 5-mm-Stelle; eine per Achsversatz [A-23] geschobene
+Auffüllung in Schieberichtung, also **von der Achse weg** (88 → 90, 37 → 35). Geprüft wird ungerundet —
+keine zweite Prüfrunde, 355 statt 350 mm ist gewollt und kein Hinweis. Pflichtpunkte liegen schon auf
+5 mm (No-op). Plattengröße, Katalog und Achsmaß unverändert. Modul 1 rundet gesetzte/gezogene manuelle
+Punkte beim Eingeben (`pxToXag`); ältere Override-Werte neben dem Raster bleiben und bekommen den
+Befund `nicht_5mm` in `validation.ausgleich_abstand` („liegt nicht auf 5 mm“). Beispiel 3,0 m: jetzt
+25/340/640/965/1250/1560/1875/2190/2500/2750/2975. Fixtures ref2/ref3, Strukturhashes und
+Musterwand-Vorlage fortgeschrieben (nur `ausgleichspunkte`). Tests: „Ausgleichspunkte auf vollen 5 mm …“
+in `test-sembla-core.mjs`, `test_rundung_5mm` in `test_sembla_core.py`.
 
 **Bodenblech im Verband ([A-32], Miro R03, bestätigt Felix Bauroth 03.11.2026).** An Ecke und
 T-Anschluss liegt unter der Verzahnung **nur ein** Bodenblech. Liegt ein Verzahnungsbereich am

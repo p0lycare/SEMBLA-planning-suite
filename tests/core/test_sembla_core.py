@@ -620,9 +620,10 @@ class Bodenblech(unittest.TestCase):
                          [1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 30, 32, 34, 37, 39, 41])
         self.assertNotIn("achsen_nebeneinander", w["validation"])
         ag = [p["x_mm"] for p in w["ausgleichspunkte"]]
-        # Fassung 14.12.2026 (Felix): Randplatten 25 mm innen, Abstand <= 350 mm.
-        self.assertEqual(ag, [25, 331, 638, 963, 1250, 1562, 1875, 2188, 2500, 2750, 3062, 3375,
-                              3688, 4000, 4287, 4612, 4912, 5225])
+        # Fassung 14.12.2026 (Felix): Randplatten 25 mm innen, Abstand <= 350 mm; seit 18.12.2026
+        # auf volle 5 mm gerundet.
+        self.assertEqual(ag, [25, 330, 640, 965, 1250, 1560, 1875, 2190, 2500, 2750, 3060, 3375,
+                              3690, 4000, 4285, 4610, 4910, 5225])
         self.assertFalse([x for x in ag if 2500 < x < 2750])
 
     def test_alte_auswahl_mit_1125_und_875_wird_gefiltert(self):
@@ -1297,12 +1298,13 @@ class TestLagenkanten(unittest.TestCase):
     # Neu eingefroren 11.12.2026: [V-7] entfallen, [V-15] keine Nachbarachsen.
     # Fortgeschrieben 14.12.2026 (Felix, Ausgleichsplatten 30 x 100): gewollt geaendert sind NUR
     # die `ausgleichspunkte` (Randplatten 25 mm innen, Abstand <= 350 mm, 25 mm zur Spannachse).
+    # Fortgeschrieben 18.12.2026 (Felix, Positionen auf volle 5 mm): wieder NUR `ausgleichspunkte`.
     STRUKTUR_VOR_136 = {
         "ref1_glatte_wand": "2d618aca992e85ef0669945ee10b248671aebb05839b42905d6b317136604cd6",
-        "ref2_wand_tuer": "3802d5c9dd75a1e72648df6658b665c9708b17226dcd7c29e20e4dd7da22c75d",
-        "ref3_wand_fenster": "6cd79840d971e30568bf379dab0b93bc2f524b548a50af02f4581c23dea36d9a",
-        "staffel": "35c1f3e9aa8eb3e2d1526bd368e368475c45f27cb726ae0cdff732050f7e4017",
-        "zuschnitt": "7af889fae5c63caa7dcb4afe74e7c66966c54d96b173a2633c2293cf340e9007",
+        "ref2_wand_tuer": "49060435923a2ad71ece8829f8aa3d5fda6ccbcacfd1d0add8df7c086c3a61f1",
+        "ref3_wand_fenster": "7b55b024f1ba8f5ecf0f6f8045549f95f8fc325c1e3fb53f0e6caedf19de3113",
+        "staffel": "08e42cda24cf06612dc67f1519e68a904ceb83b104c4363facee5bff617be00d",
+        "zuschnitt": "f1da881cd9614365b6a84118564229abcd63cddedde97ab1881db6dbf7c6ff3a",
     }
 
     @staticmethod
@@ -1693,15 +1695,15 @@ class TestAusgleichsplatten30x100(unittest.TestCase):
 
     def test_1250er_blech(self):
         w = build_wall("a", 1250, 2600, [])
-        self.assertEqual([p["x_mm"] for p in w["ausgleichspunkte"]], [25, 325, 625, 912, 1225])
+        self.assertEqual([p["x_mm"] for p in w["ausgleichspunkte"]], [25, 325, 625, 910, 1225])  # 912 → 910 (18.12.)
 
     def test_wand_mit_stoss(self):
         w = build_wall("a", 1500, 2600, [])
         self.assertEqual([(p["x_mm"], p["art"]) for p in w["ausgleichspunkte"]],
-                         [(25, "wandende"), (338, "auffuellung"), (638, "auffuellung"),
-                          (963, "auffuellung"), (1250, "blechstoss"), (1475, "wandende")])
+                         [(25, "wandende"), (340, "auffuellung"), (640, "auffuellung"),
+                          (965, "auffuellung"), (1250, "blechstoss"), (1475, "wandende")])
         self.assertEqual([p["x_mm"] for p in sc.verteile_ausgleichspunkte(1500, [1250], [])],
-                         [25, 331, 638, 944, 1250, 1475])
+                         [25, 330, 640, 945, 1250, 1475])
 
     def test_aussparung(self):
         w = build_wall("a", 2500, 2600, [], None, {"base_plate_aussparungen_grid": [8, 9]})
@@ -1718,7 +1720,9 @@ class TestAusgleichsplatten30x100(unittest.TestCase):
                 ax = [c["x_mm"] for c in w["tension_columns"]]
                 self.assertEqual(xs[0], 25)
                 self.assertEqual(xs[-1], n * 125 - 25)
-                self.assertTrue(all(0 < y - x <= 350 for x, y in zip(xs, xs[1:])), xs)
+                # Nach der 5-mm-Rundung (Felix 18.12.2026) sind 355 mm erlaubt.
+                self.assertTrue(all(0 < y - x <= 355 for x, y in zip(xs, xs[1:])), xs)
+                self.assertTrue(all(x % 5 == 0 for x in xs), xs)
                 self.assertTrue(all(min(abs(a - x) for a in ax) >= 25 for x in xs), xs)
 
     def test_pruefhinweis_manuell(self):
@@ -1729,6 +1733,15 @@ class TestAusgleichsplatten30x100(unittest.TestCase):
         self.assertEqual([b["grund"] + "@" + str(b["x_mm"]) for b in
                           sc.ausgleich_abstand_befunde([25, 475, 700, 1025, 1475], [], 1500, B)],
                          ["abstand_gross@25", "rand_nah@700", "abstand_gross@1025"])
+
+    def test_rundung_5mm(self):
+        # Felix 18.12.2026: nach dem Setzen auf die naechsten 5 mm; geklemmt von der Achse weg.
+        self.assertEqual(sc.AUSGLEICH_RASTER, 5)
+        self.assertEqual([sc.runde_ausgleich(x) for x in (5358, 5357, 5352, 5355)],
+                         [5360, 5355, 5350, 5355])
+        self.assertEqual((sc.runde_ausgleich(88, 1), sc.runde_ausgleich(37, -1)), (90, 35))
+        self.assertEqual(sc.ausgleich_abstand_befunde([25, 337, 640], [], 1000),
+                         [{"grund": "nicht_5mm", "x_mm": 337, "abstand_mm": 2}])
 
 
 
