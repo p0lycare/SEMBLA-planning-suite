@@ -1,7 +1,7 @@
 // SEMBLA — Prüfleiste in Modul 1 (T114, Felix Bauroth 18.12.2026).
 //
-// Die Statuszeile über der Wandansicht zählt kompakt: Warnungen · Prüfhinweise · manuell
-// angepasst (Durchbrüche als eigener Zähler entfallen, Felix 18.12. Abnahme; ihre Hinweise
+// Die Statuszeile über der Wandansicht zählt kompakt: Warnungen · Prüfhinweise · Hinweise ·
+// manuell angepasst (Hinweise = ℹ-Einträge, Felix 18.12. nach Abnahme; Durchbrüche als eigener Zähler entfallen, Felix 18.12. Abnahme; ihre Hinweise
 // [G-20]/[G-22] bleiben Prüfhinweise). Ein Klick auf einen Zähler klappt die Liste darunter auf;
 // ein Prüfhinweis wird direkt in der Liste oder im kleinen Fenster an seiner Stelle quittiert.
 // Dieser Baustein ist der DOM-freie Teil: Klassifizierung, die EINE Eintragsliste (aus ihr
@@ -11,7 +11,11 @@
 //   Warnung     = `fehler(…)` der Warnliste (Wand nicht baubar, nicht quittierbar) plus jede
 //                 offene Meldung der Verzahnung (`#interlockWarns`, bleibt links stehen).
 //   Prüfhinweis = `hinweis(art, …)` bzw. Text-Hinweis (quittierbar). Geprüfte zählen NICHT mit.
-//   ℹ-Einträge (info) zählen nirgends und stehen nicht in der Liste.
+//   Hinweis     = ℹ-Eintrag (`info`, Kategorie 'info'): reine Information, nicht quittierbar —
+//                 u. a. [A-32] Spannblech unten unter Verzahnung entfällt, [A-32] Achse auf dem
+//                 Partnerblech, [A-33] geteilter Spannpunkt mit eindeutiger Zuordnung. Eigener
+//                 Zähler „Hinweise“ (Felix 18.12.); ein geteilter Spannpunkt mit offener Zuordnung
+//                 (⚠, Fehler nach [N-7]) ist dagegen eine Warnung.
 //
 // Ort: `{x_mm, z_mm?, lage?, lage_bis?, kante?, oben?, mitte?}` in Wand-mm (x ab Wandanfang,
 // Vorderseite). Aufgelöst wird z erst in der Ansicht (Lagenkanten, gestufte Oberkante):
@@ -32,6 +36,7 @@ export const achsX = (k) => ACHS_OFFSET_MM + FELD_MM * k;
 export const ZAEHLER = Object.freeze([
   { kat: "warn", label: "Warnungen", eins: "Warnung" },
   { kat: "hinw", label: "Prüfhinweise", eins: "Prüfhinweis" },
+  { kat: "info", label: "Hinweise", eins: "Hinweis" },
   { kat: "man", label: "manuell angepasst", eins: "manuell angepasst" },
 ]);
 
@@ -51,7 +56,7 @@ export function kategorie(e) {
 
 /**
  * Die EINE Liste der Prüfleiste in Anzeigereihenfolge: Warnungen (Warnliste, dann Verzahnung),
- * Prüfhinweise, manuell angepasst. ℹ-Einträge fehlen. Zähler (`zaehle`) und die aufgeklappte
+ * Prüfhinweise, Hinweise (ℹ, Warnliste dann Verzahnung), manuell angepasst. Zähler (`zaehle`) und die aufgeklappte
  * Liste lesen beide diese Liste — was gezählt ist, steht auch drin.
  * @param {{warns?:object[], verzahnung?:object[], manuell?:object[]}} q
  */
@@ -62,19 +67,21 @@ export function listenEintraege({ warns = [], verzahnung = [], manuell = [] } = 
     ...W.filter(([, k]) => k === "warn").map(([e]) => mit(e, "warn")),
     ...verzahnung.filter((e) => kategorie(e) !== "info").map((e) => mit(e, "warn", { verzahnung: true })),
     ...W.filter(([, k]) => k === "hinw").map(([e]) => mit(e, "hinw")),
+    ...W.filter(([, k]) => k === "info").map(([e]) => mit(e, "info")),
+    ...verzahnung.filter((e) => kategorie(e) === "info").map((e) => mit(e, "info", { verzahnung: true })),
     ...manuell.map((m) => ({ ...m, kat: "man" })),
   ];
 }
 
 /**
  * Zähler der Leiste aus der Liste (`listenEintraege`) bzw. aus deren Quellen.
- * Geprüfte (`geprueft`) zählen weder als Warnung noch als Prüfhinweis.
+ * Geprüfte (`geprueft`) zählen weder als Warnung noch als Prüfhinweis. Hinweise (ℹ) zählen alle.
  */
 export function zaehle(q = {}) {
   const liste = Array.isArray(q) ? q : listenEintraege(q);
-  const z = { warn: 0, hinw: 0, man: 0 };
+  const z = { warn: 0, hinw: 0, info: 0, man: 0 };
   for (const e of liste) {
-    if (e.kat === "man") z.man++;
+    if (e.kat === "man" || e.kat === "info") z[e.kat]++;
     else if ((e.kat === "warn" || e.kat === "hinw") && !e.geprueft) z[e.kat]++;
   }
   return z;
@@ -244,6 +251,15 @@ export function orte(schluessel, w, daten) {
     case "versatz":
       return eindeutig((v.versatz_violations || []).flatMap((x) => (x.fugen_grid || [])
         .map((g) => ({ x_mm: g * FELD_MM, kante: x.zwischen_lagen[1] }))));
+    case "a32_kuerzung":
+      // [A-32] Spannblech unten unter der Verzahnung entfällt: Rasterbereich g0–g1 am Wandfuß.
+      return daten && Number.isFinite(daten.g0) && Number.isFinite(daten.g1)
+        ? eindeutig([{ x_mm: (daten.g0 + daten.g1) / 2 * FELD_MM, z_mm: 0 }]) : [];
+    case "a33_spannpunkt":
+      // [A-33] Geteilter Spannpunkt: die Spannachse k (bzw. ihr x), halbe Höhe.
+      if (!daten) return [];
+      return eindeutig([{ x_mm: Number.isFinite(daten.x_mm) ? daten.x_mm
+        : (Number.isFinite(daten.k) ? achsX(daten.k) : NaN), mitte: true }]);
     case "verzahnung_rest":
       return daten ? eindeutig([{ x_mm: (daten.start_grid + daten.breite_grid / 2) * FELD_MM, lage: daten.lage }]) : [];
     default: break;

@@ -5445,11 +5445,11 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   const SCH=document.getElementById('plSchicht'), PLAN=document.getElementById('plan');
   const KZ=document.getElementById('pruefKuerzel'), POP=document.getElementById('plPop');
   const ART='v9_ungehaltene_steine';
-  const zahl=kat=>{ const m=LEISTE.innerHTML.match(new RegExp('data-f="'+kat+'"[^>]*>(?:<b>(\\d+)</b>)?')); return m?(+(m[1]||0)):null; };
+  const zahl=kat=>{ const m=LEISTE.innerHTML.match(new RegExp('data-f="'+kat+'"[^>]*>(?:<svg[^]*?</svg>)?(?:<b>(\\d+)</b>)?')); return m?(+(m[1]||0)):null; };
   const wT=Object.assign(buildWall('Wand T114',2000,2600,[]),{wandtyp:'ohne_wind'});
   const idT=store.speichere('Wand T114', wT); store.setzeAktiv(idT); globalThis.window.__wpInit();
-  ok('T114 Leiste: drei Zähler + „alle“ (kein Zähler „Durchbrüche“), ohne Befund keine Zahl (leer, blass)',
-    ['warn','hinw','man','alle'].every(k=>LEISTE.innerHTML.includes('data-f="'+k+'"'))
+  ok('T114 Leiste: vier Zähler (mit „Hinweise“) + „alle“ (kein Zähler „Durchbrüche“), ohne Befund keine Zahl (leer, blass)',
+    ['warn','hinw','info','man','alle'].every(k=>LEISTE.innerHTML.includes('data-f="'+k+'"'))
     && !LEISTE.innerHTML.includes('data-f="durch"') && !/Durchbrüche/.test(LEISTE.innerHTML)
     && zahl('warn')===0 && zahl('man')===0 && /pl-chip man null/.test(LEISTE.innerHTML));
   WP.setManualCols([1]);
@@ -5483,13 +5483,45 @@ ok('Produktauswahl ist wandbezogen (neues Element = leere Auswahl)',
   // (nachgebaut): Wand 0,375 m (Höhe hier 2,80 m statt 2,955 m ohne Ausgleichslage) mit Verzahnung am Wandanfang — der ℹ-Eintrag „Spannblech unten
   // unter Verzahnung entfällt“ wurde als Warnung gezählt, stand aber nicht in der Liste.
   const zeilen=kat=>(WARN.innerHTML.match(new RegExp('<div class="ph(?! ph-geprueft)[^"]*"[^>]*data-kat="'+kat+'"','g'))||[]).length;
-  const gleich=()=>['warn','hinw','man'].every(k=>zahl(k)===zeilen(k));
+  const gleich=()=>['warn','hinw','info','man'].every(k=>zahl(k)===zeilen(k));
   const wS=Object.assign(buildWall('Wand T114s',375,2800,[]),{wandtyp:'ohne_wind'});
   const idS=store.speichere('Wand T114s', wS); store.setzeAktiv(idS); globalThis.window.__wpInit();
   WP.interlocks.length=0; WP.interlocks.push({ g0:0, breite:1, start_parity:1 }); WP.renderInterlocks(); WP.run();
   ok('T114 Screenshot-Fall: ℹ der Verzahnung steht links, zählt nicht als Warnung',
     /Spannblech unten unter Verzahnung 1/.test(document.getElementById('interlockWarns').innerHTML)
     && zahl('warn')===zeilen('warn') && !/Spannblech unten unter Verzahnung/.test(WARN.innerHTML));
+  // Felix 18.12. (Hinweise): das ℹ steht unter „Hinweise“ — gezählt = gelistet, Zeile kurz, kein
+  // Knopf „geprüft“, Info-Icon am Wandfuß unter der Verzahnung; voller Wortlaut im Fenster.
+  ok('T114 Hinweise: [A-32] gezählt und kurz gelistet, nicht quittierbar',
+    zahl('info')>=1 && zahl('info')===zeilen('info')
+    && /data-kat="info"[^>]*>.*Geteiltes Spannblech unten \(Verzahnung 1, Raster 0–1\)/.test(WARN.innerHTML)
+    && !/data-kat="info"[^>]*>(?:(?!<\/div>).)*data-pl-quit/.test(WARN.innerHTML)
+    && /stroke="#3b5f86"|class="pl-chip info/.test(LEISTE.innerHTML));
+  { const iId=(WARN.innerHTML.match(/data-kat="info" data-id="([^"]+)"/)||[])[1];
+    ok('T114 Hinweise: Info-Icon in der Schicht (Ort aus der Verzahnung)',
+      !!iId && new RegExp('class="pl-mk" data-id="'+iId.replace(/[:.]/g,'\\$&')+'"[^>]*color="#3b5f86"').test(SCH.innerHTML)
+      && /<circle cx="12" cy="12" r="9.5"\/>/.test(SCH.innerHTML));
+    const t={dataset:{id:iId}, closest:sel=>sel==='[data-id]'?t:null};
+    WARN.dispatch('click',{target:t});
+    ok('T114 Hinweise: Fenster mit vollem Wortlaut, Titel „Hinweis“, ohne „geprüft“',
+      /Hinweis$/.test(document.getElementById('plTitel').textContent)
+      && /entfällt — dort liegt das Spannblech unten der Partnerwand/.test(document.getElementById('plText').textContent)
+      && document.getElementById('plQuit').hidden===true && document.getElementById('plWarn').hidden===true);
+    document.getElementById('plZu').dispatch('click'); }
+  // Geteilte Spannpunkte (erfunden, Sicht gestellt): eindeutig zugeordnet → Hinweis; Zuordnung
+  // offen (⚠, Fehler nach [N-7]) → Warnung. Beide an ihrer Achse verortet.
+  { const S0=globalThis.window.SEMBLA.geteiltAusSpeicher, H0=globalThis.window.SEMBLA.spannpunktHinweis;
+    globalThis.window.SEMBLA.spannpunktHinweis=MONT.spannpunktHinweis;
+    globalThis.window.SEMBLA.geteiltAusSpeicher=(st,id,w)=>({...w, geteilte_spannpunkte:[
+      {k:0, x_mm:62.5, partner_id:'x', partner_name:'Wand_B', partner_k:2, fuehrt:'selbst', doppelt:false, uebernommen:false},
+      {k:2, x_mm:312.5, partner_id:'y', partner_name:'Wand_C', partner_k:0, fuehrt:null, doppelt:false, uebernommen:false}]});
+    globalThis.window.__wpInit();
+    WP.interlocks.length=0; WP.interlocks.push({ g0:0, breite:1, start_parity:1 }); WP.renderInterlocks(); WP.run();
+    const zeile=re=>(WARN.innerHTML.match(new RegExp('<div class="ph[^"]*" data-kat="(\\w+)"[^>]*>(?:(?!<\\/div>).)*'+re))||[])[1];
+    ok('T114 Hinweise: geteilter Spannpunkt (führt selbst) unter Hinweise, Zuordnung offen unter Warnungen',
+      zeile('Geteilter Spannpunkt mit Wand_B')==='info' && zeile('Geteilter Spannpunkt mit Wand_C')==='warn'
+      && gleich());
+    globalThis.window.SEMBLA.geteiltAusSpeicher=S0; globalThis.window.SEMBLA.spannpunktHinweis=H0; globalThis.window.__wpInit(); }
   WP.setManualDc([...WP.deckenanschlusspunkte.map(p=>p.k)]);
   ok('T114 jeder gezählte Eintrag steht in der Liste (Warnungen, Prüfhinweise, manuell)', gleich() && zahl('man')===1);
   WP.interlocks.length=0; WP.renderInterlocks(); WP.setManualDc(null);

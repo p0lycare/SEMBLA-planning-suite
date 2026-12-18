@@ -2,7 +2,8 @@
 // docs/shared/sembla-pruefleiste.js).
 //
 // Geprüft wird:
-//   * Klassifizierung: fehler → Warnung, hinweis/Text → Prüfhinweis, ℹ → nichts;
+//   * Klassifizierung: fehler → Warnung, hinweis/Text → Prüfhinweis, ℹ → Hinweis (eigener Zähler,
+//     Felix 18.12.: gezählt = gelistet, nicht quittierbar);
 //   * Zählung aus derselben Liste wie die Anzeige (jeder gezählte Eintrag steht drin; Fall aus
 //     Felix' Screenshot 18.12.: normiertes ℹ der Verzahnung wurde gezählt, aber nicht gelistet);
 //     geprüfte Prüfhinweise zählen nicht, Verzahnungsmeldungen zählen bei den Warnungen;
@@ -24,7 +25,7 @@ const checks = []; const ok = (n, c) => checks.push([n, !!c]);
 ok("fehler ⇒ Warnung", PL.kategorie({ text: "x", fehler: true }) === "warn");
 ok("hinweis(art) ⇒ Prüfhinweis", PL.kategorie({ art: "z5_zuschnitt", text: "x" }) === "hinw");
 ok("bloßer Text ⇒ Prüfhinweis", PL.kategorie("⚠ irgendwas") === "hinw");
-ok("ℹ ⇒ zählt nirgends", PL.kategorie({ text: "ℹ x", info: true }) === "info");
+ok("ℹ ⇒ Hinweis", PL.kategorie({ text: "ℹ x", info: true }) === "info");
 
 // ---------------------------------------------------------------- Zählung = Liste
 {
@@ -35,9 +36,10 @@ ok("ℹ ⇒ zählt nirgends", PL.kategorie({ text: "ℹ x", info: true }) === "i
   });
   ok("Warnungen: 2 fehler + 2 offene Verzahnungsmeldungen", z.warn === 4);
   ok("Prüfhinweise: geprüfte zählen nicht, ℹ nicht", z.hinw === 2);
+  ok("Hinweise: ℹ aus Warnliste und Verzahnung", z.info === 2);
   ok("manuell: Anzahl der Einträge; kein Zähler Durchbrüche", z.man === 1 && !("durch" in z));
   const leer = PL.zaehle();
-  ok("ohne Einträge alles 0", leer.warn === 0 && leer.hinw === 0 && leer.man === 0);
+  ok("ohne Einträge alles 0", leer.warn === 0 && leer.hinw === 0 && leer.info === 0 && leer.man === 0);
 }
 {
   // Abnahme 18.12. (Screenshot Felix): Wand 0,375 m mit Verzahnung — der Zähler zeigte
@@ -54,7 +56,8 @@ ok("ℹ ⇒ zählt nirgends", PL.kategorie({ text: "ℹ x", info: true }) === "i
   const liste = PL.listenEintraege({ warns, verzahnung, manuell });
   const z = PL.zaehle(liste);
   ok("Screenshot-Fall: ℹ der Verzahnung zählt NICHT als Warnung", z.warn === 0 && z.hinw === 2 && z.man === 1);
-  ok("Screenshot-Fall: ℹ steht nicht in der Liste", !liste.some(e => e.id === "interlockWarns:0"));
+  ok("Screenshot-Fall: ℹ steht unter Hinweise (gezählt und gelistet)", z.info === 1
+    && liste.some(e => e.id === "interlockWarns:0" && e.kat === "info" && e.verzahnung));
   ok("normierter Fehler (kat 'warn') zählt als Warnung, nicht als Prüfhinweis",
     PL.zaehle({ warns: [{ id: "warns:0", kat: "warn", text: "⚠ Versatz" }] }).warn === 1
     && PL.zaehle({ warns: [{ id: "warns:0", kat: "warn", text: "⚠ Versatz" }] }).hinw === 0);
@@ -66,12 +69,42 @@ ok("ℹ ⇒ zählt nirgends", PL.kategorie({ text: "ℹ x", info: true }) === "i
   };
   const L = PL.listenEintraege(quellen), Z = PL.zaehle(quellen);
   ok("jeder gezählte Eintrag steht in der Liste (Zähler = offene Einträge je Kategorie)",
-    ["warn", "hinw", "man"].every(k => Z[k] === L.filter(e => e.kat === k && (k === "man" || !e.geprueft)).length)
-    && Z.warn === 5 && Z.hinw === 2 && !L.some(e => e.kat === "info"));
+    ["warn", "hinw", "info", "man"].every(k => Z[k] === L.filter(e => e.kat === k && (k === "man" || k === "info" || !e.geprueft)).length)
+    && Z.warn === 5 && Z.hinw === 2 && Z.info === 4);
+  ok("Reihenfolge der Liste: Warnungen · Prüfhinweise · Hinweise · manuell",
+    L.map(e => e.kat).join(",") === "warn,warn,warn,warn,warn,hinw,hinw,hinw,info,info,info,info,man,man");
+}
+{
+  // Felix 18.12. (Hinweise): Verzahnung am Wandanfang (Raster 0–1) + geteilter Spannpunkt,
+  // erfundene Daten. ℹ-Einträge → Hinweise (mit Ort), ⚠ Zuordnung offen → Warnung.
+  const verzahnung = [
+    { id: "iw:0", kat: "info", titel: "Geteiltes Spannblech unten (Verzahnung 1, Raster 0–1)",
+      text: "ℹ Spannblech unten unter Verzahnung 1 (Raster 0–1) entfällt — … [A-32]",
+      orte: PL.orte("a32_kuerzung", null, { g0: 0, g1: 1 }) },
+    { id: "iw:1", kat: "info", text: "ℹ Geteilter Spannpunkt mit Wand_B (Spannachse Raster 0): diese Wand stellt … [A-33]",
+      orte: PL.orte("a33_spannpunkt", null, { k: 0, x_mm: 62.5, fuehrt: "selbst" }) },
+    { id: "iw:2", kat: "warn", text: "⚠ Geteilter Spannpunkt mit Wand_C (Spannachse Raster 3): Zuordnung offen … [A-33]",
+      orte: PL.orte("a33_spannpunkt", null, { k: 3, fuehrt: null }) },
+  ];
+  const L = PL.listenEintraege({ warns: [{ kat: "hinw", art: "a26_deckenanschluss_rand", text: "⚠ [A-26]" }], verzahnung });
+  const Z = PL.zaehle(L);
+  ok("Hinweise-Fall: 2 Hinweise, 1 Warnung, 1 Prüfhinweis — gezählt = gelistet",
+    Z.info === 2 && Z.warn === 1 && Z.hinw === 1
+    && ["warn", "hinw", "info"].every(k => Z[k] === L.filter(e => e.kat === k).length));
+  ok("Hinweise-Fall: Kurztitel [A-32] bleibt, voller Text daneben",
+    L.find(e => e.id === "iw:0").titel.startsWith("Geteiltes Spannblech unten (Verzahnung 1")
+    && /entfällt/.test(L.find(e => e.id === "iw:0").text));
+  ok("Hinweise-Fall: Orte — Raster 0–1 am Fuß (x 62,5), Achse k 3 in halber Höhe (x 437,5)",
+    JSON.stringify(verzahnung[0].orte) === JSON.stringify([{ x_mm: 62.5, z_mm: 0 }])
+    && JSON.stringify(verzahnung[1].orte) === JSON.stringify([{ x_mm: 62.5, mitte: true }])
+    && JSON.stringify(verzahnung[2].orte) === JSON.stringify([{ x_mm: 437.5, mitte: true }]));
+  ok("Hinweise: ohne Daten kein Ort", PL.orte("a32_kuerzung", null, {}).length === 0
+    && PL.orte("a33_spannpunkt", null, null).length === 0);
 }
 ok("Regelkennung aus dem Text", PL.regelKennung("⚠ Deckenanschluss [A-26]: …") === "A-26"
   && PL.regelKennung("⚠ Geteilt [K-13.1]") === "K-13.1" && PL.regelKennung("ohne") === "");
-ok("Zähler in fester Reihenfolge, ohne Durchbrüche", PL.ZAEHLER.map(z => z.kat).join(",") === "warn,hinw,man"
+ok("Zähler in fester Reihenfolge, ohne Durchbrüche", PL.ZAEHLER.map(z => z.kat).join(",") === "warn,hinw,info,man"
+  && PL.ZAEHLER[2].label === "Hinweise"
   && !("durchbruchEintraege" in PL));
 
 // ---------------------------------------------------------------- manuell angepasst

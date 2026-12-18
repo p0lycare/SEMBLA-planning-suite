@@ -110,6 +110,8 @@
   .pl-chip b{margin-right:3px;font-variant-numeric:tabular-nums}
   .pl-chip.warn{border-color:#f2b8b5;color:#b42318}.pl-chip.warn.an{background:#b42318;color:#fff}
   .pl-chip.hinw{border-color:#f5d48a;color:#92600a}.pl-chip.hinw.an{background:#d97706;color:#fff;border-color:#d97706}
+  .pl-chip.info{border-color:#bfd0e3;color:#3b5f86}.pl-chip.info.an{background:#3b5f86;color:#fff;border-color:#3b5f86}
+  .pl-chip .pl-i{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
   .pl-chip.man{border-color:#c4b5fd;color:#6d28d9}.pl-chip.man.an{background:#6d28d9;color:#fff}
   .pl-chip.alle.an{background:#374151;color:#fff;border-color:#374151}
   .pl-chip.null{opacity:.45}
@@ -122,6 +124,7 @@
   .pl-liste .ph .ph-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .pl-liste .pl-k{color:#6b7280;font-size:11.5px}
   .pl-liste .pl-sym{font-size:12px;text-align:center}
+  .pl-liste .pl-sym svg{width:13px;height:13px;vertical-align:-2px}
   .pl-liste .ph-geprueft{color:#9ca3af}
   .pl-liste .ph-vermerk{color:#6b7280;font-size:11.5px;white-space:nowrap}
   .pl-liste .pl-rechts{display:flex;align-items:center;gap:6px;justify-content:flex-end}
@@ -129,6 +132,7 @@
   .pl-liste .pl-leer{padding:6px 10px;color:#6b7280;cursor:default}
   .pl-liste[data-filter="warn"] [data-kat]:not([data-kat="warn"]),
   .pl-liste[data-filter="hinw"] [data-kat]:not([data-kat="hinw"]),
+  .pl-liste[data-filter="info"] [data-kat]:not([data-kat="info"]),
   .pl-liste[data-filter="man"] [data-kat]:not([data-kat="man"]){display:none}
   .planbox{position:relative}
   .planbox>svg.pl-schicht{position:absolute;left:0;top:0;background:none;pointer-events:none}
@@ -385,7 +389,7 @@
       <span class="badge" id="statusBadge">–</span>
       <span class="badge man" id="achsBadge" hidden></span>
       <span class="k" id="dims" style="color:var(--sb-muted);font-size:13px"></span>
-      <!-- T114 Prüfleiste: Zähler Warnungen · Prüfhinweise · manuell angepasst -->
+      <!-- T114 Prüfleiste: Zähler Warnungen · Prüfhinweise · Hinweise · manuell angepasst -->
       <span class="pruefleiste" id="pruefLeiste" role="group" aria-label="Prüfleiste"></span>
       <label class="mini" style="margin-left:auto;display:flex;align-items:center;gap:5px;cursor:pointer" id="showDim-lab"><input type="checkbox" id="showDim" checked> Maße</label>
       <label class="mini" style="display:flex;align-items:center;gap:5px;cursor:pointer" id="showRaster-lab"><input type="checkbox" id="showRaster"> Raster</label>
@@ -1942,9 +1946,12 @@ function renderInterlockWarns(vv){
   const bp=(RESULT&&RESULT.wandelement&&RESULT.wandelement.base_plate)||{};
   for(const k of (bp.verzahnung_kuerzungen||[])){
     const nr=interlockNr(k);
+    // T114 Hinweis (ℹ): in der Liste kurz, voller Wortlaut im Fenster; Ort = Raster g0–g1 am Wandfuß.
     warns.push({info:true, text:'ℹ Spannblech unten unter '+(nr?'Verzahnung '+nr:'der Verzahnung')+' (Raster '+k.g0+'–'+k.g1
       +') entfällt — dort liegt das Spannblech unten der Partnerwand; der Stein der untersten Lage '
-      +'überbrückt die Blechfuge. Abgeleitet, nicht gespeichert.'});
+      +'überbrückt die Blechfuge. Abgeleitet, nicht gespeichert.',
+      titel:'Geteiltes Spannblech unten ('+(nr?'Verzahnung '+nr+', ':'')+'Raster '+k.g0+'–'+k.g1+')',
+      orte:plO('a32_kuerzung',k)});
   }
   // [A-33] Eine Achse im gekürzten Feld ist ein geteilter Spannpunkt — sie steht unten mit
   // Partnerwand und Zuordnung; der allgemeine [A-32]-Hinweis entfällt dann für sie.
@@ -1952,12 +1959,14 @@ function renderInterlockWarns(vv){
   for(const h of (vv.verzahnung_bodenblech||[])){
     if(h.grund==='achse_auf_partnerblech' && gsp.some(p=>p.k===h.k)) continue;
     // [P-25] Je Grund eine quittierbare Art; die Achse auf dem Partnerblech ist nur ℹ.
-    warns.push(h.grund==='achse_auf_partnerblech' ? {info:true, text:vzBlechText(h)}
+    warns.push(h.grund==='achse_auf_partnerblech' ? {info:true, text:vzBlechText(h), orte:plO('a32_'+h.grund,h)}
       : {art:'a32_'+h.grund, text:vzBlechText(h), orte:plO('a32_'+h.grund,h)});
   }
   // Geteilte Spannpunkte entstehen aus dem Geschoss ([K-13.1]) — nicht aus diesem Wandelement;
-  // „Zuordnung offen“ ist ein Fehler nach [N-7]. Beides nicht quittierbar.
-  for(const p of gsp) warns.push({info:true, text:(p.fuehrt||p.unverortet?'ℹ ':'⚠ ')+spannpunktHinweis(p)});
+  // „Zuordnung offen“ ist ein Fehler nach [N-7]. Beides nicht quittierbar. T114: eindeutig
+  // zugeordnet bzw. Partner unverortet (ℹ) → Hinweis; Zuordnung offen (⚠) → Warnung. Ort: Achse k.
+  for(const p of gsp){ const offen=!(p.fuehrt||p.unverortet);
+    warns.push({[offen?'fehler':'info']:true, text:(offen?'⚠ ':'ℹ ')+spannpunktHinweis(p), orte:plO('a33_spannpunkt',p)}); }
   PL_VZ=renderPruefhinweise(box, warns, RESULT&&RESULT.wandelement);
 }
 
@@ -1980,6 +1989,7 @@ function phNormiere(boxId, eintraege, w){
   const aus=(eintraege||[]).map((e,i)=>{
     if(typeof e==='string') e={text:e};
     const n={id:boxId+':'+i, text:String(e.text), orte:e.orte||[], kat:e.info?'info':(e.fehler?'warn':'hinw')};
+    if(e.titel) n.titel=String(e.titel);   // T114: Kurzfassung für die Listenzeile
     if(e.fehler||e.info||!PH||!w){ if(!e.fehler&&!e.info) n.kat='hinw'; return n; }
     const art=e.art||PH.textArt(e.text);
     const fp=(e.art&&PH.abdruckFuerArt(w,e.art))||PH.fingerabdruck(art,e.text,w);
@@ -2015,7 +2025,7 @@ function renderPruefhinweise(box, eintraege, w){
 }
 
 // ---------- Prüfleiste (T114, Felix Bauroth 18.12.2026) ----------
-// Statuszeile: Zähler Warnungen · Prüfhinweise · manuell angepasst (+ „alle“); der Zähler
+// Statuszeile: Zähler Warnungen · Prüfhinweise · Hinweise · manuell angepasst (+ „alle“); der Zähler
 // „Durchbrüche“ entfällt (Abnahme Felix 18.12.). Klick auf einen Zähler klappt darunter die
 // Liste auf (Zustand als Bedienvorliebe gemerkt). Zähler und Liste kommen aus EINER Liste
 // (PL.listenEintraege). Klick auf einen Eintrag oder ein Warndreieck öffnet das kleine Fenster an
@@ -2027,13 +2037,17 @@ function renderPruefhinweise(box, eintraege, w){
 let PL_WARNS=[], PL_VZ=[], PL_MAN=[];
 let plFilter='', plSel=null, plGebunden=false;
 const PL_SYM={warn:'▲',hinw:'▲',man:'✎'};
-const PL_FARBE={warn:'#d92d20',hinw:'#ea8a0a',grau:'#9ca3af',man:'#6d28d9'};
+const PL_FARBE={warn:'#d92d20',hinw:'#ea8a0a',grau:'#9ca3af',man:'#6d28d9',info:'#3b5f86'};
+// Hinweise (ℹ, T114 Felix 18.12.): Linien-Info-Kreis (24er-Raster) in Leiste, Liste und Schicht.
+const PL_ICON_INFO='<circle cx="12" cy="12" r="9.5"/><line x1="12" y1="11" x2="12" y2="16.5"/><line x1="12" y1="7.5" x2="12.01" y2="7.5"/>';
+const plInfoSvg=(cls,farbe)=>'<svg class="'+cls+'" viewBox="0 0 24 24" fill="none" stroke="'+farbe+'" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+PL_ICON_INFO+'</svg>';
 /** Alle Einträge der Leiste in Anzeigereihenfolge — dieselbe Liste, aus der die Zähler kommen. */
 function plEintraege(){
   const man=PL_MAN.map(m=>({id:'man:'+m.id, titel:m.titel, text:m.text, kennung:m.regel, orte:m.orte}));
   if(PL&&PL.listenEintraege) return PL.listenEintraege({warns:PL_WARNS, verzahnung:PL_VZ, manuell:man});
   return [...PL_WARNS.filter(n=>n.kat==='warn'), ...PL_VZ.filter(n=>n.kat!=='info').map(n=>({...n,kat:'warn',verzahnung:true})),
-    ...PL_WARNS.filter(n=>n.kat==='hinw'), ...man.map(m=>({...m,kat:'man'}))];
+    ...PL_WARNS.filter(n=>n.kat==='hinw'), ...PL_WARNS.filter(n=>n.kat==='info'),
+    ...PL_VZ.filter(n=>n.kat==='info').map(n=>({...n,verzahnung:true})), ...man.map(m=>({...m,kat:'man'}))];
 }
 // „manuell angepasst“ markiert nur, was von der Auto-Verteilung abweicht (Abnahme 18.12.). Die
 // Auto-Verteilung entsteht aus derselben Vorgabe ohne den jeweiligen Override — gerechnet nur,
@@ -2073,14 +2087,16 @@ function renderPruefleiste(w){
   // Zähler und Liste aus derselben Quelle: was gezählt ist, steht in der Liste.
   const es=plEintraege();
   const z=(PL&&PL.zaehle)?PL.zaehle(es)
-    :{warn:es.filter(n=>n.kat==='warn'&&!n.geprueft).length, hinw:es.filter(n=>n.kat==='hinw'&&!n.geprueft).length, man:es.filter(n=>n.kat==='man').length};
+    :{warn:es.filter(n=>n.kat==='warn'&&!n.geprueft).length, hinw:es.filter(n=>n.kat==='hinw'&&!n.geprueft).length,
+      info:es.filter(n=>n.kat==='info').length, man:es.filter(n=>n.kat==='man').length};
   const leiste=$('pruefLeiste');
   if(leiste){
-    const ZL=(PL&&PL.ZAEHLER)||[{kat:'warn',label:'Warnungen'},{kat:'hinw',label:'Prüfhinweise'},{kat:'man',label:'manuell angepasst'}];
+    const ZL=(PL&&PL.ZAEHLER)||[{kat:'warn',label:'Warnungen'},{kat:'hinw',label:'Prüfhinweise'},{kat:'info',label:'Hinweise'},{kat:'man',label:'manuell angepasst'}];
     leiste.innerHTML=ZL.map(d=>{ const n=z[d.kat]||0;
+      const ic=d.kat==='info'?plInfoSvg('pl-i','currentColor'):'';
       return '<button type="button" class="pl-chip '+d.kat+(plFilter===d.kat?' an':'')+(n?'':' null')+'" data-f="'+d.kat+'"'
         +' aria-pressed="'+(plFilter===d.kat)+'" aria-controls="warns">'
-        +(n?'<b>'+n+'</b>'+d.label:d.label)+'</button>'; }).join('')
+        +ic+(n?'<b>'+n+'</b>'+d.label:d.label)+'</button>'; }).join('')
       +'<button type="button" class="pl-chip alle'+(plFilter==='alle'?' an':'')+'" data-f="alle" aria-pressed="'+(plFilter==='alle')+'" aria-controls="warns">alle</button>';
   }
   renderPlListe();
@@ -2090,7 +2106,7 @@ function renderPlListe(){
   const box=$('warns'); if(!box) return;
   const es=plEintraege();
   const zeilen=es.map(e=>{
-    const sym='<span class="pl-sym" style="color:'+plFarbe(e)+'">'+(PL_SYM[e.kat]||'▲')+'</span>';
+    const sym='<span class="pl-sym" style="color:'+plFarbe(e)+'">'+(e.kat==='info'?plInfoSvg('','currentColor'):(PL_SYM[e.kat]||'▲'))+'</span>';
     const k='<span class="pl-k">'+escP(plKennung(e))+'</span>';
     const txt='<span class="ph-text">'+phEsc(e.titel||e.text)+'</span>';
     const sel=(plSel===e.id)?' sel':'';
@@ -2162,7 +2178,9 @@ function zeichnePlSchicht(P, vbW, vbH, passiv){
     oben:x=>P.topH(Math.max(0,Math.min(P.N-1,Math.floor(x/GRID))))}):null;
   let s='';
   const R=11;   // Radius des Markers in viewBox-Einheiten (bei 100 % = px)
-  for(const e of plEintraege()){
+  // Hinweise (ℹ) zuerst zeichnen: Warn-/Prüfdreiecke an derselben Stelle liegen obenauf.
+  const alle=plEintraege();
+  for(const e of [...alle.filter(e=>e.kat==='info'), ...alle.filter(e=>e.kat!=='info')]){
     const sel=(plSel===e.id);
     if(e.kat==='man'){
       // manuell: kein Warndreieck — markiert (nur die von Auto abweichenden Punkte), solange der
@@ -2179,7 +2197,7 @@ function zeichnePlSchicht(P, vbW, vbH, passiv){
       s+=`<g class="pl-mk" data-id="${escP(e.id)}" data-ort="${i}" transform="translate(${cx-R} ${cy-R})" color="${farbe}">`
         +`<title>${phEsc(e.text)}</title>`
         +`<circle cx="${R}" cy="${R}" r="${R}" fill="#fff" stroke="${sel?'#2563eb':'rgba(0,0,0,.18)'}" stroke-width="${sel?2.5:1}"/>`
-        +`<g transform="translate(${R-8} ${R-8.5}) scale(0.68)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${PL_ICON}</g></g>`; });
+        +`<g transform="translate(${R-8} ${R-8.5}) scale(0.68)" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${e.kat==='info'?PL_ICON_INFO:PL_ICON}</g></g>`; });
   }
   g.innerHTML=s;
 }
@@ -2214,7 +2232,7 @@ function plOeffne(id, anker){
 }
 function plPopFuellen(e){
   const pop=$('plPop'); if(!pop) return;
-  $('plTitel').textContent=(plKennung(e)?plKennung(e)+' · ':'')+({warn:'Warnung',hinw:e.geprueft?'Prüfhinweis (geprüft)':'Prüfhinweis',man:'manuell angepasst'}[e.kat]||'');
+  $('plTitel').textContent=(plKennung(e)?plKennung(e)+' · ':'')+({warn:'Warnung',hinw:e.geprueft?'Prüfhinweis (geprüft)':'Prüfhinweis',info:'Hinweis',man:'manuell angepasst'}[e.kat]||'');
   $('plText').textContent=String(e.text).replace(/^[⚠✖ℹ]\s*/,'');
   $('plVermerk').hidden=!(e.quittierbar&&e.vermerk);
   $('plVermerk').textContent=(e.quittierbar&&e.vermerk)?'✓ '+PH.vermerkText(e.vermerk):'';
