@@ -66,7 +66,7 @@ export const PLANSTIL = Object.freeze({
     ausgleichslage: "#000000",  // K5 (Felix 14.12.2026): testweise schwarz statt orange
     // Positionsplan
     pp_wand: "#d7dbe0", pp_wand_rand: "#000000", pp_blase: "#000000", pp_blase_f0: "#ffffff",
-    pp_verzahnung: "#00ff18", pp_schraffur: "#8a8f96",
+    pp_verzahnung: "#00ff18", pp_schraffur: "#8c8c8c",
   }),
 
   // --- Ansicht Wandmontageplan (Papier-mm, Masstab 1:20 fest) -------------------------

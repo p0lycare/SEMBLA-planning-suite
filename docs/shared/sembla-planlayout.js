@@ -1951,7 +1951,7 @@ export function positionsplanSeite(daten, p = {}) {
     if (!a || !b) continue;
     for (const r of verzahnungsMarke(a.rechteck, b.rechteck)) {
       z += _rect(X(r.x0), Y(r.y0), (r.x1 - r.x0) / m, (r.y1 - r.y0) / m,
-        { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: LW(ST.linie.mittel) });
+        { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: PP_KONTUR });
     }
   }
   // Anschlussfugen je Wandende (T106, Felix 18.12.2026, v3): farbiger Streifen ueber die volle
@@ -1982,12 +1982,12 @@ export function positionsplanSeite(daten, p = {}) {
           e = min ? Math.max(e, Math.min(o1, a1)) : Math.min(e, Math.max(o0, a0));
         }
       }
-      const eP = lxr ? X(e) : Y(e);
-      const l0 = (min ? eP : eP - PP_FUGE_T) - (frei ? (min ? PP_KONTUR / 2 : -PP_KONTUR / 2) : 0);
+      const eP = lxr ? X(e) : Y(e), ext = frei ? PP_KONTUR / 2 : 0, tiefe = PP_FUGE_T + ext;
+      const l0 = min ? eP - ext : eP - PP_FUGE_T;
       const lq0 = (lxr ? Y(q0) : X(q0)) - PP_KONTUR / 2, lqw = (q1 - q0) / m + PP_KONTUR;
-      z += `<g class="ppfuge" data-wand="${_esc(w.id)}" data-fuge="${ende}" data-fugentyp="${typ}" data-tiefe="${PP_FUGE_T}">`
-        + (lxr ? _rect(l0, lq0, PP_FUGE_T, lqw, { fill: ANSCHLUSSFUGE[typ].farbe })
-          : _rect(lq0, l0, lqw, PP_FUGE_T, { fill: ANSCHLUSSFUGE[typ].farbe })) + `</g>`;
+      z += `<g class="ppfuge" data-wand="${_esc(w.id)}" data-fuge="${ende}" data-fugentyp="${typ}" data-tiefe="${_n(tiefe)}">`
+        + (lxr ? _rect(l0, lq0, tiefe, lqw, { fill: ANSCHLUSSFUGE[typ].farbe })
+          : _rect(lq0, l0, lqw, tiefe, { fill: ANSCHLUSSFUGE[typ].farbe })) + `</g>`;
     }
   }
   // Nummernblasen mit Pfeil auf die Vorderseite
@@ -2011,59 +2011,56 @@ export function positionsplanSeite(daten, p = {}) {
   s += _text(PP.fx + 3.7, PP.fy + 5.3, titel, { fs: FS(ST.schrift.blatttitel), fett: true });
 
   // Legende: Ueberschrift „Zeichenerklärung“ im Feld (K2), darunter zwei Spalten mit Ueberschrift
-  // (T106 v3): links „Wände“, rechts „Wandstöße“ (Fugen nur, wenn im Blatt vorhanden)
+  // (T106 v3, nach Felix' Vorlage 18.12.): links „Wände“, rechts „Wandstöße“, Zeilentrenner ueber beide
+  // Spalten (Fugen nur, wenn im Blatt vorhanden)
   const lx = PP.fx, ly = PP.uy, kt = _kastenTitel(lx, ly, KASTEN_TITEL.legende);
   const yk = kt.weiter - FS(ST.schrift.grund) * ST.schrift.zeile_faktor + 0.4;   // Linie unter der Ueberschrift
-  const fs = FS(ST.schrift.grund), kh = 5.2, rh = (ly + PP.uh - yk - kh) / 3, y0 = yk + kh;
-  const c2 = lx + 85;                                                   // Spaltentrenner
+  const fs = 2.65, kh = 5.16, rh = (ly + PP.uh - yk - kh) / 3, y0 = yk + kh;
+  const c2 = lx + 80.89;                                                          // Spaltentrenner
+  const ls = LW(ST.linie.rahmen);
   let lg = _rahmen(lx, ly, PP.lb, PP.uh) + kt.svg;
-  lg += _linie(lx, yk, lx + PP.lb, yk, F.rahmen, LW(ST.linie.rahmen))
-    + _linie(lx, y0, lx + PP.lb, y0, F.rahmen, LW(ST.linie.rahmen))
-    + _linie(c2, yk, c2, ly + PP.uh, F.rahmen, LW(ST.linie.rahmen));
-  lg += _text(lx + 2.9, yk + kh / 2 + fs * 0.35, "Wände", { fett: true })
-    + _text(c2 + 2.9, yk + kh / 2 + fs * 0.35, "Wandstöße", { fett: true });
-  const tx = lx + 17.5, wr = (x, y, w, h) => _rect(x, y, w, h, { fill: F.pp_wand }), kr = (x, y, w, h) => _rect(x, y, w, h, { stroke: F.pp_wand_rand, sw: PP_KONTUR });
+  for (const yy of [yk, y0, y0 + rh, y0 + 2 * rh]) lg += _linie(lx, yy, lx + PP.lb, yy, F.rahmen, ls);
+  lg += _linie(c2, yk, c2, ly + PP.uh, F.rahmen, ls);
+  lg += _text(lx + 2.9, yk + kh / 2 + fs * 0.35, "Wände", { fs, fett: true })
+    + _text(c2 + 2.9, yk + kh / 2 + fs * 0.35, "Wandstöße", { fs, fett: true });
+  const tx = lx + 18.7, WD = 1.76, WL = 13.3;
+  const wr = (x, y, w, h) => _rect(x, y, w, h, { fill: F.pp_wand });
+  const kr = (x, y, w, h) => _rect(x, y, w, h, { stroke: F.pp_wand_rand, sw: PP_KONTUR });
+  const txt = (x, yc, t) => _text(x, yc + fs * 0.35, t, { fs });
+  const kopfBlase = (y, nr, f30) => (nr ? _blase(lx + 5.2, y, nr, f30)
+      : `<circle cx="${_n(lx + 5.2)}" cy="${_n(y)}" r="${_n(SY.blase_r)}" fill="${F.pp_blase_f0}" stroke="${F.pp_blase}" stroke-width="${_n(LW(ST.linie.mittel))}"/>`)
+    + _pfeil(lx + 7.6, y, lx + 11.4, y);
   // links 1: Pfeil zur Vorderseite
-  lg += `<circle cx="${_n(lx + 5.2)}" cy="${_n(y0 + rh / 2)}" r="${_n(SY.blase_r)}" fill="${F.pp_blase_f0}" stroke="${F.pp_blase}" `
-    + `stroke-width="${_n(LW(ST.linie.mittel))}"/>` + _pfeil(lx + 7.6, y0 + rh / 2, lx + 11.4, y0 + rh / 2)
-    + _text(tx, y0 + rh / 2 + fs * 0.35, "Pfeil zur Vorderseite der Wand");
-  // links 2: SEMBLA-Wand ohne besondere Anforderungen
-  {
-    const y = y0 + rh;
-    lg += _blase(lx + 5.2, y + 3.3, "18", false) + _pfeil(lx + 7.6, y + 3.3, lx + 11.4, y + 3.3)
-      + wr(lx + 2.9, y + 6.8, 13.3, 3.1) + kr(lx + 2.9, y + 6.8, 13.3, 3.1)
-      + _text(tx, y + rh / 2 + fs * 0.35, "SEMBLA-Wand ohne besondere Anforderungen");
-  }
-  // links 3: F30
-  {
-    const y = y0 + 2 * rh;
-    lg += _blase(lx + 5.2, y + 3.3, "35", true) + _pfeil(lx + 7.6, y + 3.3, lx + 11.4, y + 3.3)
-      + wr(lx + 2.9, y + 6.8, 13.3, 3.1)
-      + _schraffur(lx + 2.9, y + 6.8, 13.3, 3.1, F.pp_schraffur, 2.6, PP_SCHRAFFUR_SW)
-      + kr(lx + 2.9, y + 6.8, 13.3, 3.1)
-      + _text(tx, y + rh / 2 + fs * 0.35, "SEMBLA-Wand mit F30 Brandschutzanforderung");
+  lg += kopfBlase(y0 + rh / 2, null) + txt(tx, y0 + rh / 2, "Der Pfeil zeigt immer auf die Vorderseite der Wand");
+  // links 2 und 3: Wand ohne / mit F30 (Blase mit Pfeil, darunter der Wandstreifen)
+  for (const [i, nr, f30, t] of [[1, "18", false, "SEMBLA-Wand ohne besondere Anforderungen"],
+    [2, "35", true, "SEMBLA-Wand mit F30 Brandschutzanforderung"]]) {
+    const y = y0 + i * rh, wy = y + 7.5;
+    lg += kopfBlase(y + 4.15, nr, f30) + wr(lx + 2.9, wy, WL, WD)
+      + (f30 ? _schraffur(lx + 2.9, wy, WL, WD, F.pp_schraffur, 2.6, PP_SCHRAFFUR_SW) : "")
+      + kr(lx + 2.9, wy, WL, WD) + txt(tx, y + rh / 2, t);
   }
   // rechts: Wandstoesse
   {
-    const sx = c2 + 2.4, rx = c2 + 11.5, wl = 7.0, wd = 3.1;
+    const sx = c2 + 2.83, rx = c2 + 15.53, wl = 10.58, wd = 1.66;
     let zi = 0;
-    // Verzahnter Stoss — Zeichen wie im Plan (T an zwei kleinen Wandstuecken)
+    // Verzahnter Stoss — T an zwei kleinen Wandstuecken
     {
-      const y = y0 + rh / 2, d = 2.0, cx = sx + wl / 2;
-      lg += wr(sx, y - 2.6, wl, d) + kr(sx, y - 2.6, wl, d) + wr(cx - d / 2, y - 0.6, d, 3.4) + kr(cx - d / 2, y - 0.6, d, 3.4);
-      for (const r of verzahnungsMarke({ x_min: sx, x_max: sx + wl, y_min: y - 2.6, y_max: y - 0.6 },
-        { x_min: cx - d / 2, x_max: cx + d / 2, y_min: y - 2.6, y_max: y + 2.8 })) {
-        lg += _rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: PP_KONTUR });
+      const yt = y0 + rh / 2 - 2.11, d = 1.69, cx = sx + wl / 2;
+      lg += wr(sx, yt, wl, wd) + kr(sx, yt, wl, wd) + wr(cx - d / 2, yt + wd, d, 2.58) + kr(cx - d / 2, yt + wd, d, 2.58);
+      for (const r of verzahnungsMarke({ x_min: sx, x_max: sx + wl, y_min: yt, y_max: yt + wd },
+        { x_min: cx - d / 2, x_max: cx + d / 2, y_min: yt, y_max: yt + wd + 2.58 })) {
+        lg += _rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0, { fill: F.pp_verzahnung, stroke: F.pp_verzahnung, sw: 0.088 });
       }
-      lg += _text(rx, y + fs * 0.35, "Verzahnter Stoß");
+      lg += txt(rx, y0 + rh / 2, "Verzahnter Stoß");
       zi++;
     }
     for (const typ of /** @type {const} */ (["brandschutz", "stoss"])) {
       if (!fugenVorkommen.has(typ)) continue;
-      const y = y0 + zi * rh + rh / 2;
-      lg += `<g class="ppfuge-legende" data-fugentyp="${typ}">` + wr(sx, y - wd / 2, wl, wd) + kr(sx, y - wd / 2, wl, wd)
-        + _rect(sx + wl - PP_KONTUR / 2, y - wd / 2 - PP_KONTUR / 2, PP_FUGE_T, wd + PP_KONTUR, { fill: ANSCHLUSSFUGE[typ].farbe }) + `</g>`
-        + _text(rx, y + fs * 0.35, typ === "brandschutz" ? "Brandschutzfuge (15 mm)" : "Stoßfuge (7,5 mm)");
+      const yc = y0 + zi * rh + rh / 2, yt = yc - wd / 2;
+      lg += `<g class="ppfuge-legende" data-fugentyp="${typ}">` + wr(sx, yt, wl, wd) + kr(sx, yt, wl, wd)
+        + _rect(sx + wl - 0.78, yt - 0.15, 0.84, wd + 0.3, { fill: ANSCHLUSSFUGE[typ].farbe }) + `</g>`
+        + txt(rx, yc, typ === "brandschutz" ? "Brandschutzfuge (15 mm)" : "Stoßfuge (7,5 mm)");
       zi++;
     }
   }
