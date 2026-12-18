@@ -23,7 +23,7 @@
 
 import { durchbruchPruefung, verstossArt, verstossText, stegBefunde, stegArt, stegText,
   nichtObenOffen, nichtObenOffenArt, nichtObenOffenText } from "./sembla-durchbruch.js";
-import { abdeckblechBelegung, abdeckblechNummer, wandNrAusName } from "./sembla-bom.js";
+import { abdeckblechBelegung, abdeckblechHinweisText, abdeckblechNummer, wandNrAusName } from "./sembla-bom.js";
 // Weitergereicht, damit Leser (Geschossplan) die Durchbrüche aus DERSELBEN Quelle zählen.
 export { durchbrueche, durchbruchPos, DURCHBRUCH_GRENZEN } from "./sembla-durchbruch.js";
 
@@ -218,10 +218,9 @@ export function pruefhinweise(w) {
 }
 
 /**
- * T81 Abdeckbleche (Felix 16.12.2026): je Blech, an dem weniger Schrauben setzbar sind als
- * Soll („nur n von m Schrauben setzbar“, „1 statt n Schrauben: nutzbare Löcher liegen
- * nebeneinander“, Runde 2) oder gar keine („kein nutzbares Loch“), ein
- * quittierbarer Prüfhinweis mit Blechnummer (Wandnummer.Blechnummer). Quelle ist allein
+ * T81 Abdeckbleche: je Blech, an dem zwei Schrauben nur mit einer Lücke über 375 mm setzbar sind
+ * („Abstand X mm > 375 mm“, X = größte Lücke; Felix 18.12.2026) oder gar keine („kein nutzbares
+ * Loch“), ein quittierbarer Prüfhinweis mit Blechnummer (Wandnummer.Blechnummer). Quelle ist allein
  * `abdeckblechBelegung` (sembla-bom.js) — dieselbe Ableitung wie Stückliste und Plan.
  * @param {any} w Wandelement @param {number|null} [wandNr] aktuelle Wandnummer (sonst aus dem Namen)
  */
@@ -232,13 +231,12 @@ export function abdeckblechHinweise(w, wandNr) {
   const nr = wandNr != null ? wandNr : wandNrAusName(w.name);
   return bel.bleche.filter(b => b.hinweis).map((b) => {
     const art = "t81_abdeckblech:" + b.nr;
-    const daten = { blech: b.nr, x0_mm: b.x0_mm, raster_mm: b.raster_mm, soll: b.soll, schrauben: b.je_seite };
+    const daten = { blech: b.nr, x0_mm: b.x0_mm, raster_mm: b.raster_mm, schrauben: b.je_seite,
+      max_abstand_mm: b.max_abstand_mm };
     const text = `⚠ Abdeckblech ${abdeckblechNummer(nr, b.nr)} (${b.raster_mm} mm): `
       + (b.hinweis === "kein_loch"
         ? "kein nutzbares Loch — keine Schraube, nicht verschrauben (Löcher auf Steinstoß bzw. ohne Stein darunter)."
-        : b.hinweis === "nebeneinander"
-          ? `${b.je_seite} statt ${b.soll} Schrauben: nutzbare Löcher liegen nebeneinander — zwischen zwei Schrauben mindestens 250 mm.`
-          : `nur ${b.je_seite} von ${b.soll} Schrauben setzbar — die übrigen Löcher liegen auf einem Steinstoß, ohne Stein darunter oder näher als 250 mm an einer Schraube.`);
+        : `${abdeckblechHinweisText(b.hinweis, b.max_abstand_mm)} — dazwischen liegen die Löcher auf einem Steinstoß bzw. ohne Stein darunter; Befestigung prüfen.`);
     const fp = fingerabdruck(art, daten, w);
     return { art, regel: "T81", daten, text, fingerabdruck: fp, vermerk: vermerkFuer(w, art, fp) };
   });

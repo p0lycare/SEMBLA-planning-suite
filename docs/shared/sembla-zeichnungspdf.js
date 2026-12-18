@@ -73,7 +73,7 @@
  * ES-Modul.
  */
 
-import { ART_LABEL, ART_SYMBOL, mitAbdeckblechSoll } from "./sembla-bom.js";
+import { ART_LABEL, ART_SYMBOL } from "./sembla-bom.js";
 import { SEITEN } from "./sembla-constraints.js";
 import {
   BLATT as BLATT_LP, blattInnen as blattInnenLp, BRANDKLASSE as BRAND_LP,
@@ -1173,12 +1173,6 @@ export function blaetterFuerGeschoss(p) {
  *   luecken:string[], zipName:string}}
  */
 export function blaetterProjekt(p) {
-  // T81: die Abdeckblech-Schrauben rechnen mit der Sollzahl DIESES Projekts (nicht der des
-  // gerade aktiven) — fuer Wandblatt, Plan-Stueckliste und Abdeckblech-Seite.
-  return mitAbdeckblechSoll(MAPPE.abdeckblechSoll(p.mappe), () => _blaetterProjekt(p));
-}
-
-function _blaetterProjekt(p) {
   const m = MAPPE.normMappe(p.mappe);
   const orte = MAPPE.alleGeschosse(m);
   const namen = pdfNamen(orte.map((o) => ({

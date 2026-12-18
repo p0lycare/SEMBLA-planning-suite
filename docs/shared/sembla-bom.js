@@ -649,17 +649,20 @@ function _dichtVariante(w) {
 // 125 mm ab Blechanfang, keins an den Blechenden (1250 → 9, 625 → 4, 375 → 2, 250 → 1 je
 // Seite). Ein Loch ist NUTZBAR nur über einer Nut der dort obersten Steinreihe (Stein mit
 // x0 < x < x1, strikt). Gesperrt ist ein Loch auf einem Steinstoß/Steinrand (x = x0 oder x1) und
-// wo dort kein Stein liegt (Öffnung, Durchbruch, ausgesparte Lage der Verzahnung). Je Blech und
-// Seite gilt eine SOLLZAHL je Blechlänge (Projektparameter, Start 1250 = 3, 625 = 2, 375 = 1,
-// 250 = 1); gewählt werden: 1 → erstes nutzbares Loch, 2 → erstes + letztes, 3 → dazu das
-// nutzbare Loch am nächsten zur Mitte zwischen beiden, > 3 → erstes + letztes und der Rest so,
-// dass der größte Abstand minimal wird (Gleichstand jeweils links). Runde 2 (Felix 16.12.2026):
-// innerhalb eines Blechs MINDESTENS 250 mm zwischen zwei Schrauben, nie zwei benachbarte Löcher;
-// liegen die nutzbaren Löcher nebeneinander, nur das linke + Prüfhinweis „nebeneinander“.
-// Weniger setzbar als Soll ⇒ Prüfhinweis; keins nutzbar ⇒ keine Schraube + Prüfhinweis. Nie auf
-// einen Steinstoß ausweichen. Vorder- und Rückseite gleich, kein Maximalabstand.
-// Ein Sonderzuschnitt (sollte es nicht geben) bekommt die Löcher im selben Raster, die Sollzahl
-// und in der Stückliste das Blech der nächstgrößeren Standardlänge (daraus wird zugeschnitten).
+// wo dort kein Stein liegt (Öffnung, Durchbruch, ausgesparte Lage der Verzahnung).
+//
+// SCHRAUBEN (Felix 18.12.2026, ersetzt Sollzahl und Mindestabstand 250 mm der Runde 2 vom
+// 16.12.): je Blech und Seite eine Kette — erste Schraube ins erste nutzbare Loch, dann jeweils
+// ins WEITESTE nutzbare Loch höchstens 375 mm weiter, bis ein voller 375er-Schritt das Blechende
+// erreicht; bleiben danach mehr als 250 mm bis zum Blechende, noch eine ins letzte nutzbare Loch.
+// Frei: 1250 → 125/500/875/1125, 625 → 125/500, 375 → 125, 250 → 125. Kein Mindestabstand
+// (Schrauben dürfen in benachbarten Löchern sitzen), keine Sollzahl. Geht es nur mit einer Lücke
+// über 375 mm ⇒ Prüfhinweis „Abstand X mm > 375 mm“; keins nutzbar ⇒ keine Schraube +
+// Prüfhinweis. Nie auf einen Steinstoß ausweichen. Vorder- und Rückseite gleich; die 375 mm
+// gelten nur innerhalb eines Blechs, nicht über den Blechstoß.
+// Ein Sonderzuschnitt (sollte es nicht geben) bekommt die Löcher im selben Raster (Regel mit
+// seiner eigenen Länge) und in der Stückliste das Blech der nächstgrößeren Standardlänge (daraus
+// wird zugeschnitten).
 //
 // EINE Ableitung (`abdeckblechBelegung`) für Stückliste (Wand, Gesamt, Plan), Prüfhinweise und
 // die Darstellung im Planexport.
@@ -679,9 +682,6 @@ export const ABDECKBLECH_LOCH_RASTER_MM = 125;
 /** Standardlängen des Abdeckblechs (mm), aufsteigend — dieselben wie beim Spannblech unten. */
 export const ABDECKBLECH_STANDARD_MM = Object.freeze([250, 375, 625, 1250]);
 
-/** Startwerte der Schrauben-Sollzahl je Blech und Seite (Felix 16.12.2026). */
-export const ABDECKBLECH_SCHRAUBEN_SOLL_START = Object.freeze({ 1250: 3, 625: 2, 375: 1, 250: 1 });
-
 /** Zahl der Löcher je Seite eines Blechs der Länge `rasterMm` (keins an den Enden). */
 export function abdeckblechLochzahl(rasterMm) {
   const n = Math.round((+rasterMm || 0) / ABDECKBLECH_LOCH_RASTER_MM) - 1;
@@ -693,58 +693,6 @@ export function abdeckblechStandardLaenge(rasterMm) {
   const L = +rasterMm || 0;
   return ABDECKBLECH_STANDARD_MM.find((s) => L <= s + 0.5)
     ?? ABDECKBLECH_STANDARD_MM[ABDECKBLECH_STANDARD_MM.length - 1];
-}
-
-/**
- * Sollzahlen normalisieren (Projektparameter). Je Standardlänge eine ganze Zahl von 1 bis zur
- * Lochzahl dieser Länge; fehlt ein Wert oder ist er unzulässig, gilt der Startwert. Ein
- * Altprojekt ohne Angabe bekommt damit genau die Startwerte.
- * @param {any} x @returns {{1250:number, 625:number, 375:number, 250:number}}
- */
-export function normAbdeckblechSchraubenSoll(x) {
-  const o = (x && typeof x === "object") ? x : {};
-  /** @type {any} */
-  const aus = {};
-  for (const L of ABDECKBLECH_STANDARD_MM) {
-    const v = Number(o[L]);
-    const max = Math.max(1, abdeckblechLochzahl(L));
-    aus[L] = Number.isInteger(v) && v >= 1 && v <= max ? v : ABDECKBLECH_SCHRAUBEN_SOLL_START[L];
-  }
-  return aus;
-}
-
-/** Sind die Sollzahlen genau die Startwerte? (Dann muss im Projekt nichts stehen.) */
-export function istAbdeckblechSollStart(x) {
-  const n = normAbdeckblechSchraubenSoll(x);
-  return ABDECKBLECH_STANDARD_MM.every((L) => n[L] === ABDECKBLECH_SCHRAUBEN_SOLL_START[L]);
-}
-
-// Wirksame Sollzahlen des GERADE GELADENEN Projekts. Diese Datei kennt keine Speicherschicht;
-// `storage.js` setzt den Wert aus dem aktiven Projekt (beim Laden und bei jeder Änderung). Ohne
-// Projekt gelten die Startwerte. Jede Funktion nimmt die Sollzahlen auch ausdrücklich an.
-let _abdeckSoll = normAbdeckblechSchraubenSoll(null);
-
-/** Sollzahlen des aktiven Projekts setzen (von `storage.js`). @param {any} x */
-export function setzeAbdeckblechSchraubenSoll(x) { _abdeckSoll = normAbdeckblechSchraubenSoll(x); }
-
-/**
- * `fn` mit den Sollzahlen eines bestimmten Projekts rechnen (synchron) und danach den vorigen
- * Stand wiederherstellen — fuer Ausgaben eines anderen als des aktiven Projekts (Export).
- * @template T @param {any} soll @param {() => T} fn @returns {T}
- */
-export function mitAbdeckblechSoll(soll, fn) {
-  const alt = _abdeckSoll;
-  _abdeckSoll = normAbdeckblechSchraubenSoll(soll);
-  try { return fn(); } finally { _abdeckSoll = alt; }
-}
-
-/** Die wirksamen Sollzahlen (Kopie). */
-export function abdeckblechSchraubenSoll() { return { ..._abdeckSoll }; }
-
-/** Sollzahl je Seite für ein Blech der Länge `rasterMm` (Sonderzuschnitt: nächstgrößere Länge). */
-export function abdeckblechSollZahl(rasterMm, soll = _abdeckSoll) {
-  const s = normAbdeckblechSchraubenSoll(soll);
-  return s[abdeckblechStandardLaenge(rasterMm)];
 }
 
 /**
@@ -843,73 +791,72 @@ export function abdeckblechSteinreihe(w) {
   return aus.sort((a, b) => a.x0 - b.x0);
 }
 
-/** Mindestabstand zweier Schrauben innerhalb eines Blechs (mm), T81 Runde 2 (Felix 16.12.2026). */
-export const ABDECKBLECH_SCHRAUBEN_MINDESTABSTAND_MM = 250;
+/** Höchstabstand zweier Schrauben innerhalb eines Blechs (mm), Felix 18.12.2026. */
+export const ABDECKBLECH_SCHRAUBEN_HOECHSTABSTAND_MM = 375;
+
+/** Bleibt hinter der letzten Kettenschraube mehr als das frei, kommt eine Endschraube (mm). */
+export const ABDECKBLECH_SCHRAUBEN_ENDABSTAND_MM = 250;
 
 /**
- * Schraubenlöcher wählen (T81, Runde 2 Felix 16.12.2026): aus den nutzbaren Lochpositionen
- * (aufsteigend) bis zu `n` Stück, je zwei Schrauben mindestens 250 mm auseinander (nie zwei
- * benachbarte Löcher).
- * 1 → erstes nutzbares Loch. ≥ 2 → erstes (a) und letztes (b); liegen beide näher als 250 mm
- * (nebeneinander), nur a + Hinweis „nebeneinander“. 3 → dazu das nutzbare Loch mit ≥ 250 mm zu a
- * und b am nächsten zur Mitte (Gleichstand links); gibt es keins, nur a und b + „zu_wenig“.
- * > 3 → erstes + letztes, der Rest so, dass der größte Abstand minimal wird (Gleichstand: die
- * links liegende Wahl), nur Folgen mit allen Abständen ≥ 250; geht es mit der Sollzahl nicht,
- * mit weniger + „zu_wenig“. Nur ein nutzbares Loch bei Soll ≥ 2 ⇒ dieses + „zu_wenig“.
- * @param {number[]} nutz @param {number} n
- * @returns {{schrauben:number[], hinweis:null|"kein_loch"|"zu_wenig"|"nebeneinander"}}
+ * Schraubenlöcher eines Blechs wählen (Felix 18.12.2026; ersetzt Sollzahl + Mindestabstand der
+ * Runde 2 vom 16.12.). Vorder- und Rückseite gleich. `nutz` = nutzbare Lochpositionen ab
+ * Blechanfang, aufsteigend; `L` = Rastermaß des Blechs.
+ *
+ * 1. Erste Schraube ins erste nutzbare Loch.
+ * 2. Solange die letzte Schraube `cur` mit einem vollen 375er-Schritt das Blechende noch nicht
+ *    erreicht (cur + 375 < L): die nächste ins WEITESTE nutzbare Loch mit Abstand ≤ 375 zu cur
+ *    (+375, sonst +250, sonst +125). Liegt dort keins, aber weiter hinten noch eins: das nächste
+ *    nutzbare Loch (erzwungene Lücke > 375 ⇒ Hinweis „abstand“). Liegt hinter cur keins mehr: Ende.
+ * 3. Ende: Bleibt bis zum Blechende mehr als 250 mm (L − cur > 250) und liegt dahinter noch ein
+ *    nutzbares Loch, eine Schraube ins LETZTE nutzbare Loch (Lücke dahin > 375 ⇒ „abstand“).
+ * 4. Kein nutzbares Loch ⇒ keine Schraube, Hinweis „kein_loch“.
+ *
+ * Kein Mindestabstand: Schrauben dürfen in benachbarten Löchern sitzen. Frei ergibt das
+ * 1250 → 125/500/875/1125, 625 → 125/500, 375 → 125, 250 → 125. Die 375 mm gelten nur innerhalb
+ * des Blechs, nicht über den Blechstoß.
+ * @param {number[]} nutz @param {number} L Rastermaß des Blechs (mm)
+ * @returns {{schrauben:number[], hinweis:null|"kein_loch"|"abstand", max_abstand_mm:number}}
+ *   `max_abstand_mm` = größte Lücke zwischen zwei Schrauben des Blechs (0 bei ≤ 1 Schraube)
  */
-export function abdeckblechSchraubenRegel(nutz, n) {
-  const MIN = ABDECKBLECH_SCHRAUBEN_MINDESTABSTAND_MM - 1e-9;
-  if (!nutz.length || n <= 0) return { schrauben: [], hinweis: "kein_loch" };
-  const a = nutz[0], b = nutz[nutz.length - 1];
-  if (n === 1) return { schrauben: [a], hinweis: null };
-  if (nutz.length === 1) return { schrauben: [a], hinweis: "zu_wenig" };
-  if (b - a < MIN) return { schrauben: [a], hinweis: "nebeneinander" };
-  if (n === 2) return { schrauben: [a, b], hinweis: null };
-  const innen = nutz.slice(1, -1).filter((x) => x - a >= MIN && b - x >= MIN);
-  for (let k = n - 2; k >= 1; k--) {
-    /** @type {number[]|null} */
-    let bestSeq = null; let bestKey = Infinity; let bestPos = Infinity;
-    const wahl = [];
-    const lauf = (start) => {
-      if (wahl.length === k) {
-        const seq = [a, ...wahl, b];
-        let g = 0;
-        for (let i = 1; i < seq.length; i++) {
-          const d = seq[i] - seq[i - 1];
-          if (d < MIN) return;
-          g = Math.max(g, d);
-        }
-        if (k === 1) {
-          // eine Mittelschraube: am naechsten zur Mitte, Gleichstand links
-          const d = Math.abs(wahl[0] - (a + b) / 2);
-          if (d < bestKey - 1e-9 || (Math.abs(d - bestKey) <= 1e-9 && wahl[0] < bestPos)) {
-            bestKey = d; bestPos = wahl[0]; bestSeq = seq;
-          }
-        } else if (g < bestKey - 1e-9) { bestKey = g; bestSeq = seq; }
-        return;
-      }
-      for (let i = start; i <= innen.length - (k - wahl.length); i++) {
-        wahl.push(innen[i]); lauf(i + 1); wahl.pop();
-      }
-    };
-    lauf(0);
-    if (bestSeq) return { schrauben: bestSeq, hinweis: k === n - 2 ? null : "zu_wenig" };
+export function abdeckblechSchraubenRegel(nutz, L) {
+  const MAX = ABDECKBLECH_SCHRAUBEN_HOECHSTABSTAND_MM, END = ABDECKBLECH_SCHRAUBEN_ENDABSTAND_MM;
+  const E = 1e-9;
+  if (!nutz.length) return { schrauben: [], hinweis: "kein_loch", max_abstand_mm: 0 };
+  const s = [nutz[0]];                                  // (1) erstes nutzbares Loch
+  let hinweis = null;
+  for (;;) {                                            // (2) Kette
+    const cur = s[s.length - 1];
+    if (cur + MAX >= L - E) break;                      // voller Schritt reicht ans Blechende
+    const rest = nutz.filter((x) => x > cur + E);
+    if (!rest.length) break;                            // dahinter kein nutzbares Loch mehr
+    const imFenster = rest.filter((x) => x - cur <= MAX + E);
+    if (imFenster.length) s.push(imFenster[imFenster.length - 1]);   // das weiteste ≤ 375
+    else { s.push(rest[0]); hinweis = "abstand"; }     // erzwungene Lücke > 375
   }
-  return { schrauben: [a, b], hinweis: "zu_wenig" };
+  const cur = s[s.length - 1], letztes = nutz[nutz.length - 1];
+  if (L - cur > END + E && letztes > cur + E) {         // (3) Endschraube
+    if (letztes - cur > MAX + E) hinweis = "abstand";
+    s.push(letztes);
+  }
+  let max = 0;
+  for (let i = 1; i < s.length; i++) max = Math.max(max, s[i] - s[i - 1]);
+  return { schrauben: s, hinweis, max_abstand_mm: max };
 }
 
-/** Nur die gewählten Löcher aus `abdeckblechSchraubenRegel`. @param {number[]} nutz @param {number} n */
-export function abdeckblechSchraubenWahl(nutz, n) {
-  return abdeckblechSchraubenRegel(nutz, n).schrauben;
+/** Nur die gewählten Löcher aus `abdeckblechSchraubenRegel`. @param {number[]} nutz @param {number} L */
+export function abdeckblechSchraubenWahl(nutz, L) {
+  return abdeckblechSchraubenRegel(nutz, L).schrauben;
 }
 
-/** Text eines Blechhinweises (Prüfhinweis und Vorbereitungsliste, ohne Großschreibung). */
-export function abdeckblechHinweisText(hinweis, jeSeite, soll) {
+/**
+ * Kurztext eines Blechhinweises (Vorbereitungsliste, Stücklisten; ohne Großschreibung).
+ * @param {null|"kein_loch"|"abstand"} hinweis @param {number} [maxAbstand] größte Lücke (mm)
+ */
+export function abdeckblechHinweisText(hinweis, maxAbstand) {
   if (hinweis === "kein_loch") return "kein nutzbares Loch";
-  if (hinweis === "nebeneinander") return `${jeSeite} statt ${soll} Schrauben: nutzbare Löcher liegen nebeneinander`;
-  if (hinweis === "zu_wenig") return `nur ${jeSeite} von ${soll} Schrauben setzbar`;
+  if (hinweis === "abstand") {
+    return `Abstand ${Math.round(+maxAbstand || 0)} mm > ${ABDECKBLECH_SCHRAUBEN_HOECHSTABSTAND_MM} mm`;
+  }
   return null;
 }
 
@@ -935,36 +882,33 @@ export function wandNrAusName(name) {
  * DIE Ableitung der Abdeckbleche einer Wand (T81) — Stückelung, Löcher, Schrauben, Hinweise.
  * `null`, wenn die Wand keine Abdeckbleche hat (Spannblech oben, Altbundle).
  * @param {any} w Wandelement
- * @param {any} [soll] Sollzahlen je Standardlänge (Standard: die des aktiven Projekts)
  * @returns {null|{bleche:Array<{nr:number, x0_mm:number, x1_mm:number, raster_mm:number,
- *   bauteil_mm:number, art:"standard"|"sonder", std_mm:number, soll:number,
+ *   bauteil_mm:number, art:"standard"|"sonder", std_mm:number,
  *   loecher:Array<{pos_mm:number, status:"nut"|"stoss"|"kein_stein", schraube:boolean}>,
  *   schrauben_mm:number[], je_seite:number, gesamt:number,
- *   hinweis:null|"kein_loch"|"zu_wenig"|"nebeneinander", hinweis_text:string|null}>,
+ *   max_abstand_mm:number, hinweis:null|"kein_loch"|"abstand", hinweis_text:string|null}>,
  *   luecken:Array<{x0_mm:number, x1_mm:number, laenge_mm:number}>,
- *   schrauben_gesamt:number, soll:Record<string,number>}}
+ *   schrauben_gesamt:number}}
  */
-export function abdeckblechBelegung(w, soll = _abdeckSoll) {
+export function abdeckblechBelegung(w) {
   const teile = abdeckblechTeile(w);
   if (!teile) return null;
-  const S = normAbdeckblechSchraubenSoll(soll);
   const sortiert = teile.slice().sort((p, q) => p.x0_mm - q.x0_mm);
   const bleche = sortiert.map((t, i) => {
     const std = abdeckblechStandardLaenge(t.raster_mm);
-    const sollN = S[std];
     const loecher = [];
     for (let k = 1; k <= abdeckblechLochzahl(t.raster_mm); k++) {
       const pos = k * ABDECKBLECH_LOCH_RASTER_MM;
       loecher.push({ pos_mm: pos, status: abdeckblechLochStatus(w, t.x0_mm + pos), schraube: false });
     }
     const nutz = loecher.filter((l) => l.status === "nut").map((l) => l.pos_mm);
-    const { schrauben, hinweis } = abdeckblechSchraubenRegel(nutz, sollN);
+    const { schrauben, hinweis, max_abstand_mm } = abdeckblechSchraubenRegel(nutz, t.raster_mm);
     for (const l of loecher) l.schraube = schrauben.includes(l.pos_mm);
     return {
       nr: i + 1, x0_mm: t.x0_mm, x1_mm: t.x0_mm + t.raster_mm, raster_mm: t.raster_mm,
-      bauteil_mm: t.bauteil_mm, art: t.art, std_mm: std, soll: sollN, loecher,
-      schrauben_mm: schrauben, je_seite: schrauben.length, gesamt: 2 * schrauben.length, hinweis,
-      hinweis_text: abdeckblechHinweisText(hinweis, schrauben.length, sollN),
+      bauteil_mm: t.bauteil_mm, art: t.art, std_mm: std, loecher,
+      schrauben_mm: schrauben, je_seite: schrauben.length, gesamt: 2 * schrauben.length,
+      max_abstand_mm, hinweis, hinweis_text: abdeckblechHinweisText(hinweis, max_abstand_mm),
     };
   });
   // Auslassungen: Strecken der Wand ohne Blech (Aussparung [A-29], Kürzung an der Verzahnung).
@@ -976,7 +920,7 @@ export function abdeckblechBelegung(w, soll = _abdeckSoll) {
     x = Math.max(x, b.x1_mm);
   }
   if (L > x + 0.5) luecken.push({ x0_mm: x, x1_mm: L, laenge_mm: L - x });
-  return { bleche, luecken, schrauben_gesamt: bleche.reduce((a, b) => a + b.gesamt, 0), soll: S };
+  return { bleche, luecken, schrauben_gesamt: bleche.reduce((a, b) => a + b.gesamt, 0) };
 }
 
 // ------------------------------------------- Winkel Seitenanschluss (T10, Felix 13.12.2026)

@@ -1116,8 +1116,8 @@ export const ROLLEN = [
   { id: "bohrschraube_gipsfaser", label: "Bohrschraube Gipsfaserstreifen", kategorie: "verbrauch",
     modul: 1, gruppe: "Anschluss", einheit: "Stk", mass: null, bepreist: true,
     hinweis: "Befestigt die Gipsfaserstreifen am Abdeckblech, durch die Löcher im 125-mm-Raster — nur "
-      + "über einer Steinnut, nie auf einem Steinstoß. Sollzahl je Blechlänge und Seite ist ein "
-      + "Projektparameter (Modul 1 › Auslegung, Start 1250: 3, 625: 2, 375: 1, 250: 1); die Menge "
+      + "über einer Steinnut, nie auf einem Steinstoß. Je Blech und Seite höchstens 375 mm zwischen "
+      + "zwei Schrauben (frei: 1250 → 4, 625 → 2, 375 → 1, 250 → 1, Felix 18.12.2026); die Menge "
       + "ist die Zahl der tatsächlich gesetzten Schrauben beider Seiten, ohne Puffer." },
   // [A-6] WAS in die inneren Stossfugen kommt, ist allein die Produktwahl dieser Rolle — je
   // Wand ein Produkt (z. B. Dichtstreifen ODER Gipsfaserstreifen), keine eigene Zeile je

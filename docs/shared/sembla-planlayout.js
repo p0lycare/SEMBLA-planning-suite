@@ -36,7 +36,8 @@ import {
 } from "./sembla-montage.js";
 import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
 import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung, kimmsteinBezeichnung,
-  kimmsteinZuschnittBezeichnung, abdeckblechBelegung, abdeckblechNummer, abdeckblechSteinreihe } from "./sembla-bom.js";
+  kimmsteinZuschnittBezeichnung, abdeckblechBelegung, abdeckblechNummer, abdeckblechSteinreihe,
+  abdeckblechHinweisText } from "./sembla-bom.js";
 import { standardOptionen as lpStandard } from "./sembla-lageplan.js";
 import { verzahnteEnden, ANSCHLUSSFUGE } from "./sembla-automass.js";
 
@@ -1339,8 +1340,7 @@ export const ABDECKBLECH_SCHRITTE = Object.freeze([
 /** Kurztexte der Vorbereitungsliste je Hinweis. */
 function _abHinweis(b) {
   if (b.hinweis === "kein_loch") return "Kein nutzbares Loch, nicht verschrauben";
-  if (b.hinweis === "nebeneinander") return `${b.je_seite} statt ${b.soll} Schrauben: nutzbare Löcher liegen nebeneinander`;
-  if (b.hinweis === "zu_wenig") return `Nur ${b.je_seite} von ${b.soll} Schrauben setzbar`;
+  if (b.hinweis === "abstand") return abdeckblechHinweisText(b.hinweis, b.max_abstand_mm);
   return "";
 }
 
@@ -1598,7 +1598,9 @@ export function abdeckblechBlock(w, x, y, m, p = {}) {
       const fett = !rot && (i === 0 || i === 3);
       const max = sp[i] - 1.5;
       if (_tb(t, fz, fett) > max) fz = Math.max(fsK, fz * max / _tb(t, fz, fett));
-      s += _text(sx[i], yz, t, { fs: fz, fett, farbe });
+      // Abstand > 375 mm: nur die Hinweiszelle rot (das Blech wird verschraubt, nur prüfen)
+      const fzz = !rot && i === 5 && b.hinweis === "abstand" ? AB.farbe_rot : farbe;
+      s += _text(sx[i], yz, t, { fs: fz, fett, farbe: fzz });
     });
     yy += AB.tab_zeile;
     s += _linie(xl, yy, xl + tabB, yy, AB.farbe_linie, LW(ST.linie.fein));

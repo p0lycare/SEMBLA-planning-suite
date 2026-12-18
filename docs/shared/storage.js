@@ -64,8 +64,7 @@
 import { bodenblechAuswahlBereinigt, istVorlagenKatalog, katalogObjekt, leereProdukte, parseKatalog, produktrollenVorschlag,
          produkt as katalogProdukt, rolle, rollenIds, rollenVonModul, validiereKatalog,
          VORLAGE_FELD, VORLAGE_KATALOG_PFAD, vorlageKatalogId } from "./sembla-katalog.js";
-import { setzeAbdeckblechSchraubenSoll } from "./sembla-bom.js";
-import { abdeckblechSoll as mappeAbdeckblechSoll, hinweise as mappeHinweise,
+import { hinweise as mappeHinweise,
          setzeHinweise as setzeMappenHinweise } from "./sembla-projektmappe.js";
 import { alleGeschosse, alleWaende, bemassungenOhneWand,
          entferneGebaeude as entferneGebaeudeAusMappe,
@@ -1674,45 +1673,6 @@ export function setzeProjektHinweise(patch, projektId) {
   return setzeMappe(setzeMappenHinweise(m, patch));
 }
 
-// --- Abdeckblech-Schrauben je Projekt (T81, Felix 16.12.2026) -----------
-// Die Sollzahl der Bohrschrauben je Abdeckblechlaenge und Seite ist ein PROJEKTparameter
-// (`mappe.projekt.abdeckblech_schrauben`, Modul 1 › Auslegung). Gerechnet wird sie in
-// `sembla-bom.js`, das keine Speicherschicht kennt: dieser Baustein setzt dort beim Laden und
-// nach jeder Aenderung die Werte des Projekts, das gerade gilt — das der aktiven Wand, sonst
-// das aktive Projekt. Ohne Projekt gelten die Startwerte.
-
-/** Projekt, dessen Parameter gerade gelten (aktive Wand, sonst aktives Projekt) oder null. */
-function _parameterMappe() {
-  try {
-    const wid = aktivId();
-    const ort = wid ? wandVerortung(wid) : null;
-    return (ort && ort.mappe) || holeMappe();
-  } catch { return null; }
-}
-
-function _abdeckblechSync() {
-  try { setzeAbdeckblechSchraubenSoll(mappeAbdeckblechSoll(_parameterMappe())); }
-  catch { setzeAbdeckblechSchraubenSoll(null); }
-}
-
-/** Wirksame Schrauben-Sollzahlen (vollstaendig) und ob ein Projekt dahintersteht. */
-export function abdeckblechSchrauben() {
-  const m = _parameterMappe();
-  return { werte: mappeAbdeckblechSoll(m), projekt: m ? m.projekt.name : null };
-}
-
-/**
- * Schrauben-Sollzahlen im geltenden Projekt speichern (Teilangabe je Laenge; unzulaessige
- * Werte fallen auf den Startwert). Danach rechnen alle Leser neu (Benachrichtigung).
- * @param {Record<string, number>} werte @returns {object} die gespeicherte Mappe
- */
-export function setzeAbdeckblechSchrauben(werte) {
-  const m = _parameterMappe();
-  if (!m) throw new Error("Kein Projekt — die Schraubenzahl der Abdeckbleche gilt je Projekt.");
-  const neu = { ...mappeAbdeckblechSoll(m), ...(werte || {}) };
-  return setzeMappe({ ...m, projekt: { ...m.projekt, abdeckblech_schrauben: neu } });
-}
-
 // --- aktive Zeiger --------------------------------------------------------
 
 /** @returns {string|null} */
@@ -2800,7 +2760,6 @@ export function setzePlanLogo(bytes) {
 const _hoerer = new Set();
 
 function _benachrichtige() {
-  _abdeckblechSync();
   for (const cb of _hoerer) { try { cb(); } catch { /* ignore */ } }
 }
 
@@ -2823,7 +2782,6 @@ if (typeof window !== "undefined") {
 // Beim Laden einmal migrieren.
 if (typeof localStorage !== "undefined") {
   try { migrieren(); } catch { /* ignore */ }
-  _abdeckblechSync();
 }
 
 // ---------------------------------------------------------------------------

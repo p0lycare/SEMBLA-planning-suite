@@ -680,16 +680,16 @@ die 37,5-cm-Schraubenregel):** `abdeckblechTeile(w)` = `base_plate.teile` **1:1*
 und Aussparung); **eine** Ableitung `abdeckblechBelegung(w)` (`sembla-bom.js`) liefert je Blech
 Löcher (125er Raster ab Blechanfang, keins an den Enden), Status je Loch (`abdeckblechLochStatus`:
 `nut` nur strikt innerhalb eines Steins der dort obersten Reihe, Staffelung über `steps`; `stoss`;
-`kein_stein`), die gewählten Schrauben (`abdeckblechSchraubenRegel`/`…Wahl`: 1 erstes, 2 erstes+letztes,
-3 + mittigstes, >3 kleinster Höchstabstand, Gleichstand links; **Runde 2 (Felix 16.12.2026):
-mindestens 250 mm zwischen zwei Schrauben eines Blechs**, nie zwei benachbarte Löcher — liegen
-erstes und letztes nutzbares Loch nebeneinander, nur das linke + Hinweis `nebeneinander`
-„1 statt n Schrauben: …“; Mittelschraube nur mit ≥ 250 zu beiden Enden, sonst `zu_wenig`),
-Hinweis `kein_loch`/`zu_wenig`/`nebeneinander` und die Auslassungen. Sollzahl je Länge und Seite = **Projektparameter** `mappe.projekt.abdeckblech_schrauben`
-(nur abweichend von den Startwerten 1250: 3, 625: 2, 375: 1, 250: 1 gespeichert; Modul 1 ›
-Auslegung, `store.setzeAbdeckblechSchrauben`); `storage.js` setzt ihn bei jeder Änderung per
-`setzeAbdeckblechSchraubenSoll` in `sembla-bom.js` (Projekt der aktiven Wand, sonst aktives Projekt),
-Export/Archiv eines anderen Projekts rechnen über `mitAbdeckblechSoll`. Stückliste: Abdeckbleche je
+`kein_stein`), die gewählten Schrauben (`abdeckblechSchraubenRegel(nutz, L)`/`…Wahl`; **T116, Felix
+18.12.2026, ersetzt Sollzahl + Mindestabstand 250 der Runde 2 vom 16.12.:** höchstens 375 mm
+zwischen zwei Schrauben eines Blechs, kein Mindestabstand — erstes nutzbares Loch, dann solange
+cur + 375 < L das weiteste nutzbare Loch ≤ 375 weiter, sonst das nächste dahinter (Hinweis
+`abstand`, „Abstand X mm > 375 mm“, X = `max_abstand_mm`); Ende: L − cur > 250 und dahinter noch
+ein nutzbares ⇒ letztes nutzbares Loch. Frei: 1250 → 125/500/875/1125, 625 → 125/500, 375/250 →
+125. Die 375 gelten nur im Blech, nicht über den Stoß), Hinweis `kein_loch`/`abstand` und die
+Auslassungen. Die frühere projektweite Sollzahl (`mappe.projekt.abdeckblech_schrauben`, Modul 1 ›
+Auslegung) gibt es nicht mehr; ein gespeicherter Wert alter Mappen wird von `normMappe`
+verworfen (keine Migration). Stückliste: Abdeckbleche je
 Standardlänge (Sonderzuschnitt → nächstgrößere Standardlänge), **2 Gipsfaserstreifen** je Blech,
 **Bohrschraube = gesetzte Schrauben beider Seiten** (`abdeckblech_schrauben`, ohne Puffer).
 Prüfhinweise `t81_abdeckblech:<n>` (`abdeckblechHinweise`, Blechnummer `Wandnr.Blechnr`). Rollen

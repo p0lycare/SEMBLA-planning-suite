@@ -4477,8 +4477,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   GP.zeigeAlles();
 
   /** Eine unverortete Wand MIT Verzahnungsbereich anlegen — so, wie Modul 1 sie schreibt. */
-  // T81 Runde 2 (16.12.2026): die 2000-mm-Wand traegt zu Recht Abdeckblech-Hinweise (625er mit
-  // nebeneinanderliegenden Loechern) — quittiert, weil hier allein die Verzahnung geprueft wird.
+  // T81: etwaige Abdeckblech-Hinweise der 2000-mm-Wand (Runde 2: 625er „nebeneinander“, entfaellt
+  // seit T116 18.12.2026) sind quittiert, weil hier allein die Verzahnung geprueft wird.
   const legeAn83 = (name, interlocks) => {
     const id = store.speichere(name, mitT81Quittiert(buildWall(name, 2000, 2600, [], null, null, [], interlocks)));
     store.verorteWand(id, gs83, { name, lage: null });
@@ -4685,7 +4685,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   /** Alle Farbangaben entfernen — bleibt die Unterscheidung dann noch? */
   const ohneFarbe90 = (s) => s.replace(/(?:fill|stroke)="#[0-9a-fA-F]{3,8}"/g, '');
   /** Die Verzahnungsbereiche einer Wand setzen — der Weg von Modul 1 ([G-10]). */
-  // T81 Runde 2 (16.12.2026): die Abdeckblech-Hinweise der 2000-mm-Wand sind quittiert — hier
+  // T81: etwaige Abdeckblech-Hinweise der 2000-mm-Wand sind quittiert — hier
   // zaehlt allein die Zustandsfarbe nach [K-8].
   const setzeVerzahnung90 = (id, interlocks) => {
     const el = store.holeElement(id);
@@ -8262,7 +8262,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   const hE = PH.durchbruchHinweise(store.holeElement(idE).wandelement);
   ok('[G-22] Steg 5 Felder: ein Hinweis, Wand rot', hE.length === 1 && hE[0].regel === 'G-22'
     && gruppe(idE).startsWith(' z-fehler"'));
-  // T81 Runde 2: der Abdeckblech-Hinweis dieser Wand („nur 2 von 3“) ist mit quittiert — hier
+  // T81: etwaige Abdeckblech-Hinweise dieser Wand (Runde 2: „nur 2 von 3“, seit T116 18.12.2026
+  // „Abstand > 375 mm“) sind mit quittiert — hier
   // zaehlt allein der [G-22]-Hinweis.
   store.speichere('G22 E', mitT81Quittiert(store.holeElement(idE).wandelement,
     PH.setzeVermerk([], { art: hE[0].art, fingerabdruck: hE[0].fingerabdruck, kuerzel: 'FB', datum: '2026-12-02' })), idE);
@@ -8303,7 +8304,8 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   // Als geprüft markiert ⇒ nicht mehr rot.
   const weS = store.holeElement(idS).wandelement;
   const fp = PH.abdruckFuerArt(weS, 'a10_bodenblech_sonder');
-  // T81 Runde 2: die Abdeckblech-Hinweise (625er, Loecher nebeneinander) sind mit quittiert.
+  // T81: etwaige Abdeckblech-Hinweise sind mit quittiert (Runde 2: 625er „nebeneinander“, entfaellt
+  // seit T116 18.12.2026).
   store.speichere('Rot S', mitT81Quittiert(weS,
     PH.setzeVermerk([], { art: 'a10_bodenblech_sonder', fingerabdruck: fp, kuerzel: 'FB', datum: '2026-12-08' })), idS);
   await warte(); GP.render();
