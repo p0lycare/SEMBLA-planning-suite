@@ -4026,29 +4026,29 @@ store.setzeKatalog(KATALOG);
   ok('[A-6] erste echte Bedienung schreibt den Standard ans Wandelement',
     store.aktivesWandelement().abdichtung==='nicht_abgedichtet');
   document.getElementById('hgt').value='2600'; document.getElementById('hgt').dispatch('input');
-  feld.value='abgedichtet'; feld.dispatch('change');   // echter Bedienweg
-  ok('[A-6] Wahl „abgedichtet“ steht am gespeicherten Wandelement',
-    store.aktivesWandelement().abdichtung==='abgedichtet');
+  feld.value='einschiebling_8'; feld.dispatch('change');   // echter Bedienweg
+  ok('[A-6] Wahl „8 mm“ steht am gespeicherten Wandelement',
+    store.aktivesWandelement().abdichtung==='einschiebling_8');
   ok('[A-6] Wahl ueberlebt den Neuaufbau durch buildWall()', (()=>{
-    WP.run(); return WP.RESULT.wandelement.abdichtung==='abgedichtet'
-      && store.aktivesWandelement().abdichtung==='abgedichtet'; })());
+    WP.run(); return WP.RESULT.wandelement.abdichtung==='einschiebling_8'
+      && store.aktivesWandelement().abdichtung==='einschiebling_8'; })());
   ok('[A-6] Auswahl aendert weder Geometrie noch Vorspannung', (()=>{
     const w=store.aktivesWandelement();
     feld.value='nicht_abgedichtet'; feld.dispatch('change');
     const n=store.aktivesWandelement();
     const bar=x=>JSON.stringify({c:x.courses,t:x.tension_columns,b:x.bom,p:x.prestress});
     return bar(w)===bar(n); })());
-  feld.value='abgedichtet'; feld.dispatch('change');
+  feld.value='einschiebling_8'; feld.dispatch('change');
   globalThis.window.__wpInit();                        // Reload: alles frisch aus dem Storage
   ok('[A-6] Reload: Auswahl bleibt erhalten und steht im Auswahlfeld',
-    store.aktivesWandelement().abdichtung==='abgedichtet'
-    && document.getElementById('abdichtung').value==='abgedichtet');
+    store.aktivesWandelement().abdichtung==='einschiebling_8'
+    && document.getElementById('abdichtung').value==='einschiebling_8');
   // Wandbezogen: eine zweite Wand erbt nichts von der ersten.
   const idAb2=store.speichere('Abdichtung 2', buildWall('Abdichtung 2',2000,2600,[]));
   store.setzeAktiv(idAb2); globalThis.window.__wpInit();
   ok('[A-6] zweite Wand erbt die Auswahl nicht (Merkmal ist wandbezogen)',
     document.getElementById('abdichtung').value==='nicht_abgedichtet'
-    && store.holeElement(idAb).wandelement.abdichtung==='abgedichtet');
+    && store.holeElement(idAb).wandelement.abdichtung==='einschiebling_8');
   store.setzeAktiv(idA); globalThis.window.__wpInit();
 }
 
@@ -4058,20 +4058,21 @@ store.setzeKatalog(KATALOG);
   store.setzeAktiv(idT); globalThis.window.__wpInit();
   const feld=document.getElementById('abdichtung');
   feld.value='vlies'; feld.dispatch('change');
-  ok('[A-6]/T10 Variante „Schallschutzstreifen Vlies“ steht am Wandelement und ueberlebt den Neuaufbau',
+  ok('[A-6]/T10 Variante „Vliesstreifen“ steht am Wandelement und ueberlebt den Neuaufbau',
     (()=>{ WP.run(); return store.aktivesWandelement().abdichtung==='vlies' && WP.RESULT.wandelement.abdichtung==='vlies'; })());
   ok('[A-6]/T10 Hinweis nennt die Zeile der gewaehlten Variante',
-    /Schallschutzstreifen Vlies/.test(document.getElementById('abdichtHinweis').textContent));
+    /Stoßfugenabdichtung Vliesstreifen/.test(document.getElementById('abdichtHinweis').textContent));
   feld.value='einschiebling_8'; feld.dispatch('change');
-  ok('[A-6]/T10 Variante „Einschiebling 8 mm“ steht am Wandelement',
+  ok('[A-6]/T10 Variante „8 mm“ steht am Wandelement',
     store.aktivesWandelement().abdichtung==='einschiebling_8');
-  // Altwert „abgedichtet“ (ohne Variante): wird gelesen, nicht umgeschrieben, und benannt.
+  // Altwert „abgedichtet“ (ohne Variante): gilt seit 21.12.2026 als 8 mm; das Laden schreibt nichts um.
   { const el=store.holeElement(idT); el.wandelement.abdichtung='abgedichtet';
     store.speichere('T10', el.wandelement, idT); }
   globalThis.window.__wpInit();
-  ok('[A-6]/T10 Altwert „abgedichtet“: Auswahlfeld zeigt ihn, Hinweis bittet um die Variante, nichts umgeschrieben',
-    document.getElementById('abdichtung').value==='abgedichtet'
-    && /Variante/.test(document.getElementById('abdichtHinweis').textContent)
+  ok('[A-6]/T10 Altwert „abgedichtet“: Auswahlfeld zeigt 8 mm, Hinweis nennt „Stoßfugenabdichtung 8 mm“, nichts umgeschrieben',
+    document.getElementById('abdichtung').value==='einschiebling_8'
+    && /Stoßfugenabdichtung 8 mm/.test(document.getElementById('abdichtHinweis').textContent)
+    && !document.querySelector?.('#abdichtung option[value="abgedichtet"]')
     && store.aktivesWandelement().abdichtung==='abgedichtet');
   feld.value='nicht_abgedichtet'; feld.dispatch('change');
   // Winkel Seitenanschluss: Brandschutzfuge links ⇒ zwei L-Symbole in der Wandansicht + Hinweis

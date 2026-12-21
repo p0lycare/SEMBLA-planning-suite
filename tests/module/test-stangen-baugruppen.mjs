@@ -261,9 +261,11 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt die Mutter des Zwischen
     && gfZ.every((r) => /^Gipsfaserstreifen [\d.]+ mm$/.test(r.label) && parseInt(r.menge, 10) === r.item.menge)
     && pl.indexOf(gfZ[0]) > pl.indexOf(abZ[abZ.length - 1])
     && pl.some((r) => r.label === "Abdeckblech 1.250 mm") && pl.some((r) => r.label === "Gipsfaserstreifen 1.250 mm"));
-  ok("Runde 4 Plan: keine Zeile „Stoßfugen-Abdichtung – Gesamtlänge“ (Tool behaelt sie)",
+  // 21.12.2026: Altwert „abgedichtet“ = 8 mm; eine Gesamtlaengen-Zeile gibt es nirgends mehr.
+  ok("Plan: keine Gesamtlänge, Altwert steht als „Stoßfugenabdichtung 8 mm“",
     !pl.some((r) => /Gesamtlänge/.test(r.label))
-    && semblaBomItems(wd, V10).some((i) => i.key === "dicht"));
+    && pl.some((r) => r.label === "Stoßfugenabdichtung 8 mm")
+    && !semblaBomItems(wd, V10).some((i) => i.key === "dicht"));
   ok("Runde 4: Katalog v10 — Spannblech oben benannt, Abdeckblech 0,5 mm ohne Platzhalter",
     KAT.produkt(V10, "blech-kopfblech-1000").bezeichnung === "Spannblech oben 1000×125 mm, 10 mm"
     && V10.produkte.filter((p) => (p.rollen || []).includes("abdeckblech"))

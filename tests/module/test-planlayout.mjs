@@ -91,7 +91,7 @@ ok("Schriftfeld: Plantitel, Planinhalt und automatische Plan-Nr.",
   && text(neu.seiten[0].inhalt).includes("Positionsplan – Grundriss")
   && text(neu.seiten[0].inhalt).includes("Positionsplan EG") && text(neu.seiten[0].inhalt).includes("EG-00"));
 ok("Kopfzeile: Wand, Masse, Wandart, Blickrichtung",
-  t1.includes("Wand_EG-01 • 5250 x 3000mm") && t1.includes("F30; Stoßfugenabdichtung: Variante offen")
+  t1.includes("Wand_EG-01 • 5250 x 3000mm") && t1.includes("F30; Stoßfugenabdichtung 8 mm")   // Altwert „abgedichtet“ = 8 mm (21.12.2026)
   && t1.includes("Ansicht: Vorderseite*"));
 const W1 = T.elemente[0].wandelement;
 const SLZ = PL.stuecklistenZeilen(W1);
@@ -326,11 +326,12 @@ ok("K1 Kopf: Deckenanschluss-Kasten nur Umriss — das Spannstueck bleibt sichtb
   /<rect [^>]*fill="none" stroke="#000000"/.test(w1.inhalt) && !/fill="#ffffff" stroke="#000000" stroke-width="0.176"/.test(w1.inhalt));
 ok("K1 Plan-Nr. = Wandnummer ohne „Wand“", PL.planNummer({}, "EG", 1, "Wand_EG-01") === "EG-01"
   && PL.planNummer({}, "OG", 12, "Wand_OG-12") === "OG-12" && PL.planNummer({}, "EG", null) === "EG-00");
-ok("K2 Wandart: immer „Stoßfugenabdichtung: Keine|Einschiebling 8 mm|Vlies“, kein Schallschutzfeld",
-  PL.wandart({ brandklasse: "F30", abdichtung: "einschiebling_8" }) === "F30; Stoßfugenabdichtung: Einschiebling 8 mm"
-  && PL.wandart({ abdichtung: "vlies", schallschutz: true }) === "Stoßfugenabdichtung: Vlies"
-  && PL.wandart({ brandklasse: "F30", abdichtung: "nicht_abgedichtet" }) === "F30; Stoßfugenabdichtung: Keine"
-  && PL.wandart({}) === "Stoßfugenabdichtung: Keine");
+ok("K2 Wandart: immer „Stoßfugenabdichtung 8 mm|Vliesstreifen“ bzw. „Keine Stoßfugenabdichtung“, kein Schallschutzfeld",
+  PL.wandart({ brandklasse: "F30", abdichtung: "einschiebling_8" }) === "F30; Stoßfugenabdichtung 8 mm"
+  && PL.wandart({ brandklasse: "F30", abdichtung: "abgedichtet" }) === "F30; Stoßfugenabdichtung 8 mm"
+  && PL.wandart({ abdichtung: "vlies", schallschutz: true }) === "Stoßfugenabdichtung Vliesstreifen"
+  && PL.wandart({ brandklasse: "F30", abdichtung: "nicht_abgedichtet" }) === "F30; Keine Stoßfugenabdichtung"
+  && PL.wandart({}) === "Keine Stoßfugenabdichtung");
 {
   // Achsleiste: ○ nur, wo Bodenblech liegt (Wand 2: Aussparung an der Verzahnung, Raster 0)
   const W2 = T.elemente[1].wandelement;

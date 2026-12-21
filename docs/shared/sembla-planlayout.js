@@ -242,28 +242,29 @@ export function planNummer(kopf, gk, nr, name) {
 
 /**
  * Bezeichnungen der Wandart (Kopfzeile und Schriftfeld) — EINE Stelle. Korrekturrunde 2 (Felix
- * 13.12.2026): kein Feld „Schallschutzanforderung“ mehr; stattdessen steht immer
- * „Stoßfugenabdichtung: <Wert>“ mit den Werten der Bauteilbezeichnung (Keine, Einschiebling 8 mm,
- * Vlies; Promatect = der Einschiebling 8 mm, markenneutral).
+ * 13.12.2026): kein Feld „Schallschutzanforderung“ mehr; stattdessen steht immer die
+ * Stossfugenabdichtung. Seit 21.12.2026 (Felix Bauroth) mit den einheitlichen Namen
+ * „Stoßfugenabdichtung 8 mm“ / „Stoßfugenabdichtung Vliesstreifen“ (wie Stueckliste und Modul 1).
  */
 export const WANDART_TEXT = Object.freeze({
   f30: "F30",
-  abdichtung: "Stoßfugenabdichtung: {wert}",
+  abdichtung: "{wert}",
   trenner: "; ",
 });
 
-/** Wert der Stossfugenabdichtung im Plan je gespeicherter Variante (storage.js `ABDICHTUNGEN`). */
+/**
+ * Stossfugenabdichtung im Plan je Wert (storage.js `ABDICHTUNGEN`). Der Altwert `abgedichtet`
+ * erscheint nicht mehr eigens: `normAbdichtung` liest ihn als `einschiebling_8` (21.12.2026).
+ */
 export const STOSSFUGE_TEXT = Object.freeze({
-  nicht_abgedichtet: "Keine",
-  einschiebling_8: "Einschiebling 8 mm",
-  vlies: "Vlies",
-  abgedichtet: "Variante offen",     // Altbestand „abgedichtet“ ohne gewaehlte Variante
+  nicht_abgedichtet: "Keine Stoßfugenabdichtung",
+  einschiebling_8: "Stoßfugenabdichtung 8 mm",
+  vlies: "Stoßfugenabdichtung Vliesstreifen",
 });
 
 /**
- * Wandart als Text, z. B. „F30; Stoßfugenabdichtung: Einschiebling 8 mm“ oder
- * „Stoßfugenabdichtung: Keine“. F30 nur, wenn die Wand es traegt; die Stossfugenabdichtung steht
- * immer (Korrekturrunde 2).
+ * Wandart als Text, z. B. „F30; Stoßfugenabdichtung 8 mm“ oder „Keine Stoßfugenabdichtung“.
+ * F30 nur, wenn die Wand es traegt; die Stossfugenabdichtung steht immer (Korrekturrunde 2).
  * @param {any} w
  */
 export function wandart(w) {

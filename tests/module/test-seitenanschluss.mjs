@@ -5,8 +5,8 @@
 //     Lagerfuge), nichts an Stossfuge/keine/verzahntem Ende, Sonderfaelle benannt (2 Reihen ⇒ 1
 //     Winkel, 1 Reihe ⇒ keiner, Ausgleichslage oben, Staffelung am Ende), Altbundle ohne courses;
 //   * Stueckliste: Winkel und Schrauben (2 je Winkel), Zeile je Variante der Stossfugendichtung,
-//     Altwert „abgedichtet“ unveraendert ueber `dicht_stk`/`dicht`;
-//   * storage: kanonische Werte, Altwert bleibt erkannt, neu waehlbar nur die drei Varianten;
+//     Altwert „abgedichtet“ gilt als 8 mm (Felix 21.12.2026, gleiche Menge);
+//   * storage: kanonische Werte, Altwert liest sich als `einschiebling_8`, Namen 8 mm/Vliesstreifen;
 //   * Katalog v7: gueltig, ersetzt die alten Dichtungsprodukte, belegt die neuen Rollen vor,
 //     alte Fassungen unveraendert im Manifest; `rolleFuerAbdichtung`;
 //   * Darstellung: Symbol und Legende in Modul 7 (Blatt, HTML, PDF-Legende) und im neuen
@@ -114,30 +114,33 @@ const items = (w, k) => BOM.semblaBomItems(w).filter((i) => i.key === k);
   const mit = (a) => Object.assign(tief(basis), { abdichtung: a });
   const dk = (w) => BOM.semblaBomItems(w).filter((i) => /^dicht/.test(i.key)).map((i) => i.key + ":" + i.menge);
   ok("keine: keine Dichtungszeile", dk(mit("nicht_abgedichtet")).length === 0 && dk(basis).length === 0);
-  ok("Einschiebling 8 mm: eigene Zeile, je innerer Stossfuge ein Stueck",
+  ok("8 mm: eigene Zeile „Stoßfugenabdichtung 8 mm“, je innerer Stossfuge ein Stueck",
     dk(mit("einschiebling_8")).join() === `dicht_einschiebling:${stoss}`
-    && items(mit("einschiebling_8"), "dicht_einschiebling")[0].label === "Stoßfugendichtung – Einschiebling 8 mm");
-  ok("Schallschutzstreifen Vlies: eigene Zeile",
+    && items(mit("einschiebling_8"), "dicht_einschiebling")[0].label === "Stoßfugenabdichtung 8 mm");
+  ok("Vliesstreifen: eigene Zeile „Stoßfugenabdichtung Vliesstreifen“",
     dk(mit("vlies")).join() === `dicht_vlies:${stoss}`
-    && items(mit("vlies"), "dicht_vlies")[0].label === "Stoßfugendichtung – Schallschutzstreifen Vlies");
-  ok("Altwert „abgedichtet“: unveraendert dicht_stk + nachrichtliche Gesamtlaenge",
-    dk(mit("abgedichtet")).length === 2 && dk(mit("abgedichtet"))[0] === `dicht_stk:${stoss}`
-    && items(mit("abgedichtet"), "dicht")[0].nachrichtlich === true);
+    && items(mit("vlies"), "dicht_vlies")[0].label === "Stoßfugenabdichtung Vliesstreifen");
+  ok("Altwert „abgedichtet“ (21.12.2026): wie 8 mm, gleiche Menge, keine Altzeilen dicht_stk/dicht",
+    dk(mit("abgedichtet")).join() === `dicht_einschiebling:${stoss}`
+    && JSON.stringify(BOM.semblaBomItems(mit("abgedichtet"))) === JSON.stringify(BOM.semblaBomItems(mit("einschiebling_8"))));
   ok("unbekannter Wert: keine Dichtungszeile (strikt)", dk(mit("Vlies")).length === 0);
 }
 
 // --- 3) storage ------------------------------------------------------------------
-ok("storage: kanonische Werte inkl. Altwert, neu waehlbar nur keine/Einschiebling/Vlies",
-  store.ABDICHTUNGEN.join() === "nicht_abgedichtet,einschiebling_8,vlies,abgedichtet"
-  && store.ABDICHTUNG_WAEHLBAR.join() === "nicht_abgedichtet,einschiebling_8,vlies");
-ok("storage: Altwert bleibt beim Lesen erhalten (nicht still auf eine Variante abgebildet)",
-  store.normAbdichtung("abgedichtet") === "abgedichtet" && store.normAbdichtung("x") === "nicht_abgedichtet"
+ok("storage: kanonische Werte keine/8 mm/Vliesstreifen, Altwert nicht mehr darunter",
+  store.ABDICHTUNGEN.join() === "nicht_abgedichtet,einschiebling_8,vlies"
+  && store.ABDICHTUNG_WAEHLBAR.join() === "nicht_abgedichtet,einschiebling_8,vlies"
+  && store.ABDICHTUNG_ALT === "abgedichtet");
+ok("storage: Altwert liest sich als einschiebling_8 (Felix 21.12.2026)",
+  store.normAbdichtung("abgedichtet") === "einschiebling_8" && store.normAbdichtung("x") === "nicht_abgedichtet"
   && store.normAbdichtung(undefined) === "nicht_abgedichtet");
 ok("storage: istAbgedichtet fuer Varianten und Altwert",
   store.istAbgedichtet("vlies") && store.istAbgedichtet("einschiebling_8") && store.istAbgedichtet("abgedichtet")
   && !store.istAbgedichtet("nicht_abgedichtet") && !store.istAbgedichtet(null));
-ok("storage: Klartexte je Wert", store.ABDICHTUNG_TEXT.einschiebling_8 === "Einschiebling 8 mm"
-  && store.ABDICHTUNG_TEXT.vlies === "Schallschutzstreifen Vlies" && store.ABDICHTUNG_TEXT.nicht_abgedichtet === "keine");
+ok("storage: Klartexte je Wert (Auswahl keine / 8 mm / Vliesstreifen)", store.ABDICHTUNG_TEXT.einschiebling_8 === "8 mm"
+  && store.ABDICHTUNG_TEXT.vlies === "Vliesstreifen" && store.ABDICHTUNG_TEXT.nicht_abgedichtet === "keine"
+  && store.ABDICHTUNG_NAME.einschiebling_8 === "Stoßfugenabdichtung 8 mm"
+  && store.ABDICHTUNG_NAME.vlies === "Stoßfugenabdichtung Vliesstreifen");
 
 // --- 4) Katalog v7 ---------------------------------------------------------------
 {

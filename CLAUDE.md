@@ -724,8 +724,8 @@ alle **Gipsfaserstreifen als eigene Zeilen** je Länge, dann die Bohrschraube; �
 bzw. „… Sonderzuschnitt <Bauteilmaß> mm“ ohne Klammerzusatz; Trennlinie zwischen allen Teilen
 (`SL_LINIE.teil` = fein, volle Breite, auch im Deckenanschluss), bei Baugruppenwechsel kräftiger
 (`SL_LINIE.gruppe` ≤ Rahmenlinie). Das Bauteil unter dem Spannblech heißt sichtbar überall
-**„Ausgleichsplatte“** (Katalog ab **v13**; Kennungen `ausgleichsblech`/`blech-ausgleich-100` bleiben), **ohne** die Zeile
-„Stoßfugen-Abdichtung – Gesamtlänge“ (die bleibt im Tool). Die Plan-Stückliste **schneidet nie ab**
+**„Ausgleichsplatte“** (Katalog ab **v13**; Kennungen `ausgleichsblech`/`blech-ausgleich-100` bleiben), **ohne** eine
+Gesamtlängen-Zeile der Stoßfugenabdichtung (entfällt seit 21.12.2026 auch im Tool). Die Plan-Stückliste **schneidet nie ab**
 (`stuecklistePlatz`): passt sie nicht, rückt sie zusammen (`SL_KOMPAKT`), reicht das nicht, wächst
 das Blatt nach unten (Warnung). **Runde 4, Zusatz (Felix 13.12.2026, 20:53):** das untere Blech heißt überall
 **„Spannblech unten“** (Tool, Modul 4, Katalog ab **v11**, Export, Montage, Legenden), „Fuß“ entfällt in
@@ -1629,7 +1629,7 @@ durch. Tests: `tests/module/test-hinweise.mjs`.
 **Korrekturrunde 5 (T6, Felix Bauroth 14.12.2026).** Ausgleichslage testweise **schwarz** schraffiert (`farbe.ausgleichslage`
 #000, `ansicht.ausgleichslage_deckung` 0,35). **Alle Längen der Stückliste in mm** (eine Quelle `sembla-bom.js`, gilt für
 Tool, Modul 4 und Plan): „Gewindestange Mitte 1.050 mm …“ (`stangenBezeichnung`), „Spannstück 100 mm“, „Stein i3 (375 mm)“,
-„Stein i2 (250 mm)“, „Stoßfugen-Abdichtung 200 mm“, Modul 4 Spalte Fertigmaß in mm. Nur Anzeigenamen — Rollen-IDs,
+„Stein i2 (250 mm)“, „Stoßfugenabdichtung 8 mm“ (seit 21.12.2026), Modul 4 Spalte Fertigmaß in mm. Nur Anzeigenamen — Rollen-IDs,
 Positionskennungen und Mengen-Überschreibungen unverändert; Katalogproduktnamen (eingefrorene Fassungen) unberührt.
 Plan-Stückliste: Steine der Ausgleichslage heißen **„Kimmstein i3/i2 (Höhe 170 mm)“** (`kimmsteinZeile`,
 seit Korrekturrunde 6 aus dem Katalognamen der Rolle über `kimmsteinBezeichnung` in `sembla-bom.js`; Katalogstein und
@@ -1794,7 +1794,8 @@ davor). Schenkel, Strichstärke und Mutter sind unverändert. Das unversionierte
 Bestandsprojekte auf v1–v4 werden **nicht** umgestellt; dort zeichnet das Blech nach dem
 nächsten Auslegen mit 110 mm, bis die Zuordnung bewusst auf v5 wechselt.
 
-**Stoßfugen-Abdichtung über das Produkt, Fassung v6 (2026-10-07, [A-6]).** Aktuell ist
+**Stoßfugen-Abdichtung über das Produkt, Fassung v6 (2026-10-07, [A-6]).** *(Historisch — überholt durch
+„Stoßfugendichtung je Wand“ unten; `dicht_stk`/`positionsLabel`-Benennung entfällt seit 21.12.2026.)* Damals aktuell war
 `SEMBLA_Standardkatalog-v6.json`: wie v5, zusätzlich der **Gipsfaserstreifen 200 × 20 × 10 mm**
 (`verbrauch-gipsfaserstreifen-200`, Verbrauch, Stk, `hoehe_mm` 200 = Fugenhöhe; 20 mm in
 Wandlängsrichtung und 10 mm Dicke stehen in Bezeichnung/Hinweis, weil `verbrauch` dafür kein
@@ -1818,19 +1819,25 @@ Modul 7/5 lesen `semblaBomItems` ohne Produktwahl und zeigen die neutrale Bezeic
 
 **Stoßfugendichtung je Wand, Fassung v7 (T10, Felix Bauroth 13.12.2026, [A-6]).** `wandelement.abdichtung`
 wählt die Variante: `nicht_abgedichtet` (= keine, Standard) / `einschiebling_8` / `vlies`
-(`ABDICHTUNG_WAEHLBAR`, Klartexte `ABDICHTUNG_TEXT`, `istAbgedichtet` in `storage.js`). Je Variante eine
-eigene BOM-Zeile und Rolle (`DICHT_VARIANTEN`: `dicht_einschiebling` „Stoßfugendichtung – Einschiebling
-8 mm“, `dicht_vlies` „… – Schallschutzstreifen Vlies“, je innerer Stoßfuge 1 Stk, keine nachrichtliche
-Gesamtlänge). **Altwert `abgedichtet`** (ohne Variante) bleibt gültig („Variante offen“), wird nicht
-abgebildet/umgeschrieben und rechnet wie bisher über `dicht_stk`/`dicht` (Rollen mit `altbestand: true`,
-`abdichtung: "abgedichtet"`); Modul 1 zeigt die Option nur dann (sonst `hidden`) und bittet im
-`abdichtHinweis` um die Variante. `KAT.rolleFuerAbdichtung(r, a)`: Modul 1 zeigt die Dichtungsrollen nur zur
-gewählten Variante, der Sammel-Editor nie die Altbestandsrollen; `fehlendeProdukte(eingaben, kat, we)` ignoriert
-Dichtungsrollen, die nicht zur Wand gehören (sonst hielte eine alte `dicht_stk`-Vorbelegung den Frischpfad
-an). `SEMBLA_Standardkatalog-v7.json` (aktuell): wie v6, die Produkte Einschiebling/Vlies **ersetzen**
-Dichtstreifen 20 cm, Rollenware und Gipsfaserstreifen; neu `sa-winkel` (Maße Platzhalter, „Maße vorläufig“)
-und `sa-betonschraube-6x30`; alle neuen Preise Platzhalter 0. Umstieg eines Bestandsprojekts ⇒
-Reparaturbefund für `dicht_stk` (#118) statt stiller Umstellung.
+(`ABDICHTUNGEN` = `ABDICHTUNG_WAEHLBAR`, Klartexte `ABDICHTUNG_TEXT` „keine / 8 mm / Vliesstreifen“, volle
+Namen `ABDICHTUNG_NAME`, `istAbgedichtet` in `storage.js`). Je Variante eine eigene BOM-Zeile und Rolle
+(`DICHT_VARIANTEN`: `dicht_einschiebling` **„Stoßfugenabdichtung 8 mm“**, `dicht_vlies` **„Stoßfugenabdichtung
+Vliesstreifen“**, je innerer Stoßfuge 1 Stk, keine nachrichtliche Gesamtlänge). Plankopf/Wandart
+(`STOSSFUGE_TEXT`, sembla-planlayout.js): „F30; Stoßfugenabdichtung 8 mm“, „Stoßfugenabdichtung Vliesstreifen“,
+„Keine Stoßfugenabdichtung“. **Altwert `abgedichtet`** (ohne Variante, vor 13.12.) gilt seit **21.12.2026
+(Felix)** als `einschiebling_8`: `normAbdichtung` bildet ihn beim Lesen ab, `_dichtVariante` (sembla-bom.js)
+und `fehlendeProdukte` (sembla-wandanlage.js) inline genauso; gespeichert wird er erst bei einer echten
+Bedienung in Modul 1 als `einschiebling_8`. Mengen unverändert (je innerer Stoßfuge 1 Stk); die alten Zeilen
+`dicht_stk` („Stoßfugen-Abdichtung 200 mm“) und `dicht` (Gesamtlänge) **entfallen** samt `DICHT_STK_LABEL`/
+`DICHT_STK_PRAEFIX`; `positionsLabel` gibt nur noch die BOM-Bezeichnung zurück. Die Rollen `dicht_stk`/`dicht`
+bleiben als **Altbestand** im Rollenkatalog (`altbestand: true`, `abdichtung: "abgedichtet"`), damit Kataloge
+v1…v14 und gespeicherte Produktwahlen fehlerfrei lesbar bleiben; da keine Wand mehr den Wert `abgedichtet`
+normalisiert trägt, zeigt sie weder Modul 1 noch der Sammel-Editor (kein Katalog-Versionssprung nötig).
+`KAT.rolleFuerAbdichtung(r, a)`: Modul 1 zeigt die Dichtungsrollen nur zur gewählten Variante;
+`fehlendeProdukte(eingaben, kat, we)` ignoriert Dichtungsrollen, die nicht zur Wand gehören.
+`SEMBLA_Standardkatalog-v7.json`: wie v6, die Produkte Einschiebling/Vlies **ersetzen** Dichtstreifen 20 cm,
+Rollenware und Gipsfaserstreifen; neu `sa-winkel` (Maße Platzhalter, „Maße vorläufig“) und
+`sa-betonschraube-6x30`; alle neuen Preise Platzhalter 0.
 
 **Reparatur unauflösbarer Produktreferenzen (#118, löst #115/#116).** Die Wand hält nur
 Produkt-Kennungen ([P-13]); verschwindet ein Produkt aus dem Katalog — korrigiertes Maß,
@@ -2185,10 +2192,9 @@ werden — in beide Richtungen —, aufzuzählen ist aber nichts, und das Weglas
      Spannblech oben sind **getrennte Positionen** (`blech_boden`/`blech_kopf`, Regel **[A-1]**), abgeleitet aus
      den realen `base_plate`/`top_plate` des Wandelements — der Core bleibt unverändert und die Summe
      beider Positionen bleibt exakt `bom.stahlblech_module` (`test-shared.mjs` sichert das ab). Die
-     Gesamtlänge der Stoßfugen-Abdichtung in m ist `nachrichtlich: true` (Regel **[A-6]**) und wird **nie** bepreist,
-     damit dieselbe Ware nicht doppelt in einer Summe steht. Die Einbauposition `dicht_stk` heißt hier
-     neutral; den Namen des gewählten Produkts (Dichtstreifen, Gipsfaserstreifen …) setzt
-     `stuecklistePositionen()` (`positionsLabel`, sembla-export.js).
+     Stoßfugenabdichtung steht seit 21.12.2026 nur noch als Variante („Stoßfugenabdichtung 8 mm“ /
+     „… Vliesstreifen“, je innerer Stoßfuge 1 Stk, bepreist); die frühere nachrichtliche Gesamtlänge und
+     die Einbauposition `dicht_stk` entfallen (Regel **[A-6]**, s. „Stoßfugendichtung je Wand“).
    - `sembla-aufbau.js` — horizontaler Wandaufbau (`berechneAufbau`, Verbinderachsen/Latten; Modul 2, DOM-frei).
    - `sembla-montage.js` — **ereignis-/baugruppenbasierte Montageableitung** (`montageEreignisse`,
      `montageAbschnitte`, `abschnittSvg`/`konturSvg`, `montageSeiten`/`montageDokument`; DOM-frei).

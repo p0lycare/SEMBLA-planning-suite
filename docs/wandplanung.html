@@ -286,7 +286,7 @@
       <div class="warns" id="interlockWarns" role="status" style="margin-top:6px"></div>
     </div>
     <div class="grp"><h3>Stoßfugen (Abdichtung)</h3>
-      <label><span>Abdichtung</span><select id="abdichtung"><option value="nicht_abgedichtet" selected>keine (Standard)</option><option value="einschiebling_8">Einschiebling 8 mm</option><option value="vlies">Schallschutzstreifen Vlies</option><option value="abgedichtet" hidden>abgedichtet (Altbestand, Variante offen)</option></select></label>
+      <label><span>Stoßfugenabdichtung</span><select id="abdichtung"><option value="nicht_abgedichtet" selected>keine (Standard)</option><option value="einschiebling_8">8 mm</option><option value="vlies">Vliesstreifen</option></select></label>
       <div class="lockhint" id="abdichtHinweis"></div>
     </div>
     <div class="grp"><h3>Brandschutz</h3>
@@ -650,15 +650,13 @@ function readSides(){ return { vorne:{funktion:$('sideVorne').value}, hinten:{fu
 // [A-6]/#71: kanonischer Wert der Abdichtung. Normalisiert wird ueber die Speicherschicht —
 // die kanonischen Werte stehen dort an EINER Stelle und werden hier nicht zweitgeschrieben.
 function leseAbdichtung(){ return store&&store.normAbdichtung ? store.normAbdichtung($('abdichtung').value) : 'nicht_abgedichtet'; }
-// T10: Hinweis zur gewaehlten Stossfugendichtung; die Altbestandsoption ist nur sichtbar,
-// solange die Wand den Altwert traegt (neu waehlbar ist er nicht).
+// T10: Hinweis zur gewaehlten Stossfugenabdichtung. Der Altwert „abgedichtet“ kommt hier schon
+// als 8 mm an (`normAbdichtung`, Felix 21.12.2026) und braucht keine eigene Option mehr.
 function abdichtHinweisSetzen(){
-  const a=leseAbdichtung(), alt=$('abdichtung').querySelector&&$('abdichtung').querySelector('option[value="abgedichtet"]');
-  if(alt) alt.hidden = a!=='abgedichtet';
-  const T={ einschiebling_8:'Einschiebling 8 mm — die Stückliste führt je innerer Stoßfuge „Stoßfugendichtung – Einschiebling 8 mm“.',
-    vlies:'Schallschutzstreifen Vlies — die Stückliste führt je innerer Stoßfuge „Stoßfugendichtung – Schallschutzstreifen Vlies“.',
-    abgedichtet:'Altbestand: „abgedichtet“ ohne Variante — die Stückliste führt weiter die bisherige Position (Produkt unter „Fugen“). Bitte Einschiebling 8 mm oder Schallschutzstreifen Vlies wählen.' };
-  $('abdichtHinweis').textContent = T[a] || 'Keine Stoßfugendichtung — die Stückliste führt keine.';
+  const a=leseAbdichtung();
+  const T={ einschiebling_8:'Stoßfugenabdichtung 8 mm — die Stückliste führt je innerer Stoßfuge ein Stück „Stoßfugenabdichtung 8 mm“.',
+    vlies:'Stoßfugenabdichtung Vliesstreifen — die Stückliste führt je innerer Stoßfuge ein Stück „Stoßfugenabdichtung Vliesstreifen“.' };
+  $('abdichtHinweis').textContent = T[a] || 'Keine Stoßfugenabdichtung — die Stückliste führt keine.';
 }
 // #79: kanonischer Wert der Brandschutzklassifikation. Normalisiert wird ebenfalls ueber die
 // Speicherschicht — die kanonischen Werte stehen dort an EINER Stelle, nicht zweitgeschrieben.
@@ -924,10 +922,9 @@ function run(){
   // entscheidet allein, ob die Stueckliste die Stossfugen-Abdichtung fuehrt (sembla-bom.js);
   // WELCHES Material (Dichtstreifen, Gipsfaserstreifen …), sagt die Produktwahl der Rolle
   // `dicht_stk` in der Gruppe „Fugen“ — die Stueckliste benennt die Zeile danach.
-  // T10 (Felix 13.12.2026): gewaehlt wird die VARIANTE (keine / Einschiebling 8 mm /
-  // Schallschutzstreifen Vlies), je Variante eine eigene Stuecklistenzeile. Der Altwert
-  // „abgedichtet“ ohne Variante bleibt lesbar und rechnet wie bisher (`dicht_stk`), Modul 1
-  // bittet aber sichtbar um die Wahl — umgeschrieben wird er nur durch eine echte Wahl.
+  // T10 (Felix 13.12.2026): gewaehlt wird die VARIANTE (keine / 8 mm / Vliesstreifen), je
+  // Variante eine eigene Stuecklistenzeile. Der Altwert „abgedichtet“ ohne Variante gilt seit
+  // 21.12.2026 als 8 mm (`normAbdichtung`); hier geschrieben wird dann `einschiebling_8`.
   RESULT.wandelement.abdichtung=leseAbdichtung();
   abdichtHinweisSetzen();
   // #79: Die Brandschutzklassifikation ist eine Planungskennzeichnung DIESER Wand und wird
@@ -2775,7 +2772,7 @@ function renderProdukte(){
   // Eine kompakte Zeile je Verwendungsrolle — KEINE Kategorieblöcke, die nur Bezeichnungen
   // wiederholen ([P-17]). Die Gruppen bleiben im Datenmodell, erscheinen aber nicht als UI-Hierarchie.
   let h='';
-  // T10: die Rollen der Stoßfugendichtung nur zur gewählten Variante (Altbestand nur am Altwert).
+  // T10: die Rollen der Stoßfugenabdichtung nur zur gewählten Variante (Altwert „abgedichtet“ = 8 mm).
   const abd=leseAbdichtung();
   for(const r of KAT.rollenVonModul(1)){ if(KAT.rolleFuerAbdichtung && !KAT.rolleFuerAbdichtung(r, abd)) continue;
     h+=rolleZeile(r, KAT.rollenStatus(r.id, eing, kat, ktx), kat); }
@@ -3331,9 +3328,9 @@ const AX_TEXTE = {
     'Wofür die Vorderseite dieser Wand gebaut wird. Der Wandaufbau in Modul 2 rechnet damit.'],
   'sideHinten': ['Funktion der Rückseite',
     'Wofür die Rückseite dieser Wand gebaut wird. Der Wandaufbau in Modul 2 rechnet damit.'],
-  'abdichtung': ['Abdichtung der Stoßfugen',
-    'Welche Stoßfugendichtung diese Wand bekommt: keine, Einschiebling 8 mm oder '
-    + 'Schallschutzstreifen Vlies. Die Stückliste führt je innerer Stoßfuge ein Stück, je '
+  'abdichtung': ['Stoßfugenabdichtung',
+    'Welche Stoßfugenabdichtung diese Wand bekommt: keine, 8 mm oder Vliesstreifen. '
+    + 'Die Stückliste führt je innerer Stoßfuge ein Stück, je '
     + 'Variante in einer eigenen Zeile. Geometrie und Vorspannung bleiben unverändert.'],
   'brandklasse': ['Brandschutzklassifikation',
     'Planungskennzeichnung dieser Wand. Aus ihr wird kein Nachweis, keine Freigabe und '

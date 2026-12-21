@@ -247,36 +247,48 @@ function _normalisiereWandtyp(eintrag) {
 // (`einschiebling_8`) oder „Schallschutzstreifen Vlies“ (`vlies`). Jede Variante hat eine
 // eigene Stuecklistenzeile mit eigener Rolle (sembla-bom.js, sembla-katalog.js).
 //
-// ALTBESTAND: `abgedichtet` (ohne Variante) bleibt ein GUELTIGER, erkannter Wert — er heisst
-// „abgedichtet, Variante offen“. Er wird beim Lesen NICHT auf eine Variante abgebildet, weil es
-// dafuer keine Grundlage gibt (das Material stand bisher in der Produktwahl der Rolle
-// `dicht_stk`, und deren alte Produkte decken sich mit keiner der beiden Varianten), und nie
-// still umgeschrieben. Die Stueckliste fuehrt fuer ihn unveraendert die bisherige Position
-// (`dicht_stk`, benannt nach dem gewaehlten Produkt); Modul 1 bittet sichtbar um die Wahl der
-// Variante. Neu gewaehlt werden kann er nicht mehr (`ABDICHTUNG_WAEHLBAR`).
+// ALTBESTAND: `abgedichtet` (ohne Variante, vor dem 13.12.2026 gespeichert) gilt seit dem
+// 21.12.2026 (Felix Bauroth) als „Stoßfugenabdichtung 8 mm“ (`einschiebling_8`):
+// `normAbdichtung` bildet ihn beim LESEN darauf ab, Stueckliste, Plankopf und Modul 1 zeigen
+// ihn also wie die Variante 8 mm (Mengen unveraendert: je innerer Stossfuge ein Stueck).
+// Gespeichert wird er nie still umgeschrieben; erst ein Speichern der Wand in Modul 1 schreibt
+// den kanonischen Wert. Neu waehlbar ist er nicht.
+//
+// Sichtbare Namen (Felix Bauroth 21.12.2026): „keine“, „Stoßfugenabdichtung 8 mm“,
+// „Stoßfugenabdichtung Vliesstreifen“ — die Kennungen bleiben.
 
-/** @type {ReadonlyArray<'nicht_abgedichtet'|'einschiebling_8'|'vlies'|'abgedichtet'>} */
-export const ABDICHTUNGEN = ["nicht_abgedichtet", "einschiebling_8", "vlies", "abgedichtet"];
+/** @type {ReadonlyArray<'nicht_abgedichtet'|'einschiebling_8'|'vlies'>} */
+export const ABDICHTUNGEN = Object.freeze(["nicht_abgedichtet", "einschiebling_8", "vlies"]);
 
-/** Neu waehlbare Werte (Modul 1, Sammel-Editor) — ohne den Altwert `abgedichtet`. */
-export const ABDICHTUNG_WAEHLBAR = Object.freeze(["nicht_abgedichtet", "einschiebling_8", "vlies"]);
+/** Neu waehlbare Werte (Modul 1, Sammel-Editor) — dieselben drei kanonischen Werte. */
+export const ABDICHTUNG_WAEHLBAR = ABDICHTUNGEN;
 
-/** Altwert „abgedichtet ohne Variante“ (nur lesen, nie neu setzen). */
+/** Altwert „abgedichtet ohne Variante“ (nur lesen; gilt als `einschiebling_8`). */
 export const ABDICHTUNG_ALT = "abgedichtet";
 
-/** Klartext je Wert (Auswahl, Hinweise, Sammel-Editor). */
+/** Kurzer Klartext je Wert (Auswahl in Modul 1, Sammel-Editor): keine / 8 mm / Vliesstreifen. */
 export const ABDICHTUNG_TEXT = Object.freeze({
   nicht_abgedichtet: "keine",
-  einschiebling_8: "Einschiebling 8 mm",
-  vlies: "Schallschutzstreifen Vlies",
-  abgedichtet: "abgedichtet (Altbestand, Variante offen)",
+  einschiebling_8: "8 mm",
+  vlies: "Vliesstreifen",
+});
+
+/** Voller Name der Stossfugenabdichtung je Wert (Stueckliste, Plankopf, Hinweise). */
+export const ABDICHTUNG_NAME = Object.freeze({
+  nicht_abgedichtet: "keine Stoßfugenabdichtung",
+  einschiebling_8: "Stoßfugenabdichtung 8 mm",
+  vlies: "Stoßfugenabdichtung Vliesstreifen",
 });
 
 /** Standard fuer neue Waende und jeden Altbestand ohne Feld. */
 export const ABDICHTUNG_DEFAULT = "nicht_abgedichtet";
 
-/** Normalisiert die Abdichtung; unbekannt/fehlend -> „nicht abgedichtet“ (= keine). */
+/**
+ * Normalisiert die Abdichtung: Altwert `abgedichtet` -> `einschiebling_8` (Felix 21.12.2026),
+ * unbekannt/fehlend -> „nicht abgedichtet“ (= keine).
+ */
 export function normAbdichtung(a) {
+  if (a === ABDICHTUNG_ALT) return "einschiebling_8";
   return ABDICHTUNGEN.includes(a) ? a : ABDICHTUNG_DEFAULT;
 }
 

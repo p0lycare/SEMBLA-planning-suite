@@ -2484,7 +2484,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   ok('[A-6]/#71 die Abdichtung ueberlebt die Laengenaenderung am Endgriff',
     store.holeElement(id56).wandelement.abdichtung === 'abgedichtet'
     && BOM56.semblaBomItems(store.holeElement(id56).wandelement)
-         .filter(p => p.key === 'dicht' || p.key === 'dicht_stk').length === 2);
+         .filter(p => p.key === 'dicht_einschiebling').length === 1);   // Altwert = 8 mm (21.12.2026)
   ok('#79 die Brandschutzklassifikation ueberlebt die Laengenaenderung am Endgriff',
     store.holeElement(id56).wandelement.brandklasse === 'F30');
   ok('Anschlussfugen ueberleben die Laengenaenderung am Endgriff',
@@ -3355,7 +3355,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   // (a) Das Popup fuehrt GENAU die neun Merkmale — je mit Haekchen, Feld und Ist-Anzeige.
   const MERKMALE111 = ['hoehe', 'wandtyp', 'brand', 'abdicht', 'vorne', 'hinten',
                        'topconn', 'blech', 'ueber'];
-  const BESCHRIFTUNG111 = ['Wandh', 'Windsituation', 'Brandschutzklasse', 'fugen-Abdichtung',
+  const BESCHRIFTUNG111 = ['Wandh', 'Windsituation', 'Brandschutzklasse', 'fugenabdichtung',
                            'Funktion der Vorderseite', 'Funktion der R', 'Oberer Anschluss',
                            'Modullänge Spannblech oben', 'berstand Spann'];
   const blattHtml111 = (html.split('id="gp-sammelblatt"')[1] || '').split('id="gp-msg"')[0];
@@ -7359,7 +7359,7 @@ const planVon = () => store.geschossPlan(store.aktivesGeschossId());
   //     Aktivier-Haekchen daneben ist GETRENNT benannt („Wandhöhe ändern").
   const S145 = [['hoehe', 'Wandhöhe', 'mm'], ['ausgleich', 'Ausgleichslage', null],
     ['wandtyp', 'Windsituation', null], ['brand', 'Brandschutzklasse', null],
-    ['abdicht', 'Stoßfugen-Abdichtung', null], ['vorne', 'Funktion der Vorderseite', null],
+    ['abdicht', 'Stoßfugenabdichtung', null], ['vorne', 'Funktion der Vorderseite', null],
     ['hinten', 'Funktion der Rückseite', null], ['topconn', 'Oberer Anschluss', null],
     ['blech', 'Modullänge Spannblech oben', 'mm'], ['ueber', 'Überstand Spannstück', 'mm']];
   ok('#145 alle zehn Wertfelder des Sammel-Editors haben einen eigenen Namen — mit Einheit, '

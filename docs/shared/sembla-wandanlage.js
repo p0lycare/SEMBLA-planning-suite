@@ -451,7 +451,7 @@ export const STAND_GRUND = {
  * eine Kennung zu einem Produkt wird; eine zweite Aufloesungslogik entsteht nicht.
  *
  * T10 (Felix Bauroth 13.12.2026): Mit `wandelement` zaehlen die Rollen der Stossfugendichtung
- * nur, wenn sie zu DIESER Wand gehoeren (Rollenfeld `abdichtung` == `wandelement.abdichtung`).
+ * nur, wenn sie zu DIESER Wand gehoeren (Rollenfeld `abdichtung` == `wandelement.abdichtung`, Altwert als 8 mm).
  * Eine alte Auswahl fuer `dicht_stk` an einer Wand ohne Dichtung (Vorbelegung aus v1…v6) haelt
  * nach dem Umstieg auf v7 sonst den Frischpfad an, obwohl die Wand das Produkt gar nicht
  * verbaut. Die Referenz selbst bleibt stehen und wird weiter von `referenzPruefung` benannt.
@@ -464,7 +464,10 @@ export const STAND_GRUND = {
 export function fehlendeProdukte(eingaben, katalog, wandelement) {
   if (!katalog) return [];
   const out = [];
-  const abd = wandelement ? wandelement.abdichtung : undefined;
+  // Altwert „abgedichtet“ gilt als 8 mm (Felix 21.12.2026), wie `normAbdichtung` (storage.js;
+  // nicht importiert, weil storage.js ueber sembla-katalog.js diese Datei laedt).
+  const abd0 = wandelement ? wandelement.abdichtung : undefined;
+  const abd = abd0 === "abgedichtet" ? "einschiebling_8" : abd0;
   for (const r of rollenVonModul(1)) {
     if (wandelement && r.abdichtung && r.abdichtung !== abd) continue;
     const auf = produkteZuRolle(eingaben || {}, katalog, r.id);

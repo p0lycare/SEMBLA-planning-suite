@@ -37,6 +37,15 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261221-01",
+    datum: "2026-12-21",
+    typ: "fix",
+    issue: 71,
+    titel: "Stoßfugenabdichtung einheitlich benannt (8 mm / Vliesstreifen); Altwert „abgedichtet“ gilt als 8 mm",
+    testbitte: "Wand mit altem Wert „abgedichtet“ öffnen: Modul 1 zeigt 8 mm, Modul 4 und Plan-Stückliste "
+      + "„Stoßfugenabdichtung 8 mm“ mit gleicher Menge, Plankopf z. B. „F30; Stoßfugenabdichtung 8 mm“",
+  },
+  {
     id: "chg-20261218-01",
     datum: "2026-12-18",
     typ: "fix",

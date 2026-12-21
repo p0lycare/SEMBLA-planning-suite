@@ -14,7 +14,7 @@
  * ES-Modul: laeuft im Browser und in Node-Tests per import.
  */
 
-import { ART_LABEL, ART_SYMBOL, DICHT_STK_PRAEFIX, einbauteile, semblaBomItems } from "./sembla-bom.js";
+import { ART_LABEL, ART_SYMBOL, einbauteile, semblaBomItems } from "./sembla-bom.js";
 import { BESCHAFFUNGSFELDER, EINHEIT_LABEL, loesePreis, preisKontext, produktRollen, produktSpezifikation,
          stangenKatalogLaengen } from "./sembla-katalog.js";
 import { berechneAufbau } from "./sembla-aufbau.js";
@@ -105,22 +105,14 @@ export function teileart(it, produkt) {
 }
 
 /**
- * BEZEICHNUNG einer Stuecklistenposition. Fuer fast alle Positionen ist das die Bezeichnung der
- * BOM. Einzige Ausnahme ist die Einbauposition der Stossfugen-Abdichtung ([A-6]): WAS in die
- * Fuge kommt (Dichtstreifen, Gipsfaserstreifen …), ist allein die Produktwahl der Rolle
- * `dicht_stk` in Modul 1 — eine eigene Zeile je Material gibt es nicht. Ist das Produkt nach
- * [P-14] EINDEUTIG aufgeloest, heisst die Zeile „Stoßfugen: <Bezeichnung>“; sonst (kein
- * Katalog, keine, mehrdeutige oder unaufloesbare Wahl) bleibt die neutrale Bezeichnung der BOM
- * stehen — geraten wird nie. Menge, Stelle in der Liste und Positionskennung ([P-20]) bleiben
- * unberuehrt.
- * @param {any} it BOM-Position @param {any} produkt nach [P-14] aufgeloest oder null
+ * BEZEICHNUNG einer Stuecklistenposition = die Bezeichnung der BOM. Die fruehere Ausnahme
+ * („Stoßfugen: <Produkt>“ fuer die Rolle `dicht_stk`, [A-6]) entfaellt seit dem 21.12.2026
+ * (Felix Bauroth): der Altwert „abgedichtet“ laeuft als „Stoßfugenabdichtung 8 mm“, die BOM
+ * fuehrt keine Zeile `dicht_stk` mehr.
+ * @param {any} it BOM-Position @param {any} [_produkt] unbenutzt (Schnittstelle bleibt)
  * @returns {string}
  */
-export function positionsLabel(it, produkt) {
-  if (it && it.key === "dicht_stk" && produkt) {
-    const bez = String(produkt.bezeichnung == null ? "" : produkt.bezeichnung).trim();
-    if (bez) return DICHT_STK_PRAEFIX + bez;
-  }
+export function positionsLabel(it, _produkt) {
   return it ? it.label : "";
 }
 

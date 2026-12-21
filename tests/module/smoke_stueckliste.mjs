@@ -133,7 +133,7 @@ const ROLLEN_VOLL={ i3:['stein-i3'], i2:['stein-i2'], rod_std:['rod-1100'],
   // stillschweigend ignoriert werden und darf keine Position und keine Luecke erzeugen.
   unterlegscheibe:['scheibe'],
   blech_boden:['blech-boden-1250','blech-boden-375'],
-  blech_kopf:['blech-kopf'], ausgleichsblech:['blech-ausgleich'], dicht_stk:['dicht-stk'],
+  blech_kopf:['blech-kopf'], ausgleichsblech:['blech-ausgleich'], dicht_stk:['dicht-stk'], dicht_einschiebling:['dicht-stk'],
   einlegeblech:['blech-einlege'], zp_mutter:['mutter-einlege'],
   dc_winkel_wand:['dc-winkel-wand'], dc_winkel_decke:['dc-winkel-decke'],
   dc_schraube:['dc-schraube'], dc_scheibe:['dc-scheibe'], dc_anker:['dc-anker'],
@@ -366,8 +366,10 @@ ok('die Zahl der Spannmuttern ist unberuehrt (eine je Spannplatte plus Kopfblech
 ok('Fussschraube: Bezeichnung Sechskantschraube bei unveraenderter Kennung (#92)',
   byKey('senkkopf').label==='Sechskantschraube M10×25 (Spannblech unten)' && !/Senkkopf/.test(byKey('senkkopf').label));
 ok('Fussschrauben = bom (Menge unveraendert)', byKey('senkkopf').menge===W.bom.senkkopfschrauben);
-const dicht=byKey('dicht');
-ok('Dichtstreifen in m = bom/1000', dicht.unit==='m' && Math.abs(dicht.menge - W.bom.dichtstreifen_mm/1000)<0.01);
+// 21.12.2026: Altwert „abgedichtet“ = „Stoßfugenabdichtung 8 mm“, je innerer Stoßfuge 1 Stk.
+const dicht=byKey('dicht_einschiebling');
+ok('Stoßfugenabdichtung 8 mm: Stk = innere Stoßfugen', dicht.unit==='Stk' && dicht.menge===W.bom.stossfugen
+  && dicht.label==='Stoßfugenabdichtung 8 mm');
 ok('GP = Menge × EP', Math.abs(find('i3').gp - find('i3').menge*find('i3').ep)<1e-9);
 
 // C ([A-1]): Boden- und Kopfblech als getrennte, getrennt bepreiste Positionen
@@ -389,15 +391,10 @@ ok('Aggregat = Teile Spannblech unten + Kopfblechmodule',
 ok('Bleche getrennt bepreist (eigene EP je Standardlaenge)',
   bodenZeilen().every(r=>r.bepreisbar && r.ep!==null) && byKey('blech_kopf').ep===21);
 
-// D ([A-6]): Dichtstreifen-Gesamtlänge nachrichtlich, nur die Einbauposition wird bepreist
-ok('Dicht-Gesamtlänge ist nachrichtlich und nicht bepreisbar',
-  dicht.bepreisbar===false && dicht.ep===null && dicht.gp===null && dicht.status==='nachrichtlich');
-ok('Dicht-Einbauposition wird bepreist', byKey('dicht_stk').ep===0.3 && byKey('dicht_stk').gp>0);
-ok('keine Doppelverbuchung der Dichtstreifen in der Summe', (()=>{
-  const s=SL.summe(); const nurStk=byKey('dicht_stk').gp;
-  return s.summe>0 && Math.abs(s.summe-(s.summe-nurStk)-nurStk)<1e-9 && dicht.gp===null; })());
-ok('Mengen bleiben unverändert (nachrichtliche Zeile behält ihre Menge)',
-  Math.abs(dicht.menge - W.bom.dichtstreifen_mm/1000)<0.01);
+// D ([A-6]): die Stoßfugenabdichtung ist eine bepreiste Einbauposition; die alten Zeilen
+// dicht_stk/dicht (Gesamtlänge nachrichtlich) gibt es seit 21.12.2026 nicht mehr.
+ok('keine Altzeilen dicht_stk/dicht', !byKey('dicht_stk') && !byKey('dicht'));
+ok('Stoßfugenabdichtung 8 mm wird bepreist', dicht.ep===0.3 && dicht.gp>0);
 
 // [Z-4]/[P-19] Beplankung (Modul 2) steht in KEINER Stuecklistenausgabe: keine Latten, keine
 // Platten, kein Modul-2-Verbinder — auch dann nicht, wenn Modul 2 Produkte dafuer gewaehlt hat
@@ -424,8 +421,9 @@ const nAbdeck=rs.filter(r=>/^(abdeckblech|gipsfaser_abdeckblech)(_sonder)?$|^boh
 // [P-24]/#95: dazu die SIEBEN Verwendungsstellen des Deckenanschlusses — die Testwand fuehrt
 // Anschlusspunkte, also stehen sie in der Liste.
 // T10/v8: + Halterung Seitenverkleidung -> acht Deckenanschluss-Positionen.
-ok('Positionen = 13 Wand + 8 Deckenanschluss + Stangen- und Gruppen Spannblech unten (ohne Aufbau)',
-  rs.length===13+8+nRod+nSonder+nRest+nBoden+nAbdeck && rs.length>=15 && nAbdeck===0
+// 21.12.2026: 12 Wand-Positionen — der Altwert fuehrt eine Zeile 8 mm statt dicht_stk + dicht.
+ok('Positionen = 12 Wand + 8 Deckenanschluss + Stangen- und Gruppen Spannblech unten (ohne Aufbau)',
+  rs.length===12+8+nRod+nSonder+nRest+nBoden+nAbdeck && rs.length>=15 && nAbdeck===0
   && W.deckenanschlusspunkte.length>0);
 ok('[Z-4] jede Stangengruppe traegt ihr maßgebendes Maß',
   rs.filter(r=>r.rolle==='rod_std').every(r=>r.menge===0 || r.produktId!==null || r.status!=='ok'));
@@ -617,10 +615,10 @@ ok('Einbaumenge unveraendert: Stangenpositionen summieren zur Core-Zahl',
   const s=SL.summe();
   const nBepreisbar=rs.filter(r=>r.bepreisbar).length;
   ok('vollständige Zuordnung -> Summe vollständig', s.vollstaendig===true && s.offen===0);
-  // Nicht bepreisbar sind die nachrichtliche Dicht-Gesamtlänge ([A-6]) und die
-  // Sonderzuschnitt-Positionen ([P-18], Beschaffung) — sie stehen in keinem Nenner.
-  ok('nachrichtliche und Beschaffungs-Zeilen zählen nicht in den Nenner',
-    s.bepreisbar===nBepreisbar && s.bepreist===nBepreisbar && nBepreisbar===rs.length-1-nSonder);
+  // Nicht bepreisbar sind die Sonderzuschnitt-Positionen ([P-18], Beschaffung) — sie stehen in
+  // keinem Nenner. (Die nachrichtliche Dicht-Gesamtlänge entfällt seit 21.12.2026.)
+  ok('Beschaffungs-Zeilen zählen nicht in den Nenner',
+    s.bepreisbar===nBepreisbar && s.bepreist===nBepreisbar && nBepreisbar===rs.length-nSonder);
   ok('Summenanzeige nennt die Vollständigkeit',
     new RegExp('alle '+nBepreisbar+' Positionen bepreist').test(sumZeile()));
   // #62: Betrag und Vollstaendigkeit stehen in GENAU EINER Summenzeile — kein zweiter
@@ -857,7 +855,7 @@ const keineWarnliste = () => !document.getElementById('tbody').innerHTML.include
   ok('CSV: Spannblech unten je Standardlaenge und Spannblech oben getrennt',
     /Spannblech unten 1\.250 mm \(Bauteilmaß 1\.248 mm/.test(csv) && /Spannblech unten 375 mm \(Bauteilmaß 373 mm/.test(csv)
     && /Spannblech oben – Modul/.test(csv) && !/Kopfblech/.test(csv));
-  ok('CSV: nachrichtliche Dicht-Gesamtlänge ohne Preis', /Gesamtlänge;;;Testwand;m;[\d.,]+;;;;;;nachrichtliche Menge/.test(csv));
+  ok('CSV: Stoßfugenabdichtung 8 mm, keine Dicht-Gesamtlänge mehr', /Stoßfugenabdichtung 8 mm/.test(csv) && !/Gesamtlänge/.test(csv));
   ok('CSV: vollständige Summe wird als solche benannt', /alle Positionen bepreist/.test(csv));
   ok('CSV: keine Latten/Verbinder/Platten-Zeile', !/Lattenstange/.test(csv) && !/^Verbinder/m.test(csv));
   const csvOhne=stuecklisteCsv(W1, egVoll(), {datum:'01.01.2026'}, null);
@@ -1264,61 +1262,44 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
 }
 
 // ---- [A-6]/#71 Abdichtung je Wand am echten Stuecklistenpfad -----------------------------
-// Zwei Waende mit verschiedenem Zustand laufen durch DIESELBE Ableitung, die auch Modul 5,
-// Modul 7 und der zentrale Export benutzen (`stuecklistePositionen`). Geprueft wird beides:
-// die nicht abgedichtete Wand fuehrt KEINE der beiden Positionen, und die abgedichtete Wand
-// liefert unveraenderte Mengen UND Preise.
+// Derselbe Pfad, den Modul 7 und der zentrale Export benutzen (`stuecklistePositionen`).
+// Die nicht abgedichtete Wand fuehrt KEINE Dichtposition; die Wand mit dem Altwert
+// „abgedichtet“ fuehrt seit 21.12.2026 „Stoßfugenabdichtung 8 mm“ (gleiche Menge wie bisher).
 {
   const wOhne=JSON.parse(JSON.stringify(W)); delete wOhne.abdichtung;      // Altbestand: kein Feld
   const wNein=Object.assign(JSON.parse(JSON.stringify(W)),{abdichtung:'nicht_abgedichtet'});
+  const wAcht=Object.assign(JSON.parse(JSON.stringify(W)),{abdichtung:'einschiebling_8'});
   const pMit=stuecklistePositionen(W, egVoll(), KATALOG);
   const pOhne=stuecklistePositionen(wOhne, egVoll(), KATALOG);
   const pNein=stuecklistePositionen(wNein, egVoll(), KATALOG);
-  const dichtKeys=ps=>ps.filter(p=>p.key==='dicht'||p.key==='dicht_stk').map(p=>p.key);
-  ok('[A-6] nicht abgedichtet: keine der beiden Dichtstreifenpositionen',
+  const DK=['dicht','dicht_stk','dicht_einschiebling','dicht_vlies'];
+  const dichtKeys=ps=>ps.filter(p=>DK.includes(p.key)).map(p=>p.key);
+  const z=()=>pMit.find(p=>p.key==='dicht_einschiebling');
+  ok('[A-6] nicht abgedichtet: keine Dichtposition',
     dichtKeys(pNein).length===0 && dichtKeys(pOhne).length===0);
-  ok('[A-6] abgedichtet: beide Positionen, Mengen unveraendert',
-    dichtKeys(pMit).join()==='dicht_stk,dicht'
-    && pMit.find(p=>p.key==='dicht_stk').menge===W.bom.stossfugen
-    && Math.abs(pMit.find(p=>p.key==='dicht').menge - W.bom.dichtstreifen_mm/1000)<0.01);
-  ok('[A-6] abgedichtet: Preisaufloesung unveraendert (Einbauposition bepreist, Laenge nachrichtlich)',
-    pMit.find(p=>p.key==='dicht_stk').ep===0.3 && pMit.find(p=>p.key==='dicht_stk').gp>0
-    && pMit.find(p=>p.key==='dicht').ep===null && pMit.find(p=>p.key==='dicht').status==='nachrichtlich');
+  ok('[A-6] Altwert abgedichtet: genau „Stoßfugenabdichtung 8 mm“, Menge = innere Stoßfugen',
+    dichtKeys(pMit).join()==='dicht_einschiebling' && z().menge===W.bom.stossfugen
+    && z().label==='Stoßfugenabdichtung 8 mm');
+  ok('[A-6] Altwert = einschiebling_8 (bitgleich am Stuecklistenpfad)',
+    JSON.stringify(pMit)===JSON.stringify(stuecklistePositionen(wAcht, egVoll(), KATALOG)));
+  ok('[A-6] Preisaufloesung ueber die Rolle dicht_einschiebling', z().ep===0.3 && z().gp>0);
   ok('[A-6] alle uebrigen Positionen bleiben bitgenau gleich', (()=>{
-    const strip=ps=>JSON.stringify(ps.filter(p=>p.key!=='dicht'&&p.key!=='dicht_stk'));
+    const strip=ps=>JSON.stringify(ps.filter(p=>!DK.includes(p.key)));
     return strip(pOhne)===strip(pMit) && strip(pNein)===strip(pMit); })());
-  ok('[A-6] Summe der nicht abgedichteten Wand ist um genau den Dichtstreifen-GP kleiner', (()=>{
+  ok('[A-6] Summe der nicht abgedichteten Wand ist um genau den GP der Stoßfugenabdichtung kleiner', (()=>{
     const sMit=stuecklisteSumme(pMit), sOhne=stuecklisteSumme(pOhne);
-    return Math.abs((sMit.summe - sOhne.summe) - pMit.find(p=>p.key==='dicht_stk').gp)<1e-9; })());
+    return Math.abs((sMit.summe - sOhne.summe) - z().gp)<1e-9; })());
   // Die Oberflaeche zeigt genau das — kein zweiter Filter im Modul, nur diese eine Ableitung.
   ok('[A-6] Modul 4 filtert nicht selbst (kein Abdichtungs-Zweig im Modulskript)',
     !/abdichtung/i.test(script));
-  ok('[A-6] Oberflaeche einer nicht abgedichteten Wand nennt keine Dichtstreifen', (()=>{
+  ok('[A-6] Oberflaeche: nicht abgedichtet ohne, Altwert mit „Stoßfugenabdichtung 8 mm“', (()=>{
     const vorherWe=_we, vorherId=_aktiv, vorherEg=_eg;
-    // Beide Zustaende ausdruecklich setzen — `_we` traegt an dieser Stelle des Laufs laengst
-    // eine andere Wand, ein „vorher/nachher“ auf ihr wuerde nichts ueber die Abdichtung sagen.
     _aktiv='w-nicht-abgedichtet'; _we=wNein; _eg=egVoll(); _subs.forEach(cb=>cb());
-    const treffer=!/Dichtstreifen/.test(document.getElementById('tbody').innerHTML);
+    const treffer=!/Stoßfugenabdichtung/.test(document.getElementById('tbody').innerHTML);
     _aktiv='w-abgedichtet'; _we=W; _eg=egVoll(); _subs.forEach(cb=>cb());
-    const zurueck=/Dichtstreifen/.test(document.getElementById('tbody').innerHTML);
+    const zurueck=/Stoßfugenabdichtung 8 mm/.test(document.getElementById('tbody').innerHTML);
     _aktiv=vorherId; _we=vorherWe; _eg=vorherEg; _subs.forEach(cb=>cb());
     return treffer && zurueck; })());
-  // [A-6] Material ueber das Produkt: mit Gipsfaserstreifen fuer `dicht_stk` heisst die Zeile
-  // in Modul 4 nach ihm — keine zweite Zeile, keine eigene Ableitung im Modul.
-  ok('[A-6] Modul 4 benennt die Stoßfugen-Zeile nach dem gewaehlten Produkt', (()=>{
-    const vorherWe=_we, vorherId=_aktiv, vorherEg=_eg, vorherKat=_kat;
-    _kat={...KATALOG, produkte:[...KATALOG.produkte,
-      { id:'gips-stk', kategorie:'verbrauch', bezeichnung:'Gipsfaserstreifen 200 × 20 × 10 mm', einheit:'Stk', preis:0.5 }]};
-    const eg=egVoll(); eg.planung.produkte.rollen.dicht_stk=['gips-stk'];
-    _aktiv='w-abgedichtet'; _we=W; _eg=eg; _subs.forEach(cb=>cb());
-    const tb=document.getElementById('tbody').innerHTML;
-    const gips=SL.rows().find(r=>r.key==='dicht_stk');
-    const ok1=/Stoßfugen: Gipsfaserstreifen 200 × 20 × 10 mm/.test(tb)
-      && !/Dichtstreifen 20 cm/.test(tb)
-      && gips.menge===W.bom.stossfugen && gips.ep===0.5
-      && SL.rows().filter(r=>r.key==='dicht_stk').length===1;
-    _aktiv=vorherId; _we=vorherWe; _eg=vorherEg; _kat=vorherKat; _subs.forEach(cb=>cb());
-    return ok1; })());
 }
 
 // ---- [P-20]/#81 Mengenuebersteuerung am REALEN Pfad ---------------------------------------

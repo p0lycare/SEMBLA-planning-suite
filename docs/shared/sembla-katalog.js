@@ -1126,20 +1126,23 @@ export const ROLLEN = [
   //
   // T10 (Felix Bauroth 13.12.2026): Seit der Wahl der VARIANTE je Wand (`abdichtung` =
   // `einschiebling_8`/`vlies`) tragen die Varianten eigene Rollen (unten). `dicht_stk`/`dicht`
-  // bleiben fuer den Altwert „abgedichtet“ ohne Variante (`altbestand: true`): Modul 1 zeigt sie
-  // nur an einer solchen Wand, der Sammel-Editor gar nicht.
+  // stehen nur noch als ALTBESTAND da (`altbestand: true`): gespeicherte Produktwahlen und
+  // Kataloge v1…v14 verweisen auf sie und sollen ohne Fehler lesbar bleiben. Seit dem
+  // 21.12.2026 (Felix Bauroth) gilt der Altwert „abgedichtet“ als `einschiebling_8`
+  // (`normAbdichtung`); keine Wand hat danach noch den Wert `abgedichtet`, also zeigt weder
+  // Modul 1 noch der Sammel-Editor diese Rollen, und die Stueckliste fuehrt sie nicht mehr.
   { id: "dicht_stk", label: "Stoßfugen-Abdichtung – Einbauposition", kategorie: "verbrauch", modul: 1,
     gruppe: "Fugen", einheit: "Stk", mass: null, bepreist: true, altbestand: true, abdichtung: "abgedichtet" },
   { id: "dicht", label: "Stoßfugen-Abdichtung – Gesamtlänge", kategorie: "verbrauch", modul: 1,
     gruppe: "Fugen", einheit: "m", mass: null, bepreist: false, altbestand: true, abdichtung: "abgedichtet",
     hinweis: "Nachrichtliche Menge derselben Ware wie die Einbauposition ([A-6]) — bewusst nicht "
       + "bepreist, damit die Stoßfugen-Abdichtung nicht doppelt in der Summe steht." },
-  { id: "dicht_einschiebling", label: "Stoßfugendichtung – Einschiebling 8 mm", kategorie: "verbrauch",
+  { id: "dicht_einschiebling", label: "Stoßfugenabdichtung 8 mm", kategorie: "verbrauch",
     modul: 1, gruppe: "Fugen", einheit: "Stk", mass: null, bepreist: true, abdichtung: "einschiebling_8",
-    hinweis: "Nur an Wänden mit der Variante „Einschiebling 8 mm“: je innerer Stoßfuge ein Stück." },
-  { id: "dicht_vlies", label: "Stoßfugendichtung – Schallschutzstreifen Vlies", kategorie: "verbrauch",
+    hinweis: "Nur an Wänden mit „Stoßfugenabdichtung 8 mm“ (auch Altwert „abgedichtet“): je innerer Stoßfuge ein Stück." },
+  { id: "dicht_vlies", label: "Stoßfugenabdichtung Vliesstreifen", kategorie: "verbrauch",
     modul: 1, gruppe: "Fugen", einheit: "Stk", mass: null, bepreist: true, abdichtung: "vlies",
-    hinweis: "Nur an Wänden mit der Variante „Schallschutzstreifen Vlies“: je innerer Stoßfuge ein Stück." },
+    hinweis: "Nur an Wänden mit „Stoßfugenabdichtung Vliesstreifen“: je innerer Stoßfuge ein Stück." },
   // --- Modul 2 ---
   { id: "latte", label: "Lattenstange", kategorie: "latte", modul: 2, gruppe: "Latten", einheit: "Stk",
     mass: { felder: ["laenge_mm"], kontext: "stange_mm" }, bepreist: true, kombinierbar: true },

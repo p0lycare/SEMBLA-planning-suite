@@ -578,13 +578,12 @@
         </div>
         <div class="sfeld">
           <label class="chk" id="gp-sammel-abdicht-lab" for="gp-sammel-abdicht-an">
-            <input type="checkbox" id="gp-sammel-abdicht-an"><span>Stoßfugen-Abdichtung<span class="ax-sr"> ändern</span></span></label>
+            <input type="checkbox" id="gp-sammel-abdicht-an"><span>Stoßfugenabdichtung<span class="ax-sr"> ändern</span></span></label>
           <select id="gp-sammel-abdicht" disabled>
             <option value="" disabled hidden>– gemischt –</option>
             <option value="nicht_abgedichtet">keine</option>
-            <option value="einschiebling_8">Einschiebling 8 mm</option>
-            <option value="vlies">Schallschutzstreifen Vlies</option>
-            <option value="abgedichtet" hidden>abgedichtet (Altbestand, Variante offen)</option>
+            <option value="einschiebling_8">8 mm</option>
+            <option value="vlies">Vliesstreifen</option>
           </select>
           <span class="sist" id="gp-sammel-abdicht-ist">–</span>
         </div>
@@ -3194,7 +3193,7 @@ function wandtypText(t){ return t === 'ohne_wind' ? 'ohne Wind' : 'mit Wind'; }
 const SEITE_TEXT = { fassade: 'Fassade', innenausbau: 'Innenausbau',
                      sicht: 'Sichtfläche / roh', installation: 'Installationsebene' };
 const SEITE_STANDARD = { vorne: 'fassade', hinten: 'innenausbau' };
-// T10: Klartexte der Stossfugendichtung (keine / Einschiebling 8 mm / Vlies / Altwert) — aus storage.js.
+// T10: Klartexte der Stossfugenabdichtung (keine / 8 mm / Vliesstreifen; Altwert gilt als 8 mm) — aus storage.js.
 // (`store` wird erst beim Start gesetzt — darum zur Laufzeit gelesen.)
 const abdichtText = v => (((store && store.ABDICHTUNG_TEXT) || {})[v]) || v;
 const TOPCONN_TEXT = { blech: 'Spannblech oben', spannplatte: 'Spannplatte' };
@@ -3429,13 +3428,13 @@ const SAMMEL_FELDER = [
     pruefe: wahlPruefung([], 'eine Brandschutzklasse'),   // Werte s. `sammelPruefungen()`
     setze: (neu, v) => { neu.brandklasse = v; } },
 
-  { id: 'abdicht', name: 'Stoßfugen-Abdichtung', core: false, wahl: true,
+  { id: 'abdicht', name: 'Stoßfugenabdichtung', core: false, wahl: true,
     // #145 Einheit und Hinweis benennen das WERTFELD; das Häkchen daneben heißt
     // „<Merkmal> ändern“ — beide bekommen ihren eigenen Namen (`axSammelBenennen`).
     einheit: null,
-    hinweis: 'Stoßfugendichtung: keine, Einschiebling 8 mm oder Schallschutzstreifen Vlies. Die Stückliste führt je '
+    hinweis: 'Stoßfugenabdichtung: keine, 8 mm oder Vliesstreifen. Die Stückliste führt je '
       + 'innerer Stoßfuge ein Stück der gewählten Variante, jede Variante in einer eigenen Zeile. Der Altwert '
-      + '„abgedichtet“ (ohne Variante) wird nicht neu angeboten.',
+      + '„abgedichtet“ (ohne Variante) gilt als 8 mm.',
     lies: we => store.normAbdichtung(we.abdichtung),
     text: v => abdichtText(v),
     pruefe: wahlPruefung([], 'eine Abdichtung'),         // Werte s. `sammelPruefungen()`

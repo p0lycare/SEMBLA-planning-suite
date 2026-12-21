@@ -595,36 +595,28 @@ export function semblaBom(w) {
 }
 
 /**
- * Ist die Wand abgedichtet ([A-6], Issue #71)? Die Entscheidung faellt JE WAND und steht als
- * `wandelement.abdichtung` am Wandelement (kanonische Werte und `normAbdichtung()` in
- * `storage.js`).
- *
- * Hier steht bewusst eine STRIKTE Inline-Pruefung statt eines Imports: `sembla-bom.js` haengt
- * nicht an der localStorage- oder Katalogschicht und soll es nicht tun — der Mengenbaustein
- * liegt HINTER dem Rechenkern und darf nur diesen kennen (s. den einen Import oben).
- * Strikt heisst: NUR der kanonische Wert schaltet die Dichtstreifen ein. Alles
- * andere — fehlendes Feld, Altbestand, Tippfehler — gilt als NICHT abgedichtet. Damit kann
- * ein unbekannter Wert nie stillschweigend Material in die Stueckliste bringen.
- * @param {any} w Wandelement
- */
-function _abgedichtet(w) { return !!w && w.abdichtung === "abgedichtet"; }
-
-/**
- * Stossfugendichtung je Wand ([A-6], T10 Felix Bauroth 13.12.2026): die gewaehlte VARIANTE
+ * Stossfugendichtung je Wand ([A-6], Issue #71; T10 Felix Bauroth 13.12.2026): die gewaehlte
+ * VARIANTE (`wandelement.abdichtung`, kanonische Werte und `normAbdichtung()` in `storage.js`)
  * bestimmt die Zeile. Je Variante eine eigene Position mit eigener Verwendungsrolle — damit
  * fuehrt die Gesamtstueckliste die Varianten getrennt, und der Preis haengt am Produkt der
- * Rolle ([P-13]). Wieder STRIKT: nur die kanonischen Werte aus `storage.js`
- * (`ABDICHTUNGEN`) schalten eine Zeile ein. Der Altwert `abgedichtet` (ohne Variante) laeuft
- * unveraendert ueber `dicht_stk`/`dicht` (s. `_abgedichtet`).
+ * Rolle ([P-13]).
+ *
+ * Hier steht bewusst eine STRIKTE Inline-Pruefung statt eines Imports: `sembla-bom.js` haengt
+ * nicht an der localStorage- oder Katalogschicht. Nur die kanonischen Werte schalten eine
+ * Zeile ein; fehlendes Feld, Tippfehler usw. gelten als NICHT abgedichtet. Einzige Ausnahme
+ * ist der Altwert `abgedichtet` (ohne Variante): er gilt seit dem 21.12.2026 (Felix Bauroth)
+ * als `einschiebling_8` — gleiche Abbildung wie `normAbdichtung()`, Menge unveraendert je
+ * innerer Stossfuge ein Stueck. Die frueheren Zeilen `dicht_stk`/`dicht` entfallen damit.
  */
 export const DICHT_VARIANTEN = Object.freeze({
-  einschiebling_8: Object.freeze({ key: "dicht_einschiebling", label: "Stoßfugendichtung – Einschiebling 8 mm" }),
-  vlies: Object.freeze({ key: "dicht_vlies", label: "Stoßfugendichtung – Schallschutzstreifen Vlies" }),
+  einschiebling_8: Object.freeze({ key: "dicht_einschiebling", label: "Stoßfugenabdichtung 8 mm" }),
+  vlies: Object.freeze({ key: "dicht_vlies", label: "Stoßfugenabdichtung Vliesstreifen" }),
 });
 
-/** Variante der Stossfugendichtung dieser Wand oder null (keine / Altwert / unbekannt). */
+/** Variante der Stossfugendichtung dieser Wand oder null (keine / unbekannt). */
 function _dichtVariante(w) {
-  const a = w && w.abdichtung;
+  let a = w && w.abdichtung;
+  if (a === "abgedichtet") a = "einschiebling_8";   // Altwert (Felix 21.12.2026)
   return Object.prototype.hasOwnProperty.call(DICHT_VARIANTEN, a) ? DICHT_VARIANTEN[a] : null;
 }
 
@@ -943,7 +935,7 @@ export const SEITENANSCHLUSS_TEILE = Object.freeze({
  * Steinreihen, einer in der zwischen den beiden UNTERSTEN. Ein Schenkel liegt in der
  * Lagerfuge, der andere wird mit 2 Schrauben am angrenzenden Bauteil befestigt.
  *
- * - Die Fuge wird STRIKT gelesen (nur der kanonische Wert `brandschutz`, wie `_abgedichtet`);
+ * - Die Fuge wird STRIKT gelesen (nur der kanonische Wert `brandschutz`, wie `_dichtVariante`);
  *   an einem VERZAHNTEN Ende gilt keine Fuge (dieselbe Regel wie `verzahnteEnden` in
  *   `sembla-automass.js`, hier inline, weil diese Datei nur den Rechenkern importiert).
  * - „Steinreihe am Wandende“ = Lage, in der ein Stein an der Stirnseite sitzt (`courses[].stones`,
@@ -1008,15 +1000,6 @@ export function seitenanschlussWinkel(w) {
   }
   return out;
 }
-
-/**
- * Neutrale Bezeichnung der Einbauposition je Stossfuge ([A-6]) — gilt, solange kein Produkt
- * der Rolle `dicht_stk` eindeutig aufgeloest ist (kein Katalog, keine oder mehrdeutige Wahl).
- */
-export const DICHT_STK_LABEL = "Stoßfugen-Abdichtung 200 mm";
-
-/** Praefix der Einbauposition mit aufgeloestem Produkt: „Stoßfugen: <Bezeichnung>“ ([A-6]). */
-export const DICHT_STK_PRAEFIX = "Stoßfugen: ";
 
 /**
  * Einzelteile EINES Deckenanschlusspunkts ([P-24], Fachvorgabe vom 2026-09-08) — Reihenfolge,
@@ -1208,20 +1191,9 @@ function _flachePositionen(w, b) {
     ] : []),
     // 2) Steine und Stossfugendichtung
     ...steinItems,
-    // Nur bei abgedichteter Wand — an unveraenderter Stelle in der Liste ([A-6]/#71).
-    // Die Bezeichnungen sind NEUTRAL: WAS in die Stossfuge kommt (Dichtstreifen,
-    // Gipsfaserstreifen …), entscheidet das in Modul 1 gewaehlte Produkt der Rolle
-    // `dicht_stk`. Diese Liste kennt keine Produktwahl; `stuecklistePositionen()`
-    // (sembla-export.js) benennt die Einbauposition nach dem eindeutig aufgeloesten Produkt
-    // (`positionsLabel`). Ohne Katalog/Wahl bleibt es bei dieser neutralen Bezeichnung.
-    ...(_abgedichtet(w) ? [
-    { key: "dicht_stk",   label: DICHT_STK_LABEL,                     unit: "Stk", menge: b.stossfugen },
-    { key: "dicht",       label: "Stoßfugen-Abdichtung – Gesamtlänge", unit: "m",   menge: +((b.dichtstreifen_mm / 1000).toFixed(2)),
-      nachrichtlich: true },
-    ] : []),
-    // T10: gewaehlte Variante — EINE Zeile je Stossfuge (wie `dicht_stk`), eigene Rolle je
-    // Variante. Eine nachrichtliche Gesamtlaenge gibt es dafuer (noch) nicht: die Einheit der
-    // neuen Produkte (Stueck je Fuge oder Rollenware) ist nicht festgelegt.
+    // T10: gewaehlte Variante — EINE Zeile je innerer Stossfuge, eigene Rolle je Variante; der
+    // Altwert `abgedichtet` laeuft als 8 mm mit (Felix 21.12.2026). Eine nachrichtliche
+    // Gesamtlaenge gibt es dafuer (noch) nicht: die Einheit der neuen Produkte (Stueck je Fuge oder Rollenware) ist nicht festgelegt.
     ...(() => { const v = _dichtVariante(w);
       return v ? [{ key: v.key, label: v.label, unit: "Stk", menge: b.stossfugen }] : []; })(),
     // 3) Seitenanschluss

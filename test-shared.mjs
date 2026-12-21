@@ -43,7 +43,8 @@ for(const [name,l,h,ops] of cases){
   // ([A-10]: je Standardlänge bzw. je Sonder-Fertigmaß) + die SIEBEN Verwendungsstellen des
   // Deckenanschlusses ([P-24]/#95), die es nur bei wirklich vorhandenem Anschlusspunkt gibt.
   t(name+" · Positionen = 12 + Deckenanschluss + Stangen- und Gruppen Spannblech unten",
-    semblaBomItems(w).length === 11 + (b.verbindungsmuttern > 0 ? 1 : 0)
+    // 21.12.2026: Altwert „abgedichtet“ fuehrt EINE Zeile (8 mm) statt zwei (dicht_stk + dicht).
+    semblaBomItems(w).length === 10 + (b.verbindungsmuttern > 0 ? 1 : 0)
       + (b.kopplungsmuttern_basis > 0 ? 1 : 0) + (b.deckenanschlusspunkte > 0 ? DC_KEYS.length : 0)
       // T10: je Gewindestangen-Baugruppe (Typ + Ausstattung + Fertigmass) eine Position statt je
       // Standardlaenge/Sonderzuschnitt; das Spannstueck (`rod_rest`) je Laenge wie bisher.
@@ -158,7 +159,8 @@ for(const [name,l,h,ops] of cases){
   // Jede Stangenposition trägt ihr eigenes maßgebendes Maß -> in Modul 4 eindeutig bepreisbar.
   t(name+" · jede Stangenposition hat mass_mm",
     semblaBomItems(w).filter(it=>positionsRolle(it)==='rod_std'||positionsRolle(it)==='rod_sonder').every(it=>+it.mass_mm>0));
-  t(name+" · Dichtstreifen-Stück = Stoßfugen", semblaBomItems(w).find(it=>it.key==='dicht_stk').menge===w.bom.stossfugen);
+  // Altwert „abgedichtet“ gilt als 8 mm (Felix 21.12.2026): eine Zeile je innerer Stoßfuge.
+  t(name+" · Stoßfugenabdichtung 8 mm = Stoßfugen", semblaBomItems(w).find(it=>it.key==='dicht_einschiebling').menge===w.bom.stossfugen);
   t(name+" · rodStd+Sonder = gesamt", b.rodStd+b.rodSonder===b.gewindestangen_gesamt);
   // [A-1]: Boden-/Kopfblech getrennt bepreisbar — abgeleitet aus den REALEN Platten des
   // Wandelements. Das BODENBLECH ist seit #91 keine Modulzählung mehr, sondern die reale
@@ -192,9 +194,9 @@ for(const [name,l,h,ops] of cases){
     boAlle.reduce((a,it)=>a+it.menge,0)+ko.menge===w.bom.stahlblech_module);
   t(name+" · Blech-Split auch in semblaBom",
     b.stahlblech_module_boden===boAlle.reduce((a,it)=>a+it.menge,0) && b.stahlblech_module_kopf===ko.menge);
-  // [A-6]: Dichtstreifen-Gesamtlänge ist nachrichtlich (nie bepreist) — die Einbauposition nicht.
-  t(name+" · Dicht-Gesamtlänge nachrichtlich", items.find(it=>it.key==='dicht').nachrichtlich===true
-    && !items.find(it=>it.key==='dicht_stk').nachrichtlich);
+  // [A-6]: die Einbauposition ist bepreist; alte Zeilen dicht_stk/dicht gibt es nicht mehr (21.12.2026).
+  t(name+" · Stoßfugenabdichtung bepreist, keine Altzeilen", !items.find(it=>it.key==='dicht_einschiebling').nachrichtlich
+    && !items.some(it=>it.key==='dicht'||it.key==='dicht_stk'));
 }
 
 // Oberer Anschluss „Spannplatte": kein Kopfblech -> Kopfblech-Position bleibt 0 (und wird nicht
@@ -340,19 +342,23 @@ for(const [name,l,h,ops] of cases){
     JSON.stringify(einbauteile(w))===JSON.stringify(einbauteile(w)));
 }
 // ---- [A-6]/#71 Abdichtung je Wand ------------------------------------------------------
-// Die Abdichtung entscheidet AUSSCHLIESSLICH ueber die beiden Dichtstreifenpositionen. Alles
+// Die Abdichtung entscheidet AUSSCHLIESSLICH ueber die Zeile der Stossfugenabdichtung. Alles
 // andere — Mengen des Rechenkerns, uebrige Positionen, deren Reihenfolge und Inhalt — muss
 // zwischen abgedichteter und nicht abgedichteter Wand bitgenau gleich bleiben.
+// Seit 21.12.2026 (Felix Bauroth) gilt der Altwert „abgedichtet“ als `einschiebling_8`.
 {
   const roh=buildWall("abdicht",2000,2600,[new Opening(5,11,0,10,"tuer")]);
   const ohne=JSON.parse(JSON.stringify(roh));                       // kein Feld -> nicht abgedichtet
   const mit=Object.assign(JSON.parse(JSON.stringify(roh)),{abdichtung:"abgedichtet"});
+  const acht=Object.assign(JSON.parse(JSON.stringify(roh)),{abdichtung:"einschiebling_8"});
   const nein=Object.assign(JSON.parse(JSON.stringify(roh)),{abdichtung:"nicht_abgedichtet"});
-  const iOhne=semblaBomItems(ohne), iMit=semblaBomItems(mit), iNein=semblaBomItems(nein);
-  const dichtKeys=its=>its.filter(it=>it.key==='dicht'||it.key==='dicht_stk').map(it=>it.key);
-  t("A-6 · ohne Feld: keine Dichtstreifenposition (sicherer Standard)", dichtKeys(iOhne).length===0);
-  t("A-6 · ausdruecklich nicht abgedichtet: keine Dichtstreifenposition", dichtKeys(iNein).length===0);
-  t("A-6 · abgedichtet: beide Dichtstreifenpositionen", dichtKeys(iMit).join()==='dicht_stk,dicht');
+  const iOhne=semblaBomItems(ohne), iMit=semblaBomItems(mit), iNein=semblaBomItems(nein), iAcht=semblaBomItems(acht);
+  const DK=['dicht','dicht_stk','dicht_einschiebling','dicht_vlies'];
+  const dichtKeys=its=>its.filter(it=>DK.includes(it.key)).map(it=>it.key);
+  t("A-6 · ohne Feld: keine Dichtposition (sicherer Standard)", dichtKeys(iOhne).length===0);
+  t("A-6 · ausdruecklich nicht abgedichtet: keine Dichtposition", dichtKeys(iNein).length===0);
+  t("A-6 · Altwert abgedichtet: genau eine Zeile „Stoßfugenabdichtung 8 mm“", dichtKeys(iMit).join()==='dicht_einschiebling');
+  t("A-6 · Altwert abgedichtet = einschiebling_8 (bitgleich)", JSON.stringify(iMit)===JSON.stringify(iAcht));
   // Unbekannter Wert bringt NIE Material in die Liste (striktes Opt-in).
   t("A-6 · unbekannter Wert gilt als nicht abgedichtet",
     dichtKeys(semblaBomItems(Object.assign(JSON.parse(JSON.stringify(roh)),{abdichtung:"ja"}))).length===0);
@@ -361,50 +367,37 @@ for(const [name,l,h,ops] of cases){
     && semblaBom(ohne).stossfugen===semblaBom(mit).stossfugen
     && semblaBom(mit).dichtstreifen_mm===roh.bom.dichtstreifen_mm);
   // Runde 3 (Montagereihenfolge): die Stossfugendichtung steht direkt unter den Steinen.
-  t("A-6 · Dichtstreifen stehen direkt hinter den Steinen",
-    (()=>{ const ks=iMit.map(it=>it.key), i=ks.indexOf('dicht_stk');
-      return i>0 && ks[i+1]==='dicht' && /^(i2|i3|ausgl_)/.test(ks[i-1]); })());
+  t("A-6 · Stoßfugenabdichtung steht direkt hinter den Steinen",
+    (()=>{ const ks=iMit.map(it=>it.key), i=ks.indexOf('dicht_einschiebling');
+      return i>0 && /^(i2|i3|ausgl_)/.test(ks[i-1]); })());
   t("A-6 · alle uebrigen Positionen bitgenau gleich", (()=>{
-    const strip=its=>JSON.stringify(its.filter(it=>it.key!=='dicht'&&it.key!=='dicht_stk'));
+    const strip=its=>JSON.stringify(its.filter(it=>!DK.includes(it.key)));
     return strip(iMit)===strip(iOhne) && strip(iNein)===strip(iOhne); })());
-  t("A-6 · abgedichtete Positionen unveraendert (Menge, Einheit, nachrichtlich)", (()=>{
-    const stk=iMit.find(it=>it.key==='dicht_stk'), ges=iMit.find(it=>it.key==='dicht');
-    return stk.unit==='Stk' && stk.menge===roh.bom.stossfugen && !stk.nachrichtlich
-      && ges.unit==='m' && ges.menge===+((roh.bom.dichtstreifen_mm/1000).toFixed(2))
-      && ges.nachrichtlich===true; })());
-  t("A-6 · Positionszahl unterscheidet sich um genau zwei", iMit.length===iOhne.length+2);
-  // Ohne Produktwahl kennt die BOM nur NEUTRALE Bezeichnungen — welches Material in die Fuge
-  // kommt, entscheidet allein das Produkt der Rolle `dicht_stk` (s. Block darunter).
-  t("A-6 · neutrale Bezeichnungen ohne Produktwahl",
-    iMit.find(it=>it.key==='dicht_stk').label==='Stoßfugen-Abdichtung 200 mm'
-    && iMit.find(it=>it.key==='dicht').label==='Stoßfugen-Abdichtung – Gesamtlänge');
+  t("A-6 · Altwert: Menge wie bisher je innerer Stoßfuge 1 Stk, bepreist", (()=>{
+    const stk=iMit.find(it=>it.key==='dicht_einschiebling');
+    return stk.unit==='Stk' && stk.menge===roh.bom.stossfugen && !stk.nachrichtlich; })());
+  t("A-6 · Positionszahl unterscheidet sich um genau eine", iMit.length===iOhne.length+1);
+  t("A-6 · einheitliche Namen 8 mm / Vliesstreifen",
+    iMit.find(it=>it.key==='dicht_einschiebling').label==='Stoßfugenabdichtung 8 mm'
+    && semblaBomItems(Object.assign(JSON.parse(JSON.stringify(roh)),{abdichtung:"vlies"}))
+      .find(it=>it.key==='dicht_vlies').label==='Stoßfugenabdichtung Vliesstreifen');
 }
-// ---- [A-6] Stossfugen-Abdichtung: die Zeile heisst nach dem GEWAEHLTEN Produkt -----------
-// Echter Pfad: Repo-Fassung v6 -> parseKatalog -> stuecklistePositionen. Gipsfaserstreifen
-// und Dichtstreifen sind zwei Produkte DERSELBEN Rolle — keine eigene Zeile je Material.
+// ---- [A-6] Altwert mit alter Produktwahl `dicht_stk` -------------------------------------
+// Echter Pfad: Repo-Fassung v6 -> parseKatalog -> stuecklistePositionen. Eine gespeicherte Wahl
+// fuer die Altrolle `dicht_stk` benennt keine Zeile mehr: die Wand fuehrt „Stoßfugenabdichtung 8 mm“.
 {
   const kat=parseKatalog(readFileSync(new URL("./docs/vorlagen/SEMBLA_Standardkatalog-v6.json", import.meta.url),"utf8"));
   const w=abgedichtet(buildWall("abdicht-produkt",2000,2600,[new Opening(5,11,0,10,"tuer")]));
   const eg=ids=>({ planung:{ produkte:{ quelle:null, rollen:{ dicht_stk:ids, dicht:["verbrauch-dichtstreifen-rolle"] } } } });
   const pos=ids=>stuecklistePositionen(w,eg(ids),kat);
-  const stk=ps=>ps.find(p=>p.key==="dicht_stk"), ges=ps=>ps.find(p=>p.key==="dicht");
   const pD=pos(["verbrauch-dichtstreifen-200"]), pG=pos(["verbrauch-gipsfaserstreifen-200"]);
-  t("A-6 · Dichtstreifen gewaehlt: „Stoßfugen: <Bezeichnung>“",
-    stk(pD).label==="Stoßfugen: Dichtstreifen 20 cm (Schallschutz)" && stk(pD).ep===0.3);
-  t("A-6 · Gipsfaserstreifen gewaehlt: Zeile heisst nach ihm, Menge = Fugenzahl",
-    stk(pG).label==="Stoßfugen: Gipsfaserstreifen 200 × 20 × 10 mm"
-    && stk(pG).menge===w.bom.stossfugen && stk(pG).produktId==="verbrauch-gipsfaserstreifen-200");
-  t("A-6 · Produktwahl aendert weder Stelle noch Menge noch Gesamtlaenge",
-    pG.map(p=>p.key).join()===pD.map(p=>p.key).join()
-    && stk(pG).menge===stk(pD).menge && JSON.stringify(ges(pG))===JSON.stringify(ges(pD))
-    && ges(pG).label==="Stoßfugen-Abdichtung – Gesamtlänge" && ges(pG).ep===null);
-  t("A-6 · ohne Wahl / mehrdeutig / ohne Katalog: neutrale Bezeichnung, nichts geraten",
-    stk(pos([])).label==="Stoßfugen-Abdichtung 200 mm"
-    && stk(pos(["verbrauch-dichtstreifen-200","verbrauch-gipsfaserstreifen-200"])).label==="Stoßfugen-Abdichtung 200 mm"
-    && stk(pos(["verbrauch-dichtstreifen-200","verbrauch-gipsfaserstreifen-200"])).status==="mehrdeutig"
-    && stk(stuecklistePositionen(w,eg(["verbrauch-gipsfaserstreifen-200"]),null)).label==="Stoßfugen-Abdichtung 200 mm");
-  t("A-6 · alle uebrigen Positionen bleiben von der Produktwahl unberuehrt",
-    JSON.stringify(pG.filter(p=>p.key!=="dicht_stk"))===JSON.stringify(pD.filter(p=>p.key!=="dicht_stk")));
+  const z=pD.find(p=>p.key==="dicht_einschiebling");
+  t("A-6 · Altwert mit alter Wahl: Zeile „Stoßfugenabdichtung 8 mm“, Menge = Fugenzahl",
+    !!z && z.label==="Stoßfugenabdichtung 8 mm" && z.menge===w.bom.stossfugen
+    && !pD.some(p=>p.key==="dicht_stk"||p.key==="dicht"));
+  t("A-6 · alte Produktwahl aendert nichts mehr",
+    JSON.stringify(pG)===JSON.stringify(pD)
+    && JSON.stringify(stuecklistePositionen(w,eg([]),kat))===JSON.stringify(pD));
 }
 // ---- [P-23]/#94 Baugruppen-Aufloesung am ECHTEN Pfad ------------------------------------
 // Gefahren wird der reale Weg: Repo-Vorlage einlesen -> `parseKatalog` -> `buildWall` ->
