@@ -244,7 +244,7 @@ export function planNummer(kopf, gk, nr, name) {
  * Bezeichnungen der Wandart (Kopfzeile und Schriftfeld) — EINE Stelle. Korrekturrunde 2 (Felix
  * 13.12.2026): kein Feld „Schallschutzanforderung“ mehr; stattdessen steht immer die
  * Stossfugenabdichtung. Seit 21.12.2026 (Felix Bauroth) mit den einheitlichen Namen
- * „Stoßfugenabdichtung 8 mm“ / „Stoßfugenabdichtung Vliesstreifen“ (wie Stueckliste und Modul 1).
+ * „Stoßfugenabdichtung Einschiebling 8 mm“ / „Stoßfugenabdichtung Vlies-Einschiebling“ (wie Stueckliste und Modul 1).
  */
 export const WANDART_TEXT = Object.freeze({
   f30: "F30",
@@ -258,12 +258,12 @@ export const WANDART_TEXT = Object.freeze({
  */
 export const STOSSFUGE_TEXT = Object.freeze({
   nicht_abgedichtet: "Keine Stoßfugenabdichtung",
-  einschiebling_8: "Stoßfugenabdichtung 8 mm",
-  vlies: "Stoßfugenabdichtung Vliesstreifen",
+  einschiebling_8: "Stoßfugenabdichtung Einschiebling 8 mm",
+  vlies: "Stoßfugenabdichtung Vlies-Einschiebling",
 });
 
 /**
- * Wandart als Text, z. B. „F30; Stoßfugenabdichtung 8 mm“ oder „Keine Stoßfugenabdichtung“.
+ * Wandart als Text, z. B. „F30; Stoßfugenabdichtung Einschiebling 8 mm“ oder „Keine Stoßfugenabdichtung“.
  * F30 nur, wenn die Wand es traegt; die Stossfugenabdichtung steht immer (Korrekturrunde 2).
  * @param {any} w
  */

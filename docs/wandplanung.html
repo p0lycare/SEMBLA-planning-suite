@@ -286,7 +286,7 @@
       <div class="warns" id="interlockWarns" role="status" style="margin-top:6px"></div>
     </div>
     <div class="grp"><h3>Stoßfugen (Abdichtung)</h3>
-      <label><span>Stoßfugenabdichtung</span><select id="abdichtung"><option value="nicht_abgedichtet" selected>keine (Standard)</option><option value="einschiebling_8">8 mm</option><option value="vlies">Vliesstreifen</option></select></label>
+      <label><span>Stoßfugenabdichtung</span><select id="abdichtung"><option value="nicht_abgedichtet" selected>keine (Standard)</option><option value="einschiebling_8">Einschiebling 8 mm</option><option value="vlies">Vlies-Einschiebling</option></select></label>
       <div class="lockhint" id="abdichtHinweis"></div>
     </div>
     <div class="grp"><h3>Brandschutz</h3>
@@ -654,8 +654,8 @@ function leseAbdichtung(){ return store&&store.normAbdichtung ? store.normAbdich
 // als 8 mm an (`normAbdichtung`, Felix 21.12.2026) und braucht keine eigene Option mehr.
 function abdichtHinweisSetzen(){
   const a=leseAbdichtung();
-  const T={ einschiebling_8:'Stoßfugenabdichtung 8 mm — die Stückliste führt je innerer Stoßfuge ein Stück „Stoßfugenabdichtung 8 mm“.',
-    vlies:'Stoßfugenabdichtung Vliesstreifen — die Stückliste führt je innerer Stoßfuge ein Stück „Stoßfugenabdichtung Vliesstreifen“.' };
+  const T={ einschiebling_8:'Stoßfugenabdichtung Einschiebling 8 mm — die Stückliste führt je innerer Stoßfuge ein Stück „Stoßfugenabdichtung Einschiebling 8 mm“.',
+    vlies:'Stoßfugenabdichtung Vlies-Einschiebling — die Stückliste führt je innerer Stoßfuge ein Stück „Stoßfugenabdichtung Vlies-Einschiebling“.' };
   $('abdichtHinweis').textContent = T[a] || 'Keine Stoßfugenabdichtung — die Stückliste führt keine.';
 }
 // #79: kanonischer Wert der Brandschutzklassifikation. Normalisiert wird ebenfalls ueber die
@@ -922,7 +922,7 @@ function run(){
   // entscheidet allein, ob die Stueckliste die Stossfugen-Abdichtung fuehrt (sembla-bom.js);
   // WELCHES Material (Dichtstreifen, Gipsfaserstreifen …), sagt die Produktwahl der Rolle
   // `dicht_stk` in der Gruppe „Fugen“ — die Stueckliste benennt die Zeile danach.
-  // T10 (Felix 13.12.2026): gewaehlt wird die VARIANTE (keine / 8 mm / Vliesstreifen), je
+  // T10 (Felix 13.12.2026): gewaehlt wird die VARIANTE (keine / Einschiebling 8 mm / Vlies-Einschiebling), je
   // Variante eine eigene Stuecklistenzeile. Der Altwert „abgedichtet“ ohne Variante gilt seit
   // 21.12.2026 als 8 mm (`normAbdichtung`); hier geschrieben wird dann `einschiebling_8`.
   RESULT.wandelement.abdichtung=leseAbdichtung();
@@ -3329,7 +3329,7 @@ const AX_TEXTE = {
   'sideHinten': ['Funktion der Rückseite',
     'Wofür die Rückseite dieser Wand gebaut wird. Der Wandaufbau in Modul 2 rechnet damit.'],
   'abdichtung': ['Stoßfugenabdichtung',
-    'Welche Stoßfugenabdichtung diese Wand bekommt: keine, 8 mm oder Vliesstreifen. '
+    'Welche Stoßfugenabdichtung diese Wand bekommt: keine, Einschiebling 8 mm oder Vlies-Einschiebling. '
     + 'Die Stückliste führt je innerer Stoßfuge ein Stück, je '
     + 'Variante in einer eigenen Zeile. Geometrie und Vorspannung bleiben unverändert.'],
   'brandklasse': ['Brandschutzklassifikation',

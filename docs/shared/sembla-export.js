@@ -107,7 +107,7 @@ export function teileart(it, produkt) {
 /**
  * BEZEICHNUNG einer Stuecklistenposition = die Bezeichnung der BOM. Die fruehere Ausnahme
  * („Stoßfugen: <Produkt>“ fuer die Rolle `dicht_stk`, [A-6]) entfaellt seit dem 21.12.2026
- * (Felix Bauroth): der Altwert „abgedichtet“ laeuft als „Stoßfugenabdichtung 8 mm“, die BOM
+ * (Felix Bauroth): der Altwert „abgedichtet“ laeuft als „Stoßfugenabdichtung Einschiebling 8 mm“, die BOM
  * fuehrt keine Zeile `dicht_stk` mehr.
  * @param {any} it BOM-Position @param {any} [_produkt] unbenutzt (Schnittstelle bleibt)
  * @returns {string}

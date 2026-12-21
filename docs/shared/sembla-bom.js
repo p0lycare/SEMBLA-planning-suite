@@ -609,8 +609,8 @@ export function semblaBom(w) {
  * innerer Stossfuge ein Stueck. Die frueheren Zeilen `dicht_stk`/`dicht` entfallen damit.
  */
 export const DICHT_VARIANTEN = Object.freeze({
-  einschiebling_8: Object.freeze({ key: "dicht_einschiebling", label: "Stoßfugenabdichtung 8 mm" }),
-  vlies: Object.freeze({ key: "dicht_vlies", label: "Stoßfugenabdichtung Vliesstreifen" }),
+  einschiebling_8: Object.freeze({ key: "dicht_einschiebling", label: "Stoßfugenabdichtung Einschiebling 8 mm" }),
+  vlies: Object.freeze({ key: "dicht_vlies", label: "Stoßfugenabdichtung Vlies-Einschiebling" }),
 });
 
 /** Variante der Stossfugendichtung dieser Wand oder null (keine / unbekannt). */

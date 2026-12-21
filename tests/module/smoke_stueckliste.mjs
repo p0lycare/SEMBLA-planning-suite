@@ -366,10 +366,10 @@ ok('die Zahl der Spannmuttern ist unberuehrt (eine je Spannplatte plus Kopfblech
 ok('Fussschraube: Bezeichnung Sechskantschraube bei unveraenderter Kennung (#92)',
   byKey('senkkopf').label==='Sechskantschraube M10×25 (Spannblech unten)' && !/Senkkopf/.test(byKey('senkkopf').label));
 ok('Fussschrauben = bom (Menge unveraendert)', byKey('senkkopf').menge===W.bom.senkkopfschrauben);
-// 21.12.2026: Altwert „abgedichtet“ = „Stoßfugenabdichtung 8 mm“, je innerer Stoßfuge 1 Stk.
+// 21.12.2026: Altwert „abgedichtet“ = „Stoßfugenabdichtung Einschiebling 8 mm“, je innerer Stoßfuge 1 Stk.
 const dicht=byKey('dicht_einschiebling');
-ok('Stoßfugenabdichtung 8 mm: Stk = innere Stoßfugen', dicht.unit==='Stk' && dicht.menge===W.bom.stossfugen
-  && dicht.label==='Stoßfugenabdichtung 8 mm');
+ok('Stoßfugenabdichtung Einschiebling 8 mm: Stk = innere Stoßfugen', dicht.unit==='Stk' && dicht.menge===W.bom.stossfugen
+  && dicht.label==='Stoßfugenabdichtung Einschiebling 8 mm');
 ok('GP = Menge × EP', Math.abs(find('i3').gp - find('i3').menge*find('i3').ep)<1e-9);
 
 // C ([A-1]): Boden- und Kopfblech als getrennte, getrennt bepreiste Positionen
@@ -394,7 +394,7 @@ ok('Bleche getrennt bepreist (eigene EP je Standardlaenge)',
 // D ([A-6]): die Stoßfugenabdichtung ist eine bepreiste Einbauposition; die alten Zeilen
 // dicht_stk/dicht (Gesamtlänge nachrichtlich) gibt es seit 21.12.2026 nicht mehr.
 ok('keine Altzeilen dicht_stk/dicht', !byKey('dicht_stk') && !byKey('dicht'));
-ok('Stoßfugenabdichtung 8 mm wird bepreist', dicht.ep===0.3 && dicht.gp>0);
+ok('Stoßfugenabdichtung Einschiebling 8 mm wird bepreist', dicht.ep===0.3 && dicht.gp>0);
 
 // [Z-4]/[P-19] Beplankung (Modul 2) steht in KEINER Stuecklistenausgabe: keine Latten, keine
 // Platten, kein Modul-2-Verbinder — auch dann nicht, wenn Modul 2 Produkte dafuer gewaehlt hat
@@ -855,7 +855,7 @@ const keineWarnliste = () => !document.getElementById('tbody').innerHTML.include
   ok('CSV: Spannblech unten je Standardlaenge und Spannblech oben getrennt',
     /Spannblech unten 1\.250 mm \(Bauteilmaß 1\.248 mm/.test(csv) && /Spannblech unten 375 mm \(Bauteilmaß 373 mm/.test(csv)
     && /Spannblech oben – Modul/.test(csv) && !/Kopfblech/.test(csv));
-  ok('CSV: Stoßfugenabdichtung 8 mm, keine Dicht-Gesamtlänge mehr', /Stoßfugenabdichtung 8 mm/.test(csv) && !/Gesamtlänge/.test(csv));
+  ok('CSV: Stoßfugenabdichtung Einschiebling 8 mm, keine Dicht-Gesamtlänge mehr', /Stoßfugenabdichtung Einschiebling 8 mm/.test(csv) && !/Gesamtlänge/.test(csv));
   ok('CSV: vollständige Summe wird als solche benannt', /alle Positionen bepreist/.test(csv));
   ok('CSV: keine Latten/Verbinder/Platten-Zeile', !/Lattenstange/.test(csv) && !/^Verbinder/m.test(csv));
   const csvOhne=stuecklisteCsv(W1, egVoll(), {datum:'01.01.2026'}, null);
@@ -1264,7 +1264,7 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
 // ---- [A-6]/#71 Abdichtung je Wand am echten Stuecklistenpfad -----------------------------
 // Derselbe Pfad, den Modul 7 und der zentrale Export benutzen (`stuecklistePositionen`).
 // Die nicht abgedichtete Wand fuehrt KEINE Dichtposition; die Wand mit dem Altwert
-// „abgedichtet“ fuehrt seit 21.12.2026 „Stoßfugenabdichtung 8 mm“ (gleiche Menge wie bisher).
+// „abgedichtet“ fuehrt seit 21.12.2026 „Stoßfugenabdichtung Einschiebling 8 mm“ (gleiche Menge wie bisher).
 {
   const wOhne=JSON.parse(JSON.stringify(W)); delete wOhne.abdichtung;      // Altbestand: kein Feld
   const wNein=Object.assign(JSON.parse(JSON.stringify(W)),{abdichtung:'nicht_abgedichtet'});
@@ -1277,9 +1277,9 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
   const z=()=>pMit.find(p=>p.key==='dicht_einschiebling');
   ok('[A-6] nicht abgedichtet: keine Dichtposition',
     dichtKeys(pNein).length===0 && dichtKeys(pOhne).length===0);
-  ok('[A-6] Altwert abgedichtet: genau „Stoßfugenabdichtung 8 mm“, Menge = innere Stoßfugen',
+  ok('[A-6] Altwert abgedichtet: genau „Stoßfugenabdichtung Einschiebling 8 mm“, Menge = innere Stoßfugen',
     dichtKeys(pMit).join()==='dicht_einschiebling' && z().menge===W.bom.stossfugen
-    && z().label==='Stoßfugenabdichtung 8 mm');
+    && z().label==='Stoßfugenabdichtung Einschiebling 8 mm');
   ok('[A-6] Altwert = einschiebling_8 (bitgleich am Stuecklistenpfad)',
     JSON.stringify(pMit)===JSON.stringify(stuecklistePositionen(wAcht, egVoll(), KATALOG)));
   ok('[A-6] Preisaufloesung ueber die Rolle dicht_einschiebling', z().ep===0.3 && z().gp>0);
@@ -1292,12 +1292,12 @@ const WE=buildWall('Einbauteilwand', 3000, 3000, [new Opening(6,10,4,10,'fenster
   // Die Oberflaeche zeigt genau das — kein zweiter Filter im Modul, nur diese eine Ableitung.
   ok('[A-6] Modul 4 filtert nicht selbst (kein Abdichtungs-Zweig im Modulskript)',
     !/abdichtung/i.test(script));
-  ok('[A-6] Oberflaeche: nicht abgedichtet ohne, Altwert mit „Stoßfugenabdichtung 8 mm“', (()=>{
+  ok('[A-6] Oberflaeche: nicht abgedichtet ohne, Altwert mit „Stoßfugenabdichtung Einschiebling 8 mm“', (()=>{
     const vorherWe=_we, vorherId=_aktiv, vorherEg=_eg;
     _aktiv='w-nicht-abgedichtet'; _we=wNein; _eg=egVoll(); _subs.forEach(cb=>cb());
     const treffer=!/Stoßfugenabdichtung/.test(document.getElementById('tbody').innerHTML);
     _aktiv='w-abgedichtet'; _we=W; _eg=egVoll(); _subs.forEach(cb=>cb());
-    const zurueck=/Stoßfugenabdichtung 8 mm/.test(document.getElementById('tbody').innerHTML);
+    const zurueck=/Stoßfugenabdichtung Einschiebling 8 mm/.test(document.getElementById('tbody').innerHTML);
     _aktiv=vorherId; _we=vorherWe; _eg=vorherEg; _subs.forEach(cb=>cb());
     return treffer && zurueck; })());
 }

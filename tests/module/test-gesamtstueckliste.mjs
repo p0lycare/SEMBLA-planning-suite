@@ -1804,7 +1804,7 @@ const P = (ueber = {}) => ({
 
 // --- [A-6] Stossfugenabdichtung: Altwert „abgedichtet“ gilt als 8 mm (Felix 21.12.2026) ---
 // Zwei Waende mit dem Altwert, eine davon mit alter Produktwahl fuer die Altrolle `dicht_stk`:
-// beide fuehren „Stoßfugenabdichtung 8 mm“ (Rolle `dicht_einschiebling`), die Gesamtstueckliste
+// beide fuehren „Stoßfugenabdichtung Einschiebling 8 mm“ (Rolle `dicht_einschiebling`), die Gesamtstueckliste
 // fasst sie zu EINER Zeile zusammen, Menge = Summe der inneren Stossfugen. Keine Altzeilen mehr.
 {
   const wand = (id) => ({ ...ELEMENTE[id], wandelement: { ...ELEMENTE[id].wandelement, abdichtung: "abgedichtet" } });
@@ -1815,14 +1815,14 @@ const P = (ueber = {}) => ({
   const d = gesamtDaten(umfang(M, "geschoss", Z), les);
   const dz = d.positionen.filter((p) => p.key === "dicht_einschiebling");
   const fugen = (id) => EL[id].wandelement.bom.stossfugen;
-  ok("[A-6] Altwert: eine Zeile „Stoßfugenabdichtung 8 mm“, Menge = Summe der Stoßfugen",
-    dz.length === 1 && dz[0].label === "Stoßfugenabdichtung 8 mm"
+  ok("[A-6] Altwert: eine Zeile „Stoßfugenabdichtung Einschiebling 8 mm“, Menge = Summe der Stoßfugen",
+    dz.length === 1 && dz[0].label === "Stoßfugenabdichtung Einschiebling 8 mm"
     && dz[0].menge === fugen("w-a") + fugen("w-b"));
   ok("[A-6] Altwert: keine Zeilen dicht_stk/dicht mehr",
     !d.positionen.some((p) => p.key === "dicht_stk" || p.key === "dicht"));
   ok("[A-6] Wanddatei (Baustellenstueckliste) traegt dieselbe Bezeichnung",
     JSON.stringify(stuecklisteAoa(EL["w-b"].wandelement, egFuer("w-b"), {}, KATALOG))
-      .includes("Stoßfugenabdichtung 8 mm"));
+      .includes("Stoßfugenabdichtung Einschiebling 8 mm"));
 }
 
 let fail = 0; for (const [n, c] of checks) { console.log((c ? "  ok  " : "FAIL  ") + n); if (!c) fail++; }

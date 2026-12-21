@@ -244,18 +244,18 @@ function _normalisiereWandtyp(eintrag) {
 // Stossfugendichtung je Wand waehlbar (T10, Felix Bauroth 13.12.2026): statt nur „abgedichtet
 // ja/nein“ waehlt die Wand die VARIANTE — „keine“ (gespeichert weiter als
 // `nicht_abgedichtet`, damit Altbestand bit-gleich bleibt), „Einschiebling 8 mm“
-// (`einschiebling_8`) oder „Schallschutzstreifen Vlies“ (`vlies`). Jede Variante hat eine
+// (`einschiebling_8`) oder „Vlies-Einschiebling“ (`vlies`). Jede Variante hat eine
 // eigene Stuecklistenzeile mit eigener Rolle (sembla-bom.js, sembla-katalog.js).
 //
 // ALTBESTAND: `abgedichtet` (ohne Variante, vor dem 13.12.2026 gespeichert) gilt seit dem
-// 21.12.2026 (Felix Bauroth) als „Stoßfugenabdichtung 8 mm“ (`einschiebling_8`):
+// 21.12.2026 (Felix Bauroth) als „Stoßfugenabdichtung Einschiebling 8 mm“ (`einschiebling_8`):
 // `normAbdichtung` bildet ihn beim LESEN darauf ab, Stueckliste, Plankopf und Modul 1 zeigen
 // ihn also wie die Variante 8 mm (Mengen unveraendert: je innerer Stossfuge ein Stueck).
 // Gespeichert wird er nie still umgeschrieben; erst ein Speichern der Wand in Modul 1 schreibt
 // den kanonischen Wert. Neu waehlbar ist er nicht.
 //
-// Sichtbare Namen (Felix Bauroth 21.12.2026): „keine“, „Stoßfugenabdichtung 8 mm“,
-// „Stoßfugenabdichtung Vliesstreifen“ — die Kennungen bleiben.
+// Sichtbare Namen (Felix Bauroth 21.12.2026): „keine“, „Stoßfugenabdichtung Einschiebling 8 mm“,
+// „Stoßfugenabdichtung Vlies-Einschiebling“ — die Kennungen bleiben.
 
 /** @type {ReadonlyArray<'nicht_abgedichtet'|'einschiebling_8'|'vlies'>} */
 export const ABDICHTUNGEN = Object.freeze(["nicht_abgedichtet", "einschiebling_8", "vlies"]);
@@ -266,18 +266,18 @@ export const ABDICHTUNG_WAEHLBAR = ABDICHTUNGEN;
 /** Altwert „abgedichtet ohne Variante“ (nur lesen; gilt als `einschiebling_8`). */
 export const ABDICHTUNG_ALT = "abgedichtet";
 
-/** Kurzer Klartext je Wert (Auswahl in Modul 1, Sammel-Editor): keine / 8 mm / Vliesstreifen. */
+/** Kurzer Klartext je Wert (Auswahl in Modul 1, Sammel-Editor): keine / Einschiebling 8 mm / Vlies-Einschiebling. */
 export const ABDICHTUNG_TEXT = Object.freeze({
   nicht_abgedichtet: "keine",
-  einschiebling_8: "8 mm",
-  vlies: "Vliesstreifen",
+  einschiebling_8: "Einschiebling 8 mm",
+  vlies: "Vlies-Einschiebling",
 });
 
 /** Voller Name der Stossfugenabdichtung je Wert (Stueckliste, Plankopf, Hinweise). */
 export const ABDICHTUNG_NAME = Object.freeze({
   nicht_abgedichtet: "keine Stoßfugenabdichtung",
-  einschiebling_8: "Stoßfugenabdichtung 8 mm",
-  vlies: "Stoßfugenabdichtung Vliesstreifen",
+  einschiebling_8: "Stoßfugenabdichtung Einschiebling 8 mm",
+  vlies: "Stoßfugenabdichtung Vlies-Einschiebling",
 });
 
 /** Standard fuer neue Waende und jeden Altbestand ohne Feld. */

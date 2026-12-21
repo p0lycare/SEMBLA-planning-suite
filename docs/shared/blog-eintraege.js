@@ -41,9 +41,9 @@ export const EINTRAEGE = [
     datum: "2026-12-21",
     typ: "fix",
     issue: 71,
-    titel: "Stoßfugenabdichtung einheitlich benannt (8 mm / Vliesstreifen); Altwert „abgedichtet“ gilt als 8 mm",
-    testbitte: "Wand mit altem Wert „abgedichtet“ öffnen: Modul 1 zeigt 8 mm, Modul 4 und Plan-Stückliste "
-      + "„Stoßfugenabdichtung 8 mm“ mit gleicher Menge, Plankopf z. B. „F30; Stoßfugenabdichtung 8 mm“",
+    titel: "Stoßfugenabdichtung einheitlich: Einschiebling 8 mm / Vlies-Einschiebling; Altwert „abgedichtet“ = Einschiebling 8 mm",
+    testbitte: "Wand mit altem Wert „abgedichtet“: Modul 1 zeigt Einschiebling 8 mm, Modul 4 und Plan "
+      + "„Stoßfugenabdichtung Einschiebling 8 mm“ mit gleicher Menge, Plankopf „F30; Stoßfugenabdichtung Einschiebling 8 mm“",
   },
   {
     id: "chg-20261218-01",

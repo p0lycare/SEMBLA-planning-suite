@@ -6,7 +6,7 @@
 //     Winkel, 1 Reihe ⇒ keiner, Ausgleichslage oben, Staffelung am Ende), Altbundle ohne courses;
 //   * Stueckliste: Winkel und Schrauben (2 je Winkel), Zeile je Variante der Stossfugendichtung,
 //     Altwert „abgedichtet“ gilt als 8 mm (Felix 21.12.2026, gleiche Menge);
-//   * storage: kanonische Werte, Altwert liest sich als `einschiebling_8`, Namen 8 mm/Vliesstreifen;
+//   * storage: kanonische Werte, Altwert liest sich als `einschiebling_8`, Namen 8 mm/Vlies-Einschiebling;
 //   * Katalog v7: gueltig, ersetzt die alten Dichtungsprodukte, belegt die neuen Rollen vor,
 //     alte Fassungen unveraendert im Manifest; `rolleFuerAbdichtung`;
 //   * Darstellung: Symbol und Legende in Modul 7 (Blatt, HTML, PDF-Legende) und im neuen
@@ -114,12 +114,12 @@ const items = (w, k) => BOM.semblaBomItems(w).filter((i) => i.key === k);
   const mit = (a) => Object.assign(tief(basis), { abdichtung: a });
   const dk = (w) => BOM.semblaBomItems(w).filter((i) => /^dicht/.test(i.key)).map((i) => i.key + ":" + i.menge);
   ok("keine: keine Dichtungszeile", dk(mit("nicht_abgedichtet")).length === 0 && dk(basis).length === 0);
-  ok("8 mm: eigene Zeile „Stoßfugenabdichtung 8 mm“, je innerer Stossfuge ein Stueck",
+  ok("8 mm: eigene Zeile „Stoßfugenabdichtung Einschiebling 8 mm“, je innerer Stossfuge ein Stueck",
     dk(mit("einschiebling_8")).join() === `dicht_einschiebling:${stoss}`
-    && items(mit("einschiebling_8"), "dicht_einschiebling")[0].label === "Stoßfugenabdichtung 8 mm");
-  ok("Vliesstreifen: eigene Zeile „Stoßfugenabdichtung Vliesstreifen“",
+    && items(mit("einschiebling_8"), "dicht_einschiebling")[0].label === "Stoßfugenabdichtung Einschiebling 8 mm");
+  ok("Vlies-Einschiebling: eigene Zeile „Stoßfugenabdichtung Vlies-Einschiebling“",
     dk(mit("vlies")).join() === `dicht_vlies:${stoss}`
-    && items(mit("vlies"), "dicht_vlies")[0].label === "Stoßfugenabdichtung Vliesstreifen");
+    && items(mit("vlies"), "dicht_vlies")[0].label === "Stoßfugenabdichtung Vlies-Einschiebling");
   ok("Altwert „abgedichtet“ (21.12.2026): wie 8 mm, gleiche Menge, keine Altzeilen dicht_stk/dicht",
     dk(mit("abgedichtet")).join() === `dicht_einschiebling:${stoss}`
     && JSON.stringify(BOM.semblaBomItems(mit("abgedichtet"))) === JSON.stringify(BOM.semblaBomItems(mit("einschiebling_8"))));
@@ -127,7 +127,7 @@ const items = (w, k) => BOM.semblaBomItems(w).filter((i) => i.key === k);
 }
 
 // --- 3) storage ------------------------------------------------------------------
-ok("storage: kanonische Werte keine/8 mm/Vliesstreifen, Altwert nicht mehr darunter",
+ok("storage: kanonische Werte keine/Einschiebling 8 mm/Vlies-Einschiebling, Altwert nicht mehr darunter",
   store.ABDICHTUNGEN.join() === "nicht_abgedichtet,einschiebling_8,vlies"
   && store.ABDICHTUNG_WAEHLBAR.join() === "nicht_abgedichtet,einschiebling_8,vlies"
   && store.ABDICHTUNG_ALT === "abgedichtet");
@@ -137,10 +137,10 @@ ok("storage: Altwert liest sich als einschiebling_8 (Felix 21.12.2026)",
 ok("storage: istAbgedichtet fuer Varianten und Altwert",
   store.istAbgedichtet("vlies") && store.istAbgedichtet("einschiebling_8") && store.istAbgedichtet("abgedichtet")
   && !store.istAbgedichtet("nicht_abgedichtet") && !store.istAbgedichtet(null));
-ok("storage: Klartexte je Wert (Auswahl keine / 8 mm / Vliesstreifen)", store.ABDICHTUNG_TEXT.einschiebling_8 === "8 mm"
-  && store.ABDICHTUNG_TEXT.vlies === "Vliesstreifen" && store.ABDICHTUNG_TEXT.nicht_abgedichtet === "keine"
-  && store.ABDICHTUNG_NAME.einschiebling_8 === "Stoßfugenabdichtung 8 mm"
-  && store.ABDICHTUNG_NAME.vlies === "Stoßfugenabdichtung Vliesstreifen");
+ok("storage: Klartexte je Wert (Auswahl keine / Einschiebling 8 mm / Vlies-Einschiebling)", store.ABDICHTUNG_TEXT.einschiebling_8 === "Einschiebling 8 mm"
+  && store.ABDICHTUNG_TEXT.vlies === "Vlies-Einschiebling" && store.ABDICHTUNG_TEXT.nicht_abgedichtet === "keine"
+  && store.ABDICHTUNG_NAME.einschiebling_8 === "Stoßfugenabdichtung Einschiebling 8 mm"
+  && store.ABDICHTUNG_NAME.vlies === "Stoßfugenabdichtung Vlies-Einschiebling");
 
 // --- 4) Katalog v7 ---------------------------------------------------------------
 {
