@@ -1246,6 +1246,15 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
       const xa = seite === "links" ? xw - fb : xw;
       // K2: nur Schraffur, kein Rahmen
       s += _rect(xa, Y(H), fb, H * sc, { fill: F.papier });
+      // T132 (Felix 21.12.2026, Korrektur): Winkel Seitenanschluss zuerst an die Wand (Rohbau): senkrechter
+      // Schenkel buendig an der Aussenkante des Fugenstreifens, waagrechter Schenkel in Richtung Steinwand.
+      // Gezeichnet NACH dem Weissgrund, VOR der Schraffur: die Mineralwolle umschliesst den Winkel.
+      // Nur bei Brandschutzfuge (Ableitung: sembla-bom.js); kein Legendeneintrag.
+      if (fuge === "brandschutz") {
+        const sa = seitenanschlussWinkel(w).winkel.filter((p) => p.seite === seite);
+        if (sa.length) s += `<g class="pl-seitenanschluss">${sa.map((p) => SYMBOL.seitenanschluss(
+          xw + dir * (fb / 2 - 0.12), Y(p.z_mm), dir, sc)).join("")}</g>`;
+      }
       s += _schraffur(xa, Y(H), fb, H * sc, fc, A.schraffur_abstand, fein);
       const txt = fuge === "brandschutz" ? "Fuge 15mm" : "Fuge 7,5mm";
       kopfText.push({ x: xw + dir * fb / 2, dir: -dir, text: txt, farbe: fc });
@@ -1259,15 +1268,6 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
         : X(L) + fb + A.bauteil_text_luft + FS(ST.schrift.grund) * VERSAL;
       s += _text(xt, Y(H / 2), txt, { anker: "middle", dreh: -90 });
     }
-  }
-  // T132 (Felix 21.12.2026): Winkel Seitenanschluss wieder gezeichnet (K2 hatte ihn entfernt): rotes L
-  // in der untersten und obersten Lagerfuge an Enden mit Brandschutzfuge; senkrechter Schenkel
-  // mittig im Fugenstreifen, der kurze waagrechte zeigt in die Wand. Ableitung: sembla-bom.js.
-  // Kein Legendeneintrag (Felix).
-  {
-    const sa = seitenanschlussWinkel(w).winkel;
-    if (sa.length) s += `<g class="pl-seitenanschluss">${sa.map((p) => SYMBOL.seitenanschluss(
-      p.seite === "links" ? X(0) : X(L), Y(p.z_mm), p.seite === "links" ? -1 : 1, sc)).join("")}</g>`;
   }
   for (const v of vzText) kopfText.push({ x: v.x, dir: 1, text: v.text, farbe: F.verzahnung });
   // K3 (Felix 14.12.2026): keine ueberlappenden Kopfbeschriftungen — erst die Richtung umdrehen
