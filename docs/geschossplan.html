@@ -673,6 +673,12 @@
           <span class="sist" id="gp-sammel-blech-ist">–</span>
         </div>
         <div class="sfeld">
+          <label class="chk" id="gp-sammel-einlege-lab" for="gp-sammel-einlege-an">
+            <input type="checkbox" id="gp-sammel-einlege-an"><span>Lage Einlegeblech<span class="ax-sr"> ändern</span></span></label>
+          <input id="gp-sammel-einlege" type="number" step="1" min="1" disabled placeholder="leer = Automatik">
+          <span class="sist" id="gp-sammel-einlege-ist">–</span>
+        </div>
+        <div class="sfeld">
           <label class="chk" id="gp-sammel-ueber-lab" for="gp-sammel-ueber-an">
             <input type="checkbox" id="gp-sammel-ueber-an"><span>Überstand Spannstück<span class="ax-sr"> ändern</span></span></label>
           <input id="gp-sammel-ueber" type="number" step="1" min="0" disabled>
@@ -3513,6 +3519,26 @@ const SAMMEL_FELDER = [
     text: v => TOPCONN_TEXT[v] || v,
     pruefe: wahlPruefung(['blech', 'spannplatte'], 'einen oberen Anschluss'),
     setze: (vorg, v) => { vorg.prestress.top_connection = v; } },
+
+  // T133 (Felix 21.12.): Lage des Einlegeblechs je Wand — Automatik (leer, Standard) oder feste Reihe n.
+  // Haekchen + leeres Feld = zurueck auf Automatik (Feld entfaellt, abwaertskompatibel). Gibt es die
+  // Reihe in einer Wand nicht, gilt dort die Automatik und Modul 1 meldet es in der Pruefleiste.
+  { id: 'einlege', name: 'Lage Einlegeblech', core: true, wahl: false,
+    einheit: 'Reihe',
+    hinweis: 'Lage des Einlegeblechs: leer = Automatik (erste Lagen-Oberkante auf oder über der halben Wandhöhe), sonst feste Reihe n (ganze Zahl ab 1). Gibt es die Reihe in einer Wand nicht, gilt dort die Automatik. Häkchen mit leerem Feld stellt auf Automatik zurück.',
+    lies: we => {
+      const v = (we.prestress || {}).einlegeblech_reihe;
+      return (v != null && Number.isInteger(+v) && +v >= 1) ? +v : '';
+    },
+    text: v => (v === '' || v == null) ? 'Automatik' : `Reihe ${v}`,
+    pruefe: (roh) => {
+      if (roh === '') return { wert: '' };
+      const v = ganzeZahl(roh);
+      return (v === null || v < 1)
+        ? { fehler: `die Lage des Einlegeblechs muss eine ganze Reihe ab 1 sein — „${roh}“ passt nicht (leer = Automatik).` }
+        : { wert: v };
+    },
+    setze: (vorg, v) => { if (v === '' || v == null) delete vorg.prestress.einlegeblech_reihe; else vorg.prestress.einlegeblech_reihe = v; } },
 
   { id: 'blech', name: 'Modullänge Spannblech oben', core: true, wahl: false,
     // #145 Einheit und Hinweis benennen das WERTFELD; das Häkchen daneben heißt

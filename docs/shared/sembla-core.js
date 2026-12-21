@@ -592,14 +592,12 @@ export function lagenOberkantenInnen(z0Mm, z1Mm, kanten = COURSE) {
 }
 
 /**
- * Automatischer Zwischenspannpunkt eines Segments ([A-15]).
+ * Automatischer Zwischenspannpunkt eines Segments (Altaufrufe ohne Wandbezug).
  *
- * Genommen wird die innere Lagen-Oberkante mit dem KLEINSTEN ABSTAND zur halben Segmenthoehe;
- * bei Gleichstand deterministisch die HOEHERE (Felix Bauroth 11.12.2026: 3-m-Wand -> 1600 mm =
- * Reihe 8, nicht 1400 mm; die Kandidaten laufen aufsteigend, und ein gleich grosser Abstand
- * gewinnt). Ohne innere Lagen-Oberkante gibt es keinen Punkt -> null.
- * Fuer ein Wandelement gilt die Vorgabereihe der GANZEN Wand ([A-15], `vorgabeZwischenpunkt`);
- * diese Funktion rechnet sie aus (angewandt auf die ganze Wandhoehe).
+ * Genommen wird die erste innere Lagen-Oberkante AUF ODER UEBER der halben Segmenthoehe
+ * (aufrunden statt naechstliegend, Felix Bauroth 21.12.2026, T133; vorher: kleinster Abstand,
+ * Gleichstand nach oben). Ohne innere Lagen-Oberkante gibt es keinen Punkt -> null.
+ * Fuer ein Wandelement gilt die Vorgabereihe der GANZEN Wand ([A-15], `vorgabeZwischenpunkt`).
  * @param {number} z0Mm @param {number} z1Mm
  * @param {Array<{oberkante_mm:number}>|number} [kanten]
  * @returns {number|null}
@@ -608,31 +606,56 @@ export function autoZwischenpunkt(z0Mm, z1Mm, kanten = COURSE) {
   const kand = lagenOberkantenInnen(z0Mm, z1Mm, kanten);
   if (!kand.length) return null;
   const mitte = (z0Mm + z1Mm) / 2;
-  let best = kand[0], bestD = Math.abs(kand[0] - mitte);
-  for (const z of kand.slice(1)) {
-    const d = Math.abs(z - mitte);
-    if (d <= bestD + 1e-9) { best = z; bestD = d; }
-  }
-  return best;
+  const ab = kand.find((z) => z >= mitte - 1e-9);
+  return ab != null ? ab : kand[kand.length - 1];
 }
 
 /**
- * Vorgabereihe der Einlegebleche einer WAND ([A-15], Felix Bauroth 11.12.2026).
+ * Vorgabereihe der Einlegebleche einer WAND ([A-15], Felix Bauroth 11.12./21.12.2026).
  *
- * Ausgangspunkt ist die HOECHSTE Stelle der Wand (oberste Lagen-Oberkante der Kantenliste).
- * Bestimmt wird EINE Lagen-Oberkante: die naechste zur halben maximalen Wandhoehe, bei Gleichstand
- * die hoehere (dieselbe Regel wie `autoZwischenpunkt`, angewandt auf die ganze Wand). Sie gilt als
- * Vorgabe fuer ALLE Einlegebleche der Wand, auch in niedrigeren Bereichen (z. B. Spannachse unter
- * einem Durchbruch mit OK 2600 mm in einer 3-m-Wand: Blech trotzdem auf 1600 mm = Reihe 8).
+ * Bezugshoehe H ist die HOECHSTE Stelle der Wand (oberste Lagen-Oberkante der Kantenliste, also
+ * inkl. Kimmstein/Ausgleichslage; Oeffnungen bleiben unberuecksichtigt). Das Blech sitzt auf der
+ * ERSTEN Lagen-Oberkante auf oder ueber H/2 (aufrunden): 2,60 m -> R7, 2,955 m -> R8, 3,00 m -> R8,
+ * 3,20 m -> R8. Sie gilt als Vorgabe fuer ALLE Einlegebleche der Wand, auch in niedrigeren Bereichen.
+ *
+ * `reihe` (T133, je Wand einstellbar, `prestress.einlegeblech_reihe`): feste Reihe n (1-basiert,
+ * Oberkante der n-ten Lage). Existiert sie als INNERE Oberkante nicht (n < 1, nicht ganzzahlig,
+ * n >= Lagenzahl), gilt die Automatik und `reihe_fehlt` ist true.
  * Ohne Kantenliste (Altaufruf mit Lagenhoehe) gibt es keine Wandhoehe -> null.
  * @param {Array<{unterkante_mm:number,oberkante_mm:number}>|number} kanten
+ * @param {number|null} [reihe]
  * @returns {number|null}
  */
-export function vorgabeZwischenpunkt(kanten) {
-  if (!Array.isArray(kanten) || !kanten.length) return null;
-  const top = Math.max(...kanten.map((c) => c.oberkante_mm));
+export function vorgabeZwischenpunkt(kanten, reihe = null) {
+  return einlegeblechVorgabe(kanten, reihe).z_mm;
+}
+
+/**
+ * Wie `vorgabeZwischenpunkt`, aber mit Angabe, welche Reihe herauskam und ob die feste Reihe
+ * greift.
+ * @returns {{z_mm:number|null, reihe:number|null, fest:boolean, reihe_fehlt:boolean}}
+ */
+export function einlegeblechVorgabe(kanten, reihe = null) {
+  if (!Array.isArray(kanten) || !kanten.length) return { z_mm: null, reihe: null, fest: false, reihe_fehlt: false };
+  const sortiert = kanten.slice().sort((a, b) => a.oberkante_mm - b.oberkante_mm);
+  const gesetzt = reihe != null && reihe !== "";
+  if (gesetzt) {
+    const n = Number(reihe);
+    if (Number.isInteger(n) && n >= 1 && n < sortiert.length)
+      return { z_mm: sortiert[n - 1].oberkante_mm, reihe: n, fest: true, reihe_fehlt: false };
+  }
+  const top = sortiert[sortiert.length - 1].oberkante_mm;
   const fuss = Math.min(...kanten.map((c) => Number.isFinite(c.unterkante_mm) ? c.unterkante_mm : 0));
-  return autoZwischenpunkt(fuss, top, kanten);
+  const z = autoZwischenpunkt(fuss, top, kanten);
+  const idx = z == null ? -1 : sortiert.findIndex((c) => Math.abs(c.oberkante_mm - z) < 1e-9);
+  return { z_mm: z, reihe: idx >= 0 ? idx + 1 : null, fest: false, reihe_fehlt: gesetzt };
+}
+
+/** `prestress.einlegeblech_reihe` normieren: ganze Zahl >= 1, sonst null (= Automatik). */
+export function normEinlegeblechReihe(v) {
+  if (v == null || v === "" || v === "auto") return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 ? n : null;
 }
 
 /**
@@ -701,7 +724,7 @@ export function wirksameZwischenpunkte(w) {
   const KANTEN = wandLagenKanten(w);
   const ov = (w.prestress && Array.isArray(w.prestress.zwischenpunkte_mm))
     ? w.prestress.zwischenpunkte_mm : null;
-  const VORGABE = vorgabeZwischenpunkt(KANTEN);
+  const VORGABE = vorgabeZwischenpunkt(KANTEN, w.prestress && w.prestress.einlegeblech_reihe);
   const out = [];
   for (const col of w.tension_columns) for (const sg of (col.segments || []))
     for (const z of zwischenpunkteSegment(sg.z0_mm, sg.z1_mm, ov, KANTEN, VORGABE))
@@ -1845,6 +1868,8 @@ function normPrestress(p) {
   // nirgends gespeichert wird, entsteht im Wandelement AUCH KEIN Feld dafuer. `buildWall`
   // ersetzt die rohe Liste unten durch die validierte (dedupliziert, sortiert).
   if (Array.isArray(p && p.zwischenpunkte_mm)) out.zwischenpunkte_mm = p.zwischenpunkte_mm.slice();
+  // Feste Reihe des Einlegeblechs (T133): nur wenn gesetzt; fehlt sie, gilt die Automatik ([A-15]).
+  { const er = normEinlegeblechReihe(p && p.einlegeblech_reihe); if (er != null) out.einlegeblech_reihe = er; }
   // Manuell gesetzte Ausgleichspunkte ([A-24]) sind aus genau demselben Grund ein OVERRIDE: der
   // Schluessel entsteht nur, wenn er ausdruecklich gesetzt ist. Fehlt er, gilt die Verteilung
   // nach [A-20]…[A-23] — und weil die nirgends gespeichert wird, entsteht im Wandelement AUCH
@@ -2291,7 +2316,7 @@ export function buildWall(name, lengthMm, heightMm, openings = [], sides = null,
   const KANTEN = Z.kanten;
   // [A-15] Vorgabereihe der Einlegebleche aus der hoechsten Stelle der Wand (Felix 11.12.2026);
   // dieselbe Ableitung wie `wirksameZwischenpunkte` (KANTEN == courses des Wandelements).
-  const ZP_VORGABE = vorgabeZwischenpunkt(KANTEN);
+  const ZP_VORGABE = vorgabeZwischenpunkt(KANTEN, PS.einlegeblech_reihe);
   /** Oberkante der obersten vorhandenen Lage einer Rasterspalte (0 Lagen -> 0 mm). */
   const oberkanteBisLage = (n) => (n > 0 ? KANTEN[n - 1].oberkante_mm : 0);
   // [G-10]/[G-12] Verzahnungsbereiche normalisieren und validieren

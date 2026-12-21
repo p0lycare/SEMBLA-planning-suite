@@ -417,22 +417,24 @@ nicht führt (nur Fugen zwischen eigenen Steinen). Die Zerlegung bekommt sie zus
 in `buildWall`, Orakel `_blech_stoesse`); vorher lag z. B. an Felix' T-Wand 5250 mm ein Blechstoß bei
 3750 mm = Raster 30. Spannachsen hängen nicht am Bodenblech (Test „[A-11] T-Anschluss …“).
 
-**[A-15] Einlegeblech-Vorgabereihe aus der höchsten Stelle der Wand (Felix Bauroth 11.12.2026).**
-Der automatische Zwischenspannpunkt (Einlegeblech) wird nicht mehr je Segment aus dessen Mitte
-bestimmt, sondern **einmal je Wand**: `vorgabeZwischenpunkt(KANTEN)` nimmt die Lagen-Oberkante mit
-dem kleinsten Abstand zur halben **maximalen** Wandhöhe, bei **Gleichstand die höhere** (vorher die
-niedrigere; 3-m-Wand jetzt 1600 mm = Reihe 8 statt 1400 mm = Reihe 7, 2,6 m jetzt 1400 statt 1200).
-`zwischenpunkteSegment(…, vorgabeMm)` setzt sie in **jedem** Segment, in dem sie echt innerhalb liegt —
-auch in niedrigeren Bereichen (Spannachse unter einem Durchbruch mit OK 2,60 m: trotzdem Reihe 8).
-Beide Pfade (`buildWall` für die [Z-7]-Sperren, `wirksameZwischenpunkte` für alle Ausgaben) rechnen
-sie aus derselben Kantenliste; Orakel `vorgabe_zwischenpunkt`. Manuelle Punkte ([A-17]) gehen vor.
-Segmente **ohne** die Vorgabereihe (Brüstung unter Fenster, Sturz über Tür/Fenster, Segmentende
-genau auf der Reihe) bekommen **kein** Einlegeblech (Felix, 11.12.; Todoist 6j8jHjhg778RRJjX) —
-Spannachsen ohne Zwischenpunkt sind zulässig, keine Statik-/Prüfregel verlangt einen. Die
-Segmentregel `autoZwischenpunkt` (Gleichstand nach oben) gilt nur noch für Altaufrufe ohne
-`vorgabeMm`. Eingefrorene Ansichten (`smoke_wp` #140, `test-montage` #97/#136, `test-zeichnung`
-#136) am 11.12. neu eingefroren — allein Einlegeblech-Symbole gewandert/entfallen und die Stückzahl
-Einlegeblech/Mutter (Referenzwand mit Tür 14 → 11), je gegen den Kern davor Element für Element verglichen.
+**[A-15] Einlegeblech-Vorgabereihe aus der höchsten Stelle der Wand (Felix Bauroth 11.12.2026, geändert 21.12.2026, T133).**
+Der automatische Zwischenspannpunkt (Einlegeblech) wird **einmal je Wand** bestimmt: `vorgabeZwischenpunkt(KANTEN, reihe)`.
+Bezugshöhe H = höchste Lagen-Oberkante der Wand (inkl. Kimmstein/Ausgleichslage; Öffnungen unberücksichtigt).
+**Seit 21.12.2026: erste Lagen-Oberkante auf oder über H/2 (aufrunden statt nächstliegend)** — 2,60 m → R7 (1400),
+2,955 m mit 155-mm-Ausgleichslage → R8 (1600; vorher R7), 3,00 m → R8, 3,20 m → R8.
+**Je Wand einstellbar** (`prestress.einlegeblech_reihe`, ganze Zahl ≥ 1 = Oberkante der n-ten Lage; fehlt das Feld =
+Automatik, abwärtskompatibel, kein Feld im Wandelement): Modul 1 Feld „Lage Einlegeblech“ (leer = Automatik), Geschoss
+„Alle bearbeiten“ ebenso (`einlege`; leer = zurück auf Automatik). Gibt es Reihe n als innere Oberkante nicht
+(`einlegeblechVorgabe().reihe_fehlt`), gilt die Automatik, in der Prüfleiste steht ein ℹ-Hinweis. Ebenfalls ℹ:
+Wände desselben Geschosses mit unterschiedlichen Reihen (`einlegeblechHinweise` in `sembla-wandanlage.js`, frisch gerechnet).
+`zwischenpunkteSegment(…, vorgabeMm)` setzt die Reihe in **jedem** Segment, in dem sie echt innerhalb liegt — auch in
+niedrigeren Bereichen (Spannachse unter einem Durchbruch mit OK 2,60 m in einer 3-m-Wand: trotzdem Reihe 8).
+Beide Pfade (`buildWall` für die [Z-7]-Sperren, `wirksameZwischenpunkte` für alle Ausgaben, auch Wandmontageplan)
+rechnen sie aus derselben Kantenliste; Orakel `vorgabe_zwischenpunkt`/`einlegeblech_vorgabe`. Manuelle Punkte ([A-17])
+gehen vor. Segmente **ohne** die Vorgabereihe (Brüstung unter Fenster, Sturz, Segmentende genau auf der Reihe)
+bekommen **kein** Einlegeblech (Felix, 11.12.; Todoist 6j8jHjhg778RRJjX). Die Segmentregel `autoZwischenpunkt`
+(jetzt ebenfalls aufrunden) gilt nur noch für Altaufrufe ohne `vorgabeMm`. Eingefrorene Ansichten wurden am 11.12.
+neu eingefroren (Einlegeblech-Symbole gewandert).
 
 **Rot im Geschossplan bei Fehlern (Felix Bauroth 08.12.2026).** Eine Wand ist in der Wandliste (Punkt
 und Rahmen `.wand-fehler`, Grund kurz als `.det.fehler`) und in der Zeichnung rot, sobald sie einen

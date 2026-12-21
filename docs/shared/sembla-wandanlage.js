@@ -27,7 +27,7 @@
  * Datei nicht an `localStorage` haengt und die Aufruffolge in Tests pruefbar bleibt.
  */
 
-import { buildWall, Opening, ROD_OVERHANG, GRID, CHAMBER_OFFSET } from "./sembla-core.js";
+import { buildWall, Opening, ROD_OVERHANG, GRID, CHAMBER_OFFSET, einlegeblechVorgabe, wandLagenKanten } from "./sembla-core.js";
 import { pruefeGeschoss, ursprungPunkt, geteilteSpannpunkte } from "./sembla-constraints.js";
 import { findeWand } from "./sembla-projektmappe.js";
 import { produktSpezifikation, produktrollenVorschlag, produkteZuRolle, rollenVonModul, rolle, produktMassWert,
@@ -1202,4 +1202,57 @@ export function wandAufPlanLaenge(store, engine, wandId) {
   store.speichere(el.name, neu, wandId);
   return { ok: true, lage_mm, wand_mm,
     meldung: `„${name}“ auf die Plan-Länge ${lage_mm} mm neu gerechnet (vorher ${wand_mm} mm).` };
+}
+
+// ---------------------------------------------------------------------------
+// T133: Hinweise zur Lage des Einlegeblechs ([A-15], Felix Bauroth 21.12.2026)
+// ---------------------------------------------------------------------------
+
+/**
+ * Reihe des Einlegeblechs einer Wand (Automatik oder feste Reihe) samt Status.
+ * @param {any} we Wandelement
+ * @returns {{reihe:number|null,z_mm:number|null,fest:boolean,reihe_fehlt:boolean,gewuenscht:number|null}}
+ */
+export function einlegeblechReiheVon(we) {
+  const ps = (we && we.prestress) || {};
+  const st = einlegeblechVorgabe(wandLagenKanten(we), ps.einlegeblech_reihe);
+  return { ...st, gewuenscht: ps.einlegeblech_reihe != null ? Number(ps.einlegeblech_reihe) : null };
+}
+
+/**
+ * Prüflisten-Hinweise (Text, ℹ) zur Einlegeblech-Reihe EINER Wand:
+ *  1. eine feste Reihe, die es in der Wand nicht gibt -> Automatik gilt;
+ *  2. Wände desselben Geschosses mit unterschiedlichen Reihen.
+ * Frisch gerechnet, nie gespeichert. `store` liefert `wandVerortung` und `holeElement`.
+ * @param {any} store @param {string|null} wandId @param {any} we
+ * @returns {string[]}
+ */
+export function einlegeblechHinweise(store, wandId, we) {
+  const aus = [];
+  if (!we || !Array.isArray(we.tension_columns)) return aus;
+  const eigen = einlegeblechReiheVon(we);
+  if (eigen.reihe_fehlt)
+    aus.push(`Einlegeblech: Reihe ${eigen.gewuenscht} gibt es in dieser Wand nicht — es gilt die Automatik`
+      + (eigen.reihe ? ` (Reihe ${eigen.reihe}).` : "."));
+  if (!wandId || !store) return aus;
+  let ort = null;
+  try { ort = store.wandVerortung ? store.wandVerortung(wandId) : null; } catch { ort = null; }
+  const waende = (ort && ort.geschoss && ort.geschoss.waende) || [];
+  /** @type {Map<number,string[]>} */
+  const je = new Map();
+  for (const w of waende) {
+    let el = null;
+    try { el = store.holeElement(String(w.id)); } catch { el = null; }
+    const e = String(w.id) === String(wandId) ? we : (el && el.wandelement);
+    if (!e || !Array.isArray(e.tension_columns)) continue;
+    const r = einlegeblechReiheVon(e).reihe;
+    if (r == null) continue;
+    const name = (el && el.name) || e.name || String(w.id);
+    if (!je.has(r)) je.set(r, []);
+    je.get(r).push(name);
+  }
+  if (je.size > 1)
+    aus.push("Einlegeblech: Wände in diesem Geschoss haben unterschiedliche Reihen — "
+      + [...je.entries()].sort((a, b) => a[0] - b[0]).map(([r, n]) => `Reihe ${r}: ${n.join(", ")}`).join("; ") + ".");
+  return aus;
 }

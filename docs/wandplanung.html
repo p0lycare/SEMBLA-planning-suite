@@ -362,6 +362,7 @@
       <div class="lockhint" id="rodQuelle" role="status"></div>
       <label><span>Modullänge Spannblech oben</span><input type="number" id="blechCm" value="100" step="10" min="20"><small>cm</small></label>
       <label><span>Oberer Anschluss</span><select id="topConn"><option value="blech">Spannblech oben</option><option value="spannplatte" selected>Spannplatte (Standard)</option></select></label>
+      <label><span>Lage Einlegeblech</span><input type="number" id="einlegeReihe" min="1" step="1" placeholder="Automatik"><small>Reihe</small></label>
       <label><span>Überstand über Spannmutter</span><input type="number" id="rodUeber" value="10" step="1" min="0"><small>mm</small></label>
       <div class="lockhint" id="rodRestQuelle" role="status"></div>
       <div class="lockhint" id="einbauQuelle" role="status"></div>
@@ -544,7 +545,7 @@ let SICHT=null;
 let anschlussAusSpeicher, widerspruecheAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE;
 // [D-3] Kennfarbe und Höhenketten der Öffnungen (shared/sembla-oeffnung.js, wie Modul 7).
 let OEFFNUNG_FARBE, oeffnungsKetten;
-let geteiltAusSpeicher, ANGEDEUTETE_ACHSE, angedeuteteAchsen, angedeuteteAchseSvg, spannpunktHinweis;
+let einlegeblechHinweise, geteiltAusSpeicher, ANGEDEUTETE_ACHSE, angedeuteteAchsen, angedeuteteAchseSvg, spannpunktHinweis;
 let showDim=true, showRaster=false;
 // ---- Bemaßungsschicht (SVG), einheitlich über die Module ----
 // #140 `OK(n)` ist die Oberkante nach `n` Steinreihen aus den kanonischen Lagenkanten — der
@@ -833,6 +834,8 @@ function vorgaben(){
   // gesetzt, damit im Wandelement kein abgeleiteter Punkt landet. Eine leere Liste ist eine
   // echte Aussage („keine Zwischenspannpunkte“) und wird deshalb mitgegeben.
   if(manualZp) v.prestress.zwischenpunkte_mm=manualZp.slice();
+  // T133 Lage des Einlegeblechs: leer = Automatik (kein Feld), sonst feste Reihe n ([A-15]).
+  { const er=Math.round(+$('einlegeReihe').value); if($('einlegeReihe').value!=='' && er>=1) v.prestress.einlegeblech_reihe=er; }
   // [A-24] Ebenso die Ausgleichspunkte: nur ein ausdrücklicher Override reist mit — ohne eigene
   // Auswahl wird das Feld gar nicht gesetzt, damit im Wandelement kein verteilter Punkt landet.
   // Eine leere Liste ist eine echte Aussage („keine Ausgleichspunkte“) und wird mitgegeben.
@@ -1155,6 +1158,8 @@ function run(){
   if(PH&&PH.durchbruchHinweise) for(const h of PH.durchbruchHinweise(w)) hinweis(h.art,h.text,h.daten);
   // T81 Abdeckbleche: Blech nur mit Lücke > 375 mm zwischen zwei Schrauben bzw. ohne nutzbares Loch.
   if(PH&&PH.abdeckblechHinweise) for(const h of PH.abdeckblechHinweise(w)) hinweis(h.art,h.text,h.daten);
+  // T133: Lage des Einlegeblechs — feste Reihe gibt es nicht / Wände im Geschoss mit verschiedenen Reihen (ℹ).
+  if(einlegeblechHinweise){ try{ for(const t of einlegeblechHinweise(store, store&&store.aktivId?store.aktivId():null, w)) warns.push({info:true,text:'ℹ '+t,orte:[]}); }catch(e){} }
   // T114: die Warnliste steht in der Prüfleiste (gezeichnet unten, nach der Verzahnung).
   PL_WARNS=phNormiere('warns', warns, w);
   renderAchsHinweis(w);
@@ -2450,6 +2455,8 @@ function applyWand(w){
   // Auto. Bloßes Laden normalisiert nichts zurück und schreibt nichts.
   manualZp=(w.prestress&&Array.isArray(w.prestress.zwischenpunkte_mm))?w.prestress.zwischenpunkte_mm.slice():null;
   selZp=null;
+  // T133 Gespeicherte feste Reihe des Einlegeblechs; fehlt das Feld, gilt die Automatik (leeres Feld).
+  $('einlegeReihe').value=(w.prestress&&w.prestress.einlegeblech_reihe!=null)?w.prestress.einlegeblech_reihe:'';
   // [A-24] Gespeicherter Override wird übernommen (auch die leere Liste); fehlt das Feld, gilt
   // die automatische Verteilung. Bloßes Laden normalisiert nichts zurück und schreibt nichts.
   manualAg=(w.prestress&&Array.isArray(w.prestress.ausgleich_override_mm))?w.prestress.ausgleich_override_mm.slice():null;
@@ -3372,6 +3379,10 @@ const AX_TEXTE = {
   'topConn': ['Oberer Anschluss',
     'Unten liegt immer ein Spannblech unten. Oben wahlweise Spannplatten auf der Steinkante oder '
     + 'Module Spannblech oben.'],
+  'einlegeReihe': ['Lage des Einlegeblechs (Reihe)',
+    'Leer = Automatik: das Einlegeblech sitzt auf der ersten Lagen-Oberkante auf oder über der halben '
+    + 'Wandhöhe (höchste Stelle inkl. Ausgleichslage). Eine Zahl legt eine feste Reihe fest; gibt es sie '
+    + 'in der Wand nicht, gilt die Automatik und die Prüfleiste meldet das. Manuelle Zwischenspannpunkte gehen vor.'],
   'rodUeber': ['Überstand über Spannmutter in Millimetern',
     'Überstand des Spannstücks über die Oberkante der Spannmutter — freies '
     + 'Gewinde für das Spannwerkzeug. Plattendicke und Mutterhöhe kommen aus dem '
@@ -3456,7 +3467,7 @@ let axisDragging=false, zpDragging=false, agDragging=false, dcDragging=false;
 function bindEvents(){
   // `len` steht bewusst NICHT in dieser Liste (Issue #56): das Feld ist nur Anzeige, und
   // es gibt hier keinen — auch keinen indirekten — Schreibweg fuer die Wandlaenge mehr.
-  ['hgt','qk','gammaQ','fcd','cfd','rho','spacing','force','blechCm','rodUeber'].forEach(id=>$(id).addEventListener('input',run));
+  ['hgt','qk','gammaQ','fcd','cfd','rho','spacing','force','blechCm','rodUeber','einlegeReihe'].forEach(id=>$(id).addEventListener('input',run));
   ['sideVorne','sideHinten','modus','topConn','abdichtung','brandklasse','fugeLinks','fugeRechts','bauteilLinks','bauteilRechts',
    // #136 Die Ausgleichslage ist ein Core-Eingang: jede Umschaltung rechnet die Wand über
    // denselben einen Auslegungspfad neu — es gibt keinen zweiten Schreibweg.
@@ -3622,7 +3633,7 @@ window.__wpInit=function(){
   bodenblechAussparungen=S.bodenblechAussparungen; AUSSPARUNG=S.AUSSPARUNG;
   bodenblechLeereLuecken=S.bodenblechLeereLuecken; bodenblechVerzahnung=S.bodenblechVerzahnung;
   PARTNERBLECH=S.PARTNERBLECH;
-  geteiltAusSpeicher=S.geteiltAusSpeicher; ANGEDEUTETE_ACHSE=S.ANGEDEUTETE_ACHSE;
+  einlegeblechHinweise=S.einlegeblechHinweise; geteiltAusSpeicher=S.geteiltAusSpeicher; ANGEDEUTETE_ACHSE=S.ANGEDEUTETE_ACHSE;
   anschlussAusSpeicher=S.anschlussAusSpeicher; widerspruecheAusSpeicher=S.widerspruecheAusSpeicher; HINWEIS_NUMMER=S.HINWEIS_NUMMER; WANDENDE_FUGE=S.WANDENDE_FUGE;
   OEFFNUNG_FARBE=S.OEFFNUNG_FARBE; oeffnungsKetten=S.oeffnungsKetten;
   angedeuteteAchsen=S.angedeuteteAchsen; angedeuteteAchseSvg=S.angedeuteteAchseSvg;
@@ -3702,7 +3713,7 @@ window.__wpInit=function(){
   import * as AX from './shared/sembla-ax.js';
   // #136 `ausgleichSteinHoehen` ist der gemeinsame Baustein der Kimmstein-Kataloghöhen
   // ([G-16]) — dieselbe Ableitung, die der Read-only-Frischpfad und der Sammel-Editor nutzen.
-  import { ROLLE_RECHNUNG, ausgleichSteinHoehen, geteiltAusSpeicher } from './shared/sembla-wandanlage.js';
+  import { ROLLE_RECHNUNG, ausgleichSteinHoehen, geteiltAusSpeicher, einlegeblechHinweise } from './shared/sembla-wandanlage.js';
   // [D-11] Kennzeichnung der Wandenden (dieselbe Ableitung wie Modul 7 und Zeichnungs-PDF).
   import { anschlussAusSpeicher, widerspruecheAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE } from './shared/sembla-anschluss.js';
   // [D-3] Kennfarbe und Höhenketten der Öffnungen — dieselbe Quelle wie Modul 7.
@@ -3721,7 +3732,7 @@ window.__wpInit=function(){
                     bodenblechTeile, bodenblechStoesse, BLECHSTOSS, BLECH_SONDER,
                     bodenblechAussparungen, AUSSPARUNG,
                     bodenblechLeereLuecken, bodenblechVerzahnung, PARTNERBLECH,
-                    geteiltAusSpeicher, ANGEDEUTETE_ACHSE, angedeuteteAchsen, angedeuteteAchseSvg,
+                    einlegeblechHinweise, geteiltAusSpeicher, ANGEDEUTETE_ACHSE, angedeuteteAchsen, angedeuteteAchseSvg,
                     spannpunktHinweis, anschlussAusSpeicher, widerspruecheAusSpeicher, HINWEIS_NUMMER, WANDENDE_FUGE,
                     OEFFNUNG_FARBE, oeffnungsKetten,
                     ZWISCHENPUNKT, zwischenpunktSvg, wirksameZwischenpunkte,

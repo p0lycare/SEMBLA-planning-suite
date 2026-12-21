@@ -29,7 +29,7 @@ __all__ = [
     "lagen_kanten", "wand_lagen_kanten", "hoehen_zerlegung", "AUSGLEICH_KONFLIKT",
     "norm_ausgleich_hoehen", "ausgleich_pruefhinweis",
     "lagen_oberkanten_innen", "auto_zwischenpunkt", "norm_zwischenpunkte",
-    "zwischenpunkte_segment", "wirksame_zwischenpunkte", "vorgabe_zwischenpunkt",
+    "zwischenpunkte_segment", "wirksame_zwischenpunkte", "vorgabe_zwischenpunkt", "einlegeblech_vorgabe", "norm_einlegeblech_reihe",
     "AUSGLEICH_PLATTE_B", "AUSGLEICH_KANTENABSTAND", "AUSGLEICH_ACHSMASS",
     "AUSGLEICH_ACHSVERSATZ", "AUSGLEICH_MAX_ABSTAND", "verteile_ausgleichspunkte",
     "norm_ausgleichspunkte", "ausgleich_abstand_befunde",
@@ -494,36 +494,62 @@ def lagen_oberkanten_innen(z0_mm, z1_mm, kanten=COURSE):
 
 
 def auto_zwischenpunkt(z0_mm, z1_mm, kanten=COURSE):
-    """Automatischer Zwischenspannpunkt eines Segments ([A-15]).
+    """Automatischer Zwischenspannpunkt eines Segments (Altaufrufe ohne Wandbezug).
 
-    Innere Lagen-Oberkante mit dem kleinsten Abstand zur halben Segmenthoehe; bei Gleichstand
-    deterministisch die HOEHERE (Felix Bauroth 11.12.2026; aufsteigende Kandidaten, ein gleich
-    grosser Abstand gewinnt). Ohne innere Lagen-Oberkante -> None. Fuer ein Wandelement gilt die
-    Vorgabereihe der ganzen Wand (`vorgabe_zwischenpunkt`), die hiermit gerechnet wird.
+    Erste innere Lagen-Oberkante auf oder ueber der halben Segmenthoehe (aufrunden, Felix
+    21.12.2026, T133). Ohne innere Lagen-Oberkante -> None. Fuer ein Wandelement gilt die
+    Vorgabereihe der ganzen Wand (`vorgabe_zwischenpunkt`).
     """
     kand = lagen_oberkanten_innen(z0_mm, z1_mm, kanten)
     if not kand:
         return None
     mitte = (z0_mm + z1_mm) / 2
-    best, best_d = kand[0], abs(kand[0] - mitte)
-    for z in kand[1:]:
-        d = abs(z - mitte)
-        if d <= best_d + 1e-9:
-            best, best_d = z, d
-    return best
+    for z in kand:
+        if z >= mitte - 1e-9:
+            return z
+    return kand[-1]
 
 
-def vorgabe_zwischenpunkt(kanten):
-    """Vorgabereihe der Einlegebleche einer WAND ([A-15], Felix Bauroth 11.12.2026).
+def einlegeblech_vorgabe(kanten, reihe=None):
+    """Vorgabereihe der Einlegebleche einer WAND ([A-15], Felix 11.12./21.12.2026, T133).
 
-    Naechste Lagen-Oberkante zur halben MAXIMALEN Wandhoehe, Gleichstand nach oben; gilt fuer
-    alle Einlegebleche der Wand. Ohne Kantenliste -> None.
+    H = hoechste Lagen-Oberkante (inkl. Ausgleichslage); Blech auf der ersten Lagen-Oberkante auf
+    oder ueber H/2. `reihe` = feste Reihe n (1-basiert, innere Oberkante); sonst Automatik, dann
+    `reihe_fehlt` True. Rueckgabe: dict z_mm, reihe, fest, reihe_fehlt.
     """
     if not isinstance(kanten, (list, tuple)) or not kanten:
-        return None
-    top = max(c["oberkante_mm"] for c in kanten)
+        return {"z_mm": None, "reihe": None, "fest": False, "reihe_fehlt": False}
+    srt = sorted(kanten, key=lambda c: c["oberkante_mm"])
+    gesetzt = reihe is not None and reihe != ""
+    if gesetzt:
+        try:
+            n = float(reihe)
+        except (TypeError, ValueError):
+            n = None
+        if n is not None and n == int(n) and 1 <= int(n) < len(srt):
+            return {"z_mm": srt[int(n) - 1]["oberkante_mm"], "reihe": int(n), "fest": True,
+                    "reihe_fehlt": False}
+    top = srt[-1]["oberkante_mm"]
     fuss = min(c.get("unterkante_mm", 0) for c in kanten)
-    return auto_zwischenpunkt(fuss, top, kanten)
+    z = auto_zwischenpunkt(fuss, top, kanten)
+    idx = next((i for i, c in enumerate(srt) if z is not None and abs(c["oberkante_mm"] - z) < 1e-9), -1)
+    return {"z_mm": z, "reihe": idx + 1 if idx >= 0 else None, "fest": False, "reihe_fehlt": gesetzt}
+
+
+def vorgabe_zwischenpunkt(kanten, reihe=None):
+    """Vorgabereihe (Hoehe in mm) der Einlegebleche einer WAND; s. `einlegeblech_vorgabe`."""
+    return einlegeblech_vorgabe(kanten, reihe)["z_mm"]
+
+
+def norm_einlegeblech_reihe(v):
+    """`prestress.einlegeblech_reihe`: ganze Zahl >= 1, sonst None (Automatik)."""
+    if v is None or v == "" or v == "auto" or isinstance(v, bool):
+        return None
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return None
+    return int(n) if n == int(n) and n >= 1 else None
 
 
 def norm_zwischenpunkte(arr, height_mm, course_mm=COURSE):
@@ -577,7 +603,7 @@ def wirksame_zwischenpunkte(w):
     ov = (w.get("prestress") or {}).get("zwischenpunkte_mm")
     if not isinstance(ov, (list, tuple)):
         ov = None
-    _vorgabe = vorgabe_zwischenpunkt(_kanten)
+    _vorgabe = vorgabe_zwischenpunkt(_kanten, (w.get("prestress") or {}).get("einlegeblech_reihe"))
     out = []
     for col in w["tension_columns"]:
         for sg in col.get("segments", []):
@@ -1640,6 +1666,10 @@ def _norm_prestress(p):
     _zp = p.get("zwischenpunkte_mm")
     if isinstance(_zp, (list, tuple)):
         out["zwischenpunkte_mm"] = list(_zp)
+    # Feste Reihe des Einlegeblechs (T133): nur wenn gesetzt, sonst Automatik ([A-15]).
+    _er = norm_einlegeblech_reihe(p.get("einlegeblech_reihe"))
+    if _er is not None:
+        out["einlegeblech_reihe"] = _er
     # Manuell gesetzte Ausgleichspunkte ([A-24]) sind aus genau demselben Grund ein Override:
     # der Schluessel entsteht nur, wenn er ausdruecklich gesetzt ist. Fehlt er, gilt die
     # Verteilung nach [A-20]…[A-23], und im Wandelement entsteht auch kein Feld dafuer.
@@ -1999,7 +2029,7 @@ def build_wall(name: str, length_mm: int, height_mm: int,
     # rechnet damit unveraendert weiter, weil er die Kante LIEST.
     _KANTEN = _Z["kanten"]
     # [A-15] Vorgabereihe der Einlegebleche aus der hoechsten Stelle der Wand (Felix 11.12.2026).
-    _ZP_VORGABE = vorgabe_zwischenpunkt(_KANTEN)
+    _ZP_VORGABE = vorgabe_zwischenpunkt(_KANTEN, _PS.get("einlegeblech_reihe"))
 
     def _oberkante_bis_lage(n):
         """Oberkante der obersten vorhandenen Lage einer Rasterspalte (0 Lagen -> 0 mm)."""

@@ -12,7 +12,7 @@ import {
   zerlegeBodenblech, verzahnungsKuerzungen, normBlechLaengen, BLECH_LAENGEN, BLECH_SPIEL,
   BLECH_LAENGEN_ZULAESSIG, blechLaengeZulaessig, blechAuswahlVeraltet,
   lagenOberkantenInnen, autoZwischenpunkt, normZwischenpunkte, zwischenpunkteSegment,
-  wirksameZwischenpunkte, vorgabeZwischenpunkt, COURSE,
+  wirksameZwischenpunkte, vorgabeZwischenpunkt, einlegeblechVorgabe, COURSE,
   lagenKanten, wandLagenKanten, hoehenZerlegung, AUSGLEICH_KONFLIKT,
   AUSGLEICH_ACHSVERSATZ, AUSGLEICH_MAX_ABSTAND, AUSGLEICH_RASTER, rundeAusgleich, AUSGLEICH_ACHSMASS, AUSGLEICH_PLATTE_B,
   AUSGLEICH_KANTENABSTAND, verteileAusgleichspunkte, normAusgleichspunkte, ausgleichAbstandBefunde,
@@ -817,6 +817,38 @@ t("[A-15] Bruestung/Sturz ohne Vorgabereihe bekommen KEIN Einlegeblech (Felix 11
   // Volle Achsen neben dem Fenster tragen die Vorgabereihe.
   const voll = wirksameZwischenpunkte(w).filter(x => x.z0_mm === 0 && x.z1_mm === 2600);
   assert(voll.length && voll.every(x => x.z_mm === 1400), JSON.stringify(voll));
+});
+t("[A-15] T133 aufrunden: erste Oberkante auf/ueber H/2; 2,955 m mit Ausgleichslage -> R8 (Felix 21.12.2026)", () => {
+  const reihe = (h, ag, ps) => {
+    const w = buildWall("t133", 2000, h, [], null, ps || null, [], null, ag);
+    const zp = wirksameZwischenpunkte(w);
+    assert(zp.length, "Einlegeblech vorhanden bei " + h);
+    return [...new Set(zp.map(x => x.z_mm))];
+  };
+  deepEqual(reihe(2600, false), [1400]);          // H/2 = 1300 -> R7
+  deepEqual(reihe(2955, true), [1600]);           // H/2 = 1477,5 -> R8 (1600)
+  deepEqual(reihe(3000, false), [1600]);          // 1500 -> R8
+  deepEqual(reihe(3200, false), [1600]);          // 1600 exakt -> R8
+  deepEqual(reihe(2800, false), [1400]);          // 1400 exakt -> R7
+  deepEqual(reihe(2400, false), [1200]);
+});
+t("[A-15] T133 feste Reihe je Wand (prestress.einlegeblech_reihe), Fallback auf Automatik", () => {
+  const w = buildWall("t133f", 2000, 3000, [], null, { einlegeblech_reihe: 5 });
+  deepEqual(w.prestress.einlegeblech_reihe, 5);
+  deepEqual([...new Set(wirksameZwischenpunkte(w).map(x => x.z_mm))], [1000]);
+  const auto = buildWall("t133a", 2000, 3000);
+  assert(!("einlegeblech_reihe" in auto.prestress), "Automatik: kein Feld (abwaertskompatibel)");
+  // Reihe gibt es in der Wand nicht -> Automatik; Feld bleibt gespeichert, Status meldet es
+  const k = wandLagenKanten(auto);
+  const st = einlegeblechVorgabe(k, 40);
+  assert(st.reihe_fehlt && !st.fest && st.z_mm === 1600 && st.reihe === 8, JSON.stringify(st));
+  const stFest = einlegeblechVorgabe(k, 3);
+  assert(stFest.fest && !stFest.reihe_fehlt && stFest.z_mm === 600 && stFest.reihe === 3);
+  const w40 = buildWall("t133x", 2000, 3000, [], null, { einlegeblech_reihe: 40 });
+  deepEqual([...new Set(wirksameZwischenpunkte(w40).map(x => x.z_mm))], [1600]);
+  // manuelle Punkte ([A-17]) gehen vor
+  const wm = buildWall("t133m", 2000, 3000, [], null, { einlegeblech_reihe: 5, zwischenpunkte_mm: [800] });
+  deepEqual([...new Set(wirksameZwischenpunkte(wm).map(x => x.z_mm))], [800]);
 });
 t("[A-15] Vorgabereihe aus der hoechsten Stelle der Wand (Felix 11.12.2026)", () => {
   deepEqual(vorgabeZwischenpunkt(lagenKanten(15, 200)), 1600);     // 3000 mm -> Reihe 8

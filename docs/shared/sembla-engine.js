@@ -191,6 +191,7 @@ function psOf(vorg, extra) { const p = vorg.prestress || {};
            senkkopf_sw_mm: p.senkkopf_sw_mm, senkkopf_d_mm: p.senkkopf_d_mm,
            einlegeblech_b_mm: p.einlegeblech_b_mm,
            zwischenpunkte_mm: p.zwischenpunkte_mm,
+           einlegeblech_reihe: p.einlegeblech_reihe,
            ausgleich_override_mm: p.ausgleich_override_mm,
            deckenanschluss_grid: p.deckenanschluss_grid,
            base_plate_aussparungen_grid: p.base_plate_aussparungen_grid }; }

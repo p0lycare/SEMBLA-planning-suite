@@ -1039,6 +1039,26 @@ class Zwischenspannpunkte(unittest.TestCase):
         self.assertEqual(sc.zwischenpunkte_segment(0, 1600, [800], K15, 1600), [800])
         self.assertEqual(sc.zwischenpunkte_segment(0, 2600, [400], K15, 1600), [400])
 
+    def test_t133_aufrunden_und_feste_reihe(self):
+        def reihen(h, ag=False, ps=None):
+            w = build_wall("t133", 2000, h, [], prestress=ps, ausgleichslage_aktiv=ag)
+            zp = sc.wirksame_zwischenpunkte(w)
+            self.assertTrue(zp, h)
+            return sorted({x["z_mm"] for x in zp})
+        self.assertEqual(reihen(2600), [1400])
+        self.assertEqual(reihen(2955, True), [1600])
+        self.assertEqual(reihen(3000), [1600])
+        self.assertEqual(reihen(3200), [1600])
+        self.assertEqual(reihen(2800), [1400])
+        w = build_wall("t133f", 2000, 3000, [], prestress={"einlegeblech_reihe": 5})
+        self.assertEqual(w["prestress"]["einlegeblech_reihe"], 5)
+        self.assertEqual(sorted({x["z_mm"] for x in sc.wirksame_zwischenpunkte(w)}), [1000])
+        auto = build_wall("t133a", 2000, 3000)
+        self.assertNotIn("einlegeblech_reihe", auto["prestress"])
+        k = sc.wand_lagen_kanten(auto)
+        st = sc.einlegeblech_vorgabe(k, 40)
+        self.assertTrue(st["reihe_fehlt"] and not st["fest"] and st["z_mm"] == 1600 and st["reihe"] == 8)
+
     def test_durchbruch_ok_2600_in_3m_wand_reihe_8(self):
         w = build_wall("zpDb", 2000, 3000, [Opening(6, 10, 13, 15, "durchbruch")])
         zp = sc.wirksame_zwischenpunkte(w)
