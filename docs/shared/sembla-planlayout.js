@@ -35,7 +35,7 @@ import {
   angedeuteteAchsen, angedeuteteAchseSvg,
 } from "./sembla-montage.js";
 import { bomZeilen, bodenblechKette } from "./sembla-zeichnung.js";
-import { semblaBomItems, semblaBomMenge, STANGEN_TYP_LABEL, stangenBezeichnung, kimmsteinBezeichnung,
+import { semblaBomItems, semblaBomMenge, seitenanschlussWinkel, STANGEN_TYP_LABEL, stangenBezeichnung, kimmsteinBezeichnung,
   kimmsteinZuschnittBezeichnung, abdeckblechBelegung, abdeckblechNummer, abdeckblechSteinreihe,
   abdeckblechHinweisText } from "./sembla-bom.js";
 import { standardOptionen as lpStandard } from "./sembla-lageplan.js";
@@ -627,7 +627,7 @@ function _slSymbol(label, x, y, w, folge, it) {
   if (/^Einlegeblech/.test(label)) return SYMBOL.einlegeblech(x, y);
   if (/^Spannblech unten/.test(label)) return _rect(x - q / 2, y - 0.8, q, 1.6, { fill: F.bodenblech, stroke: F.bodenblech_rand, sw: LW(ST.linie.fein) });
   if (/^Ausgleich/.test(label)) return SYMBOL.ausgleich(x, y - 1);
-  if (/^Winkel Seitenanschluss/.test(label)) return SYMBOL.seitenanschluss(x - 0.6, y + 1, 1);
+  if (/^Winkel Seitenanschluss/.test(label)) return SYMBOL.seitenanschluss(x + 0.63, y + 1.05, 1, 0.035);  // T132: rot, innerhalb der Zelle (Symbolmasse x 0,035)
   return "";
 }
 
@@ -1260,7 +1260,15 @@ export function wandAnsichtSvg(w, x0, yb, o = {}) {
       s += _text(xt, Y(H / 2), txt, { anker: "middle", dreh: -90 });
     }
   }
-  // T10 Winkel Seitenanschluss: seit K2 (Felix 13.12.2026) NICHT gezeichnet, nur in der Stueckliste.
+  // T132 (Felix 21.12.2026): Winkel Seitenanschluss wieder gezeichnet (K2 hatte ihn entfernt): rotes L
+  // in der untersten und obersten Lagerfuge an Enden mit Brandschutzfuge; senkrechter Schenkel
+  // mittig im Fugenstreifen, der kurze waagrechte zeigt in die Wand. Ableitung: sembla-bom.js.
+  // Kein Legendeneintrag (Felix).
+  {
+    const sa = seitenanschlussWinkel(w).winkel;
+    if (sa.length) s += `<g class="pl-seitenanschluss">${sa.map((p) => SYMBOL.seitenanschluss(
+      p.seite === "links" ? X(0) : X(L), Y(p.z_mm), p.seite === "links" ? -1 : 1, sc)).join("")}</g>`;
+  }
   for (const v of vzText) kopfText.push({ x: v.x, dir: 1, text: v.text, farbe: F.verzahnung });
   // K3 (Felix 14.12.2026): keine ueberlappenden Kopfbeschriftungen — erst die Richtung umdrehen
   // (die linke Beschriftung nach links, die rechte nach rechts), reicht das nicht, eine Zeile hoeher.

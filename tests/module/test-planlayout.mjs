@@ -356,8 +356,9 @@ ok("K2 Gewindestangen: keine weisse Stosslinie, Spannstueck vor Spannplatte und 
   && w1.inhalt.indexOf('class="pl-spannstueck"') > w1.inhalt.indexOf('class="pl-platten"')
   && /fill="none" stroke="#000000"/.test(w1.inhalt.slice(w1.inhalt.indexOf('class="pl-platten"'),
     w1.inhalt.indexOf('class="pl-spannstueck"'))));
-ok("K2 Winkel Seitenanschluss nicht gezeichnet und nicht in der Legende, aber in der Stueckliste",
-  !/pl-seitenanschluss/.test(w1.inhalt) && t1.filter((z) => z === "Winkel Seitenanschluss").length === 1);
+ok("T132 Winkel Seitenanschluss: rot gezeichnet (2 am Ende mit Brandschutzfuge), kein Legendeneintrag, in der Stueckliste",
+  /pl-seitenanschluss/.test(w1.inhalt) && (w1.inhalt.match(/stroke="#c00000"/g) || []).length >= 3
+  && t1.filter((z) => z === "Winkel Seitenanschluss").length === 1);
 ok("K2 Kette der Ausgleichsbleche", /pl-ausgleich-kette/.test(w1.inhalt));
 ok("K2 Ueberschriften „Zeichenerklärung“/„Hinweise“ in beiden Plaenen",
   ["Zeichenerklärung", "Hinweise"].every((h) => t1.includes(h) && text(neu.seiten[0].inhalt).includes(h)));

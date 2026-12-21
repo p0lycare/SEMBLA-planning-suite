@@ -52,7 +52,7 @@ export const PLANSTIL = Object.freeze({
     stange_sonder: "#ff9d23", stange_rest: "#e64980",
     kupplung: "#000000", einlegeblech: "#000000", schraube: "#5c3d1e", schraube_rand: "#ffffff",
     spannplatte: "#14559c", bodenblech: "#5b6673", bodenblech_rand: "#3a4350",
-    blechstoss: "#ffffff", ausgleich: "#000000", deckenanschluss: "#000000", seitenanschluss: "#000000",
+    blechstoss: "#ffffff", ausgleich: "#000000", deckenanschluss: "#000000", seitenanschluss: "#c00000",
     // Bemassung
     // T103 (Felix 17.12.2026): Masslinien und Masskanten schwarz statt grau (#46505e)
     mass: "#000000", mass_text: "#000000", oeffnung: "#0e9aa7", lagennummer: "#8f96a0",
@@ -292,7 +292,7 @@ export const SYMBOL = Object.freeze({
   seitenanschluss(x, y, aussen, m = M_BEZUG) {
     const S = PLANSTIL.bauteil, xv = x + aussen * S.sa_versatz * m;
     return `<polyline points="${_n(xv)},${_n(y - S.sa_h * m)} ${_n(xv)},${_n(y)} ${_n(x - aussen * S.sa_schenkel * m)},${_n(y)}" `
-      + `fill="none" stroke="${PLANSTIL.farbe.seitenanschluss}" stroke-width="${_n(bauteilStrich(PLANSTIL.linie.symbol, m))}" `
+      + `fill="none" stroke="${PLANSTIL.farbe.seitenanschluss}" stroke-width="${_n(bauteilStrich(PLANSTIL.linie.symbol * 1.8, m))}" `
       + `stroke-linejoin="miter"/>`;
   },
   /** Ausgleichsplatte: Dreieck (Umriss), Spitze oben an y. */

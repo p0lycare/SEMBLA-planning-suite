@@ -213,9 +213,9 @@ ok("storage: Klartexte je Wert (Auswahl keine / Einschiebling 8 mm / Vlies-Einsc
     M.belegteKennfarben().includes(M.SEITENANSCHLUSS.farbe));
 
   const seite = PL.wandmontageplanSeite(w, { name: "Wand_EG-1", kopf: {} });
-  // K2 (Felix 13.12.2026): im Wandmontageplan nicht gezeichnet, nur in der Stueckliste (eine Zeile)
-  ok("Wandmontageplan neu: Winkel nicht gezeichnet, nur als Stuecklistenzeile",
-    !/pl-seitenanschluss/.test(seite.inhalt)
+  // T132 (Felix 21.12.2026): im Wandmontageplan wieder gezeichnet (rot), Stueckliste eine Zeile, keine Legende
+  ok("Wandmontageplan neu: Winkel rot gezeichnet, Stuecklistenzeile, kein Legendeneintrag",
+    /pl-seitenanschluss/.test(seite.inhalt) && /stroke="#c00000"/.test(seite.inhalt)
     && (seite.inhalt.match(/>Winkel Seitenanschluss</g) || []).length === 1);
   const ohne = PL.wandmontageplanSeite(wand(3000, 2600, null), { name: "Wand_EG-2", kopf: {} });
   ok("Wandmontageplan neu: ohne Brandschutzfuge weder Symbol noch Legendeneintrag",
