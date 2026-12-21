@@ -654,8 +654,8 @@ function leseAbdichtung(){ return store&&store.normAbdichtung ? store.normAbdich
 // als 8 mm an (`normAbdichtung`, Felix 21.12.2026) und braucht keine eigene Option mehr.
 function abdichtHinweisSetzen(){
   const a=leseAbdichtung();
-  const T={ einschiebling_8:'Stoßfugenabdichtung Einschiebling 8 mm — die Stückliste führt je innerer Stoßfuge ein Stück „Stoßfugenabdichtung Einschiebling 8 mm“.',
-    vlies:'Stoßfugenabdichtung Vlies-Einschiebling — die Stückliste führt je innerer Stoßfuge ein Stück „Stoßfugenabdichtung Vlies-Einschiebling“.' };
+  const T={ einschiebling_8:'Einschiebling 8 mm — die Stückliste führt je innerer Stoßfuge ein Stück „Einschiebling 8 mm“.',
+    vlies:'Vlies-Einschiebling — die Stückliste führt je innerer Stoßfuge ein Stück „Vlies-Einschiebling“.' };
   $('abdichtHinweis').textContent = T[a] || 'Keine Stoßfugenabdichtung — die Stückliste führt keine.';
 }
 // #79: kanonischer Wert der Brandschutzklassifikation. Normalisiert wird ebenfalls ueber die

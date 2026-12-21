@@ -114,12 +114,12 @@ const items = (w, k) => BOM.semblaBomItems(w).filter((i) => i.key === k);
   const mit = (a) => Object.assign(tief(basis), { abdichtung: a });
   const dk = (w) => BOM.semblaBomItems(w).filter((i) => /^dicht/.test(i.key)).map((i) => i.key + ":" + i.menge);
   ok("keine: keine Dichtungszeile", dk(mit("nicht_abgedichtet")).length === 0 && dk(basis).length === 0);
-  ok("8 mm: eigene Zeile „Stoßfugenabdichtung Einschiebling 8 mm“, je innerer Stossfuge ein Stueck",
+  ok("8 mm: eigene Zeile „Einschiebling 8 mm“, je innerer Stossfuge ein Stueck",
     dk(mit("einschiebling_8")).join() === `dicht_einschiebling:${stoss}`
-    && items(mit("einschiebling_8"), "dicht_einschiebling")[0].label === "Stoßfugenabdichtung Einschiebling 8 mm");
-  ok("Vlies-Einschiebling: eigene Zeile „Stoßfugenabdichtung Vlies-Einschiebling“",
+    && items(mit("einschiebling_8"), "dicht_einschiebling")[0].label === "Einschiebling 8 mm");
+  ok("Vlies-Einschiebling: eigene Zeile „Vlies-Einschiebling“",
     dk(mit("vlies")).join() === `dicht_vlies:${stoss}`
-    && items(mit("vlies"), "dicht_vlies")[0].label === "Stoßfugenabdichtung Vlies-Einschiebling");
+    && items(mit("vlies"), "dicht_vlies")[0].label === "Vlies-Einschiebling");
   ok("Altwert „abgedichtet“ (21.12.2026): wie 8 mm, gleiche Menge, keine Altzeilen dicht_stk/dicht",
     dk(mit("abgedichtet")).join() === `dicht_einschiebling:${stoss}`
     && JSON.stringify(BOM.semblaBomItems(mit("abgedichtet"))) === JSON.stringify(BOM.semblaBomItems(mit("einschiebling_8"))));
@@ -139,8 +139,8 @@ ok("storage: istAbgedichtet fuer Varianten und Altwert",
   && !store.istAbgedichtet("nicht_abgedichtet") && !store.istAbgedichtet(null));
 ok("storage: Klartexte je Wert (Auswahl keine / Einschiebling 8 mm / Vlies-Einschiebling)", store.ABDICHTUNG_TEXT.einschiebling_8 === "Einschiebling 8 mm"
   && store.ABDICHTUNG_TEXT.vlies === "Vlies-Einschiebling" && store.ABDICHTUNG_TEXT.nicht_abgedichtet === "keine"
-  && store.ABDICHTUNG_NAME.einschiebling_8 === "Stoßfugenabdichtung Einschiebling 8 mm"
-  && store.ABDICHTUNG_NAME.vlies === "Stoßfugenabdichtung Vlies-Einschiebling");
+  && store.ABDICHTUNG_NAME.einschiebling_8 === "Einschiebling 8 mm"
+  && store.ABDICHTUNG_NAME.vlies === "Vlies-Einschiebling");
 
 // --- 4) Katalog v7 ---------------------------------------------------------------
 {

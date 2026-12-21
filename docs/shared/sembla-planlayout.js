@@ -244,11 +244,11 @@ export function planNummer(kopf, gk, nr, name) {
  * Bezeichnungen der Wandart (Kopfzeile und Schriftfeld) — EINE Stelle. Korrekturrunde 2 (Felix
  * 13.12.2026): kein Feld „Schallschutzanforderung“ mehr; stattdessen steht immer die
  * Stossfugenabdichtung. Seit 21.12.2026 (Felix Bauroth) mit den einheitlichen Namen
- * „Stoßfugenabdichtung Einschiebling 8 mm“ / „Stoßfugenabdichtung Vlies-Einschiebling“ (wie Stueckliste und Modul 1).
+ * „Einschiebling 8 mm“ / „Vlies-Einschiebling“ (wie Stueckliste und Modul 1).
  */
 export const WANDART_TEXT = Object.freeze({
   f30: "F30",
-  abdichtung: "{wert}",
+  abdichtung: "Stoßfugenabdichtung: {wert}",
   trenner: "; ",
 });
 
@@ -257,13 +257,13 @@ export const WANDART_TEXT = Object.freeze({
  * erscheint nicht mehr eigens: `normAbdichtung` liest ihn als `einschiebling_8` (21.12.2026).
  */
 export const STOSSFUGE_TEXT = Object.freeze({
-  nicht_abgedichtet: "Keine Stoßfugenabdichtung",
-  einschiebling_8: "Stoßfugenabdichtung Einschiebling 8 mm",
-  vlies: "Stoßfugenabdichtung Vlies-Einschiebling",
+  nicht_abgedichtet: "keine",
+  einschiebling_8: "Einschiebling 8 mm",
+  vlies: "Vlies-Einschiebling",
 });
 
 /**
- * Wandart als Text, z. B. „F30; Stoßfugenabdichtung Einschiebling 8 mm“ oder „Keine Stoßfugenabdichtung“.
+ * Wandart als Text, z. B. „F30; Stoßfugenabdichtung: Einschiebling 8 mm“ oder „Stoßfugenabdichtung: keine“.
  * F30 nur, wenn die Wand es traegt; die Stossfugenabdichtung steht immer (Korrekturrunde 2).
  * @param {any} w
  */
@@ -699,10 +699,14 @@ function _slGruppe(r) {
   if (k && _SL_BODEN.has(k)) return "boden";
   if (k && _SL_ABDECK.has(k)) return "abdeck";
   if (k && _SL_STANGE.has(k)) return "stange";
+  // Stossfugenabdichtung gehoert zu den Steinen — ueber die Kennung, weil der Name seit 21.12.2026
+  // kein Praefix „Stoßfugen…“ mehr traegt („Einschiebling 8 mm“, „Vlies-Einschiebling“).
+  if (k && _SL_DICHT.has(k)) return "stein";
   return /^(?:\S\s+)?(?:Kimm)?[Ss]tein/.test(l) || /^Stoßfug/.test(l) ? "stein" : _IST_STANGE.test(l) ? "stange"
     : /^(Spannmutter|Spannplatte|Spannblech oben)/.test(l) ? "spann" : /^Deckenanschluss/.test(l) ? "decke"
     : /^Spannblech unten/.test(l) ? "boden" : /Seitenanschluss/.test(l) ? "seite" : "rest";
 }
+const _SL_DICHT = new Set(["dicht_einschiebling", "dicht_vlies"]);
 const _SL_BODEN = new Set(["blech_boden", "blech_boden_sonder", "ausgleichsblech", "senkkopf", "kupplung_fuss"]);
 const _SL_STANGE = new Set(["kupplung", "einlegeblech", "zp_mutter"]);
 const _SL_ABDECK = new Set(["abdeckblech", "abdeckblech_sonder", "gipsfaser_abdeckblech",

@@ -248,14 +248,14 @@ function _normalisiereWandtyp(eintrag) {
 // eigene Stuecklistenzeile mit eigener Rolle (sembla-bom.js, sembla-katalog.js).
 //
 // ALTBESTAND: `abgedichtet` (ohne Variante, vor dem 13.12.2026 gespeichert) gilt seit dem
-// 21.12.2026 (Felix Bauroth) als „Stoßfugenabdichtung Einschiebling 8 mm“ (`einschiebling_8`):
+// 21.12.2026 (Felix Bauroth) als „Einschiebling 8 mm“ (`einschiebling_8`):
 // `normAbdichtung` bildet ihn beim LESEN darauf ab, Stueckliste, Plankopf und Modul 1 zeigen
 // ihn also wie die Variante 8 mm (Mengen unveraendert: je innerer Stossfuge ein Stueck).
 // Gespeichert wird er nie still umgeschrieben; erst ein Speichern der Wand in Modul 1 schreibt
 // den kanonischen Wert. Neu waehlbar ist er nicht.
 //
-// Sichtbare Namen (Felix Bauroth 21.12.2026): „keine“, „Stoßfugenabdichtung Einschiebling 8 mm“,
-// „Stoßfugenabdichtung Vlies-Einschiebling“ — die Kennungen bleiben.
+// Sichtbare Namen (Felix Bauroth 21.12.2026): „keine“, „Einschiebling 8 mm“,
+// „Vlies-Einschiebling“ — die Kennungen bleiben.
 
 /** @type {ReadonlyArray<'nicht_abgedichtet'|'einschiebling_8'|'vlies'>} */
 export const ABDICHTUNGEN = Object.freeze(["nicht_abgedichtet", "einschiebling_8", "vlies"]);
@@ -273,12 +273,12 @@ export const ABDICHTUNG_TEXT = Object.freeze({
   vlies: "Vlies-Einschiebling",
 });
 
-/** Voller Name der Stossfugenabdichtung je Wert (Stueckliste, Plankopf, Hinweise). */
-export const ABDICHTUNG_NAME = Object.freeze({
-  nicht_abgedichtet: "keine Stoßfugenabdichtung",
-  einschiebling_8: "Stoßfugenabdichtung Einschiebling 8 mm",
-  vlies: "Stoßfugenabdichtung Vlies-Einschiebling",
-});
+/**
+ * Name der Variante in Stueckliste (Modul 4, Plan) und Hinweisen — seit 21.12.2026 (Felix) ohne
+ * Praefix, also gleich dem Klartext der Auswahl. Wo der Bezug fehlt (Plankopf/Wandart), setzt
+ * sembla-planlayout.js den Feldnamen „Stoßfugenabdichtung: “ davor.
+ */
+export const ABDICHTUNG_NAME = ABDICHTUNG_TEXT;
 
 /** Standard fuer neue Waende und jeden Altbestand ohne Feld. */
 export const ABDICHTUNG_DEFAULT = "nicht_abgedichtet";

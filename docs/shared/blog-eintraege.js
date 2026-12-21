@@ -37,13 +37,21 @@ export const BLOG_VERSION = 1;
 /** @type {BlogEintrag[]} */
 export const EINTRAEGE = [
   {
+    id: "chg-20261221-02",
+    datum: "2026-12-21",
+    typ: "fix",
+    issue: 71,
+    titel: "Stoßfugenabdichtung kürzer benannt: keine / Einschiebling 8 mm / Vlies-Einschiebling (Plankopf mit Feldname)",
+    testbitte: "Modul 4 und Plan-Stückliste: Zeile „Einschiebling 8 mm“; Plankopf „F30; Stoßfugenabdichtung: Einschiebling 8 mm“ bzw. „…: keine“",
+  },
+  {
     id: "chg-20261221-01",
     datum: "2026-12-21",
     typ: "fix",
     issue: 71,
     titel: "Stoßfugenabdichtung einheitlich: Einschiebling 8 mm / Vlies-Einschiebling; Altwert „abgedichtet“ = Einschiebling 8 mm",
     testbitte: "Wand mit altem Wert „abgedichtet“: Modul 1 zeigt Einschiebling 8 mm, Modul 4 und Plan "
-      + "„Stoßfugenabdichtung Einschiebling 8 mm“ mit gleicher Menge, Plankopf „F30; Stoßfugenabdichtung Einschiebling 8 mm“",
+      + "„Einschiebling 8 mm“ mit gleicher Menge, Plankopf „F30; Stoßfugenabdichtung: Einschiebling 8 mm“",
   },
   {
     id: "chg-20261218-01",

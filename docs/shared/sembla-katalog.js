@@ -1137,12 +1137,12 @@ export const ROLLEN = [
     gruppe: "Fugen", einheit: "m", mass: null, bepreist: false, altbestand: true, abdichtung: "abgedichtet",
     hinweis: "Nachrichtliche Menge derselben Ware wie die Einbauposition ([A-6]) — bewusst nicht "
       + "bepreist, damit die Stoßfugen-Abdichtung nicht doppelt in der Summe steht." },
-  { id: "dicht_einschiebling", label: "Stoßfugenabdichtung Einschiebling 8 mm", kategorie: "verbrauch",
+  { id: "dicht_einschiebling", label: "Einschiebling 8 mm", kategorie: "verbrauch",
     modul: 1, gruppe: "Fugen", einheit: "Stk", mass: null, bepreist: true, abdichtung: "einschiebling_8",
-    hinweis: "Nur an Wänden mit „Stoßfugenabdichtung Einschiebling 8 mm“ (auch Altwert „abgedichtet“): je innerer Stoßfuge ein Stück." },
-  { id: "dicht_vlies", label: "Stoßfugenabdichtung Vlies-Einschiebling", kategorie: "verbrauch",
+    hinweis: "Nur an Wänden mit „Einschiebling 8 mm“ (auch Altwert „abgedichtet“): je innerer Stoßfuge ein Stück." },
+  { id: "dicht_vlies", label: "Vlies-Einschiebling", kategorie: "verbrauch",
     modul: 1, gruppe: "Fugen", einheit: "Stk", mass: null, bepreist: true, abdichtung: "vlies",
-    hinweis: "Nur an Wänden mit „Stoßfugenabdichtung Vlies-Einschiebling“: je innerer Stoßfuge ein Stück." },
+    hinweis: "Nur an Wänden mit „Vlies-Einschiebling“: je innerer Stoßfuge ein Stück." },
   // --- Modul 2 ---
   { id: "latte", label: "Lattenstange", kategorie: "latte", modul: 2, gruppe: "Latten", einheit: "Stk",
     mass: { felder: ["laenge_mm"], kontext: "stange_mm" }, bepreist: true, kombinierbar: true },

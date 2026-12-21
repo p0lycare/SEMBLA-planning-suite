@@ -1629,7 +1629,7 @@ durch. Tests: `tests/module/test-hinweise.mjs`.
 **Korrekturrunde 5 (T6, Felix Bauroth 14.12.2026).** Ausgleichslage testweise **schwarz** schraffiert (`farbe.ausgleichslage`
 #000, `ansicht.ausgleichslage_deckung` 0,35). **Alle Längen der Stückliste in mm** (eine Quelle `sembla-bom.js`, gilt für
 Tool, Modul 4 und Plan): „Gewindestange Mitte 1.050 mm …“ (`stangenBezeichnung`), „Spannstück 100 mm“, „Stein i3 (375 mm)“,
-„Stein i2 (250 mm)“, „Stoßfugenabdichtung Einschiebling 8 mm“ (seit 21.12.2026), Modul 4 Spalte Fertigmaß in mm. Nur Anzeigenamen — Rollen-IDs,
+„Stein i2 (250 mm)“, „Einschiebling 8 mm“ (seit 21.12.2026), Modul 4 Spalte Fertigmaß in mm. Nur Anzeigenamen — Rollen-IDs,
 Positionskennungen und Mengen-Überschreibungen unverändert; Katalogproduktnamen (eingefrorene Fassungen) unberührt.
 Plan-Stückliste: Steine der Ausgleichslage heißen **„Kimmstein i3/i2 (Höhe 170 mm)“** (`kimmsteinZeile`,
 seit Korrekturrunde 6 aus dem Katalognamen der Rolle über `kimmsteinBezeichnung` in `sembla-bom.js`; Katalogstein und
@@ -1819,12 +1819,12 @@ Modul 7/5 lesen `semblaBomItems` ohne Produktwahl und zeigen die neutrale Bezeic
 
 **Stoßfugendichtung je Wand, Fassung v7 (T10, Felix Bauroth 13.12.2026, [A-6]).** `wandelement.abdichtung`
 wählt die Variante: `nicht_abgedichtet` (= keine, Standard) / `einschiebling_8` / `vlies`
-(`ABDICHTUNGEN` = `ABDICHTUNG_WAEHLBAR`, Klartexte `ABDICHTUNG_TEXT` „keine / Einschiebling 8 mm / Vlies-Einschiebling“, volle
-Namen `ABDICHTUNG_NAME`, `istAbgedichtet` in `storage.js`). Je Variante eine eigene BOM-Zeile und Rolle
-(`DICHT_VARIANTEN`: `dicht_einschiebling` **„Stoßfugenabdichtung Einschiebling 8 mm“**, `dicht_vlies` **„Stoßfugenabdichtung
-Vlies-Einschiebling“**, je innerer Stoßfuge 1 Stk, keine nachrichtliche Gesamtlänge). Plankopf/Wandart
-(`STOSSFUGE_TEXT`, sembla-planlayout.js): „F30; Stoßfugenabdichtung Einschiebling 8 mm“, „Stoßfugenabdichtung Vlies-Einschiebling“,
-„Keine Stoßfugenabdichtung“. **Altwert `abgedichtet`** (ohne Variante, vor 13.12.) gilt seit **21.12.2026
+(`ABDICHTUNGEN` = `ABDICHTUNG_WAEHLBAR`, Klartexte `ABDICHTUNG_TEXT` „keine / Einschiebling 8 mm / Vlies-Einschiebling“, 
+`ABDICHTUNG_NAME` = derselbe Text, `istAbgedichtet` in `storage.js`). Je Variante eine eigene BOM-Zeile und Rolle
+(`DICHT_VARIANTEN`: `dicht_einschiebling` **„Einschiebling 8 mm“**, `dicht_vlies` **„Vlies-Einschiebling“**, je innerer Stoßfuge 1 Stk, keine nachrichtliche Gesamtlänge). Plankopf/Wandart
+(`STOSSFUGE_TEXT` mit Feldname `WANDART_TEXT.abdichtung`, sembla-planlayout.js): „F30; Stoßfugenabdichtung:
+Einschiebling 8 mm“, „Stoßfugenabdichtung: Vlies-Einschiebling“, „Stoßfugenabdichtung: keine“. In Auswahl, Stückliste
+und Hinweisen ohne Präfix (Felix 21.12.2026). **Altwert `abgedichtet`** (ohne Variante, vor 13.12.) gilt seit **21.12.2026
 (Felix)** als `einschiebling_8`: `normAbdichtung` bildet ihn beim Lesen ab, `_dichtVariante` (sembla-bom.js)
 und `fehlendeProdukte` (sembla-wandanlage.js) inline genauso; gespeichert wird er erst bei einer echten
 Bedienung in Modul 1 als `einschiebling_8`. Mengen unverändert (je innerer Stoßfuge 1 Stk); die alten Zeilen
@@ -2192,7 +2192,7 @@ werden — in beide Richtungen —, aufzuzählen ist aber nichts, und das Weglas
      Spannblech oben sind **getrennte Positionen** (`blech_boden`/`blech_kopf`, Regel **[A-1]**), abgeleitet aus
      den realen `base_plate`/`top_plate` des Wandelements — der Core bleibt unverändert und die Summe
      beider Positionen bleibt exakt `bom.stahlblech_module` (`test-shared.mjs` sichert das ab). Die
-     Stoßfugenabdichtung steht seit 21.12.2026 nur noch als Variante („Stoßfugenabdichtung Einschiebling 8 mm“ /
+     Stoßfugenabdichtung steht seit 21.12.2026 nur noch als Variante („Einschiebling 8 mm“ /
      „… Vlies-Einschiebling“, je innerer Stoßfuge 1 Stk, bepreist); die frühere nachrichtliche Gesamtlänge und
      die Einbauposition `dicht_stk` entfallen (Regel **[A-6]**, s. „Stoßfugendichtung je Wand“).
    - `sembla-aufbau.js` — horizontaler Wandaufbau (`berechneAufbau`, Verbinderachsen/Latten; Modul 2, DOM-frei).

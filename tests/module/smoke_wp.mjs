@@ -4061,7 +4061,7 @@ store.setzeKatalog(KATALOG);
   ok('[A-6]/T10 Variante „Vlies-Einschiebling“ steht am Wandelement und ueberlebt den Neuaufbau',
     (()=>{ WP.run(); return store.aktivesWandelement().abdichtung==='vlies' && WP.RESULT.wandelement.abdichtung==='vlies'; })());
   ok('[A-6]/T10 Hinweis nennt die Zeile der gewaehlten Variante',
-    /Stoßfugenabdichtung Vlies-Einschiebling/.test(document.getElementById('abdichtHinweis').textContent));
+    /Vlies-Einschiebling/.test(document.getElementById('abdichtHinweis').textContent));
   feld.value='einschiebling_8'; feld.dispatch('change');
   ok('[A-6]/T10 Variante „8 mm“ steht am Wandelement',
     store.aktivesWandelement().abdichtung==='einschiebling_8');
@@ -4069,9 +4069,9 @@ store.setzeKatalog(KATALOG);
   { const el=store.holeElement(idT); el.wandelement.abdichtung='abgedichtet';
     store.speichere('T10', el.wandelement, idT); }
   globalThis.window.__wpInit();
-  ok('[A-6]/T10 Altwert „abgedichtet“: Auswahlfeld zeigt 8 mm, Hinweis nennt „Stoßfugenabdichtung Einschiebling 8 mm“, nichts umgeschrieben',
+  ok('[A-6]/T10 Altwert „abgedichtet“: Auswahlfeld zeigt 8 mm, Hinweis nennt „Einschiebling 8 mm“, nichts umgeschrieben',
     document.getElementById('abdichtung').value==='einschiebling_8'
-    && /Stoßfugenabdichtung Einschiebling 8 mm/.test(document.getElementById('abdichtHinweis').textContent)
+    && /Einschiebling 8 mm/.test(document.getElementById('abdichtHinweis').textContent)
     && !document.querySelector?.('#abdichtung option[value="abgedichtet"]')
     && store.aktivesWandelement().abdichtung==='abgedichtet');
   feld.value='nicht_abgedichtet'; feld.dispatch('change');

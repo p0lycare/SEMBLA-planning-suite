@@ -160,7 +160,7 @@ for(const [name,l,h,ops] of cases){
   t(name+" · jede Stangenposition hat mass_mm",
     semblaBomItems(w).filter(it=>positionsRolle(it)==='rod_std'||positionsRolle(it)==='rod_sonder').every(it=>+it.mass_mm>0));
   // Altwert „abgedichtet“ gilt als 8 mm (Felix 21.12.2026): eine Zeile je innerer Stoßfuge.
-  t(name+" · Stoßfugenabdichtung Einschiebling 8 mm = Stoßfugen", semblaBomItems(w).find(it=>it.key==='dicht_einschiebling').menge===w.bom.stossfugen);
+  t(name+" · Einschiebling 8 mm = Stoßfugen", semblaBomItems(w).find(it=>it.key==='dicht_einschiebling').menge===w.bom.stossfugen);
   t(name+" · rodStd+Sonder = gesamt", b.rodStd+b.rodSonder===b.gewindestangen_gesamt);
   // [A-1]: Boden-/Kopfblech getrennt bepreisbar — abgeleitet aus den REALEN Platten des
   // Wandelements. Das BODENBLECH ist seit #91 keine Modulzählung mehr, sondern die reale
@@ -357,7 +357,7 @@ for(const [name,l,h,ops] of cases){
   const dichtKeys=its=>its.filter(it=>DK.includes(it.key)).map(it=>it.key);
   t("A-6 · ohne Feld: keine Dichtposition (sicherer Standard)", dichtKeys(iOhne).length===0);
   t("A-6 · ausdruecklich nicht abgedichtet: keine Dichtposition", dichtKeys(iNein).length===0);
-  t("A-6 · Altwert abgedichtet: genau eine Zeile „Stoßfugenabdichtung Einschiebling 8 mm“", dichtKeys(iMit).join()==='dicht_einschiebling');
+  t("A-6 · Altwert abgedichtet: genau eine Zeile „Einschiebling 8 mm“", dichtKeys(iMit).join()==='dicht_einschiebling');
   t("A-6 · Altwert abgedichtet = einschiebling_8 (bitgleich)", JSON.stringify(iMit)===JSON.stringify(iAcht));
   // Unbekannter Wert bringt NIE Material in die Liste (striktes Opt-in).
   t("A-6 · unbekannter Wert gilt als nicht abgedichtet",
@@ -378,13 +378,13 @@ for(const [name,l,h,ops] of cases){
     return stk.unit==='Stk' && stk.menge===roh.bom.stossfugen && !stk.nachrichtlich; })());
   t("A-6 · Positionszahl unterscheidet sich um genau eine", iMit.length===iOhne.length+1);
   t("A-6 · einheitliche Namen 8 mm / Vlies-Einschiebling",
-    iMit.find(it=>it.key==='dicht_einschiebling').label==='Stoßfugenabdichtung Einschiebling 8 mm'
+    iMit.find(it=>it.key==='dicht_einschiebling').label==='Einschiebling 8 mm'
     && semblaBomItems(Object.assign(JSON.parse(JSON.stringify(roh)),{abdichtung:"vlies"}))
-      .find(it=>it.key==='dicht_vlies').label==='Stoßfugenabdichtung Vlies-Einschiebling');
+      .find(it=>it.key==='dicht_vlies').label==='Vlies-Einschiebling');
 }
 // ---- [A-6] Altwert mit alter Produktwahl `dicht_stk` -------------------------------------
 // Echter Pfad: Repo-Fassung v6 -> parseKatalog -> stuecklistePositionen. Eine gespeicherte Wahl
-// fuer die Altrolle `dicht_stk` benennt keine Zeile mehr: die Wand fuehrt „Stoßfugenabdichtung Einschiebling 8 mm“.
+// fuer die Altrolle `dicht_stk` benennt keine Zeile mehr: die Wand fuehrt „Einschiebling 8 mm“.
 {
   const kat=parseKatalog(readFileSync(new URL("./docs/vorlagen/SEMBLA_Standardkatalog-v6.json", import.meta.url),"utf8"));
   const w=abgedichtet(buildWall("abdicht-produkt",2000,2600,[new Opening(5,11,0,10,"tuer")]));
@@ -392,8 +392,8 @@ for(const [name,l,h,ops] of cases){
   const pos=ids=>stuecklistePositionen(w,eg(ids),kat);
   const pD=pos(["verbrauch-dichtstreifen-200"]), pG=pos(["verbrauch-gipsfaserstreifen-200"]);
   const z=pD.find(p=>p.key==="dicht_einschiebling");
-  t("A-6 · Altwert mit alter Wahl: Zeile „Stoßfugenabdichtung Einschiebling 8 mm“, Menge = Fugenzahl",
-    !!z && z.label==="Stoßfugenabdichtung Einschiebling 8 mm" && z.menge===w.bom.stossfugen
+  t("A-6 · Altwert mit alter Wahl: Zeile „Einschiebling 8 mm“, Menge = Fugenzahl",
+    !!z && z.label==="Einschiebling 8 mm" && z.menge===w.bom.stossfugen
     && !pD.some(p=>p.key==="dicht_stk"||p.key==="dicht"));
   t("A-6 · alte Produktwahl aendert nichts mehr",
     JSON.stringify(pG)===JSON.stringify(pD)

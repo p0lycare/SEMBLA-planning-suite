@@ -262,9 +262,9 @@ ok("1,0 m: eine einzige Stange ist „oben“ und traegt die Mutter des Zwischen
     && pl.indexOf(gfZ[0]) > pl.indexOf(abZ[abZ.length - 1])
     && pl.some((r) => r.label === "Abdeckblech 1.250 mm") && pl.some((r) => r.label === "Gipsfaserstreifen 1.250 mm"));
   // 21.12.2026: Altwert „abgedichtet“ = 8 mm; eine Gesamtlaengen-Zeile gibt es nirgends mehr.
-  ok("Plan: keine Gesamtlänge, Altwert steht als „Stoßfugenabdichtung Einschiebling 8 mm“",
+  ok("Plan: keine Gesamtlänge, Altwert steht als „Einschiebling 8 mm“",
     !pl.some((r) => /Gesamtlänge/.test(r.label))
-    && pl.some((r) => r.label === "Stoßfugenabdichtung Einschiebling 8 mm")
+    && pl.some((r) => r.label === "Einschiebling 8 mm")
     && !semblaBomItems(wd, V10).some((i) => i.key === "dicht"));
   ok("Runde 4: Katalog v10 — Spannblech oben benannt, Abdeckblech 0,5 mm ohne Platzhalter",
     KAT.produkt(V10, "blech-kopfblech-1000").bezeichnung === "Spannblech oben 1000×125 mm, 10 mm"
